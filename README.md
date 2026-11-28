@@ -9,3 +9,7 @@ tells its owner what needs attention.
 ## Repository rules
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). No secrets or personal data are ever committed.
+
+## License
+
+[MIT](LICENSE)
