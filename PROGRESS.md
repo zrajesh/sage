@@ -47,8 +47,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 - [ ] 1.2 Authentication: GitHub sign-in, allowlist, sessions, revoke, passkeys; test-only sign-in for automated tests (disabled in production)
 - [ ] 1.3 App shell: sidebar, top bar, mobile bottom bar, command palette, quick capture, theme, shortcuts (design 03)
 - [ ] 1.4 Shared components from design 02 with all states
-- [~] 1.5 API foundations: error format, request IDs, idempotency keys, rate limits, cursor pagination, structured logs
-  - Done (live, 21 unit tests): error format, request IDs, cursor pagination, redacting JSON logger, route wrapper used by the health route. Remaining: idempotency-key and rate-limit logic on the tables from 1.1
+- [x] 1.5 API foundations: error format, request IDs, idempotency keys, rate limits, cursor pagination, structured logs
+  - Evidence (live, 21 unit + 8 integration tests): error format, request IDs, cursor pagination, redacting JSON logger, route wrapper used by the health route; idempotency keys (replay, conflict, in progress, expiry, per owner) and fixed-window rate limits (exact under 30 concurrent calls) on Postgres.
 - [x] 1.6 Model router and quota ledger with data classes and fallbacks
   - Evidence (mocks + real Postgres): 10 router tests (data-class filtering never falls back to a disallowed provider, secret rejected, rate-limit circuit, interactive reserve, release on failure, day reset, context and tool capability) and 5 Postgres ledger tests (20 concurrent reservations grant exactly the limit). Real provider calls: open, see Blockers
 - [ ] 1.7 Tool registry and executor with permissions, risk levels, taint rules
