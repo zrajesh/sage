@@ -36,7 +36,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 - [x] 0.8 Logo mark and app icons (original, modern, works at 16 px and in both themes)
   - Evidence (live): original leaf mark, adaptive favicon, 192/512/maskable PNGs; visually checked at 16, 24, 32 and 48 px on light and dark; Logo component tested; axe clean
 - [ ] 0.9 Spike results: workflows locally (sleep, hook, cancel, resume), library compatibility, cloud environment database and browser; written to docs/decisions
-- [ ] 0.10 Simulated providers: model (streaming, tool calls, rate limits), embeddings, search, email, GitHub, Google
+- [x] 0.10 Simulated providers: model (streaming, tool calls, rate limits), embeddings, search, email, GitHub, Google
+  - Evidence (mocks): contracts plus deterministic simulators for model (streaming, tool calls, rate limit, timeout, error, truncation), embeddings, search and Google with hostile fixtures, email, GitHub; factory picks real or simulated from config; 26 unit tests. Real adapters follow with their feature tasks
 
 ## Phase 1: Core
 

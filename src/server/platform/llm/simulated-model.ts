@@ -1,0 +1,114 @@
+/**
+ * Simulated model provider: deterministic, offline, scriptable.
+ * Responsibility: stand in for Groq, Cloudflare and others in tests and unattended builds,
+ * including tool calls, streaming and injected failures (rate limits, timeouts, bad output).
+ * Public: createSimulatedModel(options). Behaviour is chosen by a script of steps consumed in
+ * order; when the script is empty it replies with a fixed echo of the last user message.
+ */
+import { ProviderError, ProviderTimeoutError, RateLimitError } from "../errors";
+import type { ModelProvider, ModelRequest, ModelResult, ModelStreamEvent, ToolCall } from "./types";
+
+/** One scripted behaviour. Only the fields that belong to the chosen kind are read. */
+export type SimulatedStep = {
+  kind: "text" | "tool_calls" | "rate_limit" | "timeout" | "error";
+  text?: string;
+  calls?: ToolCall[];
+  retryAfterSeconds?: number;
+  message?: string;
+};
+
+type Options = { id?: string; script?: SimulatedStep[] };
+
+const CHARS_PER_TOKEN = 4;
+const STREAM_CHUNK_WORDS = 3;
+
+/** Rough token estimate shared by the simulator and quota tests. */
+export function estimateTokens(text: string): number {
+  return Math.ceil(text.length / CHARS_PER_TOKEN);
+}
+
+function inputTokens(request: ModelRequest): number {
+  return request.messages.reduce((sum, { content }) => sum + estimateTokens(content), 0);
+}
+
+function lastUserText(request: ModelRequest): string {
+  const lastUser = request.messages.findLast(({ role }) => role === "user");
+  return lastUser?.content ?? "";
+}
+
+function failureFor(step: SimulatedStep): ProviderError | undefined {
+  const { kind, retryAfterSeconds = 1, message = "Simulated provider error" } = step;
+  switch (kind) {
+    case "rate_limit":
+      return new RateLimitError("Simulated rate limit", retryAfterSeconds);
+    case "timeout":
+      return new ProviderTimeoutError("Simulated timeout");
+    case "error":
+      return new ProviderError("provider_error", message, false);
+    case "text":
+    case "tool_calls":
+      return undefined;
+  }
+}
+
+function resultFor(step: SimulatedStep, request: ModelRequest): ModelResult {
+  const { kind, calls = [], text = "" } = step;
+  const input = inputTokens(request);
+  if (kind === "tool_calls") {
+    return {
+      text: "",
+      toolCalls: calls,
+      usage: { inputTokens: input, outputTokens: 10 * calls.length },
+      finishReason: "tool_calls",
+    };
+  }
+  const outputTokens = estimateTokens(text);
+  const isTruncated = outputTokens > request.maxOutputTokens;
+  const kept = isTruncated ? text.slice(0, request.maxOutputTokens * CHARS_PER_TOKEN) : text;
+  return {
+    text: kept,
+    toolCalls: [],
+    usage: { inputTokens: input, outputTokens: Math.min(outputTokens, request.maxOutputTokens) },
+    finishReason: isTruncated ? "length" : "stop",
+  };
+}
+
+export function createSimulatedModel({
+  id = "simulated",
+  script = [],
+}: Options = {}): ModelProvider {
+  const pending = [...script];
+
+  function nextStep(request: ModelRequest): SimulatedStep {
+    if (request.dataClass === "secret") {
+      throw new ProviderError("secret_rejected", "Secret data is never sent to a model", false);
+    }
+    return (
+      pending.shift() ?? { kind: "text", text: `Simulated reply to: ${lastUserText(request)}` }
+    );
+  }
+
+  function generate(request: ModelRequest): Promise<ModelResult> {
+    try {
+      const step = nextStep(request);
+      const failure = failureFor(step);
+      return failure ? Promise.reject(failure) : Promise.resolve(resultFor(step, request));
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+    }
+  }
+
+  async function* stream(request: ModelRequest): AsyncGenerator<ModelStreamEvent> {
+    const { text, toolCalls, usage, finishReason } = await generate(request);
+    const words = text.split(/(?<=\s)/);
+    for (let index = 0; index < words.length; index += STREAM_CHUNK_WORDS) {
+      yield { type: "text", delta: words.slice(index, index + STREAM_CHUNK_WORDS).join("") };
+    }
+    for (const call of toolCalls) {
+      yield { type: "tool_call", call };
+    }
+    yield { type: "done", usage, finishReason };
+  }
+
+  return { id, generate, stream };
+}
