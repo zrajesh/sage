@@ -41,7 +41,8 @@ For each task in the progress file:
 3. Implement.
 4. Run lint, types, tests.
 5. Run the app and verify in the browser, including the UI review checklist from the design system.
-6. Review the change for security.
+6. Review the change against the coding standards and for security; at the end of each phase run
+   the frontend-axiom and backend-axiom audits and fix critical and important findings.
 7. Scan for secrets, commit, push the finished feature to `main`, update progress.
 
 A phase ends only when its exit test and all earlier phases' tests pass.

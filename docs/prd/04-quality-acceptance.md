@@ -29,11 +29,12 @@
    [UI review checklist](../design/00-principles.md#4-ui-review-checklist) in light and dark themes at
    every phone, tablet and desktop width listed in the design system. Mobile quality must equal
    desktop quality.
-4. Tests are in the same change; permission and mutation paths are fully covered.
-5. Authorization is tested with a second user's records.
-6. No lint, type, test or secret-scan failure.
-7. Documentation and progress file updated.
-8. Anything tested only with mocks is listed as such.
+4. Code meets the [coding standards](../engineering/coding-standards.md) and passes all review gates.
+5. Tests are in the same change; permission and mutation paths are fully covered.
+6. Authorization is tested with a second user's records.
+7. No lint, type, test or secret-scan failure.
+8. Documentation and progress file updated.
+9. Anything tested only with mocks is listed as such.
 
 ## 3. Release checklist and traceability
 

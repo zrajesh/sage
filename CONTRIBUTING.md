@@ -33,6 +33,11 @@ compromised. It must be rotated; deleting it from the latest commit is not enoug
 
 **Test data:** synthetic only.
 
+## Code quality
+
+All code follows `docs/engineering/coding-standards.md`, which builds on the frontend-axiom and
+backend-axiom standards. Lint rules run at `error`; every phase ends with independent audits.
+
 ## User interface
 
 Every screen, component and button follows `docs/design/`. Use only design tokens; meet the
