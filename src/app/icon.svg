@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <style>
+    .tile { fill: #664fd8; }
+    .leaf { fill: #fcfcfc; }
+    .vein { stroke: #664fd8; }
+    @media (prefers-color-scheme: dark) {
+      .tile { fill: #9085fb; }
+      .leaf { fill: #0a0a0c; }
+      .vein { stroke: #9085fb; }
+    }
+  </style>
+  <rect class="tile" width="32" height="32" rx="8" />
+  <path class="leaf" d="M8.5 23.5C8.5 12 14.5 7.5 24 7.5C24 17.5 20 23.5 8.5 23.5Z" />
+  <path class="vein" d="M11 21L19.5 12.5" fill="none" stroke-width="2" stroke-linecap="round" />
+</svg>

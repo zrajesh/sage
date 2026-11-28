@@ -33,7 +33,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   - Evidence (deploy): every CI step run locally and green (bundle 170 KB gzip of 350, audit clean); workflow itself runs only on GitHub, actions pinned to commit SHAs
 - [x] 0.7 Design tokens and fonts from docs/design/01; contrast test for every pairing in both themes
   - Evidence (live): 87 contrast tests pass for every text, border, focus and status pairing in both themes; browser check shows system scheme and data-theme override work and Geist loads. Lightness-only adjustments: border-strong and text-subtle (design 01 values failed 3:1)
-- [ ] 0.8 Logo mark and app icons (original, modern, works at 16 px and in both themes)
+- [x] 0.8 Logo mark and app icons (original, modern, works at 16 px and in both themes)
+  - Evidence (live): original leaf mark, adaptive favicon, 192/512/maskable PNGs; visually checked at 16, 24, 32 and 48 px on light and dark; Logo component tested; axe clean
 - [ ] 0.9 Spike results: workflows locally (sleep, hook, cancel, resume), library compatibility, cloud environment database and browser; written to docs/decisions
 - [ ] 0.10 Simulated providers: model (streaming, tool calls, rate limits), embeddings, search, email, GitHub, Google
 
