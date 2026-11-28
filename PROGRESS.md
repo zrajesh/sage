@@ -49,7 +49,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 - [ ] 1.4 Shared components from design 02 with all states
 - [~] 1.5 API foundations: error format, request IDs, idempotency keys, rate limits, cursor pagination, structured logs
   - Done (live, 21 unit tests): error format, request IDs, cursor pagination, redacting JSON logger, route wrapper used by the health route. Remaining: idempotency-key and rate-limit logic on the tables from 1.1
-- [ ] 1.6 Model router and quota ledger with data classes and fallbacks
+- [x] 1.6 Model router and quota ledger with data classes and fallbacks
+  - Evidence (mocks + real Postgres): 10 router tests (data-class filtering never falls back to a disallowed provider, secret rejected, rate-limit circuit, interactive reserve, release on failure, day reset, context and tool capability) and 5 Postgres ledger tests (20 concurrent reservations grant exactly the limit). Real provider calls: open, see Blockers
 - [ ] 1.7 Tool registry and executor with permissions, risk levels, taint rules
 - [ ] 1.8 Approvals: action hash, single use, expiry, approval card and sheet
 - [ ] 1.9 Agent loop: limits, checkpoints, cancellation, handoff, verified-result reporting
