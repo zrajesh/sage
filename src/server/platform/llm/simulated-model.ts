@@ -11,10 +11,10 @@ import type { ModelProvider, ModelRequest, ModelResult, ModelStreamEvent, ToolCa
 /** One scripted behaviour. Only the fields that belong to the chosen kind are read. */
 export type SimulatedStep = {
   kind: "text" | "tool_calls" | "rate_limit" | "timeout" | "error";
-  text?: string;
-  calls?: ToolCall[];
-  retryAfterSeconds?: number;
-  message?: string;
+  text?: string | undefined;
+  calls?: ToolCall[] | undefined;
+  retryAfterSeconds?: number | undefined;
+  message?: string | undefined;
 };
 
 type Options = { id?: string; script?: SimulatedStep[] };
