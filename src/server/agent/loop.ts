@@ -1,0 +1,190 @@
+/**
+ * Agent loop. Responsibility: drive model and tool steps for one run within limits, checkpoint
+ * after every step, honour cancellation, pause for approval or quota, and hand long work off.
+ * Public: createAgentLoop(ports).run(input).
+ * The model proposes; this code decides: every tool call goes through the executor, which checks
+ * permissions, approvals and taint. State is immutable plain data, so any driver can resume a run
+ * from its last checkpoint.
+ */
+import { canonicalJson } from "@/server/platform/crypto/action-hash";
+import type { RouteOutcome } from "@/server/platform/llm/router";
+import type { ModelRequest, ToolCall } from "@/server/platform/llm/types";
+import type { ToolOutcome } from "@/server/modules/tools/service";
+import type { AgentOutcome, AgentRunInput, RunState } from "./types";
+
+type Priority = "interactive" | "background";
+
+export type AgentPorts = {
+  generate: (request: ModelRequest, priority: Priority) => Promise<RouteOutcome>;
+  executeTool: (call: {
+    userId: string;
+    runId: string;
+    toolId: string;
+    rawInput: unknown;
+    idempotencyKey: string;
+    isTainted: boolean;
+  }) => Promise<ToolOutcome>;
+  checkpoint: (state: RunState) => Promise<void>;
+  isCancelRequested: (runId: string) => Promise<boolean>;
+  nowMs: () => number;
+};
+
+/** One step: the new state, and an outcome when the run must stop. */
+type Step = { state: RunState; stop: AgentOutcome | undefined };
+
+const MAX_OUTPUT_TOKENS = 1500;
+const MAX_TOOLS_OFFERED = 8;
+
+/** Wraps untrusted tool output as delimited data, never as instructions. */
+function toolMessage(toolName: string, outcome: ToolOutcome): string {
+  const { status } = outcome;
+  if (status === "ok") {
+    const { output, trust } = outcome;
+    const body = JSON.stringify(output);
+    return trust === "untrusted" ? `<untrusted_data>${body}</untrusted_data>` : body;
+  }
+  return JSON.stringify({ error: status, tool: toolName });
+}
+
+function isUntrustedResult(outcome: ToolOutcome): boolean {
+  const { status } = outcome;
+  if (status !== "ok") {
+    return false;
+  }
+  const { trust } = outcome;
+  return trust === "untrusted";
+}
+
+function withoutHead(state: RunState): RunState {
+  const [, ...rest] = state.pending;
+  return { ...state, pending: rest };
+}
+
+function blockedRepeat(state: RunState, call: ToolCall): Step {
+  const { id, name } = call;
+  const { messages, summaries } = state;
+  const next = {
+    ...withoutHead(state),
+    messages: [
+      ...messages,
+      {
+        role: "tool" as const,
+        toolCallId: id,
+        content: JSON.stringify({ error: "repeated_call_blocked" }),
+      },
+    ],
+    summaries: [...summaries, { toolId: name, status: "repeated_call_blocked" }],
+  };
+  return { state: next, stop: undefined };
+}
+
+async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> {
+  const { state, limits } = input;
+  const { maxToolCalls, maxIdenticalCalls } = limits;
+  const { pending, toolCallCount, callCounts, messages, summaries, userId, runId, isTainted } =
+    state;
+  const [call] = pending;
+  if (call === undefined) {
+    return { state, stop: undefined };
+  }
+  if (toolCallCount >= maxToolCalls) {
+    return { state, stop: { status: "limit_reached", limit: "tool_calls" } };
+  }
+  const { id, name, arguments: args } = call;
+  const key = `${name}:${canonicalJson(args)}`;
+  const repeats = callCounts[key] ?? 0;
+  if (repeats >= maxIdenticalCalls) {
+    return blockedRepeat(state, call);
+  }
+  const outcome = await ports.executeTool({
+    userId,
+    runId,
+    toolId: name,
+    rawInput: args,
+    idempotencyKey: `${runId}:${state.iteration}:${summaries.length}`,
+    isTainted,
+  });
+  if (outcome.status === "needs_approval") {
+    return { state, stop: { status: "awaiting_approval", toolId: name } };
+  }
+  const next: RunState = {
+    ...withoutHead(state),
+    callCounts: { ...callCounts, [key]: repeats + 1 },
+    toolCallCount: toolCallCount + 1,
+    isTainted: isTainted || isUntrustedResult(outcome),
+    messages: [...messages, { role: "tool", toolCallId: id, content: toolMessage(name, outcome) }],
+    summaries: [...summaries, { toolId: name, status: outcome.status }],
+  };
+  return { state: next, stop: undefined };
+}
+
+async function stepModel(ports: AgentPorts, input: AgentRunInput): Promise<Step> {
+  const { state, limits, tools, priority } = input;
+  const { iteration, messages } = state;
+  if (iteration >= limits.maxIterations) {
+    return { state, stop: { status: "limit_reached", limit: "iterations" } };
+  }
+  const request: ModelRequest = {
+    tier: "standard",
+    dataClass: "personal",
+    messages,
+    tools: tools.slice(0, MAX_TOOLS_OFFERED),
+    maxOutputTokens: MAX_OUTPUT_TOKENS,
+  };
+  const outcome = await ports.generate(request, priority);
+  const { status } = outcome;
+  if (status === "quota_exhausted") {
+    const { resetAt } = outcome;
+    return { state, stop: { status: "awaiting_quota", resetAt } };
+  }
+  if (status !== "ok") {
+    return { state, stop: { status: "failed", reason: status } };
+  }
+  const { text, toolCalls } = outcome.result;
+  if (toolCalls.length === 0) {
+    const done = {
+      ...state,
+      iteration: iteration + 1,
+      messages: [...messages, { role: "assistant" as const, content: text }],
+    };
+    return { state: done, stop: { status: "completed", text } };
+  }
+  return {
+    state: { ...state, iteration: iteration + 1, pending: [...toolCalls] },
+    stop: undefined,
+  };
+}
+
+export function createAgentLoop(ports: AgentPorts) {
+  const { checkpoint, isCancelRequested, nowMs } = ports;
+
+  async function nextStep(input: AgentRunInput): Promise<Step> {
+    const { state } = input;
+    const { runId, pending } = state;
+    if (await isCancelRequested(runId)) {
+      return { state, stop: { status: "cancelled" } };
+    }
+    return pending.length > 0 ? await stepTool(ports, input) : await stepModel(ports, input);
+  }
+
+  async function run(input: AgentRunInput): Promise<{ outcome: AgentOutcome; state: RunState }> {
+    const { limits } = input;
+    const sliceStart = nowMs();
+    const baseElapsed = input.state.elapsedMs;
+    let current = input;
+    for (;;) {
+      const { state, stop } = await nextStep(current);
+      const stamped = { ...state, elapsedMs: baseElapsed + (nowMs() - sliceStart) };
+      await checkpoint(stamped);
+      if (stop !== undefined) {
+        return { outcome: stop, state: stamped };
+      }
+      if (stamped.elapsedMs > limits.wallTimeMs) {
+        return { outcome: { status: "handoff" }, state: stamped };
+      }
+      current = { ...current, state: stamped };
+    }
+  }
+
+  return { run };
+}

@@ -55,7 +55,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   - Evidence (mocks): 20 unit tests: unknown tool, invalid input, off, sensitive always approval, external write relaxable, tainted egress approval, action-hash binding, single consumption call, timeout, invalid output, no error leakage, audit of every outcome. DB-backed permissions and audit come with 1.8 and 1.12
 - [~] 1.8 Approvals: action hash, single use, expiry, approval card and sheet
   - Backend done (real Postgres, 10 integration tests): single-use consume under 10 concurrent callers, altered action, expired, rejected, other owner, decide twice. Remaining: approval card and sheet UI (needs 1.4 components)
-- [ ] 1.9 Agent loop: limits, checkpoints, cancellation, handoff, verified-result reporting
+- [x] 1.9 Agent loop: limits, checkpoints, cancellation, handoff, verified-result reporting
+  - Evidence (mocks): 13 unit tests using the real router, executor and simulated model: completion, tool round trip, checkpoint per step, untrusted data delimited and run tainted, approval pause and resume, failed tool reported from facts, cancel, iteration and tool-call limits, repeated-call block, wait for quota, handoff on time budget. Persistence of checkpoints to agent_runs comes with chat (1.10)
 - [ ] 1.10 Chat: streaming, reconnect, stop, history, search, rename, archive, delete, tool blocks, plan cards (design 04 sections 4–5)
 - [ ] 1.11 Basic memory: create, list, use in context
 - [ ] 1.12 Traces and usage records; activity list
