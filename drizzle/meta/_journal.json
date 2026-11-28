@@ -2,6 +2,26 @@
   "version": "7",
   "dialect": "postgresql",
   "entries": [
-    { "idx": 0, "version": "7", "when": 1795900000000, "tag": "0000_enable_extensions", "breakpoints": true }
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1764000000000,
+      "tag": "0000_enable_extensions",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795898220358,
+      "tag": "0001_core_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795898229513,
+      "tag": "0002_row_level_security",
+      "breakpoints": true
+    }
   ]
 }

@@ -1,0 +1,167 @@
+/** Agent runs, steps, tools, executions and approvals (architecture 03 and 04). */
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  customType,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { users } from "./access";
+import { createdAt, oneOf, ownerId, primaryKey, updatedAt } from "./common";
+import { conversations } from "./conversations";
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+
+export const RUN_STATUSES = [
+  "queued",
+  "running",
+  "awaiting_approval",
+  "awaiting_quota",
+  "completed",
+  "failed",
+  "cancelled",
+] as const;
+export const RUN_DRIVERS = ["stream", "workflow"] as const;
+
+export const agentRuns = pgTable(
+  "agent_runs",
+  {
+    id: primaryKey(),
+    userId: ownerId().references(() => users.id, { onDelete: "cascade" }),
+    conversationId: uuid("conversation_id").references(() => conversations.id, {
+      onDelete: "set null",
+    }),
+    parentRunId: uuid("parent_run_id"),
+    status: text("status").notNull().default("queued"),
+    driver: text("driver").notNull().default("stream"),
+    isTainted: boolean("is_tainted").notNull().default(false),
+    limits: jsonb("limits")
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    counters: jsonb("counters")
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    promptVersion: text("prompt_version"),
+    isCancelRequested: boolean("cancel_requested").notNull().default(false),
+    errorCode: text("error_code"),
+    version: integer("version").notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  ({ userId, createdAt }) => [
+    index("agent_runs_user_created").on(userId, createdAt),
+    check("agent_runs_status_check", oneOf("status", RUN_STATUSES)),
+    check("agent_runs_driver_check", oneOf("driver", RUN_DRIVERS)),
+  ],
+);
+
+export const agentSteps = pgTable(
+  "agent_steps",
+  {
+    id: primaryKey(),
+    userId: ownerId().references(() => users.id, { onDelete: "cascade" }),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => agentRuns.id, { onDelete: "cascade" }),
+    sequence: integer("sequence").notNull(),
+    kind: text("kind").notNull(),
+    provider: text("provider"),
+    model: text("model"),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    latencyMs: integer("latency_ms"),
+    status: text("status").notNull(),
+    content: jsonb("content"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  ({ runId, sequence }) => [
+    unique("agent_steps_run_sequence").on(runId, sequence),
+    check("agent_steps_kind_check", oneOf("kind", ["model", "tool", "plan", "summary"])),
+    check("agent_steps_status_check", oneOf("status", ["ok", "error", "skipped"])),
+  ],
+);
+
+export const TOOL_PERMISSION_MODES = ["off", "ask", "allow"] as const;
+
+/** Per-owner permission for each tool; the tool definitions themselves live in code. */
+export const toolPermissions = pgTable(
+  "tool_permissions",
+  {
+    id: primaryKey(),
+    userId: ownerId().references(() => users.id, { onDelete: "cascade" }),
+    toolId: text("tool_id").notNull(),
+    mode: text("mode").notNull().default("ask"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  ({ userId, toolId }) => [
+    unique("tool_permissions_user_tool").on(userId, toolId),
+    check("tool_permissions_mode_check", oneOf("mode", TOOL_PERMISSION_MODES)),
+  ],
+);
+
+export const toolExecutions = pgTable(
+  "tool_executions",
+  {
+    id: primaryKey(),
+    userId: ownerId().references(() => users.id, { onDelete: "cascade" }),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => agentRuns.id, { onDelete: "cascade" }),
+    toolId: text("tool_id").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    inputHash: bytea("input_hash").notNull(),
+    status: text("status").notNull().default("started"),
+    result: jsonb("result"),
+    errorCategory: text("error_category"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  ({ userId, toolId, idempotencyKey }) => [
+    unique("tool_executions_user_tool_key").on(userId, toolId, idempotencyKey),
+    check("tool_executions_status_check", oneOf("status", ["started", "succeeded", "failed"])),
+  ],
+);
+
+export const APPROVAL_STATUSES = [
+  "pending",
+  "approved",
+  "rejected",
+  "expired",
+  "consumed",
+] as const;
+
+export const approvalRequests = pgTable(
+  "approval_requests",
+  {
+    id: primaryKey(),
+    userId: ownerId().references(() => users.id, { onDelete: "cascade" }),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => agentRuns.id, { onDelete: "cascade" }),
+    toolId: text("tool_id").notNull(),
+    target: text("target").notNull(),
+    input: jsonb("input").notNull(),
+    /** SHA-256 of tool, version and canonical input; consumption must match it exactly. */
+    actionHash: bytea("action_hash").notNull(),
+    risk: text("risk").notNull(),
+    status: text("status").notNull().default("pending"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  ({ userId, status }) => [
+    index("approval_requests_user_status").on(userId, status),
+    check("approval_requests_status_check", oneOf("status", APPROVAL_STATUSES)),
+  ],
+);

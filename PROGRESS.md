@@ -42,12 +42,13 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 
 ## Phase 1: Core
 
-- [ ] 1.1 Schema: users, sessions, profile, settings, conversations, messages, agent runs and steps, tools, approvals, audit, idempotency, quota ledger; row-level security
+- [x] 1.1 Schema: users, sessions, profile, settings, conversations, messages, agent runs and steps, tools, approvals, audit, idempotency, quota ledger; row-level security
+  - Evidence (live, real Postgres): migrations 0001 schema and 0002 row-level security apply to a fresh database; 13 integration tests cover two-owner isolation, forged writes, no-owner-set, append-only audit, constraints, cascade. Note: the session lookup by token (before an owner is known) is designed in 1.2
 - [ ] 1.2 Authentication: GitHub sign-in, allowlist, sessions, revoke, passkeys; test-only sign-in for automated tests (disabled in production)
 - [ ] 1.3 App shell: sidebar, top bar, mobile bottom bar, command palette, quick capture, theme, shortcuts (design 03)
 - [ ] 1.4 Shared components from design 02 with all states
 - [~] 1.5 API foundations: error format, request IDs, idempotency keys, rate limits, cursor pagination, structured logs
-  - Done (live, 21 unit tests): error format, request IDs, cursor pagination, redacting JSON logger, route wrapper used by the health route. Remaining: idempotency keys and rate limits (need the tables from 1.1)
+  - Done (live, 21 unit tests): error format, request IDs, cursor pagination, redacting JSON logger, route wrapper used by the health route. Remaining: idempotency-key and rate-limit logic on the tables from 1.1
 - [ ] 1.6 Model router and quota ledger with data classes and fallbacks
 - [ ] 1.7 Tool registry and executor with permissions, risk levels, taint rules
 - [ ] 1.8 Approvals: action hash, single use, expiry, approval card and sheet
