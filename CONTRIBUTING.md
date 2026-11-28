@@ -37,7 +37,8 @@ compromised. It must be rotated; deleting it from the latest commit is not enoug
 
 Every screen, component and button follows `docs/design/`. Use only design tokens; meet the
 binding rules in `docs/design/00-principles.md`; a screen is done only when it passes the UI review
-checklist there. New components are added to `docs/design/02-components.md` before use.
+checklist there. Mobile and desktop are equally first-class: every screen must look excellent on
+both (`docs/design/06-mobile-and-desktop.md`). New components are added to `docs/design/02-components.md` before use.
 
 ## Authorship
 

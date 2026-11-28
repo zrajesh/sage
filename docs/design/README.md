@@ -10,6 +10,7 @@ The rules every screen, component and button follows. Version 0.1, 2026-11-29.
 | [03 App shell](03-app-shell.md) | Sidebar, top bar, mobile bar, global overlays |
 | [04 Screens](04-screens.md) | Every page: layout, content, every action, every state |
 | [05 Patterns and writing](05-patterns.md) | Data states, forms, feedback, confirmation, copy, accessibility |
+| [06 Mobile and desktop](06-mobile-and-desktop.md) | Equal-quality rules, target devices, per-device tuning, every screen on both, verification |
 
 **Status of these rules:** binding for the build. A screen is not done until it passes the
 [review checklist](00-principles.md#4-ui-review-checklist).

@@ -15,6 +15,7 @@
 | Web performance | LCP 2.5 s, INP 200 ms, CLS 0.1; app routes 170 KB or less of first-load JavaScript | Throttled mid-range mobile lab test; field data after deployment |
 | Accessibility | WCAG 2.2 AA for all main flows | Automated checks and keyboard pass |
 | Browsers | Current Chrome, Safari, Firefox, Edge; iOS and Android | Playwright matrix and manual spot check |
+| Mobile and desktop | Equal quality on phones (360 px and up) and desktops (up to 2560 px) | Screenshot and overflow tests at every target width; real devices after deployment |
 | Maintainability | Module boundaries enforced by lint | CI |
 | Extensibility | A new tool needs no change to the agent loop | Review |
 | Recovery | Restore from backup rehearsed | Restore test |
@@ -26,7 +27,8 @@
 2. Loading, data, empty, error and refreshing states work.
 3. The screen matches its spec in the [design system](../design/04-screens.md) and passes the
    [UI review checklist](../design/00-principles.md#4-ui-review-checklist) in light and dark themes at
-   mobile and desktop widths.
+   every phone, tablet and desktop width listed in the design system. Mobile quality must equal
+   desktop quality.
 4. Tests are in the same change; permission and mutation paths are fully covered.
 5. Authorization is tested with a second user's records.
 6. No lint, type, test or secret-scan failure.

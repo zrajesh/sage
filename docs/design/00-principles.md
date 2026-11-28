@@ -36,7 +36,9 @@ These are requirements. Breaking one needs a written reason in the pull request.
 3. Everything sits on the 4 px grid.
 4. Text content is never wider than 720 px (chat, documents, reports). Tables and boards may use the
    full width.
-5. Every screen works from 360 px wide to 1920 px. No horizontal page scroll.
+5. **Mobile and desktop are equally first-class.** Every screen is designed for both and must look
+   excellent on both, following [06 Mobile and desktop](06-mobile-and-desktop.md). Works from 320 px
+   to 2560 px with no horizontal page scroll.
 
 **Hierarchy**
 6. At most **one primary button per region** (page header, dialog, card, form).
@@ -77,7 +79,8 @@ New components are added to [02 Components](02-components.md) before use.
 
 ## 4. UI review checklist
 
-Run on every screen at 375 px and 1440 px, light and dark, with synthetic data.
+Run on every screen at every width in [06 Mobile and desktop](06-mobile-and-desktop.md#2-target-devices-and-widths),
+light and dark, with synthetic data.
 
 | # | Check |
 |---|---|
@@ -93,5 +96,7 @@ Run on every screen at 375 px and 1440 px, light and dark, with synthetic data.
 | 10 | No layout shift when data loads (skeletons match final size) |
 | 11 | Text follows writing rules |
 | 12 | Automated accessibility scan passes with no violations |
+| 13 | Mobile layout matches its row in [06 section 5](06-mobile-and-desktop.md#5-every-screen-both-form-factors); thumb-reachable primary action; keyboard never covers inputs |
+| 14 | Both review questions answered yes: excellent as a phone screenshot and as a large-desktop screenshot |
 
 Screenshots made for review use synthetic data, stay local, and are never committed.
