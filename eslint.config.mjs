@@ -166,6 +166,8 @@ export default tseslint.config(
   {
     files: ["tests/**", "**/*.test.ts", "**/*.test.tsx"],
     rules: {
+      // Tests may talk to the disposable database directly.
+      ...restrict([]),
       "max-lines-per-function": "off",
       "@typescript-eslint/no-unsafe-type-assertion": "off",
     },

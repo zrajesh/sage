@@ -23,7 +23,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   - Evidence (live): build and typecheck pass; production server answers /api/v1/health and renders the home route
 - [x] 0.2 Tooling: ESLint at error (including vendored frontend-axiom rule), Prettier, size and complexity limits, module boundary rules
   - Evidence (live): lint passes clean; negative probes confirmed boundary, enum, params, any-cast and destructuring rules fire
-- [ ] 0.3 Test setup: Vitest, MSW, Playwright (desktop and mobile projects), axe checks, Postgres for tests
+- [x] 0.3 Test setup: Vitest, MSW, Playwright (desktop and mobile projects), axe checks, Postgres for tests
+  - Evidence (live): unit (MSW), integration (real Postgres with pgvector), end to end on desktop and mobile with axe all pass; Docker cannot start containers in the cloud environment, so tests use the local Postgres service (see ADR)
 - [ ] 0.4 Local database: Postgres with pgvector in Docker; Drizzle config; first empty migration
 - [ ] 0.5 Config module: validated environment, `.env.example` with names only, provider switches (real when key present, simulated otherwise)
 - [ ] 0.6 CI: lint, types, tests, build, bundle budget, end to end, secret scan, dependency audit; actions pinned

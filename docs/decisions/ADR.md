@@ -77,3 +77,11 @@ release 1 and fits free limits.
 ## ADR-010: Trust tiers instead of confidence scores (Accepted 2026-11-29)
 
 Memory ranks by where a fact came from. A model's own confidence number is not reliable.
+
+## ADR-011: Local Postgres service for tests when containers are unavailable (Accepted 2026-11-28)
+
+Context: the cloud build environment runs a Docker daemon but cannot start containers.
+Decision: tests read `TEST_DATABASE_URL` and work against any Postgres 16 or newer with pgvector.
+Docker Compose remains the documented local setup; the cloud build uses the system Postgres service
+with the `postgresql-16-pgvector` package and a passwordless local role.
+Consequence: no change to test code; only the way the database is provided differs.
