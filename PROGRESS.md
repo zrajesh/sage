@@ -44,7 +44,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 
 - [x] 1.1 Schema: users, sessions, profile, settings, conversations, messages, agent runs and steps, tools, approvals, audit, idempotency, quota ledger; row-level security
   - Evidence (live, real Postgres): migrations 0001 schema and 0002 row-level security apply to a fresh database; 13 integration tests cover two-owner isolation, forged writes, no-owner-set, append-only audit, constraints, cascade. Note: the session lookup by token (before an owner is known) is designed in 1.2
-- [ ] 1.2 Authentication: GitHub sign-in, allowlist, sessions, revoke, passkeys; test-only sign-in for automated tests (disabled in production)
+- [~] 1.2 Authentication: GitHub sign-in, allowlist, sessions, revoke, passkeys; test-only sign-in for automated tests (disabled in production)
+  - Service layer done (real Postgres, 10 integration tests): allowlist sign-in creates the owner once, hashed tokens, absolute and idle expiry, revoke one or all others, foreign revoke is 404, non-allowlisted identity creates nothing. Remaining: GitHub OAuth routes and sign-in page, cookies and origin checks, passkeys, test-only sign-in route
 - [ ] 1.3 App shell: sidebar, top bar, mobile bottom bar, command palette, quick capture, theme, shortcuts (design 03)
 - [ ] 1.4 Shared components from design 02 with all states
 - [x] 1.5 API foundations: error format, request IDs, idempotency keys, rate limits, cursor pagination, structured logs
