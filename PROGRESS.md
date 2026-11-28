@@ -29,7 +29,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   - Evidence (live): migration applies twice to a real Postgres with pgvector (integration test); compose file provided, not run in cloud (see ADR-011)
 - [x] 0.5 Config module: validated environment, `.env.example` with names only, provider switches (real when key present, simulated otherwise)
   - Evidence (mocks): 9 unit tests cover simulated default, real switch, production secret checks, error messages never echo values
-- [ ] 0.6 CI: lint, types, tests, build, bundle budget, end to end, secret scan, dependency audit; actions pinned
+- [x] 0.6 CI: lint, types, tests, build, bundle budget, end to end, secret scan, dependency audit; actions pinned
+  - Evidence (deploy): every CI step run locally and green (bundle 170 KB gzip of 350, audit clean); workflow itself runs only on GitHub, actions pinned to commit SHAs
 - [ ] 0.7 Design tokens and fonts from docs/design/01; contrast test for every pairing in both themes
 - [ ] 0.8 Logo mark and app icons (original, modern, works at 16 px and in both themes)
 - [ ] 0.9 Spike results: workflows locally (sleep, hook, cancel, resume), library compatibility, cloud environment database and browser; written to docs/decisions
