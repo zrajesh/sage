@@ -1,8 +1,8 @@
 # Build progress
 
 Status: IN PROGRESS
-Lock: 2026-11-28T20:16Z
-Last run: none
+Lock: none
+Last run: 2026-11-28 20:52Z
 
 Status values: `IN PROGRESS`, `WAITING` (only blocked items remain), `DONE` (everything verified).
 A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the owner.
@@ -156,3 +156,4 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 
 | Date (UTC) | Tasks | Result |
 | ---------- | ----- | ------ |
+| 2026-11-28 | 0.1-0.10 (phase 0 complete, audited), 1.1, 1.5, 1.6, 1.7, 1.9, 1.13 done; 1.2, 1.8, 1.12 backend done | IN PROGRESS: all checks green (lint, types, 185 unit, 50 integration, workflow, e2e desktop and mobile, eval 100%). Next: 1.4 components, 1.3 shell, sign-in routes, chat |
