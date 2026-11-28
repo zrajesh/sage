@@ -1,5 +1,8 @@
 # Architecture 05: Frontend
 
+Visual design, components and every screen are specified in the [design system](../design/README.md),
+which is binding.
+
 ## 1. Technology
 
 Next.js App Router, React, TypeScript, Tailwind CSS 4, shadcn/ui, TanStack Query (server state),

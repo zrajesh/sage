@@ -28,6 +28,12 @@ owner what needs attention.
 | [Reliability](architecture/07-reliability.md) | Workflows, failure handling, quotas, observability, backups |
 | [Deployment and tools](architecture/08-deployment-tools.md) | Services, free limits, environments, CI/CD, accounts to create |
 
+## UI design
+
+| Document | Contents |
+|---|---|
+| [Design system](design/README.md) | Visual direction, binding UI rules, tokens, components, app shell, every screen, patterns |
+
 ## Decisions and delivery
 
 | Document | Contents |

@@ -33,6 +33,12 @@ compromised. It must be rotated; deleting it from the latest commit is not enoug
 
 **Test data:** synthetic only.
 
+## User interface
+
+Every screen, component and button follows `docs/design/`. Use only design tokens; meet the
+binding rules in `docs/design/00-principles.md`; a screen is done only when it passes the UI review
+checklist there. New components are added to `docs/design/02-components.md` before use.
+
 ## Authorship
 
 The repository is authored by its owner. Commits, pull requests, issues, code, comments and

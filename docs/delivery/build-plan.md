@@ -40,7 +40,7 @@ For each task in the progress file:
 2. Write contract and tests.
 3. Implement.
 4. Run lint, types, tests.
-5. Run the app and verify in the browser.
+5. Run the app and verify in the browser, including the UI review checklist from the design system.
 6. Review the change for security.
 7. Scan for secrets, commit, push, update progress.
 

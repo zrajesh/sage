@@ -24,11 +24,14 @@
 
 1. Acceptance checks pass in the running app, driven through a browser.
 2. Loading, data, empty, error and refreshing states work.
-3. Tests are in the same change; permission and mutation paths are fully covered.
-4. Authorization is tested with a second user's records.
-5. No lint, type, test or secret-scan failure.
-6. Documentation and progress file updated.
-7. Anything tested only with mocks is listed as such.
+3. The screen matches its spec in the [design system](../design/04-screens.md) and passes the
+   [UI review checklist](../design/00-principles.md#4-ui-review-checklist) in light and dark themes at
+   mobile and desktop widths.
+4. Tests are in the same change; permission and mutation paths are fully covered.
+5. Authorization is tested with a second user's records.
+6. No lint, type, test or secret-scan failure.
+7. Documentation and progress file updated.
+8. Anything tested only with mocks is listed as such.
 
 ## 3. Release checklist and traceability
 
