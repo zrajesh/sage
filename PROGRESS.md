@@ -141,7 +141,7 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 
 ## Decisions made during the build
 
-None yet.
+- Phase 0 audit (independent review) fixed: production never falls back to simulated providers and requires https; lint plugin presets forced to error; test database guard; gitleaks image pinned; unused dependencies removed; minimatch advisory overridden. Deferred: security headers and nonce CSP (task 1.3/1.5, ADR-008), relative-import boundary patterns and coverage thresholds (phase 1 review).
 
 ## Run log
 

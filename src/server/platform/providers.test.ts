@@ -11,6 +11,18 @@ describe("createProviders", () => {
     expect(email.id).toBe("simulated-email");
   });
 
+  it("refuses to serve simulated providers in production", () => {
+    const config = loadConfig({
+      NODE_ENV: "production",
+      APP_URL: "https://sage.example.test",
+      DATABASE_URL: "postgres://db.invalid/sage",
+      AUTH_SECRET: "x".repeat(40),
+      ENCRYPTION_KEY: "y".repeat(40),
+      ALLOWED_GITHUB_ID: "1",
+    });
+    expect(() => createProviders(config)).toThrow(ProviderNotConfiguredError);
+  });
+
   it("fails fast when a provider is switched to real before its adapter exists", () => {
     const config = loadConfig({ TAVILY_API_KEY: "k" });
     expect(() => createProviders(config)).toThrow(ProviderNotConfiguredError);

@@ -43,7 +43,7 @@ done
 if command -v gitleaks >/dev/null 2>&1; then
   gitleaks git . --no-banner --redact >/dev/null || fail "secret scan found a leak"
 elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-  docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:latest git /repo --no-banner --redact >/dev/null \
+  docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 git /repo --no-banner --redact >/dev/null \
     || fail "secret scan found a leak or could not run"
 else
   fail "no secret scanner available (install gitleaks or start Docker)"

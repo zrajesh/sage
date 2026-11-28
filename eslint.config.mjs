@@ -50,6 +50,9 @@ const VENDOR_SDKS = [
   "pg",
 ];
 
+// Plugin presets ship many rules at "warn"; every rule here runs at "error".
+const asErrors = (rules) => Object.fromEntries(Object.keys(rules).map((name) => [name, "error"]));
+
 const restrict = (patterns) => ({
   "no-restricted-imports": ["error", { patterns }],
 });
@@ -90,10 +93,10 @@ export default tseslint.config(
       "frontend-axiom": { rules: { "no-repeated-property-access": noRepeatedPropertyAccess } },
     },
     rules: {
-      ...reactHooks.configs.recommended.rules,
-      ...jsxA11y.flatConfigs.recommended.rules,
-      ...nextPlugin.configs.recommended.rules,
-      ...nextPlugin.configs["core-web-vitals"].rules,
+      ...asErrors(reactHooks.configs.recommended.rules),
+      ...asErrors(jsxA11y.flatConfigs.recommended.rules),
+      ...asErrors(nextPlugin.configs.recommended.rules),
+      ...asErrors(nextPlugin.configs["core-web-vitals"].rules),
       "frontend-axiom/no-repeated-property-access": "error",
       "@typescript-eslint/no-explicit-any": "error",
       "@typescript-eslint/no-non-null-assertion": "error",
@@ -171,8 +174,6 @@ export default tseslint.config(
     rules: {
       // Tests may talk to the disposable database directly.
       ...restrict([]),
-      "max-lines-per-function": "off",
-      "@typescript-eslint/no-unsafe-type-assertion": "off",
     },
   },
   prettier,

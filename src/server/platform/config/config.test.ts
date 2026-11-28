@@ -4,6 +4,7 @@ import { ConfigError, loadConfig } from "./config";
 const SECRET = "x".repeat(40);
 const production = {
   NODE_ENV: "production",
+  APP_URL: "https://sage.example.test",
   DATABASE_URL: "postgres://db.invalid/sage",
   AUTH_SECRET: SECRET,
   ENCRYPTION_KEY: SECRET,
@@ -38,11 +39,19 @@ describe("loadConfig", () => {
   });
 
   it("refuses to start in production without core secrets", () => {
-    expect(() => loadConfig({ NODE_ENV: "production" })).toThrow(/AUTH_SECRET/);
+    expect(() =>
+      loadConfig({ NODE_ENV: "production", APP_URL: "https://sage.example.test" }),
+    ).toThrow(/AUTH_SECRET/);
   });
 
   it("refuses short secrets in production", () => {
     expect(() => loadConfig({ ...production, AUTH_SECRET: "short" })).toThrow(/shorter/);
+  });
+
+  it("requires https for the application URL in production", () => {
+    expect(() => loadConfig({ ...production, APP_URL: "http://sage.example.test" })).toThrow(
+      /https/,
+    );
   });
 
   it("accepts a complete production configuration", () => {

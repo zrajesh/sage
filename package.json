@@ -46,14 +46,11 @@
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "^5.1.2",
     "@workflow/vitest": "^5.0.15",
-    "dotenv": "^18.0.10",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.9",
-    "eslint-plugin-boundaries": "^7.4.5",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "jiti": "^2.7.0",
     "msw": "^3.0.8",
     "pg": "^8.23.1",
     "prettier": "^3.10.1",
@@ -68,7 +65,8 @@
     "overrides": {
       "playwright-core": "1.63.0",
       "playwright": "1.63.0",
-      "zod": "4.6.7"
+      "zod": "4.6.7",
+      "minimatch": ">=11.0.1"
     }
   }
 }

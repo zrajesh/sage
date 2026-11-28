@@ -136,6 +136,9 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
   const { ALLOWED_GITHUB_ID, ENABLE_TEST_SIGN_IN } = env;
   const isProduction = NODE_ENV === "production";
   if (isProduction) {
+    if (!APP_URL.startsWith("https://")) {
+      throw new ConfigError("Production APP_URL must use https");
+    }
     const problems = missingProductionSecrets(env);
     if (problems.length > 0) {
       throw new ConfigError(`Production configuration incomplete: ${problems.join(", ")}`);

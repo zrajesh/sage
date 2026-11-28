@@ -5,7 +5,7 @@
  * provider switched to "real" fails fast with ProviderNotConfiguredError instead of silently
  * simulating, so a production misconfiguration cannot go unnoticed.
  */
-import type { Config } from "./config/config";
+import type { Config, ProviderMode } from "./config/config";
 import { createSimulatedEmail } from "./email/simulated-email";
 import type { EmailProvider } from "./email/types";
 import { createSimulatedEmbeddings } from "./embeddings/simulated-embeddings";
@@ -29,23 +29,30 @@ export type Providers = {
   google: GoogleProvider;
 };
 
-function unlessReal<T>(mode: "real" | "simulated", name: string, simulated: () => T): T {
-  if (mode === "real") {
+/** Real adapters are not built yet, and production must never silently serve simulated data. */
+function pick<T>(
+  config: Pick<Config, "environment">,
+  target: { mode: ProviderMode; name: string },
+  simulated: () => T,
+): T {
+  const { mode, name } = target;
+  if (mode === "real" || config.environment === "production") {
     throw new ProviderNotConfiguredError(name);
   }
   return simulated();
 }
 
-export function createProviders({ providers }: Pick<Config, "providers">): Providers {
+export function createProviders(config: Pick<Config, "providers" | "environment">): Providers {
+  const { providers } = config;
   const { groq, cloudflare, search, email, github, google } = providers;
   // The model and embedding routes run on whichever of Groq or Cloudflare is configured.
   const modelMode = groq === "real" || cloudflare === "real" ? "real" : "simulated";
   return {
-    model: unlessReal(modelMode, "model", () => createSimulatedModel()),
-    embeddings: unlessReal(cloudflare, "embeddings", createSimulatedEmbeddings),
-    search: unlessReal(search, "search", () => createSimulatedSearch()),
-    email: unlessReal(email, "email", createSimulatedEmail),
-    github: unlessReal(github, "github", createSimulatedGithub),
-    google: unlessReal(google, "google", createSimulatedGoogle),
+    model: pick(config, { mode: modelMode, name: "model" }, () => createSimulatedModel()),
+    embeddings: pick(config, { mode: cloudflare, name: "embeddings" }, createSimulatedEmbeddings),
+    search: pick(config, { mode: search, name: "search" }, () => createSimulatedSearch()),
+    email: pick(config, { mode: email, name: "email" }, createSimulatedEmail),
+    github: pick(config, { mode: github, name: "github" }, createSimulatedGithub),
+    google: pick(config, { mode: google, name: "google" }, createSimulatedGoogle),
   };
 }
