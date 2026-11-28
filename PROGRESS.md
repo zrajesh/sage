@@ -1,0 +1,136 @@
+# Build progress
+
+Status: IN PROGRESS
+Lock: none
+Last run: none
+
+Status values: `IN PROGRESS`, `WAITING` (only blocked items remain), `DONE` (everything verified).
+A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the owner.
+
+## How to work this file
+
+- Take the first unchecked task whose dependencies are done. Mark it `[~]` while working.
+- A task is checked `[x]` only when its definition of done is met (docs/prd/04-quality-acceptance.md),
+  with one line of evidence: tests run, live check performed, commit.
+- Each finished feature is pushed to `main` right away. Unfinished work goes to the `build` branch.
+- Evidence labels: **live** (run and checked in the app), **mocks** (simulated external service),
+  **deploy** (can only be checked after deployment).
+- Blockers go to the Blockers section; continue with independent tasks.
+
+## Phase 0: Foundation
+
+- [ ] 0.1 Project skeleton: Next.js, TypeScript strict, pnpm, folder layout from architecture 01
+- [ ] 0.2 Tooling: ESLint at error (including vendored frontend-axiom rule), Prettier, size and complexity limits, module boundary rules
+- [ ] 0.3 Test setup: Vitest, MSW, Playwright (desktop and mobile projects), axe checks, Postgres for tests
+- [ ] 0.4 Local database: Postgres with pgvector in Docker; Drizzle config; first empty migration
+- [ ] 0.5 Config module: validated environment, `.env.example` with names only, provider switches (real when key present, simulated otherwise)
+- [ ] 0.6 CI: lint, types, tests, build, bundle budget, end to end, secret scan, dependency audit; actions pinned
+- [ ] 0.7 Design tokens and fonts from docs/design/01; contrast test for every pairing in both themes
+- [ ] 0.8 Logo mark and app icons (original, modern, works at 16 px and in both themes)
+- [ ] 0.9 Spike results: workflows locally (sleep, hook, cancel, resume), library compatibility, cloud environment database and browser; written to docs/decisions
+- [ ] 0.10 Simulated providers: model (streaming, tool calls, rate limits), embeddings, search, email, GitHub, Google
+
+## Phase 1: Core
+
+- [ ] 1.1 Schema: users, sessions, profile, settings, conversations, messages, agent runs and steps, tools, approvals, audit, idempotency, quota ledger; row-level security
+- [ ] 1.2 Authentication: GitHub sign-in, allowlist, sessions, revoke, passkeys; test-only sign-in for automated tests (disabled in production)
+- [ ] 1.3 App shell: sidebar, top bar, mobile bottom bar, command palette, quick capture, theme, shortcuts (design 03)
+- [ ] 1.4 Shared components from design 02 with all states
+- [ ] 1.5 API foundations: error format, request IDs, idempotency keys, rate limits, cursor pagination, structured logs
+- [ ] 1.6 Model router and quota ledger with data classes and fallbacks
+- [ ] 1.7 Tool registry and executor with permissions, risk levels, taint rules
+- [ ] 1.8 Approvals: action hash, single use, expiry, approval card and sheet
+- [ ] 1.9 Agent loop: limits, checkpoints, cancellation, handoff, verified-result reporting
+- [ ] 1.10 Chat: streaming, reconnect, stop, history, search, rename, archive, delete, tool blocks, plan cards (design 04 sections 4–5)
+- [ ] 1.11 Basic memory: create, list, use in context
+- [ ] 1.12 Traces and usage records; activity list
+- [ ] 1.13 Evaluation runner with recorded responses; first cases
+- [ ] 1.14 Phase 1 audits (frontend-axiom, backend-axiom) and fixes
+
+## Phase 2: Memory and knowledge
+
+- [ ] 2.1 Memory types, trust tiers, sensitivity, validity, history, supersession
+- [ ] 2.2 Extraction pipeline and review inbox
+- [ ] 2.3 Hybrid retrieval (filters, keyword, vector, fusion, trust and recency)
+- [ ] 2.4 Memory explorer and review screens (desktop and mobile)
+- [ ] 2.5 Onboarding flow and import
+- [ ] 2.6 Knowledge: upload, URL ingestion with SSRF guard, extraction, chunking, embeddings, versions, duplicates
+- [ ] 2.7 Knowledge search, citations, document view, summaries, re-index
+- [ ] 2.8 Hostile-content tests (documents cannot instruct the agent or create memory)
+- [ ] 2.9 Phase 2 audits and fixes
+
+## Phase 3: Work
+
+- [ ] 3.1 Projects: records, milestones, decisions, risks, activity, health
+- [ ] 3.2 Project screens and status report with sources
+- [ ] 3.3 Tasks: states, dependencies (cycle check), subtasks, comments, events, views, board
+- [ ] 3.4 Task creation from conversation (no invented deadlines)
+- [ ] 3.5 Home dashboard
+- [ ] 3.6 Activity and run detail screens
+- [ ] 3.7 Phase 3 audits and fixes
+
+## Phase 4: Background work
+
+- [ ] 4.1 Workflows: agent run, extraction, ingestion; outbox dispatcher; dead-letter list
+- [ ] 4.2 Scheduling: daily reconciler, per-occurrence runs, time zones and daylight saving
+- [ ] 4.3 Automations: editor, test run, activate, pause, history, auto-pause
+- [ ] 4.4 Notifications: inbox, push, email, priorities, dedupe, cooldown, quiet hours, rules
+- [ ] 4.5 Installable app: manifest, service worker (shell only), share target, offline capture
+- [ ] 4.6 Interruption and quota-waiting tests
+- [ ] 4.7 Phase 4 audits and fixes
+
+## Phase 5: Integrations
+
+- [ ] 5.1 Integration framework: connect, encrypted credentials, refresh, health, revoke
+- [ ] 5.2 GitHub: read repositories, issues, pull requests, checks; webhooks; approved writes
+- [ ] 5.3 Gmail: search, read, threads, needs-reply, drafts, approved send
+- [ ] 5.4 Calendar: read, conflicts, approved changes
+- [ ] 5.5 MCP: remote servers, tool review, change detection
+- [ ] 5.6 Integrations screens; hostile mail tests
+- [ ] 5.7 Phase 5 audits and fixes
+
+## Phase 6: Assistants
+
+- [ ] 6.1 Research agent workflow with citations, monitoring, quota estimate
+- [ ] 6.2 Engineering agent: repository analysis, reviews, PR summaries, impact
+- [ ] 6.3 Daily briefing and weekly review
+- [ ] 6.4 Phase 6 audits and fixes
+
+## Phase 7: Proactive
+
+- [ ] 7.1 Detectors: deadlines, inactivity, unanswered mail, topic changes
+- [ ] 7.2 Suggestions: ranking, evidence, accept, dismiss, mute; autonomy levels
+- [ ] 7.3 Phase 7 audits and fixes
+
+## Phase 8: Advanced
+
+- [ ] 8.1 Capability profiles and limited delegation
+- [ ] 8.2 Sandboxed code execution and browser actions
+- [ ] 8.3 Plan revision after failures
+- [ ] 8.4 Model comparison and routing from evaluation data; monitoring screen
+- [ ] 8.5 Phase 8 audits and fixes
+
+## Phase 9: Hardening and final verification
+
+- [ ] 9.1 Full retest of every requirement ID, live in the app
+- [ ] 9.2 Every screen at every target width, both themes (design 06)
+- [ ] 9.3 Security review of the whole code base; hostile-content suite
+- [ ] 9.4 Load and failure-injection tests
+- [ ] 9.5 Performance on throttled mobile profile; bundle budgets
+- [ ] 9.6 Backup and restore rehearsal; runbooks
+- [ ] 9.7 Data export and deletion verified
+- [ ] 9.8 Final audits (both) over the whole code base, all findings fixed
+- [ ] 9.9 Final report: each requirement marked live, mocks, deploy or failed; deployment guide; then Status DONE
+
+## Blockers
+
+None.
+
+## Decisions made during the build
+
+None yet.
+
+## Run log
+
+| Date (UTC) | Tasks | Result |
+|---|---|---|
