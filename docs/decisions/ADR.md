@@ -1,0 +1,77 @@
+# Architecture decision records
+
+All decisions below were approved by the owner on 2026-11-29.
+
+<a id="adr-001"></a>
+## ADR-001: One TypeScript application (Accepted 2026-11-29)
+
+**Context.** The specification chose Python and FastAPI. Hosting is Vercel. There, running Next.js
+and FastAPI in one project uses Services, which is in beta, and the Python workflow library is also
+in beta. The TypeScript workflow library is generally available.
+
+**Decision.** Next.js and TypeScript for interface, API, agent and workflows.
+
+**Why.** Removes two beta dependencies; shares contracts without generation; one deployment; a mature
+multi-provider model library, which free-tier routing needs. It follows the specification's own aim
+of avoiding cross-language communication.
+
+**Cost.** Departs from the specification. Less of Python's AI tooling.
+
+**Rejected.** FastAPI on Vercel Services (viable if Python matters to the owner; accept both betas,
+and rewrite the backend document). A separate Python host (a second platform, and free hosts for
+always-on processes bring their own limits).
+
+<a id="adr-002"></a>
+## ADR-002: Free-first, multi-provider models with data classes (Accepted 2026-11-29)
+
+**Decision.** Groq and Cloudflare by default; Gemini only for public content, off by default; a paid frontier
+provider as an optional profile.
+
+**Why.** Zero cost is required. Providers are admitted by what they do with data, not only price.
+
+**Cost.** Weaker reasoning than frontier paid models, tight token limits, slower research.
+
+**Rejected.** Gemini free tier for personal data (used for product improvement, human review).
+Voyage embeddings (training opt-out needs a payment method). Locally hosted models (the deployed app
+cannot reach them while the computer is off).
+
+## ADR-003: Our own agent loop on the AI SDK (Accepted 2026-11-29)
+
+Replaces the OpenAI Agents SDK. The application must own state, permissions, approvals, checkpoints
+and provider choice, and models must be replaceable. A managed agent service would hold the loop
+outside the application. Cost: we maintain the loop and test it ourselves.
+
+## ADR-004: Vercel Workflows instead of Temporal (Accepted 2026-11-29)
+
+Temporal needs a server and long-running workers, which the hosting does not provide. Cost: event
+quota and platform coupling. Workflow definitions stay thin and call services, so the engine can be
+replaced.
+
+## ADR-005: PostgreSQL only, no Redis (Accepted 2026-11-29)
+
+Rate limits, idempotency, quota ledger and outbox live in Postgres. Add Redis when measurements show
+a need. Cost: more database load on a limited free compute allowance.
+
+## ADR-006: One owner now, multi-user-ready data (Accepted 2026-11-29)
+
+Allowlisted sign-in, `user_id` and row-level security from the first migration. Adding isolation later
+is far riskier than carrying it now.
+
+## ADR-007: Traces in our database; external tools optional (Accepted 2026-11-29)
+
+Platform logs expire quickly, and self-hosting a trace platform is impractical here. Langfuse export,
+if enabled, carries no content.
+
+## ADR-008: Nonce content security policy with dynamic rendering (Accepted 2026-11-29)
+
+Private pages are dynamic anyway. A strict policy on prerendered pages blocks the framework's inline
+scripts. New policies start in report-only mode.
+
+## ADR-009: Poll Google, receive GitHub webhooks (Accepted 2026-11-29)
+
+Google push needs extra cloud messaging setup and renewals. Polling every 30 minutes is enough for
+release 1 and fits free limits.
+
+## ADR-010: Trust tiers instead of confidence scores (Accepted 2026-11-29)
+
+Memory ranks by where a fact came from. A model's own confidence number is not reliable.

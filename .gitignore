@@ -1,0 +1,41 @@
+# Secrets and environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+credentials*.json
+client_secret*.json
+service-account*.json
+
+# Local tool state
+.vercel/
+.workflow-data/
+
+# Dependencies and build output
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Test artifacts, logs, data
+test-results/
+playwright-report/
+playwright/.auth/
+*.log
+*.dump
+*.sql.gz
+backups/
+exports/
+uploads/
+
+# Held back from the public repository until the owner decides (contains project names)
+docs/intro.md
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
