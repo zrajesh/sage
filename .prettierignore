@@ -3,3 +3,5 @@ node_modules
 pnpm-lock.yaml
 eslint-rules
 drizzle
+.workflow-vitest
+.workflow-data

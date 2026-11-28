@@ -21,7 +21,8 @@
     "test:e2e": "playwright test",
     "test:all": "pnpm test && pnpm test:integration && pnpm test:e2e",
     "db:migrate": "tsx scripts/migrate.ts",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "test:workflows": "vitest run --config vitest.workflow.config.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
@@ -30,6 +31,7 @@
     "postgres": "^4.1.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "workflow": "5.8.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -43,6 +45,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "^5.1.2",
+    "@workflow/vitest": "^5.0.15",
     "dotenv": "^18.0.10",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9.39.5",
@@ -64,7 +67,8 @@
   "pnpm": {
     "overrides": {
       "playwright-core": "1.63.0",
-      "playwright": "1.63.0"
+      "playwright": "1.63.0",
+      "zod": "4.6.7"
     }
   }
 }

@@ -40,3 +40,6 @@ docs/intro.md
 .idea/
 .vscode/
 next-env.d.ts
+/.swc
+.workflow-vitest/
+.workflow-data/

@@ -35,7 +35,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   - Evidence (live): 87 contrast tests pass for every text, border, focus and status pairing in both themes; browser check shows system scheme and data-theme override work and Geist loads. Lightness-only adjustments: border-strong and text-subtle (design 01 values failed 3:1)
 - [x] 0.8 Logo mark and app icons (original, modern, works at 16 px and in both themes)
   - Evidence (live): original leaf mark, adaptive favicon, 192/512/maskable PNGs; visually checked at 16, 24, 32 and 48 px on light and dark; Logo component tested; axe clean
-- [ ] 0.9 Spike results: workflows locally (sleep, hook, cancel, resume), library compatibility, cloud environment database and browser; written to docs/decisions
+- [x] 0.9 Spike results: workflows locally (sleep, hook, cancel, resume), library compatibility, cloud environment database and browser; written to docs/decisions
+  - Evidence (live for 3, 4, 5): workflow sleep, hook, wake and cancel pass in-process (2 tests); results in docs/decisions/spike-results.md. Spikes 1 and 2 (real provider limits) and restart-resume are open, see Blockers
 - [x] 0.10 Simulated providers: model (streaming, tool calls, rate limits), embeddings, search, email, GitHub, Google
   - Evidence (mocks): contracts plus deterministic simulators for model (streaming, tool calls, rate limit, timeout, error, truncation), embeddings, search and Google with hostile fixtures, email, GitHub; factory picks real or simulated from config; 26 unit tests. Real adapters follow with their feature tasks
 
@@ -133,7 +134,10 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 
 ## Blockers
 
-None.
+- **Real provider keys (non-blocking).** Spikes 1 and 2 (Groq limits and tool support, Cloudflare model
+  IDs and embedding dimension) need real free-plan keys in the cloud environment's secret settings
+  (`GROQ_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`). Everything is built against simulators
+  meanwhile. Owner action: add the keys, then a live check run records the real numbers.
 
 ## Decisions made during the build
 

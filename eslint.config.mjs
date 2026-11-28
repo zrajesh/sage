@@ -70,6 +70,8 @@ export default tseslint.config(
       "test-results/**",
       "next-env.d.ts",
       "eslint-rules/**",
+      ".workflow-vitest/**",
+      ".workflow-data/**",
       "scripts/**/*.mjs",
       "*.config.*",
     ],
