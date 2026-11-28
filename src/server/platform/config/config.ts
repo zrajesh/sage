@@ -1,0 +1,162 @@
+/**
+ * Validated configuration. Responsibility: read the environment once, validate it with Zod and
+ * decide, per external service, whether to use the real provider or the simulator.
+ * Public: loadConfig(env), getConfig(), type Config, type ProviderMode.
+ * A provider is "real" only when all of its variables are present; otherwise "simulated", so the
+ * app, the tests and the unattended build run without any real key. In production the core
+ * secrets are mandatory and loading fails loudly instead of limping along.
+ */
+import { z } from "zod";
+
+const optionalText = z
+  .string()
+  .optional()
+  .transform((value) => (value === undefined || value.trim() === "" ? undefined : value.trim()));
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  APP_URL: z.url().default("http://localhost:3000"),
+  DATABASE_URL: optionalText,
+  AUTH_SECRET: optionalText,
+  ENCRYPTION_KEY: optionalText,
+  ALLOWED_GITHUB_ID: optionalText,
+  ENABLE_TEST_SIGN_IN: z.enum(["true", "false"]).default("false"),
+  GITHUB_OAUTH_CLIENT_ID: optionalText,
+  GITHUB_OAUTH_CLIENT_SECRET: optionalText,
+  GOOGLE_CLIENT_ID: optionalText,
+  GOOGLE_CLIENT_SECRET: optionalText,
+  GROQ_API_KEY: optionalText,
+  CLOUDFLARE_ACCOUNT_ID: optionalText,
+  CLOUDFLARE_AI_TOKEN: optionalText,
+  GEMINI_API_KEY: optionalText,
+  PAID_LLM_API_KEY: optionalText,
+  TAVILY_API_KEY: optionalText,
+  RESEND_API_KEY: optionalText,
+  VAPID_PUBLIC_KEY: optionalText,
+  VAPID_PRIVATE_KEY: optionalText,
+  SENTRY_DSN: optionalText,
+});
+
+export type ProviderMode = "real" | "simulated";
+
+export const PROVIDERS = [
+  "groq",
+  "cloudflare",
+  "gemini",
+  "paidModel",
+  "search",
+  "email",
+  "push",
+  "github",
+  "google",
+] as const;
+export type ProviderName = (typeof PROVIDERS)[number];
+
+export type Config = {
+  environment: "development" | "test" | "production";
+  appUrl: string;
+  databaseUrl: string | undefined;
+  authSecret: string | undefined;
+  encryptionKey: string | undefined;
+  allowedGithubId: string | undefined;
+  /** Test-only sign-in. Always false in production, whatever the variable says. */
+  isTestSignInEnabled: boolean;
+  providers: Record<ProviderName, ProviderMode>;
+};
+
+export class ConfigError extends Error {
+  readonly code = "config_invalid";
+}
+
+type Env = z.infer<typeof envSchema>;
+
+function modeOf(...values: (string | undefined)[]): ProviderMode {
+  return values.every((value) => value !== undefined) ? "real" : "simulated";
+}
+
+function providerModes(env: Env): Record<ProviderName, ProviderMode> {
+  const {
+    GROQ_API_KEY,
+    CLOUDFLARE_ACCOUNT_ID,
+    CLOUDFLARE_AI_TOKEN,
+    GEMINI_API_KEY,
+    PAID_LLM_API_KEY,
+    TAVILY_API_KEY,
+    RESEND_API_KEY,
+    VAPID_PUBLIC_KEY,
+    VAPID_PRIVATE_KEY,
+    GITHUB_OAUTH_CLIENT_ID,
+    GITHUB_OAUTH_CLIENT_SECRET,
+    GOOGLE_CLIENT_ID,
+    GOOGLE_CLIENT_SECRET,
+  } = env;
+  return {
+    groq: modeOf(GROQ_API_KEY),
+    cloudflare: modeOf(CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN),
+    gemini: modeOf(GEMINI_API_KEY),
+    paidModel: modeOf(PAID_LLM_API_KEY),
+    search: modeOf(TAVILY_API_KEY),
+    email: modeOf(RESEND_API_KEY),
+    push: modeOf(VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY),
+    github: modeOf(GITHUB_OAUTH_CLIENT_ID, GITHUB_OAUTH_CLIENT_SECRET),
+    google: modeOf(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET),
+  };
+}
+
+const MIN_SECRET_LENGTH = 32;
+
+function missingProductionSecrets(env: Env): string[] {
+  const { DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY, ALLOWED_GITHUB_ID } = env;
+  const required = { DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY, ALLOWED_GITHUB_ID };
+  const missing = Object.entries(required)
+    .filter(([, value]) => value === undefined)
+    .map(([name]) => name);
+  const weak = [AUTH_SECRET, ENCRYPTION_KEY].some(
+    (secret) => secret !== undefined && secret.length < MIN_SECRET_LENGTH,
+  );
+  return weak ? [...missing, `secrets shorter than ${MIN_SECRET_LENGTH} characters`] : missing;
+}
+
+function parseEnv(source: Record<string, string | undefined>): Env {
+  try {
+    return envSchema.parse(source);
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      const names = error.issues.map(({ path }) => path.join(".")).join(", ");
+      throw new ConfigError(`Invalid environment variables: ${names}`);
+    }
+    throw error;
+  }
+}
+
+/** Parses an environment object. Throws ConfigError naming the variables, never their values. */
+export function loadConfig(source: Record<string, string | undefined>): Config {
+  const env = parseEnv(source);
+  const { NODE_ENV, APP_URL, DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY } = env;
+  const { ALLOWED_GITHUB_ID, ENABLE_TEST_SIGN_IN } = env;
+  const isProduction = NODE_ENV === "production";
+  if (isProduction) {
+    const problems = missingProductionSecrets(env);
+    if (problems.length > 0) {
+      throw new ConfigError(`Production configuration incomplete: ${problems.join(", ")}`);
+    }
+  }
+  return {
+    environment: NODE_ENV,
+    appUrl: APP_URL,
+    databaseUrl: DATABASE_URL,
+    authSecret: AUTH_SECRET,
+    encryptionKey: ENCRYPTION_KEY,
+    allowedGithubId: ALLOWED_GITHUB_ID,
+    isTestSignInEnabled: !isProduction && ENABLE_TEST_SIGN_IN === "true",
+    providers: providerModes(env),
+  };
+}
+
+let cached: Config | undefined;
+
+/** The process-wide configuration, loaded on first use. */
+export function getConfig(): Config {
+  cached ??= loadConfig(process.env);
+  return cached;
+}
