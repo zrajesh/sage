@@ -1,0 +1,99 @@
+import postgres from "postgres";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { listRunSteps, recordModelStep, usageTotals } from "@/server/modules/usage/service";
+import { uuidv7 } from "@/server/platform/db/ids";
+import { runMigrations } from "@/server/platform/db/migrate";
+import { withOwner } from "@/server/platform/db/with-owner";
+import { TEST_DATABASE_URL } from "../helpers/test-db";
+
+const sql = postgres(TEST_DATABASE_URL, { max: 4 });
+const owner = uuidv7();
+const stranger = uuidv7();
+const runId = uuidv7();
+
+beforeAll(async () => {
+  await runMigrations(TEST_DATABASE_URL);
+  await sql`truncate users cascade`;
+  for (const [id, github] of [
+    [owner, "6001"],
+    [stranger, "6002"],
+  ] as const) {
+    await withOwner(
+      sql,
+      id,
+      (tx) =>
+        tx`insert into users (id, github_id, login) values (${id}, ${github}, ${`sim-${github}`})`,
+    );
+  }
+  await withOwner(sql, owner, async (tx) => {
+    await tx`insert into agent_runs (id, user_id) values (${runId}, ${owner})`;
+    for (let sequence = 1; sequence <= 5; sequence += 1) {
+      await recordModelStep(tx, {
+        userId: owner,
+        runId,
+        sequence,
+        routeKey: "groq-large",
+        tier: "standard",
+        inputTokens: 100,
+        outputTokens: 20,
+        latencyMs: 300,
+        status: "ok",
+      });
+    }
+  });
+});
+afterAll(async () => {
+  await sql`truncate users cascade`;
+  await sql.end();
+});
+
+describe("usage and traces", () => {
+  it("pages through a run's steps with a cursor and no overlap", async () => {
+    const first = await withOwner(sql, owner, (tx) =>
+      listRunSteps(tx, { runId, limit: 2, position: undefined }),
+    );
+    const { items: firstItems, nextCursor: firstCursor } = first;
+    expect(firstItems.map(({ sequence }) => sequence)).toEqual([1, 2]);
+    expect(firstCursor).not.toBeNull();
+    const second = await withOwner(sql, owner, (tx) =>
+      listRunSteps(tx, { runId, limit: 10, position: { sequence: 2 } }),
+    );
+    const { items: secondItems, nextCursor: secondCursor } = second;
+    expect(secondItems.map(({ sequence }) => sequence)).toEqual([3, 4, 5]);
+    expect(secondCursor).toBeNull();
+  });
+
+  it("sums usage for the owner", async () => {
+    const totals = await withOwner(sql, owner, (tx) => usageTotals(tx, new Date("2000-01-01")));
+    expect(totals).toEqual({ requests: 5, inputTokens: 500, outputTokens: 100 });
+  });
+
+  it("shows another owner nothing", async () => {
+    expect(
+      await withOwner(sql, stranger, (tx) =>
+        listRunSteps(tx, { runId, limit: 10, position: undefined }),
+      ),
+    ).toEqual({ items: [], nextCursor: null });
+    expect(await withOwner(sql, stranger, (tx) => usageTotals(tx, new Date("2000-01-01")))).toEqual(
+      { requests: 0, inputTokens: 0, outputTokens: 0 },
+    );
+  });
+
+  it("rejects a duplicate step sequence so a retried write cannot double count", async () => {
+    await expect(
+      withOwner(sql, owner, (tx) =>
+        recordModelStep(tx, {
+          userId: owner,
+          runId,
+          sequence: 1,
+          routeKey: "r",
+          tier: "standard",
+          inputTokens: 1,
+          outputTokens: 1,
+          latencyMs: 1,
+          status: "ok",
+        }),
+      ),
+    ).rejects.toThrow(/agent_steps_run_sequence/);
+  });
+});

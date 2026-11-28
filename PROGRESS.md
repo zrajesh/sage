@@ -59,7 +59,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   - Evidence (mocks): 13 unit tests using the real router, executor and simulated model: completion, tool round trip, checkpoint per step, untrusted data delimited and run tainted, approval pause and resume, failed tool reported from facts, cancel, iteration and tool-call limits, repeated-call block, wait for quota, handoff on time budget. Persistence of checkpoints to agent_runs comes with chat (1.10)
 - [ ] 1.10 Chat: streaming, reconnect, stop, history, search, rename, archive, delete, tool blocks, plan cards (design 04 sections 4–5)
 - [ ] 1.11 Basic memory: create, list, use in context
-- [ ] 1.12 Traces and usage records; activity list
+- [~] 1.12 Traces and usage records; activity list
+  - Backend done (real Postgres, 4 integration tests): step and usage record in one transaction, cursor-paged run steps, usage totals, owner isolation, duplicate-sequence guard. Remaining: activity list screen and persisting loop checkpoints (with chat, 1.10)
 - [x] 1.13 Evaluation runner with recorded responses; first cases
   - Evidence (mocks): `pnpm eval` runs 11 recorded cases (basic, permission, approval, injection) through the real router, executor and loop; 100% overall and per category (thresholds 85% overall, 100% permission, approval, injection); runs in unit tests and CI
 - [ ] 1.14 Phase 1 audits (frontend-axiom, backend-axiom) and fixes

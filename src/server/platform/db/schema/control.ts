@@ -75,3 +75,20 @@ export const quotaLedger = pgTable(
     unique("quota_ledger_window").on(provider, model, windowKind, windowStart),
   ],
 );
+
+/** One row per model call, for the usage screen and quota reconciliation. Owner data, so row security applies. */
+export const usageRecords = pgTable(
+  "usage_records",
+  {
+    id: primaryKey(),
+    userId: ownerId().references(() => users.id, { onDelete: "cascade" }),
+    runId: text("run_id"),
+    routeKey: text("route_key").notNull(),
+    tier: text("tier").notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    latencyMs: integer("latency_ms"),
+    createdAt: createdAt(),
+  },
+  ({ userId, createdAt: created }) => [index("usage_records_user_created").on(userId, created)],
+);

@@ -22,6 +22,20 @@
       "when": 1795898229513,
       "tag": "0002_row_level_security",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795898960100,
+      "tag": "0003_usage_records",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795898960797,
+      "tag": "0004_usage_records_rls",
+      "breakpoints": true
     }
   ]
 }
