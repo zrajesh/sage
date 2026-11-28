@@ -2,13 +2,13 @@
 
 ## 1. Data states
 
-| State | Look | Rule |
-|---|---|---|
-| Loading | Skeleton matching the final layout | Show after 150 ms to avoid flicker; never a full-page spinner |
-| Data | Content | — |
-| Empty | Empty-state component: icon, title, one sentence, one action | Distinct from "no results": a filtered empty state says "No tasks match these filters" with `ghost sm` "Clear filters" |
-| Error | Inline error block: danger icon, plain cause, request ID, `secondary sm` "Retry" | Never hide existing content behind an error; show a banner over stale data instead |
-| Refreshing | Existing content stays; small spinner in the section header | Never blank stale content |
+| State      | Look                                                                             | Rule                                                                                                                   |
+| ---------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Loading    | Skeleton matching the final layout                                               | Show after 150 ms to avoid flicker; never a full-page spinner                                                          |
+| Data       | Content                                                                          | —                                                                                                                      |
+| Empty      | Empty-state component: icon, title, one sentence, one action                     | Distinct from "no results": a filtered empty state says "No tasks match these filters" with `ghost sm` "Clear filters" |
+| Error      | Inline error block: danger icon, plain cause, request ID, `secondary sm` "Retry" | Never hide existing content behind an error; show a banner over stale data instead                                     |
+| Refreshing | Existing content stays; small spinner in the section header                      | Never blank stale content                                                                                              |
 
 Extra states where relevant: **offline** (banner, writes queued), **quota waiting** (info banner
 with reset time), **permission needed** (card explaining the missing connection with "Connect").
@@ -25,24 +25,24 @@ with reset time), **permission needed** (card explaining the missing connection 
 
 ## 3. Feedback
 
-| Event | Feedback |
-|---|---|
-| Saved automatically | "Saved" muted text with check, fades after 2 s |
-| Created | Toast "Task created" with `View` action |
-| Deleted | Toast "Project deleted" with `Undo` for 8 s when reversible |
-| Background work started | Toast "Research started" with `View progress` |
-| Failed action | Toast with error and `Retry`; stays until closed |
-| Long work | Progress inline; activity line |
+| Event                   | Feedback                                                    |
+| ----------------------- | ----------------------------------------------------------- |
+| Saved automatically     | "Saved" muted text with check, fades after 2 s              |
+| Created                 | Toast "Task created" with `View` action                     |
+| Deleted                 | Toast "Project deleted" with `Undo` for 8 s when reversible |
+| Background work started | Toast "Research started" with `View progress`               |
+| Failed action           | Toast with error and `Retry`; stays until closed            |
+| Long work               | Progress inline; activity line                              |
 
 ## 4. Confirmation and undo
 
-| Action | Pattern |
-|---|---|
-| Reversible internal change (complete task, archive) | Do it, toast with Undo |
-| Delete a record | Undo toast if soft-reversible within 8 s; otherwise confirm dialog |
-| Delete many, delete project, disconnect integration | Confirm dialog listing consequences |
-| Delete account or all data | Danger-zone card, re-authentication, typed confirmation |
-| External or sensitive action by the agent | Approval card |
+| Action                                              | Pattern                                                            |
+| --------------------------------------------------- | ------------------------------------------------------------------ |
+| Reversible internal change (complete task, archive) | Do it, toast with Undo                                             |
+| Delete a record                                     | Undo toast if soft-reversible within 8 s; otherwise confirm dialog |
+| Delete many, delete project, disconnect integration | Confirm dialog listing consequences                                |
+| Delete account or all data                          | Danger-zone card, re-authentication, typed confirmation            |
+| External or sensitive action by the agent           | Approval card                                                      |
 
 ## 5. Agent transparency
 
@@ -79,10 +79,10 @@ with reset time), **permission needed** (card explaining the missing connection 
 
 ## 8. Responsive behaviour
 
-| Element | Desktop | Mobile |
-|---|---|---|
-| Side panels | Docked or overlay | Bottom sheets |
-| Tables | Full columns | Card list with the 3 most important fields |
-| Row actions | Hover or focus | "More" menu button always visible |
-| Dialogs | Centred | Full-height sheet |
-| Primary action | In header | Header, or floating 56 px button for "New" on list screens |
+| Element        | Desktop           | Mobile                                                     |
+| -------------- | ----------------- | ---------------------------------------------------------- |
+| Side panels    | Docked or overlay | Bottom sheets                                              |
+| Tables         | Full columns      | Card list with the 3 most important fields                 |
+| Row actions    | Hover or focus    | "More" menu button always visible                          |
+| Dialogs        | Centred           | Full-height sheet                                          |
+| Primary action | In header         | Header, or floating 56 px button for "New" on list screens |

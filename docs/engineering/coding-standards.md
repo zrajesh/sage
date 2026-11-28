@@ -7,13 +7,13 @@ commit or pull request.
 
 ## 1. Sources of truth
 
-| Area | Standard |
-|---|---|
-| Frontend | [frontend-axiom](https://github.com/zrajesh/frontend-axiom): principles, house decisions, lint rule, audit |
-| Backend | [backend-axiom](https://github.com/zrajesh/backend-axiom): principles, security and data rules, audit |
-| Product and architecture | `docs/prd`, `docs/architecture`, `docs/decisions` |
-| UI | `docs/design` |
-| This file | Project-specific rules on top of the above |
+| Area                     | Standard                                                                                                   |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| Frontend                 | [frontend-axiom](https://github.com/zrajesh/frontend-axiom): principles, house decisions, lint rule, audit |
+| Backend                  | [backend-axiom](https://github.com/zrajesh/backend-axiom): principles, security and data rules, audit      |
+| Product and architecture | `docs/prd`, `docs/architecture`, `docs/decisions`                                                          |
+| UI                       | `docs/design`                                                                                              |
+| This file                | Project-specific rules on top of the above                                                                 |
 
 Where they conflict, security wins, then the axiom rules, then this file, then personal taste.
 
@@ -50,28 +50,28 @@ as a blocker in `PROGRESS.md` and work on something else.
 
 ## 4. Size and complexity
 
-| Limit | Value |
-|---|---|
-| Function length | 80 lines |
-| Cyclomatic complexity | 15 |
-| Nesting depth | 5 |
-| File length | 300 lines (split by responsibility above this) |
-| Function parameters | 3, then use an options object |
-| Duplicated 5-line windows | 15% of a module |
+| Limit                     | Value                                          |
+| ------------------------- | ---------------------------------------------- |
+| Function length           | 80 lines                                       |
+| Cyclomatic complexity     | 15                                             |
+| Nesting depth             | 5                                              |
+| File length               | 300 lines (split by responsibility above this) |
+| Function parameters       | 3, then use an options object                  |
+| Duplicated 5-line windows | 15% of a module                                |
 
 Enforced by lint at `error`.
 
 ## 5. Naming
 
-| Thing | Convention | Example |
-|---|---|---|
-| Files | kebab-case | `approval-service.ts` |
-| Components | PascalCase | `ApprovalCard` |
-| Functions, variables | camelCase, verbs for functions | `consumeApproval`, `pendingCount` |
-| Booleans | `is`, `has`, `can`, `should` | `isTainted` |
-| Constants | SCREAMING_SNAKE only for true module constants | `MAX_TOOL_CALLS` |
-| Database | snake_case, plural tables | `tool_executions` |
-| Events | `noun.verb` past tense | `run.completed` |
+| Thing                | Convention                                     | Example                           |
+| -------------------- | ---------------------------------------------- | --------------------------------- |
+| Files                | kebab-case                                     | `approval-service.ts`             |
+| Components           | PascalCase                                     | `ApprovalCard`                    |
+| Functions, variables | camelCase, verbs for functions                 | `consumeApproval`, `pendingCount` |
+| Booleans             | `is`, `has`, `can`, `should`                   | `isTainted`                       |
+| Constants            | SCREAMING_SNAKE only for true module constants | `MAX_TOOL_CALLS`                  |
+| Database             | snake_case, plural tables                      | `tool_executions`                 |
+| Events               | `noun.verb` past tense                         | `run.completed`                   |
 
 Names describe intent, not type (`pendingApprovals`, not `approvalArray`). No abbreviations except
 widely known ones (`id`, `url`, `db`).
@@ -107,7 +107,7 @@ widely known ones (`id`, `url`, `db`).
 
 ## 9. Comments and documentation
 
-- Code explains *what*; comments explain *why*: constraints, trade-offs, links to decisions.
+- Code explains _what_; comments explain _why_: constraints, trade-offs, links to decisions.
   No comments that restate the code; no commented-out code.
 - Every module has a short header comment stating its responsibility and its public functions.
 - Public functions document non-obvious behaviour, errors thrown and side effects.
@@ -118,13 +118,13 @@ widely known ones (`id`, `url`, `db`).
 
 Risk-weighted, as in both axiom standards:
 
-| Code | Requirement |
-|---|---|
-| Authentication, authorization, approvals, money and date math, migrations | Every branch and error path |
-| Business logic, agent loop, routing, state machines | Thorough, with failure injection |
-| Endpoints | Success and validation-failure paths, plus a second-user isolation test |
-| Feature components | All five data states and main interactions |
-| Layout-only components | Light |
+| Code                                                                      | Requirement                                                             |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Authentication, authorization, approvals, money and date math, migrations | Every branch and error path                                             |
+| Business logic, agent loop, routing, state machines                       | Thorough, with failure injection                                        |
+| Endpoints                                                                 | Success and validation-failure paths, plus a second-user isolation test |
+| Feature components                                                        | All five data states and main interactions                              |
+| Layout-only components                                                    | Light                                                                   |
 
 - Tests run against a real Postgres; external services are faked at the network boundary.
 - Tests are deterministic: fixed clocks, seeded randomness, no real network.

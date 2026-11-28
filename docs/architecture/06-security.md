@@ -18,14 +18,14 @@ Browser ↔ application; application ↔ model providers; application ↔ extern
 
 ## 3. Threats (STRIDE)
 
-| Threat | Example | Control |
-|---|---|---|
-| Spoofing | Stranger signs in; forged webhook or cron call | Allowlist by stable provider ID, passkeys, signature and secret checks |
-| Tampering | Approved action changed before execution | Action hash, single-use consumption |
-| Repudiation | "I did not approve that" | Append-only audit with session and time |
-| Disclosure | Injection leaks mail through a URL | Taint and egress rules below |
-| Denial of service | Request flood spends quotas | Firewall, rate limits, quota reserves, size limits |
-| Elevation | Model calls a forbidden tool | Application-side permission check |
+| Threat            | Example                                        | Control                                                                |
+| ----------------- | ---------------------------------------------- | ---------------------------------------------------------------------- |
+| Spoofing          | Stranger signs in; forged webhook or cron call | Allowlist by stable provider ID, passkeys, signature and secret checks |
+| Tampering         | Approved action changed before execution       | Action hash, single-use consumption                                    |
+| Repudiation       | "I did not approve that"                       | Append-only audit with session and time                                |
+| Disclosure        | Injection leaks mail through a URL             | Taint and egress rules below                                           |
+| Denial of service | Request flood spends quotas                    | Firewall, rate limits, quota reserves, size limits                     |
+| Elevation         | Model calls a forbidden tool                   | Application-side permission check                                      |
 
 ## 4. Prompt injection
 
@@ -95,14 +95,14 @@ use, output treated as untrusted.
 
 ## 11. Public repository
 
-| Layer | Control |
-|---|---|
-| Before commit | `.gitignore`, secret scan hook |
-| Before push | Scan of outgoing commits; a failed or missing scan blocks |
-| On GitHub | Secret scanning with push protection, branch protection, code scanning, dependency alerts |
-| In CI | Secret scan of full history; no secrets exposed to pull requests from forks; actions pinned by commit; minimum token permissions |
-| Content | Synthetic test data only; screenshots and traces never committed or uploaded as public artifacts |
-| Identity | GitHub no-reply commit address |
+| Layer         | Control                                                                                                                          |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Before commit | `.gitignore`, secret scan hook                                                                                                   |
+| Before push   | Scan of outgoing commits; a failed or missing scan blocks                                                                        |
+| On GitHub     | Secret scanning with push protection, branch protection, code scanning, dependency alerts                                        |
+| In CI         | Secret scan of full history; no secrets exposed to pull requests from forks; actions pinned by commit; minimum token permissions |
+| Content       | Synthetic test data only; screenshots and traces never committed or uploaded as public artifacts                                 |
+| Identity      | GitHub no-reply commit address                                                                                                   |
 
 CI logs and artifacts of a public repository are visible to others, so nothing personal is ever
 printed or uploaded there. Full rules: `CONTRIBUTING.md`.

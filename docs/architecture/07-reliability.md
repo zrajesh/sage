@@ -2,17 +2,17 @@
 
 ## 1. Workflows
 
-| Workflow | Trigger | Notes |
-|---|---|---|
-| `agentRun` | Handoff or background request | Each model call and tool call is a step |
-| `memoryExtraction` | After conversations | Batched |
-| `documentIngestion` | Upload or URL | Batched embeddings |
-| `research` | Request or schedule | Waits for quota |
-| `automation` | Schedule or event | One run per occurrence |
-| `sourceSync` | Schedule | Mail and calendar polling |
-| `briefing`, `weeklyReview` | Schedule | |
-| `maintenance` | Daily | Retention, expiry, token refresh |
-| `backup` | Daily | Encrypted export |
+| Workflow                   | Trigger                       | Notes                                   |
+| -------------------------- | ----------------------------- | --------------------------------------- |
+| `agentRun`                 | Handoff or background request | Each model call and tool call is a step |
+| `memoryExtraction`         | After conversations           | Batched                                 |
+| `documentIngestion`        | Upload or URL                 | Batched embeddings                      |
+| `research`                 | Request or schedule           | Waits for quota                         |
+| `automation`               | Schedule or event             | One run per occurrence                  |
+| `sourceSync`               | Schedule                      | Mail and calendar polling               |
+| `briefing`, `weeklyReview` | Schedule                      |                                         |
+| `maintenance`              | Daily                         | Retention, expiry, token refresh        |
+| `backup`                   | Daily                         | Encrypted export                        |
 
 Rules: workflow code is deterministic; all input and output happen in steps; only IDs are passed;
 every step is idempotent; permanent errors do not retry.
@@ -30,33 +30,33 @@ Platform cron runs once a day with about an hour of imprecision.
 
 ## 3. Quota budgets
 
-| Resource | Free allowance | Planned use and guard |
-|---|---|---|
-| Workflow events | 50,000 a month | A successful step uses 3. Interactive chat stays outside workflows; polling 30-minute, waking hours (about 14,000 a month, estimate) |
-| Workflow data | 1 GB written | IDs only |
-| Database compute | 100 CU-hours a month | Database sleeps after 5 idle minutes; no frequent heartbeats; jobs grouped. Constant activity would exceed the allowance |
-| Function active CPU | 4 hours a month | Parsing is bounded; waiting on models is not CPU work |
-| Model tokens | Per provider | Ledger and interactive reserve |
+| Resource            | Free allowance       | Planned use and guard                                                                                                                |
+| ------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Workflow events     | 50,000 a month       | A successful step uses 3. Interactive chat stays outside workflows; polling 30-minute, waking hours (about 14,000 a month, estimate) |
+| Workflow data       | 1 GB written         | IDs only                                                                                                                             |
+| Database compute    | 100 CU-hours a month | Database sleeps after 5 idle minutes; no frequent heartbeats; jobs grouped. Constant activity would exceed the allowance             |
+| Function active CPU | 4 hours a month      | Parsing is bounded; waiting on models is not CPU work                                                                                |
+| Model tokens        | Per provider         | Ledger and interactive reserve                                                                                                       |
 
 Each shows on the monitoring screen with alerts at 70% and 90%. At 90%, non-essential background
 work pauses and says so.
 
 ## 4. Failure handling
 
-| Failure | Behaviour |
-|---|---|
-| Model timeout or error | Retry, then next allowed route, then honest failure |
-| Quota exhausted | Interactive: reset time. Background: sleep and resume |
-| Invalid tool arguments | Structured error, one repair attempt |
-| External rate limit | Honour `Retry-After` |
-| Function crash or redeploy | Workflow resumes; interactive run is marked interrupted and can resume |
-| Database unavailable | Reject dependent work with 503; start no external action that cannot be recorded |
-| Duplicate webhook | Ignored by delivery ID |
-| Cancel | Checked before each step; in-flight calls aborted where possible |
-| Approval expires | No execution |
-| Extraction fails | Conversation kept; retried |
-| Integration revoked | Tools unavailable, reconnect prompt |
-| Retries exhausted | Dead-letter list in activity, with retry |
+| Failure                    | Behaviour                                                                        |
+| -------------------------- | -------------------------------------------------------------------------------- |
+| Model timeout or error     | Retry, then next allowed route, then honest failure                              |
+| Quota exhausted            | Interactive: reset time. Background: sleep and resume                            |
+| Invalid tool arguments     | Structured error, one repair attempt                                             |
+| External rate limit        | Honour `Retry-After`                                                             |
+| Function crash or redeploy | Workflow resumes; interactive run is marked interrupted and can resume           |
+| Database unavailable       | Reject dependent work with 503; start no external action that cannot be recorded |
+| Duplicate webhook          | Ignored by delivery ID                                                           |
+| Cancel                     | Checked before each step; in-flight calls aborted where possible                 |
+| Approval expires           | No execution                                                                     |
+| Extraction fails           | Conversation kept; retried                                                       |
+| Integration revoked        | Tools unavailable, reconnect prompt                                              |
+| Retries exhausted          | Dead-letter list in activity, with retry                                         |
 
 **Unknown outcome:** if an external write times out, Sage records `unknown`, checks the provider for
 the result, and asks the owner instead of blindly retrying. Where a provider has no idempotency key,
@@ -72,13 +72,13 @@ and a dispatcher starts the workflow. A failed start is retried by the dispatche
 The free hosting plan keeps runtime logs for 1 hour and finished workflow data for 1 day, so history
 lives in our database.
 
-| Signal | Where |
-|---|---|
-| Runs, steps, tool calls, approvals, tokens, latency, retries | Database, shown in Activity and Monitoring |
-| Errors | Sentry free plan (5,000 a month), personal data scrubbed |
-| Logs | Structured, with request and run IDs |
-| Traces | OpenTelemetry; optional Langfuse export with metadata only (50,000 units a month, 30-day access) |
-| Uptime | One external monitor on `/health` that does not touch the database on every check |
+| Signal                                                       | Where                                                                                            |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| Runs, steps, tool calls, approvals, tokens, latency, retries | Database, shown in Activity and Monitoring                                                       |
+| Errors                                                       | Sentry free plan (5,000 a month), personal data scrubbed                                         |
+| Logs                                                         | Structured, with request and run IDs                                                             |
+| Traces                                                       | OpenTelemetry; optional Langfuse export with metadata only (50,000 units a month, 30-day access) |
+| Uptime                                                       | One external monitor on `/health` that does not touch the database on every check                |
 
 ## 7. Backup and recovery
 

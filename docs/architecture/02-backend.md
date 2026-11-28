@@ -2,18 +2,18 @@
 
 ## 1. Technology
 
-| Concern | Choice |
-|---|---|
-| Runtime | Node.js on Vercel Functions (Fluid compute) |
-| Language | TypeScript, strict mode |
-| HTTP | Next.js route handlers |
-| Validation and contracts | Zod 4 |
-| Database access | Drizzle ORM with SQL migrations, node-postgres driver |
-| Authentication | Better Auth |
-| Agent and model access | Vercel AI SDK with our own loop |
-| Durable execution | Vercel Workflows |
-| MCP | Official TypeScript SDK |
-| Logging | Structured JSON logger with request ID |
+| Concern                  | Choice                                                |
+| ------------------------ | ----------------------------------------------------- |
+| Runtime                  | Node.js on Vercel Functions (Fluid compute)           |
+| Language                 | TypeScript, strict mode                               |
+| HTTP                     | Next.js route handlers                                |
+| Validation and contracts | Zod 4                                                 |
+| Database access          | Drizzle ORM with SQL migrations, node-postgres driver |
+| Authentication           | Better Auth                                           |
+| Agent and model access   | Vercel AI SDK with our own loop                       |
+| Durable execution        | Vercel Workflows                                      |
+| MCP                      | Official TypeScript SDK                               |
+| Logging                  | Structured JSON logger with request ID                |
 
 Exact versions are pinned in the lockfile in phase 0, using the newest releases that the framework
 and tooling support.
@@ -43,50 +43,57 @@ them for review.
 
 Base path `/api/v1`. JSON. Session cookie authentication.
 
-| Resource | Operations |
-|---|---|
-| `/auth/*` | Sign in, sign out, sessions, passkeys |
-| `/profile` | Get, update profile, preferences, settings |
-| `/conversations` | List, create, get, rename, archive, delete, search |
-| `/conversations/{id}/messages` | List, send |
-| `/runs/{id}` | Get, cancel, retry |
-| `/runs/{id}/events` | Server-sent events, resumable with `Last-Event-ID` |
-| `/memories` | List, create, update, delete, history |
-| `/memory-candidates` | List, accept, edit, reject |
-| `/knowledge/collections`, `/knowledge/documents` | Create, list, upload, ingest URL, status, delete |
-| `/knowledge/search` | Hybrid search |
-| `/projects`, `.../milestones`, `.../decisions`, `.../risks` | Manage, report |
-| `/tasks`, `.../comments`, `.../dependencies` | Manage, views |
-| `/tools` | List, change permission |
-| `/approvals` | List, approve, reject |
-| `/integrations` | Connect, callback, health, disconnect |
-| `/workflows` | List, get, cancel, retry |
-| `/automations` | Manage, test, activate, pause, runs |
-| `/notifications` | List, read, dismiss, mute, push subscription |
-| `/briefings` | List, get, generate |
-| `/research` | Start, list, get report |
-| `/activity` | Unified timeline |
-| `/usage` | Quota and spend by provider |
-| `/data` | Export, delete |
-| `/webhooks/github` | Signed events |
-| `/cron/daily` | Reconciler, protected by cron secret |
-| `/health` | Liveness and dependency status |
+| Resource                                                    | Operations                                         |
+| ----------------------------------------------------------- | -------------------------------------------------- |
+| `/auth/*`                                                   | Sign in, sign out, sessions, passkeys              |
+| `/profile`                                                  | Get, update profile, preferences, settings         |
+| `/conversations`                                            | List, create, get, rename, archive, delete, search |
+| `/conversations/{id}/messages`                              | List, send                                         |
+| `/runs/{id}`                                                | Get, cancel, retry                                 |
+| `/runs/{id}/events`                                         | Server-sent events, resumable with `Last-Event-ID` |
+| `/memories`                                                 | List, create, update, delete, history              |
+| `/memory-candidates`                                        | List, accept, edit, reject                         |
+| `/knowledge/collections`, `/knowledge/documents`            | Create, list, upload, ingest URL, status, delete   |
+| `/knowledge/search`                                         | Hybrid search                                      |
+| `/projects`, `.../milestones`, `.../decisions`, `.../risks` | Manage, report                                     |
+| `/tasks`, `.../comments`, `.../dependencies`                | Manage, views                                      |
+| `/tools`                                                    | List, change permission                            |
+| `/approvals`                                                | List, approve, reject                              |
+| `/integrations`                                             | Connect, callback, health, disconnect              |
+| `/workflows`                                                | List, get, cancel, retry                           |
+| `/automations`                                              | Manage, test, activate, pause, runs                |
+| `/notifications`                                            | List, read, dismiss, mute, push subscription       |
+| `/briefings`                                                | List, get, generate                                |
+| `/research`                                                 | Start, list, get report                            |
+| `/activity`                                                 | Unified timeline                                   |
+| `/usage`                                                    | Quota and spend by provider                        |
+| `/data`                                                     | Export, delete                                     |
+| `/webhooks/github`                                          | Signed events                                      |
+| `/cron/daily`                                               | Reconciler, protected by cron secret               |
+| `/health`                                                   | Liveness and dependency status                     |
 
 ## 5. Conventions
 
 **Errors**
 
 ```json
-{ "error": { "code": "approval_expired", "message": "Safe to show", "requestId": "…", "details": {} } }
+{
+  "error": {
+    "code": "approval_expired",
+    "message": "Safe to show",
+    "requestId": "…",
+    "details": {}
+  }
+}
 ```
 
-| Status | Meaning |
-|---|---|
-| 400 | Invalid input |
-| 401, 403 | Not signed in, not allowed |
-| 404 | Missing or owned by someone else |
-| 409 | Version or idempotency conflict |
-| 429 | Rate or quota limit, with `Retry-After` |
+| Status        | Meaning                                  |
+| ------------- | ---------------------------------------- |
+| 400           | Invalid input                            |
+| 401, 403      | Not signed in, not allowed               |
+| 404           | Missing or owned by someone else         |
+| 409           | Version or idempotency conflict          |
+| 429           | Rate or quota limit, with `Retry-After`  |
 | 502, 503, 504 | Dependency failure, unavailable, timeout |
 
 **Pagination:** cursor based (`?cursor=&limit=`, default 25, maximum 100). No unbounded lists.

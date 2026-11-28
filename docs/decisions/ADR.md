@@ -3,6 +3,7 @@
 All decisions below were approved by the owner on 2026-11-29.
 
 <a id="adr-001"></a>
+
 ## ADR-001: One TypeScript application (Accepted 2026-11-29)
 
 **Context.** The specification chose Python and FastAPI. Hosting is Vercel. There, running Next.js
@@ -22,6 +23,7 @@ and rewrite the backend document). A separate Python host (a second platform, an
 always-on processes bring their own limits).
 
 <a id="adr-002"></a>
+
 ## ADR-002: Free-first, multi-provider models with data classes (Accepted 2026-11-29)
 
 **Decision.** Groq and Cloudflare by default; Gemini only for public content, off by default; a paid frontier

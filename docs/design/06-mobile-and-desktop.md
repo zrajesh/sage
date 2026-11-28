@@ -31,89 +31,89 @@ the other is not done.
 
 Every screen is checked at all of these:
 
-| Class | Width × height | Represents |
-|---|---|---|
-| Small phone | 360 × 740 | Compact Android, smallest supported |
-| Phone | 390 × 844 | Typical iPhone |
-| Large phone | 430 × 932 | Large iPhone or Android |
-| Tablet portrait | 768 × 1024 | Small tablet |
-| Tablet landscape / small laptop | 1024 × 768 and 1280 × 800 | |
-| Desktop | 1440 × 900 | Main desktop design target |
-| Large desktop | 1920 × 1080 | Extra panels docked |
+| Class                           | Width × height            | Represents                          |
+| ------------------------------- | ------------------------- | ----------------------------------- |
+| Small phone                     | 360 × 740                 | Compact Android, smallest supported |
+| Phone                           | 390 × 844                 | Typical iPhone                      |
+| Large phone                     | 430 × 932                 | Large iPhone or Android             |
+| Tablet portrait                 | 768 × 1024                | Small tablet                        |
+| Tablet landscape / small laptop | 1024 × 768 and 1280 × 800 |                                     |
+| Desktop                         | 1440 × 900                | Main desktop design target          |
+| Large desktop                   | 1920 × 1080               | Extra panels docked                 |
 
 Also: landscape phone (844 × 390) must remain usable; 200% browser zoom on desktop must reflow
 without loss.
 
 ## 3. Per form factor tuning
 
-| Aspect | Mobile | Desktop |
-|---|---|---|
-| Base text | 15 px interface, 16 px content and inputs | 14 px interface, 16 px content |
-| Control height | 44 px | 32 px |
-| List row height | 56 px, primary text + secondary line | 40 px, single line with columns |
-| Page padding | 16 px | 32 px |
-| Page title | 22 px in a large title that collapses into the 52 px top bar on scroll | 24 px static |
-| Navigation | Bottom bar + "More" sheet | Sidebar |
-| Secondary content | Sheets from bottom (half and full height, drag to resize) | Docked right panel or popover |
-| Dialogs | Full-height or bottom sheets | Centred dialog |
-| Menus | Bottom action sheet with large rows | Dropdown |
-| Creating | Floating 56 px "New" button on list screens | Header button + keyboard shortcut |
-| Density | Comfortable only | Comfortable or Compact (setting) |
-| Motion | Sheets slide 240 ms; tap feedback via pressed state | 180 ms popovers; hover states |
+| Aspect            | Mobile                                                                 | Desktop                           |
+| ----------------- | ---------------------------------------------------------------------- | --------------------------------- |
+| Base text         | 15 px interface, 16 px content and inputs                              | 14 px interface, 16 px content    |
+| Control height    | 44 px                                                                  | 32 px                             |
+| List row height   | 56 px, primary text + secondary line                                   | 40 px, single line with columns   |
+| Page padding      | 16 px                                                                  | 32 px                             |
+| Page title        | 22 px in a large title that collapses into the 52 px top bar on scroll | 24 px static                      |
+| Navigation        | Bottom bar + "More" sheet                                              | Sidebar                           |
+| Secondary content | Sheets from bottom (half and full height, drag to resize)              | Docked right panel or popover     |
+| Dialogs           | Full-height or bottom sheets                                           | Centred dialog                    |
+| Menus             | Bottom action sheet with large rows                                    | Dropdown                          |
+| Creating          | Floating 56 px "New" button on list screens                            | Header button + keyboard shortcut |
+| Density           | Comfortable only                                                       | Comfortable or Compact (setting)  |
+| Motion            | Sheets slide 240 ms; tap feedback via pressed state                    | 180 ms popovers; hover states     |
 
 ## 4. Mobile interaction patterns
 
-| Pattern | Rule |
-|---|---|
-| Swipe on list rows | Task: swipe right to complete, left for more actions; always duplicated by the row menu; undo toast |
-| Pull to refresh | On Home, Tasks, Activity, Notifications; shows the refreshing state, not a blank screen |
-| Long press | Opens the row action sheet (same as "More") |
-| Back | System back and edge swipe close sheets first, then navigate; scroll position restored |
-| Keyboard | Composer and forms stay above the on-screen keyboard (`visualViewport`); Enter inserts a newline in chat on mobile, send is the button |
-| Viewport height | Use dynamic viewport units so bars do not overlap content when browser chrome shows or hides |
-| Installed app | Standalone display, themed status bar, splash colours from tokens, works from the home screen; share target opens Quick capture |
-| Haptics | Not used (unsupported on iOS web); visual feedback only |
-| Orientation | Portrait first; landscape keeps the composer and content usable |
+| Pattern            | Rule                                                                                                                                   |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Swipe on list rows | Task: swipe right to complete, left for more actions; always duplicated by the row menu; undo toast                                    |
+| Pull to refresh    | On Home, Tasks, Activity, Notifications; shows the refreshing state, not a blank screen                                                |
+| Long press         | Opens the row action sheet (same as "More")                                                                                            |
+| Back               | System back and edge swipe close sheets first, then navigate; scroll position restored                                                 |
+| Keyboard           | Composer and forms stay above the on-screen keyboard (`visualViewport`); Enter inserts a newline in chat on mobile, send is the button |
+| Viewport height    | Use dynamic viewport units so bars do not overlap content when browser chrome shows or hides                                           |
+| Installed app      | Standalone display, themed status bar, splash colours from tokens, works from the home screen; share target opens Quick capture        |
+| Haptics            | Not used (unsupported on iOS web); visual feedback only                                                                                |
+| Orientation        | Portrait first; landscape keeps the composer and content usable                                                                        |
 
 ## 5. Every screen, both form factors
 
-| Screen | Desktop (1440) | Mobile (390) |
-|---|---|---|
-| Sign in | Centred 400 px card on a calm background with soft accent glow | Full-screen, content vertically centred, buttons full width near the bottom |
-| Onboarding | Centred 560 px, step dots, actions in a row | One question per screen, sticky bottom action bar with Back and Continue, progress bar at top |
-| Home | Two-column card grid, briefing full width | Single column; briefing collapsed to summary + "Read briefing"; horizontal snap carousel for approvals; sections in a fixed order with sticky section headers |
-| Chat list | Two panes: list 300 px + conversation | List only; tapping opens the conversation full screen |
-| Conversation | 720 px reading column, right panel for sources and run details | Full width with 16 px padding; composer docked above keyboard; sources and tool details open in bottom sheets; approval card actions full width stacked (Approve bottom) |
-| Tasks | List or board with toolbar and filters; task opens in right sheet | List view only (board becomes status tabs); filters in a sheet; swipe actions; task opens full-height sheet; floating "New task" |
-| Projects | 3-column card grid | Single-column cards with health pill and progress |
-| Project detail | Header + underline tabs + content | Collapsing header; tabs as scrollable chips; Status report in full sheet |
-| Memory | Table-like list with filters inline; item opens sheet | Card list, filters in sheet, item opens full-height sheet |
-| Memory review | Card with source and conflict side by side, keyboard shortcuts | Card stack with current vs proposed stacked vertically; large Accept / Reject buttons in bottom bar |
-| Knowledge | Collections sidebar + document table | Collections as chips at top; documents as cards; upload from file picker and camera roll |
-| Document | Reading column + outline panel | Reading column; outline in a sheet from a top-bar button |
-| Research | Dialog to start; progress as plan card | Full-screen start form; progress card on Chat and Home |
-| Automations | Table with switches | Cards with name, trigger summary, next run and switch |
-| Automation editor | Builder with side summary card | Single column builder; summary pinned as a collapsible bar above the bottom actions |
-| Integrations | Card grid; manage in right sheet | Card list; manage in full-height sheet |
-| Activity | Timeline with tabs and filters | Timeline; tabs as chips; filters in a sheet |
-| Run detail | Header + step timeline with expandable rows | Compact header; steps as cards; input/output in sheets |
-| Monitoring | Stat row, charts in a grid | Stat cards in a 2 × 2 grid; charts full width, one per row, with table toggle |
-| Notifications | Sheet from top bar or full page | Full screen from top bar; swipe to dismiss |
-| Settings | Sub-navigation on the left, cards on the right | Settings list screen; each section opens as its own screen |
-| Quick capture | Centred overlay 560 px | Full screen, large text field, Save in bottom bar |
-| Command palette | Centred 640 px | Full screen with search at top and keyboard open |
-| System pages | Centred content | Centred content, actions full width |
+| Screen            | Desktop (1440)                                                    | Mobile (390)                                                                                                                                                             |
+| ----------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sign in           | Centred 400 px card on a calm background with soft accent glow    | Full-screen, content vertically centred, buttons full width near the bottom                                                                                              |
+| Onboarding        | Centred 560 px, step dots, actions in a row                       | One question per screen, sticky bottom action bar with Back and Continue, progress bar at top                                                                            |
+| Home              | Two-column card grid, briefing full width                         | Single column; briefing collapsed to summary + "Read briefing"; horizontal snap carousel for approvals; sections in a fixed order with sticky section headers            |
+| Chat list         | Two panes: list 300 px + conversation                             | List only; tapping opens the conversation full screen                                                                                                                    |
+| Conversation      | 720 px reading column, right panel for sources and run details    | Full width with 16 px padding; composer docked above keyboard; sources and tool details open in bottom sheets; approval card actions full width stacked (Approve bottom) |
+| Tasks             | List or board with toolbar and filters; task opens in right sheet | List view only (board becomes status tabs); filters in a sheet; swipe actions; task opens full-height sheet; floating "New task"                                         |
+| Projects          | 3-column card grid                                                | Single-column cards with health pill and progress                                                                                                                        |
+| Project detail    | Header + underline tabs + content                                 | Collapsing header; tabs as scrollable chips; Status report in full sheet                                                                                                 |
+| Memory            | Table-like list with filters inline; item opens sheet             | Card list, filters in sheet, item opens full-height sheet                                                                                                                |
+| Memory review     | Card with source and conflict side by side, keyboard shortcuts    | Card stack with current vs proposed stacked vertically; large Accept / Reject buttons in bottom bar                                                                      |
+| Knowledge         | Collections sidebar + document table                              | Collections as chips at top; documents as cards; upload from file picker and camera roll                                                                                 |
+| Document          | Reading column + outline panel                                    | Reading column; outline in a sheet from a top-bar button                                                                                                                 |
+| Research          | Dialog to start; progress as plan card                            | Full-screen start form; progress card on Chat and Home                                                                                                                   |
+| Automations       | Table with switches                                               | Cards with name, trigger summary, next run and switch                                                                                                                    |
+| Automation editor | Builder with side summary card                                    | Single column builder; summary pinned as a collapsible bar above the bottom actions                                                                                      |
+| Integrations      | Card grid; manage in right sheet                                  | Card list; manage in full-height sheet                                                                                                                                   |
+| Activity          | Timeline with tabs and filters                                    | Timeline; tabs as chips; filters in a sheet                                                                                                                              |
+| Run detail        | Header + step timeline with expandable rows                       | Compact header; steps as cards; input/output in sheets                                                                                                                   |
+| Monitoring        | Stat row, charts in a grid                                        | Stat cards in a 2 × 2 grid; charts full width, one per row, with table toggle                                                                                            |
+| Notifications     | Sheet from top bar or full page                                   | Full screen from top bar; swipe to dismiss                                                                                                                               |
+| Settings          | Sub-navigation on the left, cards on the right                    | Settings list screen; each section opens as its own screen                                                                                                               |
+| Quick capture     | Centred overlay 560 px                                            | Full screen, large text field, Save in bottom bar                                                                                                                        |
+| Command palette   | Centred 640 px                                                    | Full screen with search at top and keyboard open                                                                                                                         |
+| System pages      | Centred content                                                   | Centred content, actions full width                                                                                                                                      |
 
 ## 6. Verification
 
-| Check | How | When |
-|---|---|---|
-| Layout at every width in section 2 | Playwright screenshots, both themes, synthetic data; compared against the previous approved images to catch regressions | Every UI change |
-| Touch targets and spacing | Automated check of interactive element sizes on mobile widths | Every UI change |
-| No horizontal overflow | Automated check of page scroll width at every width | Every UI change |
-| Keyboard over inputs | Playwright with mobile emulation and on-screen keyboard viewport | Chat, forms |
-| Phone performance | Lighthouse with mid-range mobile throttling; LCP, INP, CLS budgets | Each phase |
-| Real devices | iPhone Safari and Android Chrome, installed and in browser | After deployment, listed under "needs deployment" until done |
+| Check                              | How                                                                                                                     | When                                                         |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Layout at every width in section 2 | Playwright screenshots, both themes, synthetic data; compared against the previous approved images to catch regressions | Every UI change                                              |
+| Touch targets and spacing          | Automated check of interactive element sizes on mobile widths                                                           | Every UI change                                              |
+| No horizontal overflow             | Automated check of page scroll width at every width                                                                     | Every UI change                                              |
+| Keyboard over inputs               | Playwright with mobile emulation and on-screen keyboard viewport                                                        | Chat, forms                                                  |
+| Phone performance                  | Lighthouse with mid-range mobile throttling; LCP, INP, CLS budgets                                                      | Each phase                                                   |
+| Real devices                       | iPhone Safari and Android Chrome, installed and in browser                                                              | After deployment, listed under "needs deployment" until done |
 
 Screenshots stay local and are never committed.
 

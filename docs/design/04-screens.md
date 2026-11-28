@@ -12,10 +12,10 @@ that differ from the [standard data states](05-patterns.md#1-data-states). Butto
 **Layout:** centred column 400 px on `--bg`; small Sage mark, `text-3xl` "Welcome back", one line
 "Sign in to continue."
 
-| Action | Variant | Result |
-|---|---|---|
-| Continue with GitHub | `primary lg`, GitHub icon, full width | OAuth sign-in |
-| Use a passkey | `secondary lg`, full width | Passkey prompt (shown when one exists) |
+| Action               | Variant                               | Result                                 |
+| -------------------- | ------------------------------------- | -------------------------------------- |
+| Continue with GitHub | `primary lg`, GitHub icon, full width | OAuth sign-in                          |
+| Use a passkey        | `secondary lg`, full width            | Passkey prompt (shown when one exists) |
 
 **States:** signing in (button loading); refused: danger banner "This account cannot sign in to
 this Sage." with no further detail; provider error: "GitHub sign-in failed. Try again."
@@ -28,13 +28,13 @@ this Sage." with no further detail; provider error: "GitHub sign-in failed. Try 
 **Layout:** centred 560 px, step indicator (4 dots) at top, one question per step, `text-3xl`
 question title.
 
-| Step | Content | Actions |
-|---|---|---|
-| 1 About you | Name, role, time zone (detected), working hours | `primary` "Continue" |
-| 2 How you like answers | Segmented: Short / Balanced / Detailed; tone chips | `secondary` "Back", `primary` "Continue" |
-| 3 Your projects | Repeating rows: name, one-line goal, status; "Add project" `ghost` | `secondary` "Back", `ghost` "Skip", `primary` "Continue" |
-| 4 Bring your notes | File drop zone (Markdown, text, PDF) | `secondary` "Back", `ghost` "Skip", `primary` "Continue" |
-| 5 Review | List of proposed memories with checkboxes, each editable inline | `secondary` "Back", `primary` "Finish setup" |
+| Step                   | Content                                                            | Actions                                                  |
+| ---------------------- | ------------------------------------------------------------------ | -------------------------------------------------------- |
+| 1 About you            | Name, role, time zone (detected), working hours                    | `primary` "Continue"                                     |
+| 2 How you like answers | Segmented: Short / Balanced / Detailed; tone chips                 | `secondary` "Back", `primary` "Continue"                 |
+| 3 Your projects        | Repeating rows: name, one-line goal, status; "Add project" `ghost` | `secondary` "Back", `ghost` "Skip", `primary` "Continue" |
+| 4 Bring your notes     | File drop zone (Markdown, text, PDF)                               | `secondary` "Back", `ghost` "Skip", `primary` "Continue" |
+| 5 Review               | List of proposed memories with checkboxes, each editable inline    | `secondary` "Back", `primary` "Finish setup"             |
 
 **States:** import progress per file; finishing shows "Setting up your workspace" for at most 3 s
 then Home.
@@ -47,15 +47,15 @@ then Home.
 **Layout:** page title "Good morning, {name}" (`text-2xl`) with date in muted mono; grid of cards
 (2 columns xl, 1 column below lg). Order:
 
-| Card | Content | Actions |
-|---|---|---|
-| Daily briefing (full width) | Summary paragraph, then sections: Today's schedule, Due and overdue, Needs a reply, Repository activity, Running work, Suggested focus; source chips per item | `ghost sm` "Regenerate", `link` "Open briefing" |
-| Needs your approval | Up to 3 approval cards (compact) | `link` "View all" |
-| Today's tasks | Task rows (max 7) | `ghost sm` "Add task", `link` "Open tasks" |
-| Running work | Run rows with progress | `link` "Open activity" |
-| Suggestions | Up to 3 suggestion items with evidence chips | Per item: `secondary sm` "Do it", `ghost sm` "Dismiss" |
-| Project health | Project rows with health pill and next action | `link` "All projects" |
-| Notifications | Latest 5 | `link` "Open inbox" |
+| Card                        | Content                                                                                                                                                       | Actions                                                |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Daily briefing (full width) | Summary paragraph, then sections: Today's schedule, Due and overdue, Needs a reply, Repository activity, Running work, Suggested focus; source chips per item | `ghost sm` "Regenerate", `link` "Open briefing"        |
+| Needs your approval         | Up to 3 approval cards (compact)                                                                                                                              | `link` "View all"                                      |
+| Today's tasks               | Task rows (max 7)                                                                                                                                             | `ghost sm` "Add task", `link` "Open tasks"             |
+| Running work                | Run rows with progress                                                                                                                                        | `link` "Open activity"                                 |
+| Suggestions                 | Up to 3 suggestion items with evidence chips                                                                                                                  | Per item: `secondary sm` "Do it", `ghost sm` "Dismiss" |
+| Project health              | Project rows with health pill and next action                                                                                                                 | `link` "All projects"                                  |
+| Notifications               | Latest 5                                                                                                                                                      | `link` "Open inbox"                                    |
 
 **Empty (first day):** briefing card shows "Your first briefing arrives tomorrow at {time}" with
 `secondary` "Generate now".
@@ -83,20 +83,21 @@ menu (Rename, Pin, Export as Markdown, Archive, Delete). Composer pinned at bott
 **Message stream:** owner messages, Sage replies, tool call blocks, plan cards, approval cards,
 citations, background-task links ("Moved to background — View progress").
 
-| Action | Variant | Where |
-|---|---|---|
-| Send | `primary icon` | Composer |
-| Stop | `secondary` with square icon | Composer while streaming |
-| Attach file | `ghost icon` | Composer |
-| Context: project | Combobox chip | Composer |
-| Copy, Retry | `ghost icon sm` | Reply footer on hover |
-| Edit and resend | `ghost icon sm` | Owner message on hover |
-| Approve / Reject / Edit | Approval card | Inline |
-| Run in background | `secondary sm` | Plan card |
-| Open source | Source chip | Inline |
-| Scroll to latest | `secondary icon` floating, bottom centre | When scrolled up during streaming |
+| Action                  | Variant                                  | Where                             |
+| ----------------------- | ---------------------------------------- | --------------------------------- |
+| Send                    | `primary icon`                           | Composer                          |
+| Stop                    | `secondary` with square icon             | Composer while streaming          |
+| Attach file             | `ghost icon`                             | Composer                          |
+| Context: project        | Combobox chip                            | Composer                          |
+| Copy, Retry             | `ghost icon sm`                          | Reply footer on hover             |
+| Edit and resend         | `ghost icon sm`                          | Owner message on hover            |
+| Approve / Reject / Edit | Approval card                            | Inline                            |
+| Run in background       | `secondary sm`                           | Plan card                         |
+| Open source             | Source chip                              | Inline                            |
+| Scroll to latest        | `secondary icon` floating, bottom centre | When scrolled up during streaming |
 
 **Special states:**
+
 - Streaming: activity line, working indicator text, partial Markdown rendered safely.
 - Stopped: "Stopped" muted label under the partial reply; `ghost sm` "Continue".
 - Quota waiting: info banner "All models for this task are at today's limit. Resumes at 05:45." with
@@ -148,16 +149,16 @@ milestones, next milestone date, open task count, last activity.
 actions `secondary sm` "Status report", `ghost icon` menu (Edit details, Pause, Complete, Archive,
 `destructive-ghost` Delete).
 
-| Tab | Content | Actions |
-|---|---|---|
-| Overview | Objective, AI summary with sources, next recommended action, risks, recent activity | `ghost sm` "Refresh summary", `secondary sm` "Create task from recommendation" |
-| Milestones | Timeline of milestones with progress and due dates | `primary sm` "Add milestone"; row: Edit, Complete, Delete |
-| Tasks | Task list filtered to project | `primary sm` "New task" |
-| Decisions | Decision log: date, decision, reason, alternatives | `primary sm` "Record decision" |
-| Risks | Risk rows: likelihood, impact, mitigation | `primary sm` "Add risk" |
-| Documents | Project knowledge collection | `primary sm` "Add document" |
-| Memory | Project memories | `ghost sm` "Review candidates" |
-| Activity | Timeline from real events | Filter menu |
+| Tab        | Content                                                                             | Actions                                                                        |
+| ---------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Overview   | Objective, AI summary with sources, next recommended action, risks, recent activity | `ghost sm` "Refresh summary", `secondary sm` "Create task from recommendation" |
+| Milestones | Timeline of milestones with progress and due dates                                  | `primary sm` "Add milestone"; row: Edit, Complete, Delete                      |
+| Tasks      | Task list filtered to project                                                       | `primary sm` "New task"                                                        |
+| Decisions  | Decision log: date, decision, reason, alternatives                                  | `primary sm` "Record decision"                                                 |
+| Risks      | Risk rows: likelihood, impact, mitigation                                           | `primary sm` "Add risk"                                                        |
+| Documents  | Project knowledge collection                                                        | `primary sm` "Add document"                                                    |
+| Memory     | Project memories                                                                    | `ghost sm` "Review candidates"                                                 |
+| Activity   | Timeline from real events                                                           | Filter menu                                                                    |
 
 **Status report:** sheet with the generated report, each line with a source chip;
 `secondary` "Copy", `primary` "Save to documents".
@@ -178,12 +179,12 @@ Sheet actions: `primary` "Save changes", `secondary` "Mark expired", `destructiv
 **Layout:** focused queue, one candidate card at a time with its source excerpt and conflicts shown
 side by side ("Current: … / Proposed: …").
 
-| Action | Variant | Shortcut |
-|---|---|---|
-| Accept | `primary` | `A` |
-| Edit then accept | `secondary` | `E` |
-| Reject | `secondary` | `R` |
-| Skip | `ghost` | `S` |
+| Action           | Variant     | Shortcut |
+| ---------------- | ----------- | -------- |
+| Accept           | `primary`   | `A`      |
+| Edit then accept | `secondary` | `E`      |
+| Reject           | `secondary` | `R`      |
+| Skip             | `ghost`     | `S`      |
 
 **Empty:** "All caught up" with a check icon and `link` "Back to memory".
 
@@ -233,6 +234,7 @@ reminder, Pull request digest — each `secondary sm` "Use template".
 ## 15. Automation editor (`/automations/[id]`)
 
 **Layout:** vertical builder with three numbered sections:
+
 1. **When** — trigger type segmented (Schedule, Event, Condition) and its fields; schedule shows a
    readable preview ("Every weekday at 08:00, your time zone") and next three run times.
 2. **If** — optional conditions, added with `ghost sm` "Add condition".
@@ -304,15 +306,15 @@ browser prompt on page load).
 Left sub-navigation (top tabs on mobile). Each section is a stack of cards; changes save per field
 with a "Saved" indicator, except dangerous ones.
 
-| Section | Contents | Actions |
-|---|---|---|
-| Profile | Name, role, time zone, working hours, answer style | Auto-save |
-| Appearance | Theme (Light / Dark / System), density (Comfortable / Compact) | Auto-save |
-| Sessions and security | Sessions table (device, location, last active, current badge), passkeys | Row `ghost sm` "Revoke"; `secondary` "Sign out other sessions"; `secondary` "Add passkey" |
-| Notifications | Channels, quiet hours, daily limit | Auto-save; `secondary sm` "Send test notification" |
-| Autonomy | Level: Suggest only / Act on low-risk internal items; explanation of what each allows | Radio, auto-save |
-| Models and data | Data classes per provider (read-only facts + switches to restrict), paid provider status (Off), quota reserve slider | Auto-save |
-| Data | Export all data; delete categories; delete account | `secondary` "Export data"; `destructive-ghost` per category; `destructive` "Delete account" in a danger-zone card requiring re-authentication and typing "delete my account" |
+| Section               | Contents                                                                                                             | Actions                                                                                                                                                                      |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Profile               | Name, role, time zone, working hours, answer style                                                                   | Auto-save                                                                                                                                                                    |
+| Appearance            | Theme (Light / Dark / System), density (Comfortable / Compact)                                                       | Auto-save                                                                                                                                                                    |
+| Sessions and security | Sessions table (device, location, last active, current badge), passkeys                                              | Row `ghost sm` "Revoke"; `secondary` "Sign out other sessions"; `secondary` "Add passkey"                                                                                    |
+| Notifications         | Channels, quiet hours, daily limit                                                                                   | Auto-save; `secondary sm` "Send test notification"                                                                                                                           |
+| Autonomy              | Level: Suggest only / Act on low-risk internal items; explanation of what each allows                                | Radio, auto-save                                                                                                                                                             |
+| Models and data       | Data classes per provider (read-only facts + switches to restrict), paid provider status (Off), quota reserve slider | Auto-save                                                                                                                                                                    |
+| Data                  | Export all data; delete categories; delete account                                                                   | `secondary` "Export data"; `destructive-ghost` per category; `destructive` "Delete account" in a danger-zone card requiring re-authentication and typing "delete my account" |
 
 ---
 
@@ -325,10 +327,10 @@ project chip, `primary lg` "Save" full width. Offline: saved with "Will sync whe
 
 ## 23. System pages
 
-| Page | Content | Actions |
-|---|---|---|
-| 404 | "Page not found" + short line | `primary` "Go home" |
-| Error | "Something went wrong on our side." + request ID (mono, copyable) | `primary` "Try again", `secondary` "Go home" |
-| Offline | Banner across app: "You're offline. Changes will sync when you reconnect." | None |
-| Session expired | Dialog "Your session ended" | `primary` "Sign in again" |
-| Maintenance / quota exhausted | Info banner with reset time | `link` "See usage" |
+| Page                          | Content                                                                    | Actions                                      |
+| ----------------------------- | -------------------------------------------------------------------------- | -------------------------------------------- |
+| 404                           | "Page not found" + short line                                              | `primary` "Go home"                          |
+| Error                         | "Something went wrong on our side." + request ID (mono, copyable)          | `primary` "Try again", `secondary` "Go home" |
+| Offline                       | Banner across app: "You're offline. Changes will sync when you reconnect." | None                                         |
+| Session expired               | Dialog "Your session ended"                                                | `primary` "Sign in again"                    |
+| Maintenance / quota exhausted | Info banner with reset time                                                | `link` "See usage"                           |

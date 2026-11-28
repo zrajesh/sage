@@ -51,28 +51,28 @@ flowchart TB
 
 ## 3. Components
 
-| Component | Responsibility |
-|---|---|
-| Web UI | Screens, streaming, approvals, offline shell |
-| API | Authentication, validation, rate limits, error format |
-| Application services | Business rules per module, transactions |
-| Agent runtime | Loop, planning, limits, checkpoints |
-| Context builder | Select and fit context to the model's budget |
-| Model router | Pick provider by data class, task tier, capability and remaining quota |
-| Tool executor | Validate, authorize, approve, execute, record |
-| Workflows | Long, scheduled and retryable work |
-| Memory and knowledge | Extraction, retrieval, ingestion, citations |
-| Notifications | Priority, deduplication, delivery |
-| Audit and telemetry | Traces, usage, errors |
+| Component            | Responsibility                                                         |
+| -------------------- | ---------------------------------------------------------------------- |
+| Web UI               | Screens, streaming, approvals, offline shell                           |
+| API                  | Authentication, validation, rate limits, error format                  |
+| Application services | Business rules per module, transactions                                |
+| Agent runtime        | Loop, planning, limits, checkpoints                                    |
+| Context builder      | Select and fit context to the model's budget                           |
+| Model router         | Pick provider by data class, task tier, capability and remaining quota |
+| Tool executor        | Validate, authorize, approve, execute, record                          |
+| Workflows            | Long, scheduled and retryable work                                     |
+| Memory and knowledge | Extraction, retrieval, ingestion, citations                            |
+| Notifications        | Priority, deduplication, delivery                                      |
+| Audit and telemetry  | Traces, usage, errors                                                  |
 
 ## 4. Two ways to run an agent
 
 The agent loop reads and writes its state in the database, so either driver can run or resume it.
 
-| Driver | Used for | Why |
-|---|---|---|
-| Streaming request | Interactive chat that should finish within about 2 minutes | Low delay, no workflow quota |
-| Durable workflow | Research, automations, long tasks, anything waiting on approval or quota | Survives restarts and waits without compute |
+| Driver            | Used for                                                                 | Why                                         |
+| ----------------- | ------------------------------------------------------------------------ | ------------------------------------------- |
+| Streaming request | Interactive chat that should finish within about 2 minutes               | Low delay, no workflow quota                |
+| Durable workflow  | Research, automations, long tasks, anything waiting on approval or quota | Survives restarts and waits without compute |
 
 A run moves from the first to the second when it exceeds the time budget, needs approval, or waits
 for quota.

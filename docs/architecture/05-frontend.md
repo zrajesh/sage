@@ -10,22 +10,22 @@ Zustand (small UI state), React Hook Form with Zod, installable web app with a s
 
 ## 2. Routes
 
-| Route | Screen |
-|---|---|
-| `/sign-in` | Sign in |
-| `/onboarding` | Guided setup and import |
-| `/` | Home dashboard |
-| `/chat`, `/chat/[id]` | Chat |
-| `/projects`, `/projects/[id]` | Projects: overview, milestones, tasks, decisions, documents, activity |
-| `/tasks` | Inbox, today, upcoming, in progress, completed |
-| `/memory`, `/memory/review` | Explorer and review inbox |
-| `/knowledge`, `/knowledge/[documentId]` | Collections, documents, reports, search |
-| `/automations`, `/automations/[id]` | Definitions, triggers, runs, failures |
-| `/integrations` | Accounts, tools, permissions, health |
-| `/activity`, `/activity/runs/[id]` | Runs, tool calls, workflows, approvals, errors |
-| `/monitoring` | Quality, latency, quota |
-| `/settings` | Profile, sessions, notifications, models, data |
-| `/capture` | Quick capture and share target |
+| Route                                   | Screen                                                                |
+| --------------------------------------- | --------------------------------------------------------------------- |
+| `/sign-in`                              | Sign in                                                               |
+| `/onboarding`                           | Guided setup and import                                               |
+| `/`                                     | Home dashboard                                                        |
+| `/chat`, `/chat/[id]`                   | Chat                                                                  |
+| `/projects`, `/projects/[id]`           | Projects: overview, milestones, tasks, decisions, documents, activity |
+| `/tasks`                                | Inbox, today, upcoming, in progress, completed                        |
+| `/memory`, `/memory/review`             | Explorer and review inbox                                             |
+| `/knowledge`, `/knowledge/[documentId]` | Collections, documents, reports, search                               |
+| `/automations`, `/automations/[id]`     | Definitions, triggers, runs, failures                                 |
+| `/integrations`                         | Accounts, tools, permissions, health                                  |
+| `/activity`, `/activity/runs/[id]`      | Runs, tool calls, workflows, approvals, errors                        |
+| `/monitoring`                           | Quality, latency, quota                                               |
+| `/settings`                             | Profile, sessions, notifications, models, data                        |
+| `/capture`                              | Quick capture and share target                                        |
 
 Global: command palette, quick capture, approval count, notification inbox, quota indicator.
 Mobile uses a bottom bar (Home, Chat, Tasks, Capture, More).
@@ -50,13 +50,13 @@ private response is cached publicly.
 
 ## 5. State
 
-| State | Owner |
-|---|---|
-| Server data | TanStack Query |
-| Active stream | A reducer fed by stream events, merged into the query cache on completion |
-| Filters, tabs, selection | URL |
-| Panels, drafts | Zustand or local state |
-| Forms | React Hook Form |
+| State                    | Owner                                                                     |
+| ------------------------ | ------------------------------------------------------------------------- |
+| Server data              | TanStack Query                                                            |
+| Active stream            | A reducer fed by stream events, merged into the query cache on completion |
+| Filters, tabs, selection | URL                                                                       |
+| Panels, drafts           | Zustand or local state                                                    |
+| Forms                    | React Hook Form                                                           |
 
 Optimistic updates only for reversible internal edits, with rollback. Approvals are never optimistic.
 
@@ -88,11 +88,11 @@ read, and expiry. Approve is not the default focus. Editing the input creates a 
 
 ## 10. Performance
 
-| Item | Budget |
-|---|---|
-| First-load JavaScript, app routes | 170 KB compressed |
+| Item                                          | Budget                    |
+| --------------------------------------------- | ------------------------- |
+| First-load JavaScript, app routes             | 170 KB compressed         |
 | First-load JavaScript, graph or editor routes | 250 KB with justification |
-| LCP, INP, CLS | 2.5 s, 200 ms, 0.1 |
+| LCP, INP, CLS                                 | 2.5 s, 200 ms, 0.1        |
 
 Test profile: mid-range Android, Fast 3G, 4× CPU slowdown; stress profile 6× and Slow 3G. Charts,
 Markdown highlighting and editors load on demand. Bundle size is checked in CI. Field data is

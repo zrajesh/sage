@@ -14,22 +14,22 @@
 
 ## 2. Tables
 
-| Area | Tables |
-|---|---|
-| Access | `users`, `sessions`, `accounts`, `verifications`, `passkeys`, `allowed_identities` |
-| Profile | `user_profiles`, `user_preferences`, `user_settings` |
-| Conversations | `conversations`, `conversation_messages`, `conversation_summaries` |
-| Memory | `memories`, `memory_candidates`, `memory_sources`, `memory_embeddings`, `memory_relations`, `memory_history` |
-| Knowledge | `knowledge_collections`, `documents`, `document_versions`, `document_chunks`, `document_embeddings` |
-| Projects | `projects`, `project_members`, `project_milestones`, `project_decisions`, `project_risks`, `project_activities` |
-| Tasks | `tasks`, `task_dependencies`, `task_comments`, `task_events` |
-| Agent | `agent_runs`, `agent_steps`, `agent_plans`, `tool_definitions`, `tool_permissions`, `tool_executions` |
-| Integrations | `integrations`, `integration_accounts`, `integration_credentials`, `integration_permissions`, `mcp_servers`, `sync_cursors` |
-| Automation | `workflow_records`, `automation_definitions`, `automation_runs`, `scheduled_triggers`, `webhook_events` |
-| Output | `briefings`, `research_reports`, `suggestions` |
-| Notifications | `notifications`, `notification_rules`, `notification_deliveries`, `push_subscriptions` |
-| Control | `approval_requests`, `audit_logs`, `idempotency_keys`, `rate_limit_buckets` |
-| Usage | `model_providers`, `model_routes`, `quota_ledger`, `usage_records`, `eval_runs`, `eval_results` |
+| Area          | Tables                                                                                                                      |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Access        | `users`, `sessions`, `accounts`, `verifications`, `passkeys`, `allowed_identities`                                          |
+| Profile       | `user_profiles`, `user_preferences`, `user_settings`                                                                        |
+| Conversations | `conversations`, `conversation_messages`, `conversation_summaries`                                                          |
+| Memory        | `memories`, `memory_candidates`, `memory_sources`, `memory_embeddings`, `memory_relations`, `memory_history`                |
+| Knowledge     | `knowledge_collections`, `documents`, `document_versions`, `document_chunks`, `document_embeddings`                         |
+| Projects      | `projects`, `project_members`, `project_milestones`, `project_decisions`, `project_risks`, `project_activities`             |
+| Tasks         | `tasks`, `task_dependencies`, `task_comments`, `task_events`                                                                |
+| Agent         | `agent_runs`, `agent_steps`, `agent_plans`, `tool_definitions`, `tool_permissions`, `tool_executions`                       |
+| Integrations  | `integrations`, `integration_accounts`, `integration_credentials`, `integration_permissions`, `mcp_servers`, `sync_cursors` |
+| Automation    | `workflow_records`, `automation_definitions`, `automation_runs`, `scheduled_triggers`, `webhook_events`                     |
+| Output        | `briefings`, `research_reports`, `suggestions`                                                                              |
+| Notifications | `notifications`, `notification_rules`, `notification_deliveries`, `push_subscriptions`                                      |
+| Control       | `approval_requests`, `audit_logs`, `idempotency_keys`, `rate_limit_buckets`                                                 |
+| Usage         | `model_providers`, `model_routes`, `quota_ledger`, `usage_records`, `eval_runs`, `eval_results`                             |
 
 ## 3. Key tables
 
@@ -89,17 +89,17 @@ CREATE TABLE approval_requests (
 Consumption is a single conditional update (`status = 'approved' AND expires_at > now() AND
 action_hash = $1`) that must affect exactly one row.
 
-| Table | Important columns and constraints |
-|---|---|
-| `agent_runs` | status, driver, conversation, parent run, tainted flag, limits, counters, prompt version, cancel requested |
-| `agent_steps` | run, sequence (unique per run), kind, provider, model, tokens, latency, status, content references |
-| `tool_executions` | run, tool, idempotency key (unique per user and tool), input hash, status, result, error category |
-| `integration_credentials` | ciphertext, nonce, key version, expiry; never returned by any API |
-| `webhook_events` | unique (source, delivery ID) |
-| `automation_runs` | unique (automation, scheduled time) |
-| `notifications` | unique (user, dedupe key) within the cooldown window |
-| `quota_ledger` | provider, model, window, requests and tokens reserved and used |
-| `document_chunks` | version, position, text, page, heading, search vector |
+| Table                     | Important columns and constraints                                                                          |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `agent_runs`              | status, driver, conversation, parent run, tainted flag, limits, counters, prompt version, cancel requested |
+| `agent_steps`             | run, sequence (unique per run), kind, provider, model, tokens, latency, status, content references         |
+| `tool_executions`         | run, tool, idempotency key (unique per user and tool), input hash, status, result, error category          |
+| `integration_credentials` | ciphertext, nonce, key version, expiry; never returned by any API                                          |
+| `webhook_events`          | unique (source, delivery ID)                                                                               |
+| `automation_runs`         | unique (automation, scheduled time)                                                                        |
+| `notifications`           | unique (user, dedupe key) within the cooldown window                                                       |
+| `quota_ledger`            | provider, model, window, requests and tokens reserved and used                                             |
+| `document_chunks`         | version, position, text, page, heading, search vector                                                      |
 
 ## 4. Run states
 
@@ -123,14 +123,14 @@ stateDiagram-v2
 
 The free database holds 1 GB per project, so growth is managed.
 
-| Data | Kept |
-|---|---|
-| Memories, tasks, projects, documents | Until deleted |
-| Messages | Until deleted; summarized for context |
-| Step payloads and tool results | 30 days, then metadata only |
-| Webhook payloads, idempotency keys | 7 days, 24 hours |
-| Audit logs | 1 year |
-| Usage records | Daily totals after 90 days |
+| Data                                 | Kept                                  |
+| ------------------------------------ | ------------------------------------- |
+| Memories, tasks, projects, documents | Until deleted                         |
+| Messages                             | Until deleted; summarized for context |
+| Step payloads and tool results       | 30 days, then metadata only           |
+| Webhook payloads, idempotency keys   | 7 days, 24 hours                      |
+| Audit logs                           | 1 year                                |
+| Usage records                        | Daily totals after 90 days            |
 
 Sage shows storage use and warns at 70% and 90%.
 
