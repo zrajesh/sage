@@ -42,7 +42,7 @@ For each task in the progress file:
 4. Run lint, types, tests.
 5. Run the app and verify in the browser, including the UI review checklist from the design system.
 6. Review the change for security.
-7. Scan for secrets, commit, push, update progress.
+7. Scan for secrets, commit, push the finished feature to `main`, update progress.
 
 A phase ends only when its exit test and all earlier phases' tests pass.
 
@@ -55,7 +55,7 @@ A phase ends only when its exit test and all earlier phases' tests pass.
 | Overlap | A run claims a timestamped lock in the repository; a second run exits while the lock is fresh |
 | Interruption | Small commits; the next run continues from the last pushed task |
 | Usage limit | Runs are rejected until the window resets; a later run resumes. Paid usage credits stay off |
-| Branches | Work on a build branch; merge to `main` when a phase passes |
+| Branches | Each completed feature is pushed to `main` as soon as its tests and live checks pass (one or more commits per feature). Unfinished work in progress is pushed to a `build` branch so nothing is lost if a run stops |
 | Blocked item | Record it, continue independent work |
 | Connectors | Removed from the task unless needed |
 | Completion | A workflow in the repository opens an issue mentioning the owner, so GitHub sends a notice; the task is then disabled. Tested in phase 0 |
