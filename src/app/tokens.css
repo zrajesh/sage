@@ -1,0 +1,70 @@
+/*
+ * Design tokens (docs/design/01-foundations.md). One declaration per token using light-dark(),
+ * so the two themes cannot drift apart. color-scheme follows the system unless data-theme is set.
+ * tests/unit/contrast.test.ts reads this file and checks every text and border pairing.
+ */
+:root {
+  color-scheme: light dark;
+
+  --bg: light-dark(oklch(0.985 0.002 286), oklch(0.145 0.005 286));
+  --surface: light-dark(oklch(1 0 0), oklch(0.18 0.006 286));
+  --surface-2: light-dark(oklch(0.967 0.003 286), oklch(0.215 0.007 286));
+  --surface-3: light-dark(oklch(0.94 0.005 286), oklch(0.25 0.008 286));
+  --overlay: light-dark(oklch(0.2 0.01 286 / 0.4), oklch(0 0 0 / 0.6));
+  --border: light-dark(oklch(0.915 0.005 286), oklch(0.28 0.008 286));
+  --border-strong: light-dark(oklch(0.62 0.01 286), oklch(0.55 0.01 286));
+  --text: light-dark(oklch(0.21 0.006 286), oklch(0.965 0.003 286));
+  --text-muted: light-dark(oklch(0.47 0.012 286), oklch(0.72 0.012 286));
+  --text-subtle: light-dark(oklch(0.55 0.01 286), oklch(0.6 0.01 286));
+
+  --accent: light-dark(oklch(0.53 0.2 285), oklch(0.68 0.17 285));
+  --accent-hover: light-dark(oklch(0.48 0.21 285), oklch(0.73 0.15 285));
+  --accent-fg: light-dark(oklch(0.99 0 0), oklch(0.16 0.02 285));
+  --accent-soft: light-dark(oklch(0.95 0.03 285), oklch(0.27 0.06 285));
+  --accent-soft-fg: light-dark(oklch(0.42 0.18 285), oklch(0.85 0.08 285));
+  --ring: var(--accent);
+
+  --success: light-dark(oklch(0.55 0.14 155), oklch(0.72 0.15 155));
+  --success-soft: light-dark(oklch(0.96 0.04 155), oklch(0.25 0.04 155));
+  --success-soft-fg: light-dark(oklch(0.42 0.12 155), oklch(0.85 0.1 155));
+  --warning: light-dark(oklch(0.62 0.15 70), oklch(0.8 0.14 80));
+  --warning-soft: light-dark(oklch(0.96 0.04 80), oklch(0.25 0.04 80));
+  --warning-soft-fg: light-dark(oklch(0.42 0.1 70), oklch(0.85 0.1 80));
+  --danger: light-dark(oklch(0.55 0.2 27), oklch(0.7 0.18 25));
+  --danger-soft: light-dark(oklch(0.96 0.03 27), oklch(0.25 0.05 27));
+  --danger-soft-fg: light-dark(oklch(0.42 0.16 27), oklch(0.85 0.1 25));
+  --info: light-dark(oklch(0.55 0.13 245), oklch(0.72 0.12 245));
+  --info-soft: light-dark(oklch(0.96 0.03 245), oklch(0.25 0.04 245));
+  --info-soft-fg: light-dark(oklch(0.42 0.12 245), oklch(0.85 0.08 245));
+
+  --shadow-1: light-dark(0 1px 2px oklch(0.2 0.01 286 / 0.06), none);
+  --shadow-2: light-dark(0 4px 16px oklch(0.2 0.01 286 / 0.1), none);
+  --shadow-3: light-dark(0 16px 48px oklch(0.2 0.01 286 / 0.18), none);
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 9999px;
+
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+  --motion-slow: 240ms;
+  --ease-in: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.4, 0, 1, 1);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 1ms;
+    --motion-base: 1ms;
+    --motion-slow: 1ms;
+  }
+}
