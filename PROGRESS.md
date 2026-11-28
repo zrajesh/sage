@@ -25,7 +25,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   - Evidence (live): lint passes clean; negative probes confirmed boundary, enum, params, any-cast and destructuring rules fire
 - [x] 0.3 Test setup: Vitest, MSW, Playwright (desktop and mobile projects), axe checks, Postgres for tests
   - Evidence (live): unit (MSW), integration (real Postgres with pgvector), end to end on desktop and mobile with axe all pass; Docker cannot start containers in the cloud environment, so tests use the local Postgres service (see ADR)
-- [ ] 0.4 Local database: Postgres with pgvector in Docker; Drizzle config; first empty migration
+- [x] 0.4 Local database: Postgres with pgvector in Docker; Drizzle config; first empty migration
+  - Evidence (live): migration applies twice to a real Postgres with pgvector (integration test); compose file provided, not run in cloud (see ADR-011)
 - [ ] 0.5 Config module: validated environment, `.env.example` with names only, provider switches (real when key present, simulated otherwise)
 - [ ] 0.6 CI: lint, types, tests, build, bundle budget, end to end, secret scan, dependency audit; actions pinned
 - [ ] 0.7 Design tokens and fonts from docs/design/01; contrast test for every pairing in both themes

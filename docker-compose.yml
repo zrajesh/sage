@@ -1,0 +1,14 @@
+# Local development database: Postgres with pgvector. Disposable; no real data.
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: sage
+      POSTGRES_DB: sage
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - sage-db:/var/lib/postgresql/data
+volumes:
+  sage-db:
