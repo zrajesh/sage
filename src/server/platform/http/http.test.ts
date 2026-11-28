@@ -1,0 +1,147 @@
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { ProviderTimeoutError, RateLimitError } from "../errors";
+import { ApiError, errors, toApiError } from "./api-error";
+import { route } from "./handler";
+import { createLogger } from "./logger";
+import { encodeCursor, MAX_LIMIT, pageOf, parsePage } from "./pagination";
+import { requestIdFor } from "./request-id";
+
+const call = (handler: Parameters<typeof route>[0], headers: Record<string, string> = {}) =>
+  route(handler)(new Request("https://app.test/api/v1/x", { headers }));
+
+describe("error mapping", () => {
+  it("keeps ApiError as is", () => {
+    const error = errors.notFound();
+    expect(toApiError(error)).toBe(error);
+  });
+
+  it("maps validation errors to 400 naming fields but not values", () => {
+    const failure = z.object({ title: z.string() }).safeParse({ title: 5 });
+    const { success } = failure;
+    expect(success).toBe(false);
+    const mapped = toApiError(failure.error);
+    expect(mapped).toMatchObject({
+      status: 400,
+      code: "invalid_input",
+      details: { fields: ["title"] },
+    });
+  });
+
+  it("maps provider rate limits to 429 and timeouts to 504", () => {
+    expect(toApiError(new RateLimitError("x", 7))).toMatchObject({
+      status: 429,
+      retryAfterSeconds: 7,
+    });
+    expect(toApiError(new ProviderTimeoutError("x"))).toMatchObject({ status: 504 });
+  });
+
+  it("hides unknown failures behind a generic 500", () => {
+    const mapped = toApiError(new Error("database password is hunter2"));
+    expect(mapped).toMatchObject({
+      status: 500,
+      code: "internal",
+      message: "Something went wrong.",
+    });
+  });
+});
+
+describe("request ids", () => {
+  it("accepts a well-formed incoming id", () => {
+    expect(requestIdFor(new Headers({ "x-request-id": "abc-12345678" }))).toBe("abc-12345678");
+  });
+
+  it("replaces a malformed or missing id", () => {
+    expect(requestIdFor(new Headers({ "x-request-id": "bad id\n" }))).toMatch(/^[0-9a-f-]{36}$/);
+    expect(requestIdFor(new Headers())).toMatch(/^[0-9a-f-]{36}$/);
+  });
+});
+
+describe("pagination", () => {
+  it("defaults to 25 with no cursor", () => {
+    expect(parsePage(new URLSearchParams())).toEqual({ limit: 25, position: undefined });
+  });
+
+  it.each(["0", "101", "abc", "1.5"])("rejects limit %s", (limit) => {
+    expect(() => parsePage(new URLSearchParams({ limit }))).toThrow(ApiError);
+  });
+
+  it("accepts the maximum limit", () => {
+    expect(parsePage(new URLSearchParams({ limit: String(MAX_LIMIT) })).limit).toBe(MAX_LIMIT);
+  });
+
+  it("round-trips a cursor and rejects a forged one", () => {
+    const cursor = encodeCursor({ id: "a1", at: 5 });
+    expect(parsePage(new URLSearchParams({ cursor })).position).toEqual({ id: "a1", at: 5 });
+    expect(() => parsePage(new URLSearchParams({ cursor: "not-a-cursor" }))).toThrow(/cursor/);
+  });
+
+  it("builds a next cursor only when more rows exist", () => {
+    const more = pageOf([1, 2, 3], 2, (last) => ({ id: last }));
+    const { items, nextCursor } = more;
+    expect(items).toEqual([1, 2]);
+    expect(nextCursor).not.toBeNull();
+    expect(pageOf([1, 2], 2, (last) => ({ id: last })).nextCursor).toBeNull();
+  });
+});
+
+describe("logger", () => {
+  it("writes one JSON line and redacts sensitive field names", () => {
+    const lines: string[] = [];
+    const log = createLogger((line) => lines.push(line));
+    log("info", "thing.happened", { requestId: "r1", authToken: "abc", messageContent: "hi" });
+    const parsed = z
+      .object({
+        event: z.string(),
+        requestId: z.string(),
+        authToken: z.string(),
+        messageContent: z.string(),
+      })
+      .parse(JSON.parse(lines[0] ?? ""));
+    expect(parsed).toMatchObject({
+      event: "thing.happened",
+      requestId: "r1",
+      authToken: "[redacted]",
+      messageContent: "[redacted]",
+    });
+  });
+});
+
+describe("route wrapper", () => {
+  it("adds the request id to successful responses", async () => {
+    const response = await call(() => Response.json({ ok: true }), {
+      "x-request-id": "req-12345678",
+    });
+    expect(response.headers.get("x-request-id")).toBe("req-12345678");
+  });
+
+  it("returns the shared error format with the request id", async () => {
+    const response = await call(() => {
+      throw errors.forbidden();
+    });
+    const body = z
+      .object({ error: z.object({ code: z.string(), requestId: z.string() }) })
+      .parse(await response.json());
+    const { status, headers } = response;
+    const { code, requestId } = body.error;
+    expect(status).toBe(403);
+    expect(code).toBe("forbidden");
+    expect(requestId).toBe(headers.get("x-request-id"));
+  });
+
+  it("sets Retry-After on 429", async () => {
+    const response = await call(() => {
+      throw errors.rateLimited(30);
+    });
+    const { status, headers } = response;
+    expect(status).toBe(429);
+    expect(headers.get("retry-after")).toBe("30");
+  });
+
+  it("does not leak internal error text", async () => {
+    const response = await call(() => {
+      throw new Error("secret detail");
+    });
+    expect(JSON.stringify(await response.json())).not.toContain("secret detail");
+  });
+});
