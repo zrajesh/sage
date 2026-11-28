@@ -1,0 +1,165 @@
+/**
+ * Web sign-in flow built on the access service: OAuth start and callback, test-only sign-in,
+ * cookie handling and the per-request session check.
+ * Public: beginGithubSignIn, finishGithubSignIn, testSignIn, requireSession, signOut.
+ */
+import type { Config } from "@/server/platform/config/config";
+import {
+  cookieName,
+  clearCookie,
+  readCookie,
+  serializeCookie,
+} from "@/server/platform/http/cookies";
+import { errors } from "@/server/platform/http/api-error";
+import type { Db } from "@/server/platform/db/tx";
+import { uuidv7 } from "@/server/platform/db/ids";
+import type { GithubProvider } from "@/server/platform/github/types";
+import { OAUTH_STATE_TTL_MS, createOAuthState, verifyOAuthState } from "./oauth-state";
+import {
+  type GithubIdentity,
+  type ResolvedSession,
+  resolveSession,
+  revokeSession,
+  signInWithGithub,
+} from "./service";
+
+type WebConfig = Pick<
+  Config,
+  "appUrl" | "authSecret" | "allowedGithubId" | "environment" | "isTestSignInEnabled"
+>;
+
+const SESSION_COOKIE = "sage_session";
+const STATE_COOKIE = "sage_oauth_state";
+
+function isSecure(config: WebConfig): boolean {
+  return config.appUrl.startsWith("https://");
+}
+
+function secretOf(config: WebConfig): string {
+  const { authSecret } = config;
+  if (authSecret === undefined) {
+    throw errors.unavailable();
+  }
+  return authSecret;
+}
+
+/** Makes the configured owner identity eligible; the allowlist table is the single source checked. */
+async function syncAllowlist(sql: Db, config: WebConfig, identity: GithubIdentity): Promise<void> {
+  if (config.allowedGithubId === identity.id) {
+    await sql`insert into allowed_identities (id, provider, external_id)
+      values (${uuidv7()}, 'github', ${identity.id}) on conflict do nothing`;
+  }
+}
+
+function sessionCookie(config: WebConfig, token: string, expiresAt: Date): string {
+  return serializeCookie(cookieName(SESSION_COOKIE, isSecure(config)), token, {
+    secure: isSecure(config),
+    expires: expiresAt,
+  });
+}
+
+/** Where the browser goes to authorise. With the simulator, straight back to our own callback. */
+export function beginGithubSignIn(
+  config: WebConfig,
+  now: Date,
+): { location: string; cookie: string } {
+  const state = createOAuthState(secretOf(config), now);
+  const cookie = serializeCookie(cookieName(STATE_COOKIE, isSecure(config)), state, {
+    secure: isSecure(config),
+    maxAgeSeconds: OAUTH_STATE_TTL_MS / 1000,
+  });
+  const callback = new URL("/api/v1/auth/github/callback", config.appUrl);
+  callback.searchParams.set("state", state);
+  callback.searchParams.set("code", "code-sim-owner");
+  return { location: callback.toString(), cookie };
+}
+
+export async function finishGithubSignIn(input: {
+  sql: Db;
+  config: WebConfig;
+  github: GithubProvider;
+  request: Request;
+  now: Date;
+}): Promise<{ cookies: string[] }> {
+  const { sql, config, github, request, now } = input;
+  const { url, headers } = request;
+  const params = new URL(url).searchParams;
+  const secure = isSecure(config);
+  const stateOk = verifyOAuthState({
+    secret: secretOf(config),
+    fromQuery: params.get("state"),
+    fromCookie: readCookie(request, cookieName(STATE_COOKIE, secure)),
+    now,
+  });
+  const code = params.get("code");
+  if (!stateOk || code === null) {
+    throw errors.forbidden();
+  }
+  const identity = await github.exchangeCode(code);
+  await syncAllowlist(sql, config, identity);
+  const session = await signInWithGithub(sql, {
+    identity,
+    userAgent: headers.get("user-agent"),
+    now,
+  });
+  const { token, expiresAt } = session;
+  return {
+    cookies: [
+      sessionCookie(config, token, expiresAt),
+      clearCookie(cookieName(STATE_COOKIE, secure), secure),
+    ],
+  };
+}
+
+/** Automated tests only: signs in the synthetic owner. Absent (404) unless explicitly enabled. */
+export async function testSignIn(input: {
+  sql: Db;
+  config: WebConfig;
+  request: Request;
+  now: Date;
+}): Promise<{ cookies: string[] }> {
+  const { sql, config, request, now } = input;
+  const { headers } = request;
+  const { isTestSignInEnabled, allowedGithubId } = config;
+  if (!isTestSignInEnabled) {
+    throw errors.notFound();
+  }
+  const identity = { id: allowedGithubId ?? "1001", login: "sim-owner" };
+  await syncAllowlist(sql, config, identity);
+  const session = await signInWithGithub(sql, {
+    identity,
+    userAgent: headers.get("user-agent"),
+    now,
+  });
+  const { token, expiresAt } = session;
+  return { cookies: [sessionCookie(config, token, expiresAt)] };
+}
+
+/** The signed-in owner for this request, or a 401. */
+export async function requireSession(input: {
+  sql: Db;
+  config: WebConfig;
+  request: Request;
+  now: Date;
+}): Promise<ResolvedSession> {
+  const { sql, config, request, now } = input;
+  const token = readCookie(request, cookieName(SESSION_COOKIE, isSecure(config)));
+  const session = token === undefined ? undefined : await resolveSession(sql, { token, now });
+  if (session === undefined) {
+    throw errors.unauthenticated();
+  }
+  return session;
+}
+
+export async function signOut(input: {
+  sql: Db;
+  config: WebConfig;
+  request: Request;
+  now: Date;
+}): Promise<{ cookies: string[] }> {
+  const { sql, config, now } = input;
+  const { userId, sessionId } = await requireSession(input);
+  await revokeSession(sql, { userId, sessionId, now });
+  const secure = isSecure(config);
+  return { cookies: [clearCookie(cookieName(SESSION_COOKIE, secure), secure)] };
+}

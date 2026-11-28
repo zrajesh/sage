@@ -29,23 +29,49 @@ async function isAllowed(sql: Db, githubId: string): Promise<boolean> {
   return rows.length > 0;
 }
 
-/** Finds the user for a provider ID, creating them on first sign-in. Needs a transaction with the lookup setting. */
-async function findOrCreateUser(sql: Db, identity: GithubIdentity): Promise<string> {
-  const { id: githubId, login } = identity;
-  const existing = await sql.begin(async (tx) => {
+async function findUser(sql: Db, githubId: string): Promise<string | undefined> {
+  const rows = await sql.begin(async (tx) => {
     await tx`select set_config('app.github_id', ${githubId}, true)`;
     return await tx<{ id: string }[]>`select id from users where github_id = ${githubId}`;
   });
-  const [found] = existing;
-  if (found !== undefined) {
-    return found.id;
+  return rows[0]?.id;
+}
+
+const UNIQUE_VIOLATION = "23505";
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === UNIQUE_VIOLATION
+  );
+}
+
+/**
+ * Finds the user for a provider ID, creating them on first sign-in. Two simultaneous first
+ * sign-ins race on the unique provider ID; the loser re-reads the winner's row.
+ */
+async function findOrCreateUser(sql: Db, identity: GithubIdentity): Promise<string> {
+  const { id: githubId, login } = identity;
+  const existing = await findUser(sql, githubId);
+  if (existing !== undefined) {
+    return existing;
   }
   const userId = uuidv7();
-  await withOwner(sql, userId, async (tx) => {
-    await tx`insert into users (id, github_id, login) values (${userId}, ${githubId}, ${login})`;
-    await tx`insert into user_profiles (user_id, display_name) values (${userId}, ${login})`;
-    await tx`insert into user_settings (user_id) values (${userId})`;
-  });
+  try {
+    await withOwner(sql, userId, async (tx) => {
+      await tx`insert into users (id, github_id, login) values (${userId}, ${githubId}, ${login})`;
+      await tx`insert into user_profiles (user_id, display_name) values (${userId}, ${login})`;
+      await tx`insert into user_settings (user_id) values (${userId})`;
+    });
+  } catch (error) {
+    const winner = isUniqueViolation(error) ? await findUser(sql, githubId) : undefined;
+    if (winner === undefined) {
+      throw error;
+    }
+    return winner;
+  }
   return userId;
 }
 

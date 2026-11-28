@@ -1,0 +1,70 @@
+/**
+ * Endpoint-level wiring for sign-in: binds the web flow to the shared configuration, database and
+ * providers, and turns results into responses, so route files stay one call long.
+ * Public: startGithub, completeGithub, testSignInResponse, signOutResponse, sessionStatus.
+ */
+import { getConfig } from "@/server/platform/config/config";
+import { getDb } from "@/server/platform/db/client";
+import { ApiError } from "@/server/platform/http/api-error";
+import { assertSameOrigin } from "@/server/platform/http/origin";
+import { createProviders } from "@/server/platform/providers";
+import { beginGithubSignIn, finishGithubSignIn, requireSession, signOut, testSignIn } from "./web";
+
+function withCookies(response: Response, cookies: string[]): Response {
+  const { headers } = response;
+  for (const cookie of cookies) {
+    headers.append("set-cookie", cookie);
+  }
+  return response;
+}
+
+function redirect(location: string, cookies: string[]): Response {
+  return withCookies(new Response(null, { status: 303, headers: { location } }), cookies);
+}
+
+export function startGithub(): Response {
+  const { location, cookie } = beginGithubSignIn(getConfig(), new Date());
+  return redirect(location, [cookie]);
+}
+
+function signInFailure(appUrl: string, error: unknown): Response {
+  const reason = error instanceof ApiError && error.status === 403 ? "refused" : "failed";
+  const location = new URL("/sign-in", appUrl);
+  location.searchParams.set("error", reason);
+  return redirect(location.toString(), []);
+}
+
+export async function completeGithub(request: Request): Promise<Response> {
+  const config = getConfig();
+  try {
+    const { cookies } = await finishGithubSignIn({
+      sql: getDb(),
+      config,
+      github: createProviders(config).github,
+      request,
+      now: new Date(),
+    });
+    return redirect(new URL("/", config.appUrl).toString(), cookies);
+  } catch (error) {
+    return signInFailure(config.appUrl, error);
+  }
+}
+
+export async function testSignInResponse(request: Request): Promise<Response> {
+  const config = getConfig();
+  assertSameOrigin(request, config.appUrl);
+  const { cookies } = await testSignIn({ sql: getDb(), config, request, now: new Date() });
+  return withCookies(Response.json({ status: "signed_in" }), cookies);
+}
+
+export async function signOutResponse(request: Request): Promise<Response> {
+  const config = getConfig();
+  assertSameOrigin(request, config.appUrl);
+  const { cookies } = await signOut({ sql: getDb(), config, request, now: new Date() });
+  return withCookies(Response.json({ status: "signed_out" }), cookies);
+}
+
+export async function sessionStatus(request: Request): Promise<Response> {
+  await requireSession({ sql: getDb(), config: getConfig(), request, now: new Date() });
+  return Response.json({ status: "signed_in" });
+}

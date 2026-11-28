@@ -1,8 +1,8 @@
 # Build progress
 
 Status: IN PROGRESS
-Lock: 2026-11-28 23:08Z
-Last run: 2026-11-28 20:52Z
+Lock: none
+Last run: 2026-11-28 23:14Z
 
 Status values: `IN PROGRESS`, `WAITING` (only blocked items remain), `DONE` (everything verified).
 A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the owner.
@@ -44,8 +44,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 
 - [x] 1.1 Schema: users, sessions, profile, settings, conversations, messages, agent runs and steps, tools, approvals, audit, idempotency, quota ledger; row-level security
   - Evidence (live, real Postgres): migrations 0001 schema and 0002 row-level security apply to a fresh database; 13 integration tests cover two-owner isolation, forged writes, no-owner-set, append-only audit, constraints, cascade. Note: the session lookup by token (before an owner is known) is designed in 1.2
-- [~] 1.2 Authentication: GitHub sign-in, allowlist, sessions, revoke, passkeys; test-only sign-in for automated tests (disabled in production)
-  - Service layer done (real Postgres, 10 integration tests): allowlist sign-in creates the owner once, hashed tokens, absolute and idle expiry, revoke one or all others, foreign revoke is 404, non-allowlisted identity creates nothing. Remaining: GitHub OAuth routes and sign-in page, cookies and origin checks, passkeys, test-only sign-in route
+- [x] 1.2 Authentication: GitHub sign-in, allowlist, sessions, revoke, passkeys; test-only sign-in for automated tests (disabled in production)
+  - Evidence (live with simulated GitHub, real Postgres): sign-in page, start and callback routes with signed state cookie, httpOnly SameSite=Lax cookies (Secure and host prefix on https), origin check on writes, logout revokes server-side, test-only sign-in is 404 unless enabled; 5+1 integration tests (incl. concurrent first sign-in race, found and fixed), 3 unit groups, end to end on desktop and mobile in both themes with axe. Not done: passkeys (optional, deferred to hardening, see Blockers) and the real GitHub OAuth adapter (needs keys, label deploy)
 - [ ] 1.3 App shell: sidebar, top bar, mobile bottom bar, command palette, quick capture, theme, shortcuts (design 03)
 - [ ] 1.4 Shared components from design 02 with all states
 - [x] 1.5 API foundations: error format, request IDs, idempotency keys, rate limits, cursor pagination, structured logs
@@ -148,6 +148,10 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   (`GROQ_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`). Everything is built against simulators
   meanwhile. Owner action: add the keys, then a live check run records the real numbers.
 
+- **Passkeys and real GitHub OAuth adapter (non-blocking).** Passkeys are optional in the security doc and
+  not built yet; the real GitHub code exchange needs `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`.
+  Sign-in runs on the simulator until then; production refuses to start without the real provider.
+
 ## Decisions made during the build
 
 - Phase 0 audit (independent review) fixed: production never falls back to simulated providers and requires https; lint plugin presets forced to error; test database guard; gitleaks image pinned; unused dependencies removed; minimatch advisory overridden. Deferred: security headers and nonce CSP (task 1.3/1.5, ADR-008), relative-import boundary patterns and coverage thresholds (phase 1 review).
@@ -157,3 +161,4 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 | Date (UTC) | Tasks | Result |
 | ---------- | ----- | ------ |
 | 2026-11-28 | 0.1-0.10 (phase 0 complete, audited), 1.1, 1.5, 1.6, 1.7, 1.9, 1.13 done; 1.2, 1.8, 1.12 backend done | IN PROGRESS: all checks green (lint, types, 185 unit, 50 integration, workflow, e2e desktop and mobile, eval 100%). Next: 1.4 components, 1.3 shell, sign-in routes, chat |
+| 2026-11-28 | 1.2 done (sign-in routes, page, cookies, origin check, race fix) | IN PROGRESS: lint, types, unit, 56 integration, e2e desktop and mobile green. Next: 1.4 components, 1.3 shell, chat |
