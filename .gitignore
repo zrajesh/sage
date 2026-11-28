@@ -39,3 +39,4 @@ docs/intro.md
 .DS_Store
 .idea/
 .vscode/
+next-env.d.ts

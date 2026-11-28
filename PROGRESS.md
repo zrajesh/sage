@@ -19,7 +19,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 
 ## Phase 0: Foundation
 
-- [ ] 0.1 Project skeleton: Next.js, TypeScript strict, pnpm, folder layout from architecture 01
+- [x] 0.1 Project skeleton: Next.js, TypeScript strict, pnpm, folder layout from architecture 01
+  - Evidence (live): build and typecheck pass; production server answers /api/v1/health and renders the home route
 - [ ] 0.2 Tooling: ESLint at error (including vendored frontend-axiom rule), Prettier, size and complexity limits, module boundary rules
 - [ ] 0.3 Test setup: Vitest, MSW, Playwright (desktop and mobile projects), axe checks, Postgres for tests
 - [ ] 0.4 Local database: Postgres with pgvector in Docker; Drizzle config; first empty migration
