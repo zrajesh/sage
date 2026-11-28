@@ -1,0 +1,86 @@
+/**
+ * Approval persistence. Only this file queries approval_requests. All functions take a
+ * transaction opened with withOwner(), so row-level security scopes every query to the owner.
+ */
+import { uuidv7 } from "@/server/platform/db/ids";
+import { toJsonValue } from "@/server/platform/db/json";
+import type { Tx } from "@/server/platform/db/tx";
+
+export type ApprovalRow = {
+  id: string;
+  run_id: string;
+  tool_id: string;
+  target: string;
+  input: unknown;
+  risk: string;
+  status: string;
+  expires_at: Date;
+  created_at: Date;
+};
+
+export type NewApproval = {
+  userId: string;
+  runId: string;
+  toolId: string;
+  target: string;
+  input: unknown;
+  actionHash: Buffer;
+  risk: string;
+  expiresAt: Date;
+};
+
+const COLUMNS = "id, run_id, tool_id, target, input, risk, status, expires_at, created_at";
+
+export async function insertApproval(tx: Tx, approval: NewApproval): Promise<string> {
+  const { userId, runId, toolId, target, input, actionHash, risk, expiresAt } = approval;
+  const id = uuidv7();
+  await tx`
+    insert into approval_requests (id, user_id, run_id, tool_id, target, input, action_hash, risk, expires_at)
+    values (${id}, ${userId}, ${runId}, ${toolId}, ${target}, ${tx.json(toJsonValue(input))}, ${actionHash}, ${risk}, ${expiresAt})`;
+  return id;
+}
+
+export async function listPending(tx: Tx, now: Date): Promise<ApprovalRow[]> {
+  return await tx<ApprovalRow[]>`
+    select ${tx.unsafe(COLUMNS)} from approval_requests
+    where status = 'pending' and expires_at > ${now} order by created_at`;
+}
+
+/** Moves a pending, unexpired request to a decision. Returns false when nothing matched. */
+export async function decide(
+  tx: Tx,
+  input: { id: string; decision: "approved" | "rejected"; now: Date },
+): Promise<boolean> {
+  const { id, decision, now } = input;
+  const rows = await tx`
+    update approval_requests set status = ${decision}, decided_at = ${now}, updated_at = ${now}
+    where id = ${id} and status = 'pending' and expires_at > ${now} returning id`;
+  return rows.length === 1;
+}
+
+/**
+ * Single conditional update: approved, unexpired, same run, same action hash. Exactly one row
+ * changes or none, so an approval can be used once and only for the exact action.
+ */
+export async function consume(
+  tx: Tx,
+  input: { runId: string; actionHash: Buffer; now: Date },
+): Promise<boolean> {
+  const { runId, actionHash, now } = input;
+  const rows = await tx`
+    update approval_requests set status = 'consumed', consumed_at = ${now}, updated_at = ${now}
+    where id = (
+      select id from approval_requests
+      where run_id = ${runId} and action_hash = ${actionHash} and status = 'approved' and expires_at > ${now}
+      order by created_at limit 1 for update skip locked)
+    returning id`;
+  return rows.length === 1;
+}
+
+/** Marks overdue pending or approved requests as expired. Returns how many changed. */
+export async function expireOverdue(tx: Tx, now: Date): Promise<number> {
+  const rows = await tx`
+    update approval_requests set status = 'expired', updated_at = ${now}
+    where status in ('pending', 'approved') and expires_at <= ${now} returning id`;
+  return rows.length;
+}

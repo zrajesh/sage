@@ -53,7 +53,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   - Evidence (mocks + real Postgres): 10 router tests (data-class filtering never falls back to a disallowed provider, secret rejected, rate-limit circuit, interactive reserve, release on failure, day reset, context and tool capability) and 5 Postgres ledger tests (20 concurrent reservations grant exactly the limit). Real provider calls: open, see Blockers
 - [x] 1.7 Tool registry and executor with permissions, risk levels, taint rules
   - Evidence (mocks): 20 unit tests: unknown tool, invalid input, off, sensitive always approval, external write relaxable, tainted egress approval, action-hash binding, single consumption call, timeout, invalid output, no error leakage, audit of every outcome. DB-backed permissions and audit come with 1.8 and 1.12
-- [ ] 1.8 Approvals: action hash, single use, expiry, approval card and sheet
+- [~] 1.8 Approvals: action hash, single use, expiry, approval card and sheet
+  - Backend done (real Postgres, 10 integration tests): single-use consume under 10 concurrent callers, altered action, expired, rejected, other owner, decide twice. Remaining: approval card and sheet UI (needs 1.4 components)
 - [ ] 1.9 Agent loop: limits, checkpoints, cancellation, handoff, verified-result reporting
 - [ ] 1.10 Chat: streaming, reconnect, stop, history, search, rename, archive, delete, tool blocks, plan cards (design 04 sections 4–5)
 - [ ] 1.11 Basic memory: create, list, use in context
