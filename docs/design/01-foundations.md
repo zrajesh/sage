@@ -18,7 +18,7 @@ Colours are in OKLCH. Neutrals carry a faint violet tint (hue 286) so the accent
 | `--surface-3`     | Pressed, selected rows           | `oklch(0.94 0.005 286)`     | `oklch(0.25 0.008 286)`  |
 | `--overlay`       | Behind dialogs                   | `oklch(0.2 0.01 286 / 0.4)` | `oklch(0 0 0 / 0.6)`     |
 | `--border`        | Dividers, card borders           | `oklch(0.915 0.005 286)`    | `oklch(0.28 0.008 286)`  |
-| `--border-strong` | Input borders                    | `oklch(0.85 0.007 286)`     | `oklch(0.35 0.01 286)`   |
+| `--border-strong` | Input borders                    | `oklch(0.62 0.01 286)`      | `oklch(0.55 0.01 286)`   |
 | `--text`          | Primary text                     | `oklch(0.21 0.006 286)`     | `oklch(0.965 0.003 286)` |
 | `--text-muted`    | Secondary text                   | `oklch(0.47 0.012 286)`     | `oklch(0.72 0.012 286)`  |
 | `--text-subtle`   | Placeholders, disabled           | `oklch(0.55 0.01 286)`      | `oklch(0.6 0.01 286)`    |
