@@ -7,7 +7,12 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: "unit", include: ["src/**/*.test.{ts,tsx}", "tests/unit/**/*.test.ts"] },
+        test: {
+          name: "unit",
+          include: ["src/**/*.test.{ts,tsx}", "tests/unit/**/*.test.ts"],
+          // Workflow tests need the workflow compiler; they run in vitest.workflow.config.ts.
+          exclude: ["**/*.workflow.test.ts", "**/node_modules/**"],
+        },
       },
       {
         extends: true,
