@@ -51,7 +51,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   - Evidence (live, 21 unit + 8 integration tests): error format, request IDs, cursor pagination, redacting JSON logger, route wrapper used by the health route; idempotency keys (replay, conflict, in progress, expiry, per owner) and fixed-window rate limits (exact under 30 concurrent calls) on Postgres.
 - [x] 1.6 Model router and quota ledger with data classes and fallbacks
   - Evidence (mocks + real Postgres): 10 router tests (data-class filtering never falls back to a disallowed provider, secret rejected, rate-limit circuit, interactive reserve, release on failure, day reset, context and tool capability) and 5 Postgres ledger tests (20 concurrent reservations grant exactly the limit). Real provider calls: open, see Blockers
-- [ ] 1.7 Tool registry and executor with permissions, risk levels, taint rules
+- [x] 1.7 Tool registry and executor with permissions, risk levels, taint rules
+  - Evidence (mocks): 20 unit tests: unknown tool, invalid input, off, sensitive always approval, external write relaxable, tainted egress approval, action-hash binding, single consumption call, timeout, invalid output, no error leakage, audit of every outcome. DB-backed permissions and audit come with 1.8 and 1.12
 - [ ] 1.8 Approvals: action hash, single use, expiry, approval card and sheet
 - [ ] 1.9 Agent loop: limits, checkpoints, cancellation, handoff, verified-result reporting
 - [ ] 1.10 Chat: streaming, reconnect, stop, history, search, rename, archive, delete, tool blocks, plan cards (design 04 sections 4–5)

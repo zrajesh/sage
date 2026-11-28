@@ -1,0 +1,189 @@
+import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { actionHash } from "@/server/platform/crypto/action-hash";
+import { defineTool, type Risk } from "./define-tool";
+import { createRegistry } from "./registry";
+import { createToolExecutor, type AuditEvent, type PermissionMode, type ToolCall } from "./service";
+
+function tool(overrides: {
+  id?: string;
+  risk?: Risk;
+  hasEgress?: boolean;
+  trust?: "trusted" | "untrusted";
+  timeoutMs?: number;
+  run?: () => Promise<unknown>;
+}) {
+  const {
+    id = "demo.echo",
+    risk = "read",
+    hasEgress = false,
+    trust = "trusted",
+    timeoutMs = 200,
+    run,
+  } = overrides;
+  return defineTool({
+    id,
+    version: 1,
+    description: "demo",
+    input: z.object({ text: z.string() }),
+    output: z.object({ echoed: z.string() }),
+    risk,
+    timeoutMs,
+    outputTrust: trust,
+    hasEgress,
+    execute:
+      run === undefined
+        ? ({ text }) => Promise.resolve({ echoed: text })
+        : () => run().then(() => ({ echoed: "x" })),
+  });
+}
+
+const call: ToolCall = {
+  userId: "u1",
+  runId: "r1",
+  toolId: "demo.echo",
+  rawInput: { text: "hi" },
+  idempotencyKey: "k",
+  isTainted: false,
+};
+
+function setup(
+  tools: ReturnType<typeof tool>[],
+  options: { mode?: PermissionMode; granted?: boolean } = {},
+) {
+  const { mode = "allow", granted = false } = options;
+  const events: AuditEvent[] = [];
+  const consume = vi.fn(() => Promise.resolve(granted));
+  const executor = createToolExecutor({
+    registry: createRegistry(tools),
+    permissions: { modeFor: () => Promise.resolve(mode) },
+    approvals: { consume },
+    audit: (event) => {
+      events.push(event);
+      return Promise.resolve();
+    },
+  });
+  return { executor, events, consume };
+}
+
+describe("tool executor", () => {
+  it("runs a permitted read tool and labels the result trusted", async () => {
+    const { executor } = setup([tool({})]);
+    expect(await executor.execute(call)).toEqual({
+      status: "ok",
+      output: { echoed: "hi" },
+      trust: "trusted",
+    });
+  });
+
+  it("rejects unknown tools and invalid input without running anything", async () => {
+    const { executor } = setup([tool({})]);
+    expect(await executor.execute({ ...call, toolId: "nope" })).toEqual({ status: "unknown_tool" });
+    expect(await executor.execute({ ...call, rawInput: { text: 5 } })).toEqual({
+      status: "invalid_input",
+      fields: ["text"],
+    });
+  });
+
+  it("denies a tool the owner has switched off", async () => {
+    const { executor } = setup([tool({})], { mode: "off" });
+    expect(await executor.execute(call)).toEqual({ status: "denied" });
+  });
+
+  it("always asks for approval on sensitive tools, even when allowed", async () => {
+    const { executor } = setup([tool({ risk: "sensitive" })], { mode: "allow" });
+    expect(await executor.execute(call)).toMatchObject({
+      status: "needs_approval",
+      reasons: ["sensitive"],
+    });
+  });
+});
+
+describe("tool executor approval rules", () => {
+  it("asks for approval on external writes unless the owner relaxed that tool", async () => {
+    const relaxed = setup([tool({ risk: "external_write" })], { mode: "allow" });
+    expect((await relaxed.executor.execute(call)).status).toBe("ok");
+    const strict = setup([tool({ risk: "external_write" })], { mode: "ask" });
+    expect(await strict.executor.execute(call)).toMatchObject({
+      status: "needs_approval",
+      reasons: ["external_write", "permission_ask"],
+    });
+  });
+
+  it("requires approval for egress tools in a tainted run even when allowed", async () => {
+    const { executor } = setup([tool({ hasEgress: true })], { mode: "allow" });
+    expect(await executor.execute({ ...call, isTainted: true })).toMatchObject({
+      status: "needs_approval",
+      reasons: ["tainted_egress"],
+    });
+    expect((await executor.execute({ ...call, isTainted: false })).status).toBe("ok");
+  });
+
+  it("binds the approval request to the exact action", async () => {
+    const { executor, consume } = setup([tool({ risk: "sensitive" })]);
+    const outcome = await executor.execute(call);
+    const expected = actionHash({ toolId: "demo.echo", toolVersion: 1, input: { text: "hi" } });
+    expect(outcome).toMatchObject({ actionHash: expected });
+    expect(consume).toHaveBeenCalledWith({ userId: "u1", runId: "r1", actionHash: expected });
+  });
+
+  it("executes once the approval is consumed", async () => {
+    const { executor } = setup([tool({ risk: "sensitive" })], { granted: true });
+    expect((await executor.execute(call)).status).toBe("ok");
+  });
+
+  it("does not consume approvals for calls that need none", async () => {
+    const { executor, consume } = setup([tool({})]);
+    await executor.execute(call);
+    expect(consume).not.toHaveBeenCalled();
+  });
+
+  it("reports untrusted output so the run can become tainted", async () => {
+    const { executor } = setup([tool({ trust: "untrusted" })]);
+    expect(await executor.execute(call)).toMatchObject({ status: "ok", trust: "untrusted" });
+  });
+
+  it("fails with a timeout category when the tool is too slow", async () => {
+    const slow = tool({
+      timeoutMs: 20,
+      run: () => new Promise((resolve) => setTimeout(resolve, 500)),
+    });
+    const { executor } = setup([slow]);
+    expect(await executor.execute(call)).toEqual({ status: "failed", category: "timeout" });
+  });
+
+  it("fails with an error category when the tool throws, without leaking the message", async () => {
+    const broken = tool({ run: () => Promise.reject(new Error("db password leaked")) });
+    const { executor } = setup([broken]);
+    const outcome = await executor.execute(call);
+    expect(outcome).toEqual({ status: "failed", category: "error" });
+  });
+
+  it("rejects output that does not match the declared schema", async () => {
+    const bad = defineTool({
+      id: "demo.echo",
+      version: 1,
+      description: "d",
+      input: z.object({ text: z.string() }),
+      output: z.object({ echoed: z.string().min(10) }),
+      risk: "read",
+      timeoutMs: 100,
+      outputTrust: "trusted",
+      hasEgress: false,
+      execute: () => Promise.resolve({ echoed: "short" }),
+    });
+    const { executor } = setup([bad]);
+    expect(await executor.execute(call)).toEqual({ status: "failed", category: "invalid_output" });
+  });
+
+  it("audits every outcome", async () => {
+    const { executor, events } = setup([tool({ risk: "sensitive" })]);
+    await executor.execute(call);
+    await executor.execute({ ...call, toolId: "nope" });
+    expect(events.map(({ outcome }) => outcome)).toEqual(["needs_approval", "unknown_tool"]);
+  });
+
+  it("refuses to register the same tool twice", () => {
+    expect(() => createRegistry([tool({}), tool({})])).toThrow(/twice/);
+  });
+});
