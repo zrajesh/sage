@@ -70,6 +70,7 @@ export default tseslint.config(
       "test-results/**",
       "next-env.d.ts",
       "eslint-rules/**",
+      "scripts/**/*.mjs",
       "*.config.*",
     ],
   },
