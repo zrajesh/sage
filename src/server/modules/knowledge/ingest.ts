@@ -166,7 +166,8 @@ export async function recordFailure(
   const document = await withOwner(deps.db, userId, async (tx) => {
     const id = await repository.insertDocument(tx, {
       userId,
-      title: titleFor({ title: undefined, fileName }),
+      // The full name, extension included, so the owner can tell which file was refused.
+      title: fileName.slice(0, MAX_TITLE),
       source,
       sourceUrl,
       collectionId,

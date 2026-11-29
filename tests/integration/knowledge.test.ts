@@ -116,7 +116,12 @@ describe("uploading documents", () => {
   it("reports unsupported files with a reason and keeps no original", async () => {
     const before = await storedFiles();
     const { document } = await upload("tool.exe", "MZ not a document");
-    expect(document).toMatchObject({ status: "unsupported", chunkCount: 0, mediaType: null });
+    expect(document).toMatchObject({
+      title: "tool.exe",
+      status: "unsupported",
+      chunkCount: 0,
+      mediaType: null,
+    });
     expect(document.statusReason).toContain("supported");
     const scanned = await ingestUpload(owner, {
       fileName: "scan.pdf",
