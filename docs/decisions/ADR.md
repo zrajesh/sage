@@ -130,3 +130,15 @@ whole stream, which costs a connection per reply.
 
 **Consequence.** If the app is ever run as several instances, replace the set with a row in the run
 table. A crashed process loses the set, which is the correct reset.
+
+## ADR-017: Onboarding projects are stored as project memories until project records exist (Accepted 2026-11-29)
+
+**Context.** Onboarding step 3 collects projects, but project records arrive with task 3.1.
+
+**Decision.** Each project row becomes a proposed `project` memory, confirmed by the owner in step 5
+like every other proposal. Task 3.1 converts confirmed project memories into project records.
+
+**Why.** It keeps ONB-1 and ONB-3 working now without a second storage path. Imported notes are treated
+as outside content: the model only proposes, and nothing is saved before the owner confirms.
+
+**Consequence.** PDF text is read with `unpdf` on the server (also used by knowledge ingestion in 2.6).

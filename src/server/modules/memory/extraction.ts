@@ -63,7 +63,7 @@ export function parseExtraction(text: string): ExtractedItem[] {
     .slice(0, MAX_ITEMS);
 }
 
-function isSecret(content: string): boolean {
+export function isSecret(content: string): boolean {
   return SECRET_PATTERNS.some((pattern) => pattern.test(content));
 }
 
