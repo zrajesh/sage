@@ -42,9 +42,21 @@ export const updateConversationBodySchema = z
   })
   .refine(({ title, isArchived }) => title !== undefined || isArchived !== undefined);
 
-export const sendMessageBodySchema = z.object({
-  content: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH),
-});
+/** Either a new owner message, or a request to answer the last owner message again (Retry). */
+export const sendMessageBodySchema = z.union([
+  z.object({ content: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH) }),
+  z.object({ regenerate: z.literal(true) }),
+]);
+
+export const chatEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("user"), id: z.string() }),
+  z.object({ type: z.literal("delta"), text: z.string() }),
+  z.object({ type: z.literal("done"), id: z.string() }),
+  z.object({ type: z.literal("stopped"), id: z.string().nullable() }),
+  z.object({ type: z.literal("quota"), resetAt: z.string() }),
+  z.object({ type: z.literal("error"), message: z.string() }),
+]);
+export type ChatStreamEvent = z.infer<typeof chatEventSchema>;
 
 export type ConversationSummary = z.infer<typeof conversationSummarySchema>;
 export type ConversationDetail = z.infer<typeof conversationDetailSchema>;

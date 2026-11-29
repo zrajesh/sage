@@ -14,8 +14,11 @@ function setup(outcome: RouteOutcome, options: { stopAfter?: number } = {}) {
   let pauses = 0;
   const ports: ReplyPorts = {
     model: { generate: () => Promise.resolve(outcome) },
-    saveUserMessage: () =>
-      Promise.resolve({ id: "u1", history: [{ role: "user", content: "hi" }] }),
+    prepare: (content) =>
+      Promise.resolve({
+        id: content === undefined ? undefined : "u1",
+        history: [{ role: "user", content: "hi" }],
+      }),
     saveReply: (text) => {
       saved.push(text);
       return Promise.resolve("a1");
@@ -46,6 +49,13 @@ describe("chat reply", () => {
     expect(events[0]).toEqual({ type: "user", id: "u1" });
     expect(events.at(-1)).toEqual({ type: "done", id: "a1" });
     expect(saved).toEqual([text]);
+  });
+
+  it("answers again without storing another owner message", async () => {
+    const { ports, saved } = setup(ok("Again."));
+    const events = await collect(replyEvents(undefined, ports));
+    expect(events.some((event) => event.type === "user")).toBe(false);
+    expect(saved).toEqual(["Again."]);
   });
 
   it("keeps the partial text when stopped", async () => {

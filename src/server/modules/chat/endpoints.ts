@@ -23,9 +23,12 @@ function portsFor(input: { userId: string; conversationId: string }): {
   let isStopped = false;
   const ports: ReplyPorts = {
     model: getChatModel(),
-    saveUserMessage: async (content) =>
+    prepare: async (content) =>
       await withOwner(db, userId, async (tx) => {
-        const id = await appendMessage(tx, { userId, conversationId, role: "user", content });
+        const id =
+          content === undefined
+            ? undefined
+            : await appendMessage(tx, { userId, conversationId, role: "user", content });
         const { messages } = await getConversation(tx, conversationId);
         const history: ChatMessage[] = messages
           .slice(-HISTORY_LIMIT)
@@ -65,7 +68,10 @@ export async function sendMessageResponse(input: {
   }
   await withOwner(getDb(), userId, (tx) => getConversation(tx, conversationId));
   const { ports, stop } = portsFor({ userId, conversationId });
-  const body = toEventStream(replyEvents(data.content, ports), stop);
+  const body = toEventStream(
+    replyEvents("content" in data ? data.content : undefined, ports),
+    stop,
+  );
   return new Response(body, {
     headers: {
       "content-type": "text/event-stream; charset=utf-8",

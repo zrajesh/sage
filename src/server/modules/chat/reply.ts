@@ -17,7 +17,10 @@ export type ChatEvent =
 
 export type ReplyPorts = {
   model: ChatModel;
-  saveUserMessage: (content: string) => Promise<{ id: string; history: ChatMessage[] }>;
+  /** Stores a new owner message (or none, when answering again) and returns the history. */
+  prepare: (
+    content: string | undefined,
+  ) => Promise<{ id: string | undefined; history: ChatMessage[] }>;
   saveReply: (text: string) => Promise<string>;
   isStopped: () => boolean;
   pause: () => Promise<void>;
@@ -50,11 +53,13 @@ async function* streamText(text: string, ports: ReplyPorts): AsyncGenerator<Chat
 }
 
 export async function* replyEvents(
-  content: string,
+  content: string | undefined,
   ports: ReplyPorts,
 ): AsyncGenerator<ChatEvent, void> {
-  const { id, history } = await ports.saveUserMessage(content);
-  yield { type: "user", id };
+  const { id, history } = await ports.prepare(content);
+  if (id !== undefined) {
+    yield { type: "user", id };
+  }
   const messages: ChatMessage[] = [{ role: "system", content: SYSTEM_PROMPT }, ...history];
   const outcome = await ports.model.generate(
     { tier: "standard", dataClass: "personal", messages, maxOutputTokens: 1500 },
