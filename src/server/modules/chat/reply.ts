@@ -1,0 +1,120 @@
+/**
+ * Chat reply. Responsibility: store the owner's message, ask the model router for a reply using
+ * the conversation history, and stream it as server-sent events. Failures become events, never a
+ * dropped connection, and the owner's message is always kept. A stopped reply keeps its partial text.
+ * Public: replyEvents(input) yields ChatEvent values; toEventStream(events, onCancel).
+ */
+import type { ChatMessage } from "@/server/platform/llm/types";
+import type { ChatModel } from "./runtime";
+
+export type ChatEvent =
+  | { type: "user"; id: string }
+  | { type: "delta"; text: string }
+  | { type: "done"; id: string }
+  | { type: "stopped"; id: string | null }
+  | { type: "quota"; resetAt: string }
+  | { type: "error"; message: string };
+
+export type ReplyPorts = {
+  model: ChatModel;
+  saveUserMessage: (content: string) => Promise<{ id: string; history: ChatMessage[] }>;
+  saveReply: (text: string) => Promise<string>;
+  isStopped: () => boolean;
+  pause: () => Promise<void>;
+};
+
+const CHUNK_CHARS = 12;
+const SYSTEM_PROMPT = "You are Sage, a careful personal assistant. Answer clearly and briefly.";
+
+function chunksOf(text: string): string[] {
+  const chunks: string[] = [];
+  for (let index = 0; index < text.length; index += CHUNK_CHARS) {
+    chunks.push(text.slice(index, index + CHUNK_CHARS));
+  }
+  return chunks;
+}
+
+async function* streamText(text: string, ports: ReplyPorts): AsyncGenerator<ChatEvent, void> {
+  let kept = "";
+  for (const chunk of chunksOf(text)) {
+    if (ports.isStopped()) {
+      const id = kept === "" ? null : await ports.saveReply(kept);
+      yield { type: "stopped", id };
+      return;
+    }
+    kept += chunk;
+    yield { type: "delta", text: chunk };
+    await ports.pause();
+  }
+  yield { type: "done", id: await ports.saveReply(text) };
+}
+
+export async function* replyEvents(
+  content: string,
+  ports: ReplyPorts,
+): AsyncGenerator<ChatEvent, void> {
+  const { id, history } = await ports.saveUserMessage(content);
+  yield { type: "user", id };
+  const messages: ChatMessage[] = [{ role: "system", content: SYSTEM_PROMPT }, ...history];
+  const outcome = await ports.model.generate(
+    { tier: "standard", dataClass: "personal", messages, maxOutputTokens: 1500 },
+    "interactive",
+  );
+  const { status } = outcome;
+  switch (status) {
+    case "ok": {
+      const { result } = outcome;
+      yield* streamText(result.text, ports);
+      return;
+    }
+    case "quota_exhausted": {
+      const { resetAt } = outcome;
+      yield { type: "quota", resetAt: resetAt.toISOString() };
+      return;
+    }
+    case "no_route":
+    case "failed":
+      yield { type: "error", message: "Sage could not get a reply. Your message is saved." };
+      return;
+  }
+}
+
+const encoder = new TextEncoder();
+
+function frame(event: ChatEvent): Uint8Array {
+  return encoder.encode(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+}
+
+/** Wraps events as a byte stream. Cancelling the stream (client Stop) is reported to the reply. */
+export function toEventStream(
+  events: AsyncGenerator<ChatEvent, void>,
+  onCancel: () => void,
+): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await events.next();
+        if (done) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(frame(value));
+      } catch {
+        controller.enqueue(frame({ type: "error", message: "Something went wrong. Try again." }));
+        controller.close();
+      }
+    },
+    async cancel() {
+      onCancel();
+      // Drain the rest so a stopped reply saves its partial text before the generator ends.
+      try {
+        let step = await events.next();
+        while (step.done !== true) {
+          step = await events.next();
+        }
+      } catch {
+        // The stream is already closed; nothing more to report.
+      }
+    },
+  });
+}

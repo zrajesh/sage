@@ -1,0 +1,75 @@
+/** Send-message endpoint: streams the reply as server-sent events. Public: sendMessageResponse. */
+import { sendMessageBodySchema } from "@/contracts/chat";
+import { appendMessage, getConversation } from "@/server/modules/conversations/service";
+import { validId } from "@/server/modules/conversations/endpoints";
+import { getConfig } from "@/server/platform/config/config";
+import { getDb } from "@/server/platform/db/client";
+import { withOwner } from "@/server/platform/db/with-owner";
+import { errors } from "@/server/platform/http/api-error";
+import { assertSameOrigin } from "@/server/platform/http/origin";
+import type { ChatMessage } from "@/server/platform/llm/types";
+import { replyEvents, toEventStream, type ReplyPorts } from "./reply";
+import { getChatModel } from "./runtime";
+
+const HISTORY_LIMIT = 30;
+const PAUSE_MS = 15;
+
+function portsFor(input: { userId: string; conversationId: string }): {
+  ports: ReplyPorts;
+  stop: () => void;
+} {
+  const { userId, conversationId } = input;
+  const db = getDb();
+  let isStopped = false;
+  const ports: ReplyPorts = {
+    model: getChatModel(),
+    saveUserMessage: async (content) =>
+      await withOwner(db, userId, async (tx) => {
+        const id = await appendMessage(tx, { userId, conversationId, role: "user", content });
+        const { messages } = await getConversation(tx, conversationId);
+        const history: ChatMessage[] = messages
+          .slice(-HISTORY_LIMIT)
+          .map(({ role, content: text }) => ({ role, content: text }));
+        return { id, history };
+      }),
+    saveReply: async (content) =>
+      await withOwner(db, userId, (tx) =>
+        appendMessage(tx, { userId, conversationId, role: "assistant", content }),
+      ),
+    isStopped: () => isStopped,
+    pause: async () => {
+      await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
+    },
+  };
+  return {
+    ports,
+    stop: () => {
+      isStopped = true;
+    },
+  };
+}
+
+export async function sendMessageResponse(input: {
+  request: Request;
+  userId: string;
+  id: string;
+}): Promise<Response> {
+  const { request, userId, id } = input;
+  assertSameOrigin(request, getConfig().appUrl);
+  const conversationId = validId(id);
+  const { success, data } = sendMessageBodySchema.safeParse(
+    await request.json().catch(() => undefined),
+  );
+  if (!success) {
+    throw errors.invalidInput("The message is empty or too long.");
+  }
+  await withOwner(getDb(), userId, (tx) => getConversation(tx, conversationId));
+  const { ports, stop } = portsFor({ userId, conversationId });
+  const body = toEventStream(replyEvents(data.content, ports), stop);
+  return new Response(body, {
+    headers: {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-store, no-transform",
+    },
+  });
+}
