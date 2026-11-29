@@ -68,7 +68,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   - Backend done (real Postgres, 4 integration tests): step and usage record in one transaction, cursor-paged run steps, usage totals, owner isolation, duplicate-sequence guard. Activity list done (live, simulated model; desktop and mobile, axe clean, 1 integration, 2 e2e): every chat reply is recorded as a run with its model step and tokens, /activity lists runs by day with All and Errors tabs and paging. Remaining: run detail, other tabs (need workflows, tools, approvals), persisting loop checkpoints (with chat, 1.10)
 - [x] 1.13 Evaluation runner with recorded responses; first cases
   - Evidence (mocks): `pnpm eval` runs 11 recorded cases (basic, permission, approval, injection) through the real router, executor and loop; 100% overall and per category (thresholds 85% overall, 100% permission, approval, injection); runs in unit tests and CI
-- [ ] 1.15 Acting rule ACT-1 to ACT-5 (docs/prd/03): enforced in code with tests, including hostile "reply to this" and "buy this" content
+- [x] 1.15 Acting rule ACT-1 to ACT-5 (docs/prd/03): enforced in code with tests, including hostile "reply to this" and "buy this" content
+  - Evidence (mocks): executor refuses drafts and actions the owner did not explicitly ask for (before any approval exists), always requires approval for outside actions even when the tool is allowed, refuses reads from sources switched off; tool definitions must declare their effect; 6 unit tests and 6 new recorded eval cases (hostile "reply to this" and "buy this" produce no draft and no action), acting category at 100%
 - [ ] 1.14 Phase 1 audits (frontend-axiom, backend-axiom) and fixes
 
 ## Phase 2: Memory and knowledge
