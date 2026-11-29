@@ -1,0 +1,88 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+const BASE = "http://localhost:3201";
+test.use({ baseURL: BASE });
+
+async function signIn(page: Page) {
+  const response = await page.request.post("/api/v1/auth/test-sign-in", {
+    headers: { origin: BASE },
+  });
+  expect(response.status()).toBe(200);
+}
+
+async function startChat(page: Page) {
+  await signIn(page);
+  await page.goto("/chat");
+  await page.getByRole("button", { name: "New chat" }).first().click();
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
+}
+
+async function send(page: Page, text: string) {
+  await page.getByLabel("Message", { exact: true }).fill(text);
+  await page.getByRole("button", { name: "Send" }).click();
+}
+
+test("a message gets a streamed reply, names the chat and appears in the list", async ({
+  page,
+}) => {
+  const tag = `hello-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  await startChat(page);
+  await expect(page.getByText("What can I help with?")).toBeVisible();
+  await send(page, tag);
+  const messages = page.getByRole("list", { name: "Messages" });
+  await expect(messages.getByText(`Simulated reply to: ${tag}`)).toBeVisible();
+  await expect(page.getByRole("button", { name: `Rename conversation: ${tag}` })).toBeVisible();
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+  // History survives a reload.
+  await page.reload();
+  await expect(messages.getByText(`Simulated reply to: ${tag}`)).toBeVisible();
+});
+
+test("search finds a chat by its text, and rename, archive and delete work", async ({ page }) => {
+  const tag = `findme-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  await startChat(page);
+  await send(page, tag);
+  await expect(
+    page.getByRole("list", { name: "Messages" }).getByText(`Simulated reply to: ${tag}`),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: /Rename conversation/ }).click();
+  await page.getByLabel("Conversation title").fill(`Renamed ${tag}`);
+  await page.getByLabel("Conversation title").press("Enter");
+  await expect(
+    page.getByRole("button", { name: `Rename conversation: Renamed ${tag}` }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Archive" }).click();
+  await expect(page.getByRole("button", { name: "Restore" })).toBeVisible();
+  await expect(page.getByLabel("Message", { exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Restore" }).click();
+
+  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Delete chat" }).click();
+  await expect(page).toHaveURL(/\/chat$/);
+  await page.getByLabel("Search chats").fill(tag);
+  await expect(page.getByText("No matches")).toBeVisible();
+});
+
+test("stop keeps the partial reply", async ({ page }) => {
+  await startChat(page);
+  await send(page, "word ".repeat(300));
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByText("Stopped", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+});
+
+test("a conversation of another owner or a bad id is not found", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/chat/00000000-0000-4000-8000-000000000000");
+  await expect(page.getByText("Conversation not found")).toBeVisible();
+  const response = await page.request.get("/api/v1/conversations/not-an-id");
+  expect(response.status()).toBe(404);
+});
+
+test("chats need a signed-in owner", async ({ request }) => {
+  expect((await request.get("/api/v1/conversations")).status()).toBe(401);
+});

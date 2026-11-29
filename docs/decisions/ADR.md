@@ -85,3 +85,18 @@ Decision: tests read `TEST_DATABASE_URL` and work against any Postgres 16 or new
 Docker Compose remains the documented local setup; the cloud build uses the system Postgres service
 with the `postgresql-16-pgvector` package and a passwordless local role.
 Consequence: no change to test code; only the way the database is provided differs.
+
+## ADR-012: Chat replies are generated whole, then streamed in chunks (Accepted 2026-11-29)
+
+Context: the model router returns a finished result (it owns quota reservation, fallback and
+settlement), not a stream.
+Decision: the chat endpoint asks the router for the reply, then sends it as server-sent events in small
+chunks. Stop cancels the stream and keeps the partial text; a failure keeps the owner's message and
+offers Retry, which answers again without storing the message twice.
+Consequence: first text appears after the model finishes. Token-level streaming through the router is
+a later change behind the same event format, so the interface does not change.
+
+## ADR-013: Non-superuser database role for tests (Accepted 2026-11-29)
+
+Row-level security does not apply to superusers. The test role must not be a superuser, and the
+extension is created once by an administrator. Tests that check isolation fail loudly otherwise.

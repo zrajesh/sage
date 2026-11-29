@@ -1,0 +1,109 @@
+"use client";
+/** One conversation (design 04, section 5): header, message stream, composer. */
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
+import { EmptyState, Skeleton } from "@/components/ui/surface";
+import { useToast } from "@/components/ui/toast";
+import { deleteConversation, patchConversation } from "./api";
+import { Composer } from "./composer";
+import { ConversationHeader } from "./conversation-header";
+import { MessageStream } from "./message-stream";
+import { useConversation } from "./use-conversation";
+
+function useBottomScroll(dependency: unknown) {
+  const endRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [dependency]);
+  return endRef;
+}
+
+function Missing() {
+  return (
+    <EmptyState
+      title="Conversation not found"
+      description="It may have been deleted."
+      action={
+        <Link href="/chat" className="text-accent hover:underline">
+          Back to chats
+        </Link>
+      }
+    />
+  );
+}
+
+export function ConversationView({ id, onChanged }: { id: string; onChanged: () => void }) {
+  const router = useRouter();
+  const toast = useToast();
+  const conversation = useConversation(id);
+  const { load, phase, send, retry, stop, rename, setArchived } = conversation;
+  const endRef = useBottomScroll(phase);
+  const { kind } = load;
+  const { kind: phaseKind } = phase;
+  useEffect(() => {
+    // A finished reply changes the list preview and order.
+    if (phaseKind !== "streaming") onChanged();
+  }, [phaseKind, onChanged]);
+
+  if (kind === "loading") return <Skeleton className="h-24 w-full" />;
+  if (kind === "missing") return <Missing />;
+  const { title, isArchived, messages } = load.detail;
+
+  const fail = (message: string) => {
+    toast({ tone: "danger", title: message });
+  };
+  const onRename = async (next: string) => {
+    if (await patchConversation(id, { title: next })) {
+      rename(next);
+      onChanged();
+    } else {
+      fail("Could not rename the chat");
+    }
+  };
+  const onToggleArchive = async () => {
+    if (await patchConversation(id, { isArchived: !isArchived })) {
+      setArchived(!isArchived);
+      onChanged();
+    } else {
+      fail("Could not update the chat");
+    }
+  };
+  const onDelete = async () => {
+    if (await deleteConversation(id)) {
+      onChanged();
+      router.push("/chat");
+    } else {
+      fail("Could not delete the chat");
+    }
+  };
+
+  return (
+    <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-4">
+      <ConversationHeader
+        title={title}
+        isArchived={isArchived}
+        onRename={(next) => void onRename(next)}
+        onToggleArchive={() => void onToggleArchive()}
+        onDelete={() => void onDelete()}
+      />
+      <div className="flex-1">
+        {messages.length === 0 && phase.kind === "idle" ? (
+          <EmptyState
+            title="What can I help with?"
+            description="Ask a question or describe a task."
+          />
+        ) : (
+          <MessageStream messages={messages} phase={phase} onRetry={() => void retry()} />
+        )}
+        <div ref={endRef} />
+      </div>
+      <Composer
+        isStreaming={phase.kind === "streaming"}
+        isDisabled={isArchived}
+        onSend={(content) => void send(content)}
+        onStop={stop}
+      />
+    </div>
+  );
+}
