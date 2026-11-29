@@ -16,7 +16,13 @@ import { createdAt, oneOf, ownerId, primaryKey, updatedAt } from "./common";
 export const MEMORY_TYPES = ["profile", "episodic", "semantic", "project", "procedural"] as const;
 export const MEMORY_TRUST = ["owner_stated", "observed", "inferred", "untrusted"] as const;
 export const MEMORY_SENSITIVITY = ["public", "personal", "sensitive"] as const;
-export const MEMORY_STATUSES = ["active", "superseded", "expired", "rejected"] as const;
+export const MEMORY_STATUSES = [
+  "candidate",
+  "active",
+  "superseded",
+  "expired",
+  "rejected",
+] as const;
 
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 

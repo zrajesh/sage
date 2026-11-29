@@ -24,12 +24,113 @@ export async function insertMemory(
   return id;
 }
 
+export type FullMemoryRow = MemoryRow & {
+  sensitivity: string;
+  status: string;
+  version: number;
+  supersedes_id: string | null;
+  valid_from: Date | null;
+  valid_until: Date | null;
+};
+
+const FULL_COLUMNS = `${COLUMNS}, sensitivity, status, version, supersedes_id, valid_from, valid_until`;
+
+export type NewMemory = {
+  userId: string;
+  content: string;
+  memoryType: string;
+  trust: string;
+  sensitivity: string;
+  status: string;
+  version: number;
+  supersedesId: string | undefined;
+  validFrom: Date | undefined;
+  validUntil: Date | undefined;
+};
+
+export async function insertFull(tx: Tx, input: NewMemory): Promise<string> {
+  const { userId, content, memoryType, trust, sensitivity, status, version } = input;
+  const { supersedesId = null, validFrom = null, validUntil = null } = input;
+  const id = uuidv7();
+  await tx`
+    insert into memories (id, user_id, content, memory_type, trust, sensitivity, status, version,
+      supersedes_id, valid_from, valid_until)
+    values (${id}, ${userId}, ${content}, ${memoryType}, ${trust}, ${sensitivity}, ${status},
+      ${version}, ${supersedesId}, ${validFrom}, ${validUntil})`;
+  return id;
+}
+
+export async function findFull(tx: Tx, id: string): Promise<FullMemoryRow | undefined> {
+  const rows = await tx<FullMemoryRow[]>`
+    select ${tx.unsafe(FULL_COLUMNS)} from memories where id = ${id}`;
+  return rows[0];
+}
+
+/** An active or waiting memory with the same words (ignoring case and spacing), if any. */
+export async function findDuplicate(tx: Tx, content: string): Promise<FullMemoryRow | undefined> {
+  const rows = await tx<FullMemoryRow[]>`
+    select ${tx.unsafe(FULL_COLUMNS)} from memories
+    where status in ('active', 'candidate')
+      and lower(regexp_replace(btrim(content), '[[:space:]]+', ' ', 'g')) = ${content}
+    order by created_at limit 1`;
+  return rows[0];
+}
+
+export async function setStatus(
+  tx: Tx,
+  input: { id: string; from: string; to: string },
+): Promise<boolean> {
+  const { id, from, to } = input;
+  const rows = await tx`
+    update memories set status = ${to}, updated_at = now()
+    where id = ${id} and status = ${from} returning id`;
+  return rows.length === 1;
+}
+
+export async function promote(
+  tx: Tx,
+  input: { id: string; content: string; version: number },
+): Promise<void> {
+  const { id, content, version } = input;
+  await tx`
+    update memories set status = 'active', trust = 'owner_stated', content = ${content},
+      version = ${version}, updated_at = now()
+    where id = ${id} and status = 'candidate'`;
+}
+
+export async function listByStatus(
+  tx: Tx,
+  input: { status: string; limit: number },
+): Promise<FullMemoryRow[]> {
+  const { status, limit } = input;
+  return await tx<FullMemoryRow[]>`
+    select ${tx.unsafe(FULL_COLUMNS)} from memories where status = ${status}
+    order by created_at desc, id desc limit ${limit}`;
+}
+
+export async function findSuccessor(tx: Tx, id: string): Promise<FullMemoryRow | undefined> {
+  const rows = await tx<FullMemoryRow[]>`
+    select ${tx.unsafe(FULL_COLUMNS)} from memories
+    where supersedes_id = ${id} and status <> 'candidate' and status <> 'rejected'
+    order by version desc limit 1`;
+  return rows[0];
+}
+
+/** Marks active memories whose validity ended as expired; returns how many. */
+export async function expireDue(tx: Tx): Promise<number> {
+  const rows = await tx`
+    update memories set status = 'expired', updated_at = now()
+    where status = 'active' and valid_until is not null and valid_until <= now() returning id`;
+  return rows.length;
+}
+
 /** Active memories the owner can rely on, newest first. Untrusted ones never come back. */
 export async function listActive(tx: Tx, input: { limit: number }): Promise<MemoryRow[]> {
   return await tx<MemoryRow[]>`
     select ${tx.unsafe(COLUMNS)} from memories
     where status = 'active' and trust <> 'untrusted' and sensitivity <> 'sensitive'
       and (valid_until is null or valid_until > now())
+      and (valid_from is null or valid_from <= now())
     order by created_at desc, id desc limit ${input.limit}`;
 }
 

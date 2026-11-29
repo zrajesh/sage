@@ -1,0 +1,2 @@
+ALTER TABLE "memories" DROP CONSTRAINT "memories_status_check";--> statement-breakpoint
+ALTER TABLE "memories" ADD CONSTRAINT "memories_status_check" CHECK (status IN ('candidate', 'active', 'superseded', 'expired', 'rejected'));
