@@ -5,7 +5,7 @@
  * section 9). Scanned image-only PDFs are reported as unsupported, never indexed as empty.
  * Parsing runs under page and time limits. Nothing in the file is executed or followed.
  */
-import { extractText, getDocumentProxy } from "unpdf";
+import { readPdfPages } from "@/server/platform/pdf/pdf-text";
 import { htmlToText } from "./html-text";
 
 const MAX_PDF_PAGES = 500;
@@ -45,31 +45,18 @@ function firstHeading(text: string): string | undefined {
   return /^#{1,3}\s+(.+)$/m.exec(text)?.[1]?.trim().slice(0, 200);
 }
 
-async function withTimeout<T>(work: Promise<T>): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      reject(new Error("parse timeout"));
-    }, PARSE_TIMEOUT_MS);
-  });
-  try {
-    return await Promise.race([work, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 async function extractPdf(bytes: Uint8Array): Promise<Extraction> {
-  let pages: string[];
-  try {
-    const pdf = await withTimeout(getDocumentProxy(new Uint8Array(bytes)));
-    if (pdf.numPages > MAX_PDF_PAGES) {
-      return unsupported(`PDFs over ${MAX_PDF_PAGES} pages are not supported.`);
-    }
-    ({ text: pages } = await withTimeout(extractText(pdf, { mergePages: false })));
-  } catch {
+  const result = await readPdfPages(bytes, {
+    maxPages: MAX_PDF_PAGES,
+    timeoutMs: PARSE_TIMEOUT_MS,
+  });
+  if (result.kind === "too_many_pages") {
+    return unsupported(`PDFs over ${MAX_PDF_PAGES} pages are not supported.`);
+  }
+  if (result.kind === "unreadable") {
     return unsupported("This PDF could not be read. It may be damaged or protected.");
   }
+  const { pages } = result;
   if (pages.every((text) => text.trim() === "")) {
     return unsupported(
       "This PDF has no text layer (it looks scanned). Scanned PDFs are not supported yet.",
