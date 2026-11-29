@@ -13,7 +13,11 @@ export type PipelineInput = {
   userId: string;
   text: string;
   origin: "owner" | "outside";
-  source?: { conversationId?: string; referenceId?: string };
+  source?: {
+    conversationId?: string | undefined;
+    messageId?: string | undefined;
+    referenceId?: string | undefined;
+  };
 };
 
 export async function runExtraction(input: PipelineInput): Promise<number> {

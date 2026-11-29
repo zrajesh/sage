@@ -199,6 +199,7 @@ export type SourceRow = {
 export type NewSource = {
   kind: string;
   conversationId?: string | undefined;
+  messageId?: string | undefined;
   referenceId?: string | undefined;
   excerpt?: string | undefined;
 };
@@ -219,11 +220,12 @@ export async function insertSource(
   input: NewSource & { userId: string; memoryId: string },
 ): Promise<void> {
   const { userId, memoryId, kind } = input;
-  const { conversationId = null, referenceId = null, excerpt = null } = input;
+  const { conversationId = null, messageId = null, referenceId = null, excerpt = null } = input;
   await tx`
-    insert into memory_sources (id, user_id, memory_id, kind, conversation_id, reference_id, excerpt)
-    values (${uuidv7()}, ${userId}, ${memoryId}, ${kind}, ${conversationId}, ${referenceId},
-      ${excerpt})`;
+    insert into memory_sources (id, user_id, memory_id, kind, conversation_id, message_id,
+      reference_id, excerpt)
+    values (${uuidv7()}, ${userId}, ${memoryId}, ${kind}, ${conversationId}, ${messageId},
+      ${referenceId}, ${excerpt})`;
 }
 
 /** Sources of the given memories, oldest first. */

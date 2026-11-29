@@ -1,5 +1,14 @@
 /** Conversations and their messages. */
-import { check, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  check,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { users } from "./access";
 import { documents } from "./knowledge";
 import { createdAt, oneOf, ownerId, primaryKey, updatedAt } from "./common";
@@ -16,7 +25,10 @@ export const conversations = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  ({ userId, updatedAt }) => [index("conversations_user_updated").on(userId, updatedAt)],
+  ({ id, userId, updatedAt }) => [
+    uniqueIndex("conversations_id_owner").on(id, userId),
+    index("conversations_user_updated").on(userId, updatedAt),
+  ],
 );
 
 export const MESSAGE_ROLES = ["user", "assistant", "tool", "system"] as const;
@@ -37,7 +49,8 @@ export const conversationMessages = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  ({ conversationId, createdAt }) => [
+  ({ id, userId, conversationId, createdAt }) => [
+    uniqueIndex("conversation_messages_id_owner").on(id, userId),
     index("conversation_messages_conversation_created").on(conversationId, createdAt),
     check("conversation_messages_role_check", oneOf("role", MESSAGE_ROLES)),
   ],

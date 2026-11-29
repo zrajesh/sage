@@ -71,20 +71,35 @@ export function parseExtraction(text: string): ExtractedItem[] {
 
 const EXCERPT_LENGTH = 280;
 const WITHHELD = "[withheld]";
+/**
+ * Wider than the secret filter: an excerpt shows surrounding text, so a whole private key block
+ * and everything after a password keyword up to the end of the line or sentence are withheld.
+ */
+const EXCERPT_REDACTIONS = [
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
+  /\b(?:password|passcode|passphrase|pin|otp|api[_ -]?key|secret|token|recovery codes?)\b.{0,30}?(?:\bis\b|:|=)[^\n.!?]*/gi,
+  ...SECRET_PATTERNS.map(({ source, flags }) => new RegExp(source, `${flags}g`)),
+];
 
 /** A short piece of the source for the owner to recognise, with anything secret-shaped withheld. */
 export function excerptOf(text: string): string | undefined {
-  let excerpt = text
-    .slice(0, EXCERPT_LENGTH * 4)
-    .replace(/\s+/g, " ")
-    .trim();
-  for (const { source, flags } of SECRET_PATTERNS) {
-    excerpt = excerpt.replace(new RegExp(source, `${flags}g`), WITHHELD);
+  // Redact the whole (already bounded) source first, then shorten: cutting first could split a
+  // secret so that its remaining part no longer matches and stays visible.
+  let redacted = text.slice(0, MAX_SOURCE_CHARS);
+  for (const pattern of EXCERPT_REDACTIONS) {
+    redacted = redacted.replace(pattern, WITHHELD);
   }
+  const excerpt = redacted.replace(/\s+/g, " ").trim();
   if (excerpt === "") {
     return undefined;
   }
-  return excerpt.length > EXCERPT_LENGTH ? `${excerpt.slice(0, EXCERPT_LENGTH - 1)}…` : excerpt;
+  if (excerpt.length <= EXCERPT_LENGTH) {
+    return excerpt;
+  }
+  // Cut at a word boundary so no partial token is shown.
+  const cut = excerpt.slice(0, EXCERPT_LENGTH - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${space > 0 ? cut.slice(0, space) : cut}…`;
 }
 
 export function isSecret(content: string): boolean {
@@ -118,7 +133,13 @@ export type ExtractionInput = {
   origin: "owner" | "outside";
   known: { id: string; content: string }[];
   /** The record the text came from (conversation or document), kept as the memory's source. */
-  source?: { conversationId?: string | undefined; referenceId?: string | undefined } | undefined;
+  source?:
+    | {
+        conversationId?: string | undefined;
+        messageId?: string | undefined;
+        referenceId?: string | undefined;
+      }
+    | undefined;
 };
 
 /** Asks the model for candidates. Returns undefined when the model is unavailable, so the caller can retry later. */

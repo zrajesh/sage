@@ -337,14 +337,19 @@ excerpt on review cards. An excerpt is a copy of the owner's words, so it must n
 conversation it came from, and it must not carry secrets.
 
 **Decision.** `memory_sources` (migration 0012, row-level security) holds one row per origin:
-kind (conversation, onboarding, owner entry, correction, document), an optional conversation
-reference with a foreign key that cascades on delete, an optional reference to another record
-without a foreign key across modules, and an excerpt of at most 280 characters in which every
-secret pattern of the extraction filter is replaced with "[withheld]". Accepting a candidate keeps
+kind (conversation, onboarding, owner entry, correction, document), optional conversation and
+message references whose foreign keys cascade on delete (composite with the owner id, because a
+foreign key ignores row-level security; migration 0014), an optional reference to another record
+without a foreign key across modules, and an excerpt of at most 280 characters. The source text is redacted before it is
+shortened: every secret pattern of the extraction filter, whole private key blocks, and everything
+after a password-like keyword to the end of its line or sentence become "[withheld]". Accepting a candidate keeps
 its sources (same row); a correction adds a "correction" source to the new version; the memory
 sheet lists the sources of every version. A repeated duplicate does not add a source.
 
-**Consequence.** Deleting a conversation removes its excerpts while the memory stays (it then
+Rejected candidates are kept (with their excerpt) so the same words are not proposed again; deleting
+the conversation or message removes the excerpt.
+
+**Consequence.** Deleting a conversation, or editing or deleting the message, removes its excerpts while the memory stays (it then
 shows "no record of where this came from" if it had no other source). Memories saved before
 migration 0012 have no sources.
 

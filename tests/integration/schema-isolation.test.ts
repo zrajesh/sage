@@ -41,7 +41,7 @@ describe("row-level security coverage", () => {
     }>(
       `select c.relname as name, c.relrowsecurity as enabled, c.relforcerowsecurity as forced,
          (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname
-            and (p.qual like '%app.user_id%' or p.with_check like '%app.user_id%')) as policies
+            and p.qual like '%app.user_id%' and (p.with_check is null or p.with_check like '%app.user_id%')) as policies
        from pg_class c join pg_namespace n on n.oid = c.relnamespace
        where n.nspname = 'public' and c.relkind = 'r'
          and exists (select 1 from information_schema.columns k

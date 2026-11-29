@@ -122,6 +122,52 @@ describe("memory sources", () => {
     const card = (await as(owner, (tx) => reviewQueue(tx))).find(({ id }) => id === outcome?.id);
     expect(card).toMatchObject({ content: "Reads about tide pools", source: null });
   });
+});
+
+describe("memory source lifetime and ownership", () => {
+  it("removes an excerpt when its message is removed (edit and resend)", async () => {
+    const conversationId = await newConversation();
+    const messageId = uuidv7();
+    await as(
+      owner,
+      (tx) => tx`insert into conversation_messages (id, user_id, conversation_id, role, content)
+        values (${messageId}, ${owner}, ${conversationId}, 'user', 'I swim on Tuesdays')`,
+    );
+    const [outcome] = await as(owner, (tx) =>
+      saveExtracted(tx, {
+        userId: owner,
+        text: "I swim on Tuesdays",
+        origin: "owner",
+        known: [],
+        items: [
+          {
+            content: "Swims on Tuesdays",
+            memoryType: "semantic",
+            sensitivity: "personal",
+            statedByOwner: false,
+          },
+        ],
+        source: { conversationId, messageId },
+      }),
+    );
+    await as(owner, (tx) => tx`delete from conversation_messages where id = ${messageId}`);
+    const card = (await as(owner, (tx) => reviewQueue(tx))).find(({ id }) => id === outcome?.id);
+    expect(card).toMatchObject({ content: "Swims on Tuesdays", source: null });
+  });
+
+  it("refuses a source that points at another owner's conversation", async () => {
+    const conversationId = await newConversation();
+    const theirs = await as(stranger, (tx) =>
+      addMemory(tx, { userId: stranger, content: "Stranger fact here", memoryType: "semantic" }),
+    );
+    await expect(
+      as(
+        stranger,
+        (tx) => tx`insert into memory_sources (id, user_id, memory_id, kind, conversation_id)
+          values (${uuidv7()}, ${stranger}, ${theirs}, 'conversation', ${conversationId})`,
+      ),
+    ).rejects.toMatchObject({ code: "23503" });
+  });
 
   it("deleting a memory removes its sources", async () => {
     const id = await as(owner, (tx) =>

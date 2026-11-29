@@ -39,6 +39,7 @@ function portsFor(input: { userId: string; conversationId: string }): {
   const { embeddings } = createProviders(getConfig());
   let isStopped = false;
   let ownerText = "";
+  let ownerMessageId: string | undefined;
   const findSources = async (
     message: string,
     documentId: string | null,
@@ -67,7 +68,8 @@ function portsFor(input: { userId: string; conversationId: string }): {
         const history: ChatMessage[] = messages
           .slice(-HISTORY_LIMIT)
           .map(({ role, content: text }) => ({ role, content: text }));
-        ownerText = history.findLast(({ role }) => role === "user")?.content ?? "";
+        ({ content: ownerText = "", id: ownerMessageId } =
+          messages.findLast(({ role }) => role === "user") ?? {});
         const memory = await retrievedContext(tx, { userId, query: ownerText, embeddings });
         return { id, history, memory, documentId };
       });
@@ -79,12 +81,8 @@ function portsFor(input: { userId: string; conversationId: string }): {
         appendMessage(tx, { userId, conversationId, role: "assistant", content, citations }),
       );
       // Memory extraction runs after the reply is saved and never delays it.
-      extractInBackground({
-        userId,
-        text: ownerText,
-        origin: "owner",
-        source: { conversationId },
-      });
+      const source = { conversationId, messageId: ownerMessageId };
+      extractInBackground({ userId, text: ownerText, origin: "owner", source });
       return id;
     },
     recordRun: async (summary) => {

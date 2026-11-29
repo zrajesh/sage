@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   check,
+  foreignKey,
   customType,
   index,
   integer,
@@ -13,7 +14,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { users } from "./access";
-import { conversations } from "./conversations";
+import { conversationMessages, conversations } from "./conversations";
 import { createdAt, oneOf, ownerId, primaryKey, updatedAt } from "./common";
 
 export const MEMORY_TYPES = ["profile", "episodic", "semantic", "project", "procedural"] as const;
@@ -52,7 +53,8 @@ export const memories = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  ({ userId, status, memoryType, search }) => [
+  ({ id, userId, status, memoryType, search }) => [
+    uniqueIndex("memories_id_owner").on(id, userId),
     index("memories_user_status_type").on(userId, status, memoryType),
     index("memories_search").using("gin", search),
     check("memories_type_check", oneOf("memory_type", MEMORY_TYPES)),
@@ -94,23 +96,45 @@ export const memorySources = pgTable(
   {
     id: primaryKey(),
     userId: ownerId().references(() => users.id, { onDelete: "cascade" }),
-    memoryId: uuid("memory_id")
-      .notNull()
-      .references(() => memories.id, { onDelete: "cascade" }),
+    memoryId: uuid("memory_id").notNull(),
     kind: text("kind").notNull(),
     /** Deleting the conversation removes its excerpts; the memory itself stays. */
-    conversationId: uuid("conversation_id").references(() => conversations.id, {
-      onDelete: "cascade",
-    }),
+    conversationId: uuid("conversation_id"),
+    /** The owner's message the excerpt was taken from; editing or deleting it removes the excerpt. */
+    messageId: uuid("message_id"),
     /** Another record the memory came from (a document), without a foreign key across modules. */
     referenceId: uuid("reference_id"),
     /** A short piece of the source text, secrets withheld. */
     excerpt: text("excerpt"),
     createdAt: createdAt(),
   },
-  ({ memoryId }) => [
-    index("memory_sources_memory").on(memoryId),
-    check("memory_sources_kind_check", oneOf("kind", MEMORY_SOURCE_KINDS)),
-    check("memory_sources_excerpt_length", sql`char_length(excerpt) <= 300`),
-  ],
+  ({ memoryId, userId, conversationId, messageId }) => {
+    // Composite keys: a foreign key ignores row-level security, so it also carries the owner.
+    const { id: memoryKey, userId: memoryOwner } = memories;
+    const { id: conversationKey, userId: conversationOwner } = conversations;
+    const { id: messageKey, userId: messageOwner } = conversationMessages;
+    return [
+      foreignKey({
+        name: "memory_sources_memory_fk",
+        columns: [memoryId, userId],
+        foreignColumns: [memoryKey, memoryOwner],
+      }).onDelete("cascade"),
+      foreignKey({
+        name: "memory_sources_conversation_fk",
+        columns: [conversationId, userId],
+        foreignColumns: [conversationKey, conversationOwner],
+      }).onDelete("cascade"),
+      foreignKey({
+        name: "memory_sources_message_fk",
+        columns: [messageId, userId],
+        foreignColumns: [messageKey, messageOwner],
+      }).onDelete("cascade"),
+      index("memory_sources_memory").on(memoryId),
+      index("memory_sources_conversation").on(conversationId),
+      index("memory_sources_message").on(messageId),
+      index("memory_sources_owner").on(userId),
+      check("memory_sources_kind_check", oneOf("kind", MEMORY_SOURCE_KINDS)),
+      check("memory_sources_excerpt_length", sql`char_length(excerpt) <= 300`),
+    ];
+  },
 );

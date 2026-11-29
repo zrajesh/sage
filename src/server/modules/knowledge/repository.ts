@@ -221,13 +221,14 @@ export async function insertPassageVectors(
     on conflict (chunk_id, model) do nothing`;
 }
 
-/** True while the given version is still the document's current one. */
+/** How many passages a version has (a full count means the document was cut at the cap). */
 export async function passageCount(tx: Tx, versionId: string): Promise<number> {
   const [row] = await tx<{ n: number }[]>`
     select count(*)::int as n from document_chunks where version_id = ${versionId}`;
   return row?.n ?? 0;
 }
 
+/** True while the given version is still the document's current one. */
 export async function isCurrentVersion(
   tx: Tx,
   input: { documentId: string; versionId: string },
