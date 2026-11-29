@@ -47,6 +47,13 @@ function PhaseNotice({ phase, onRetry }: { phase: Phase; onRetry: () => void }) 
   if (kind === "stopped") {
     return <li className="px-3 text-sm text-muted">Stopped</li>;
   }
+  if (kind === "reconnecting") {
+    return (
+      <li className="px-3 text-sm text-muted" aria-live="polite">
+        Reconnecting…
+      </li>
+    );
+  }
   if (kind === "failed") {
     const { message } = phase;
     return (

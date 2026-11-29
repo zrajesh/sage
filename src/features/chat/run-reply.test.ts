@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyEvent } from "./run-reply";
+import { applyEvent, reconnect } from "./run-reply";
 
 describe("applyEvent", () => {
   it("accumulates streamed text", () => {
@@ -24,5 +24,27 @@ describe("applyEvent", () => {
       kind: "failed",
       message: "x",
     });
+  });
+});
+
+describe("reconnect", () => {
+  it("stops as soon as the history loads", async () => {
+    let calls = 0;
+    const isBack = await reconnect(() => {
+      calls += 1;
+      return Promise.resolve(calls === 2);
+    }, 0);
+    expect(isBack).toBe(true);
+    expect(calls).toBe(2);
+  });
+
+  it("gives up after three tries", async () => {
+    let calls = 0;
+    const isBack = await reconnect(() => {
+      calls += 1;
+      return Promise.resolve(false);
+    }, 0);
+    expect(isBack).toBe(false);
+    expect(calls).toBe(3);
   });
 });

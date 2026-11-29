@@ -44,6 +44,11 @@ export function useConversation(id: string) {
         signal: controller.signal,
         handlers: {
           onPhase: setPhase,
+          onReload: async () => {
+            const detail = await fetchConversation(id);
+            if (detail !== undefined) dispatch({ type: "loaded", detail });
+            return detail !== undefined;
+          },
           onReply: ({ id: replyId, text }) => {
             dispatch({ type: "message", message: localMessage("assistant", text, replyId) });
           },

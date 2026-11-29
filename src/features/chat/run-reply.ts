@@ -11,13 +11,33 @@ export type Phase =
   | { kind: "idle" }
   | { kind: "streaming"; text: string }
   | { kind: "stopped" }
+  | { kind: "reconnecting" }
   | { kind: "failed"; message: string }
   | { kind: "quota"; resetAt: string };
 
 export type ReplyHandlers = {
   onPhase: (phase: Phase) => void;
   onReply: (reply: { id: string | undefined; text: string }) => void;
+  /** Reloads the saved history from the server; true when it worked. */
+  onReload: () => Promise<boolean>;
 };
+
+const RELOAD_ATTEMPTS = 3;
+const RELOAD_DELAY_MS = 800;
+
+/** After a dropped stream the server keeps what was saved; ask for it again a few times. */
+export async function reconnect(
+  onReload: () => Promise<boolean>,
+  delayMs: number,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < RELOAD_ATTEMPTS; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    if (await onReload()) {
+      return true;
+    }
+  }
+  return false;
+}
 
 const NO_REPLY = "Sage could not get a reply. Your message is saved.";
 
@@ -60,7 +80,7 @@ export async function runReply(input: {
   handlers: ReplyHandlers;
 }): Promise<void> {
   const { id, body, signal, handlers } = input;
-  const { onPhase, onReply } = handlers;
+  const { onPhase, onReply, onReload } = handlers;
   onPhase({ kind: "streaming", text: "" });
   const response = await postMessage({ id, body, signal });
   if (response === undefined) {
@@ -77,7 +97,13 @@ export async function runReply(input: {
     }
   } catch {
     if (!signal.aborted) {
-      onPhase({ kind: "failed", message: "The connection dropped. Try again." });
+      onPhase({ kind: "reconnecting" });
+      const isBack = await reconnect(onReload, RELOAD_DELAY_MS);
+      onPhase(
+        isBack
+          ? { kind: "idle" }
+          : { kind: "failed", message: "The connection dropped. Try again." },
+      );
       return;
     }
     if (text !== "") onReply({ id: undefined, text });
