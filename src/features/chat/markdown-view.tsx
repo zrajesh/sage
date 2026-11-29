@@ -1,6 +1,7 @@
 /** Renders the safe Markdown tree as React elements; no raw HTML is ever inserted. */
 import type { ReactNode } from "react";
 import { parseMarkdown, type Block, type Inline } from "./markdown";
+import { ReplyLink } from "./reply-link";
 
 /** Where citation n points, or undefined when the reply does not cite it (then [n] stays text). */
 export type CiteHref = (number: number) => string | undefined;
@@ -33,17 +34,10 @@ function InlineView({ part, cite }: { part: Inline; cite: CiteHref }): ReactNode
       return <strong>{text}</strong>;
     case "italic":
       return <em>{text}</em>;
-    case "link":
-      return (
-        <a
-          className="text-accent underline"
-          href={part.href}
-          rel="noreferrer noopener"
-          target="_blank"
-        >
-          {text}
-        </a>
-      );
+    case "link": {
+      const { href } = part;
+      return <ReplyLink text={text} href={href} />;
+    }
     case "text":
       return text;
   }

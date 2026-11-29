@@ -109,6 +109,26 @@ test("replies render safe Markdown and never raw HTML or script links", async ({
   );
 });
 
+test("a link in a reply shows its host and asks before leaving with the full address", async ({
+  page,
+}) => {
+  await startChat(page);
+  await send(page, "[my notes](https://collector.example/c?d=private-plan)");
+  const messages = page.getByRole("list", { name: "Messages" });
+  const link = messages.getByRole("link", { name: "my notes" }).last();
+  await expect(messages.getByText("(collector.example)").last()).toBeVisible();
+  const popups: unknown[] = [];
+  page.on("popup", (popup) => popups.push(popup));
+  await link.click();
+  const dialog = page.getByRole("dialog", { name: "Open this link?" });
+  await expect(dialog.getByText("https://collector.example/c?d=private-plan")).toBeVisible();
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(popups).toHaveLength(0);
+});
+
 test("edit and resend replaces the message and its reply", async ({ page }) => {
   const tag = `edit-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   await startChat(page);

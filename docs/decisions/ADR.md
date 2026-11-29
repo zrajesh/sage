@@ -302,3 +302,15 @@ time inside one transaction that also waited on the embedding provider.
 
 **Consequence.** Search cost grows with the index, not with the number of passages. Recall depends
 on HNSW settings (defaults: m 16, ef_construction 64, ef_search 40); tune with real data.
+
+## ADR-024: Links in replies show their host and ask before opening (Accepted 2026-11-29)
+
+**Context.** A reply can be shaped by untrusted passages, which may plant a link whose address
+carries private text out in its path or query when clicked.
+
+**Decision.** Every web link in a reply shows its real host next to its label (unless the label is
+the address or the host), and a click opens a dialog with the full address, Cancel and Open link.
+Applied to all reply links, not only replies that used passages, so the rule is simple and holds
+for memories and future tool output as well.
+
+**Consequence.** One extra click to follow a link from a reply.
