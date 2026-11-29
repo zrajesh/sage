@@ -2,6 +2,7 @@
 import { sendMessageBodySchema } from "@/contracts/chat";
 import { appendMessage, getConversation } from "@/server/modules/conversations/service";
 import { validId } from "@/server/modules/conversations/endpoints";
+import { memoryContext } from "@/server/modules/memory/service";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -33,7 +34,7 @@ function portsFor(input: { userId: string; conversationId: string }): {
         const history: ChatMessage[] = messages
           .slice(-HISTORY_LIMIT)
           .map(({ role, content: text }) => ({ role, content: text }));
-        return { id, history };
+        return { id, history, memory: await memoryContext(tx) };
       }),
     saveReply: async (content) =>
       await withOwner(db, userId, (tx) =>

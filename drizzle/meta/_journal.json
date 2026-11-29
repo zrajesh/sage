@@ -43,6 +43,13 @@
       "when": 1795899039637,
       "tag": "0005_sign_in_lookup",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795926241476,
+      "tag": "0006_memories",
+      "breakpoints": true
     }
   ]
 }

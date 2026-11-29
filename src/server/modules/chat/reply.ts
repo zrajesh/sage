@@ -20,7 +20,7 @@ export type ReplyPorts = {
   /** Stores a new owner message (or none, when answering again) and returns the history. */
   prepare: (
     content: string | undefined,
-  ) => Promise<{ id: string | undefined; history: ChatMessage[] }>;
+  ) => Promise<{ id: string | undefined; history: ChatMessage[]; memory: string }>;
   saveReply: (text: string) => Promise<string>;
   isStopped: () => boolean;
   pause: () => Promise<void>;
@@ -56,11 +56,12 @@ export async function* replyEvents(
   content: string | undefined,
   ports: ReplyPorts,
 ): AsyncGenerator<ChatEvent, void> {
-  const { id, history } = await ports.prepare(content);
+  const { id, history, memory } = await ports.prepare(content);
   if (id !== undefined) {
     yield { type: "user", id };
   }
-  const messages: ChatMessage[] = [{ role: "system", content: SYSTEM_PROMPT }, ...history];
+  const system = memory === "" ? SYSTEM_PROMPT : `${SYSTEM_PROMPT}\n\n${memory}`;
+  const messages: ChatMessage[] = [{ role: "system", content: system }, ...history];
   const outcome = await ports.model.generate(
     { tier: "standard", dataClass: "personal", messages, maxOutputTokens: 1500 },
     "interactive",

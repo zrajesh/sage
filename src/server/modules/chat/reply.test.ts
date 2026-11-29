@@ -9,27 +9,37 @@ const ok = (text: string): RouteOutcome => ({
   result: { text, toolCalls: [], usage: { inputTokens: 1, outputTokens: 1 }, finishReason: "stop" },
 });
 
-function setup(outcome: RouteOutcome, options: { stopAfter?: number } = {}) {
+function setup(
+  outcome: RouteOutcome,
+  { stopAfter, memory = "" }: { stopAfter?: number; memory?: string } = {},
+) {
   const saved: string[] = [];
+  const requests: string[] = [];
   let pauses = 0;
   const ports: ReplyPorts = {
-    model: { generate: () => Promise.resolve(outcome) },
+    model: {
+      generate: (request) => {
+        requests.push(request.messages[0]?.content ?? "");
+        return Promise.resolve(outcome);
+      },
+    },
     prepare: (content) =>
       Promise.resolve({
         id: content === undefined ? undefined : "u1",
         history: [{ role: "user", content: "hi" }],
+        memory: memory,
       }),
     saveReply: (text) => {
       saved.push(text);
       return Promise.resolve("a1");
     },
-    isStopped: () => options.stopAfter !== undefined && pauses >= options.stopAfter,
+    isStopped: () => stopAfter !== undefined && pauses >= stopAfter,
     pause: () => {
       pauses += 1;
       return Promise.resolve();
     },
   };
-  return { ports, saved };
+  return { ports, saved, requests };
 }
 
 async function collect(events: AsyncGenerator<ChatEvent, void>): Promise<ChatEvent[]> {
@@ -49,6 +59,12 @@ describe("chat reply", () => {
     expect(events[0]).toEqual({ type: "user", id: "u1" });
     expect(events.at(-1)).toEqual({ type: "done", id: "a1" });
     expect(saved).toEqual([text]);
+  });
+
+  it("gives the model the owner's memory as part of the system prompt", async () => {
+    const { ports, requests } = setup(ok("ok"), { memory: "<memory>\n- short answers\n</memory>" });
+    await collect(replyEvents("hi", ports));
+    expect(requests[0]).toContain("short answers");
   });
 
   it("answers again without storing another owner message", async () => {

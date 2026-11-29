@@ -1,8 +1,8 @@
 # Build progress
 
 Status: IN PROGRESS
-Lock: 2026-11-29 04:08Z
-Last run: 2026-11-29 03:15Z
+Lock: none
+Last run: 2026-11-29 04:28Z
 
 Status values: `IN PROGRESS`, `WAITING` (only blocked items remain), `DONE` (everything verified).
 A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the owner.
@@ -62,7 +62,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   - Evidence (mocks): 13 unit tests using the real router, executor and simulated model: completion, tool round trip, checkpoint per step, untrusted data delimited and run tainted, approval pause and resume, failed tool reported from facts, cancel, iteration and tool-call limits, repeated-call block, wait for quota, handoff on time budget. Persistence of checkpoints to agent_runs comes with chat (1.10)
 - [~] 1.10 Chat: streaming, reconnect, stop, history, search, rename, archive, delete, tool blocks, plan cards (design 04 sections 4–5)
   - Done (live, real Postgres, simulated model; desktop and mobile, light and dark, axe clean; 5 integration, 14 unit, 10 e2e): conversations API (list with cursor and search, create, read, rename, archive, delete, owner isolation), send-message endpoint streaming server-sent events, Stop keeps partial text, Retry answers again, quota notice, failure keeps the owner's message, chat list and conversation screens, new-chat from the shell. Remaining: reconnect after a dropped stream, safe Markdown, copy and edit-and-resend, project chip and pin, row menu, tool blocks and plan cards (need tools and projects), empty-state suggestion chips, persisting run checkpoints (see ADR-012)
-- [ ] 1.11 Basic memory: create, list, use in context
+- [~] 1.11 Basic memory: create, list, use in context
+  - Done (live, real Postgres; desktop and mobile, axe clean; 4 integration, 1 unit, 2 e2e): memories table with row-level security (migration 0006), add (marked as stated by the owner), list, delete (a deleted memory is gone for good), untrusted, sensitive and expired memories never listed or sent to the model, memories placed in the chat prompt as delimited data, Memory screen. Remaining for 2.x: types filter, sources, history, supersession, review inbox. Not yet checked live with a real model (simulated only)
 - [~] 1.12 Traces and usage records; activity list
   - Backend done (real Postgres, 4 integration tests): step and usage record in one transaction, cursor-paged run steps, usage totals, owner isolation, duplicate-sequence guard. Remaining: activity list screen and persisting loop checkpoints (with chat, 1.10)
 - [x] 1.13 Evaluation runner with recorded responses; first cases
@@ -169,3 +170,4 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 | 2026-11-29 | 1.3 mostly done (shell, palette, capture, shortcuts, theme)                                           | IN PROGRESS: lint, types, 202 unit, 56 integration, e2e desktop and mobile (37) green. Next: remaining 1.4 components, approvals UI, chat                                 |
 | 2026-11-29 | 1.8 done (approvals API and sheet), lint fix | IN PROGRESS: lint, types, 204 unit, 56 integration, 43 e2e, eval 100% green. Next: remaining 1.4 components, chat (1.10) |
 | 2026-11-29 | 1.4 partly done (16 shared components, live checked)                                                  | IN PROGRESS: lint, types, 202 unit, 56 integration, e2e desktop and mobile (22) green. Next: remaining 1.4 components, 1.3 shell, approval UI, chat                       |
+| 2026-11-29 | 1.10 chat (API, streaming, screens), 1.11 basic memory | IN PROGRESS: lint, types, 219 unit, 65 integration, 57 e2e (desktop and mobile), eval 100% green. Next: finish 1.10 leftovers, 1.12 activity list, 1.3 and 1.4 leftovers, 1.14 phase audit |
