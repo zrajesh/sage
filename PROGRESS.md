@@ -1,8 +1,8 @@
 # Build progress
 
 Status: IN PROGRESS
-Lock: 2026-11-29 14:09Z
-Last run: 2026-11-29 13:24Z
+Lock: none
+Last run: 2026-11-29 14:39Z
 
 Status values: `IN PROGRESS`, `WAITING` (only blocked items remain), `DONE` (everything verified).
 A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the owner.
@@ -81,7 +81,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   - Evidence (mocks for the model, real Postgres; desktop and mobile, axe clean; 7 integration, 2 e2e): after a chat reply is saved, extraction runs in the background (light tier, no tools, source delimited); output is schema-checked and capped; secrets dropped; sensitive, inferred, contradicting and outside-sourced items become candidates only (outside text can never auto-save, "remember X" in a mail stays a candidate); owner statements with no conflict save at once; failure leaves the chat untouched. Review inbox: API list and decide, /memory/review with Accept, Edit, Reject, Skip (A/E/R/S keys), current-versus-proposed view, banner on Memory. Not checked with a real model
 - [x] 2.3 Hybrid retrieval (filters, keyword, vector, fusion, trust and recency)
   - Evidence (mocks for embeddings, real Postgres with pgvector; 4 unit, 8 integration): migration 0008 adds memory_embeddings (1024 dims, HNSW cosine index, row-level security); SQL filter first (active, in validity window, never untrusted, sensitive only on request, type and project filters), keyword search (tsvector) and vector search in parallel, reciprocal rank fusion, trust and recency weighting, duplicates removed, character budget with omitted count, other owners never reached, deleted and superseded memories never returned, keyword-only fallback when embeddings fail. Chat now uses retrieval for its memory context (newest facts pad a question with few matches). Similarity floor 0.25 is a placeholder to tune with the real embedding model
-- [ ] 2.4 Memory explorer and review screens (desktop and mobile)
+- [x] 2.4 Memory explorer and review screens (desktop and mobile)
+  - Evidence (live, real Postgres, simulated model; desktop and mobile, axe clean; 4 integration, 3 e2e incl. review): explorer with type tabs, text search (percent and underscore literal), detail sheet with editable text, trust, sensitivity, validity, full version history; a correction makes a new owner-stated version and keeps the old one; mark expired; delete; sensitive memories visible to the owner; stale list answers ignored; review screen from 2.2. Dark theme of the sheet only checked through shared tokens
 - [ ] 2.5 Onboarding flow and import
 - [ ] 2.6 Knowledge: upload, URL ingestion with SSRF guard, extraction, chunking, embeddings, versions, duplicates
 - [ ] 2.7 Knowledge search, citations, document view, summaries, re-index
@@ -193,3 +194,4 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 | 2026-11-29 | 1.15 acting rule, owner format change request, 1.14 audit (part fixed)                                | IN PROGRESS: lint, types, 231 unit, 67 integration, 65 e2e, eval 100% green. Setup note: pgvector built from source (apt lacks it; needs apt-get update then postgresql-server-dev-16), role sage with password, export TEST_DATABASE_URL before e2e. Next: fix remaining 1.14 audit items, then phase 2                                                                         |
 | 2026-11-29 | 1.14 phase 1 audit fixes (cursors, rate limits, sign-out, audit failure, reply lock, GitHub redirect) | IN PROGRESS: lint, types, 235 unit, 70 integration, 69 e2e, eval 100% green. Setup note: run apt-get update first; build pgvector v0.8.0 from source; role sage with password and createdb, database sage_test with the extension created by postgres; export TEST_DATABASE_URL, then pnpm build before e2e. Next: finish 1.3/1.4/1.10 leftovers where data exists, then phase 2 |
 | 2026-11-29 | 2.1 memory lifecycle                                                                                  | IN PROGRESS: lint, types, 235 unit, 77 integration green (e2e unchanged). Next: 2.2 extraction pipeline and review inbox                                                                                                                                                                                                                                                         |
+| 2026-11-29 | 2.2 extraction and review inbox, 2.3 hybrid retrieval, 2.4 memory explorer                            | IN PROGRESS: lint, types, 239 unit, 96 integration, 74 e2e green. Setup note: apt-get update, build pgvector v0.8.0, role sage with password, TEST_DATABASE_URL, pnpm build before e2e. Known occasional e2e flakes (palette dialog fill, chat Stop) unrelated to this work. Next: 2.5 onboarding and import                                                                     |

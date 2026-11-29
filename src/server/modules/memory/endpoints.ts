@@ -1,17 +1,91 @@
 /** Memory endpoints. Public: listMemoriesResponse, createMemoryResponse, deleteMemoryResponse. */
 import { z } from "zod";
-import { createMemoryBodySchema, decideCandidateBodySchema } from "@/contracts/memory";
+import {
+  createMemoryBodySchema,
+  decideCandidateBodySchema,
+  editMemoryBodySchema,
+  MEMORY_TYPE_VALUES,
+} from "@/contracts/memory";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { decideCandidate } from "./lifecycle";
-import { addMemory, listMemories, removeMemory, reviewQueue } from "./service";
+import { correctMemory, expireMemory, exploreMemories, memoryWithHistory } from "./explorer";
+import { addMemory, removeMemory, reviewQueue } from "./service";
 
-export async function listMemoriesResponse(userId: string): Promise<Response> {
-  const items = await withOwner(getDb(), userId, (tx) => listMemories(tx));
+const TRUSTS = ["owner_stated", "observed", "inferred"] as const;
+const MAX_QUERY = 100;
+
+function memoryFilter(url: URL): Parameters<typeof exploreMemories>[1] {
+  const { searchParams } = url;
+  const type = searchParams.get("type");
+  const trust = searchParams.get("trust");
+  const text = searchParams.get("q")?.trim().slice(0, MAX_QUERY);
+  const filter: { memoryType?: string; trust?: string; text?: string } = {};
+  if (MEMORY_TYPE_VALUES.some((value) => value === type) && type !== null) filter.memoryType = type;
+  if (TRUSTS.some((value) => value === trust) && trust !== null) filter.trust = trust;
+  if (text !== undefined && text !== "") filter.text = text;
+  return filter;
+}
+
+export async function listMemoriesResponse(input: {
+  request: Request;
+  userId: string;
+}): Promise<Response> {
+  const { request, userId } = input;
+  const filter = memoryFilter(new URL(request.url));
+  const items = await withOwner(getDb(), userId, (tx) => exploreMemories(tx, filter));
   return Response.json({ items });
+}
+
+export async function memoryHistoryResponse(input: {
+  userId: string;
+  id: string;
+}): Promise<Response> {
+  const { userId, id } = input;
+  if (!z.uuid().safeParse(id).success) {
+    throw errors.notFound();
+  }
+  return Response.json(await withOwner(getDb(), userId, (tx) => memoryWithHistory(tx, id)));
+}
+
+export async function editMemoryResponse(input: {
+  request: Request;
+  userId: string;
+  id: string;
+}): Promise<Response> {
+  const { request, userId, id } = input;
+  assertSameOrigin(request, getConfig().appUrl);
+  if (!z.uuid().safeParse(id).success) {
+    throw errors.notFound();
+  }
+  const { success, data } = editMemoryBodySchema.safeParse(
+    await request.json().catch(() => undefined),
+  );
+  if (!success) {
+    throw errors.invalidInput("The memory is empty or too long.");
+  }
+  const { content } = data;
+  const newId = await withOwner(getDb(), userId, (tx) =>
+    correctMemory(tx, { userId, id, content }),
+  );
+  return Response.json({ id: newId });
+}
+
+export async function expireMemoryResponse(input: {
+  request: Request;
+  userId: string;
+  id: string;
+}): Promise<Response> {
+  const { request, userId, id } = input;
+  assertSameOrigin(request, getConfig().appUrl);
+  if (!z.uuid().safeParse(id).success) {
+    throw errors.notFound();
+  }
+  await withOwner(getDb(), userId, (tx) => expireMemory(tx, id));
+  return Response.json({ status: "expired" });
 }
 
 export async function createMemoryResponse(input: {

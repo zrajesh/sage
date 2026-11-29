@@ -1,31 +1,61 @@
 "use client";
-/** Memory screen (design 04, section 9, basic): add, list and delete what Sage remembers. */
+/** Memory explorer (design 04, section 9): filter, open, correct, expire and delete what Sage remembers. */
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import type { MemoryItem } from "@/contracts/memory";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { MEMORY_TYPE_VALUES, type MemoryDetail } from "@/contracts/memory";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Tabs } from "@/components/ui/controls";
 import { ConfirmDialog } from "@/components/ui/dialog";
+import { TextInput } from "@/components/ui/field";
 import { Banner, Card, EmptyState, Skeleton } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
 import { AddMemoryForm } from "./add-memory-form";
-import { createMemory, deleteMemory, fetchCandidates, fetchMemories } from "./api";
+import {
+  createMemory,
+  deleteMemory,
+  editMemory,
+  expireMemory,
+  fetchCandidates,
+  fetchMemories,
+} from "./api";
+import { MemorySheet } from "./memory-sheet";
 
-type Items = MemoryItem[] | undefined | "loading";
+type Items = MemoryDetail[] | undefined | "loading";
+type TypeTab = "all" | (typeof MEMORY_TYPE_VALUES)[number];
 
-function MemoryRow({ item, onDelete }: { item: MemoryItem; onDelete: (item: MemoryItem) => void }) {
+const TABS: { value: TypeTab; label: string }[] = [
+  { value: "all", label: "All" },
+  ...MEMORY_TYPE_VALUES.map((value) => ({
+    value,
+    label: value.charAt(0).toUpperCase() + value.slice(1),
+  })),
+];
+
+function MemoryRow(props: {
+  item: MemoryDetail;
+  onOpen: (item: MemoryDetail) => void;
+  onDelete: (item: MemoryDetail) => void;
+}) {
+  const { item, onOpen, onDelete } = props;
   const { content, memoryType, trust } = item;
   return (
     <li className="flex items-start justify-between gap-3 border-b border-border py-3 last:border-b-0">
-      <div className="min-w-0">
-        <p className="whitespace-pre-wrap break-words">{content}</p>
-        <div className="mt-1 flex gap-2">
+      <button
+        type="button"
+        onClick={() => {
+          onOpen(item);
+        }}
+        className="min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        <span className="block whitespace-pre-wrap break-words">{content}</span>
+        <span className="mt-1 flex gap-2">
           <Badge>{memoryType}</Badge>
           <Badge tone={trust === "owner_stated" ? "success" : "neutral"}>
             {trust === "owner_stated" ? "You said this" : trust.replace("_", " ")}
           </Badge>
-        </div>
-      </div>
+        </span>
+      </button>
       <Button
         size="sm"
         variant="destructive-ghost"
@@ -40,39 +70,77 @@ function MemoryRow({ item, onDelete }: { item: MemoryItem; onDelete: (item: Memo
   );
 }
 
-export function MemoryScreen() {
-  const toast = useToast();
+function useExplorer() {
+  const [tab, setTab] = useState<TypeTab>("all");
+  const [text, setText] = useState("");
   const [items, setItems] = useState<Items>("loading");
-  const [isBusy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState(0);
-  const [pending, setPending] = useState<MemoryItem | undefined>(undefined);
-
+  const latest = useRef(0);
   const reload = useCallback(async () => {
-    setItems(await fetchMemories());
-  }, []);
+    latest.current += 1;
+    const ticket = latest.current;
+    const result = await fetchMemories({ type: tab === "all" ? "" : tab, q: text.trim() });
+    // A slower, older answer must never replace the answer to the newest filter.
+    if (ticket === latest.current) setItems(result);
+  }, [tab, text]);
   useEffect(() => {
-    void fetchMemories().then(setItems);
+    const timer = setTimeout(() => void reload(), 200);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [reload]);
+  useEffect(() => {
     void fetchCandidates().then((list) => {
       setWaiting(list?.length ?? 0);
     });
   }, []);
+  return { tab, setTab, text, setText, items, waiting, reload };
+}
 
-  const add = async (input: Parameters<typeof createMemory>[0]) => {
-    setBusy(true);
-    const isAdded = await createMemory(input);
-    setBusy(false);
-    if (isAdded) await reload();
-    else toast({ tone: "danger", title: "Could not save the memory" });
-    return isAdded;
+function useActions(reload: () => Promise<void>) {
+  const toast = useToast();
+  const [isBusy, setBusy] = useState(false);
+  const [open, setOpen] = useState<MemoryDetail | undefined>(undefined);
+  const [pending, setPending] = useState<MemoryDetail | undefined>(undefined);
+  const run = async (work: () => Promise<boolean>, failure: string) => {
+    if (await work()) {
+      setOpen(undefined);
+      await reload();
+    } else toast({ tone: "danger", title: failure });
   };
-  const remove = async () => {
-    if (pending === undefined) return;
-    const { id } = pending;
-    setPending(undefined);
-    if (await deleteMemory(id)) await reload();
-    else toast({ tone: "danger", title: "Could not delete the memory" });
+  return {
+    isBusy,
+    open,
+    setOpen,
+    pending,
+    setPending,
+    add: async (input: Parameters<typeof createMemory>[0]) => {
+      setBusy(true);
+      const isAdded = await createMemory(input);
+      setBusy(false);
+      if (isAdded) await reload();
+      else toast({ tone: "danger", title: "Could not save the memory" });
+      return isAdded;
+    },
+    save: async (input: { id: string; content: string }) => {
+      await run(() => editMemory(input), "Could not save the change");
+    },
+    expire: async (id: string) => {
+      await run(() => expireMemory(id), "Could not mark the memory expired");
+    },
+    remove: async () => {
+      if (pending === undefined) return;
+      const { id } = pending;
+      setPending(undefined);
+      await run(() => deleteMemory(id), "Could not delete the memory");
+    },
   };
+}
 
+export function MemoryScreen() {
+  const { tab, setTab, text, setText, items, waiting, reload } = useExplorer();
+  const actions = useActions(reload);
+  const { isBusy, open, setOpen, pending, setPending, add, save, expire, remove } = actions;
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-6">
       <h1 className="text-2xl font-semibold">Memory</h1>
@@ -87,6 +155,17 @@ export function MemoryScreen() {
       <Card title="What Sage remembers" description="Sage uses these facts in every chat.">
         <AddMemoryForm isBusy={isBusy} onAdd={add} />
       </Card>
+      <Tabs label="Memory type" options={TABS} value={tab} onChange={setTab} />
+      <TextInput
+        id="memory-search"
+        type="search"
+        aria-label="Search memories"
+        placeholder="Search memories"
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+        }}
+      />
       {items === "loading" ? (
         <Skeleton className="h-16 w-full" />
       ) : items === undefined ? (
@@ -94,14 +173,30 @@ export function MemoryScreen() {
           Could not load memories.
         </p>
       ) : items.length === 0 ? (
-        <EmptyState title="No memories yet" description="Add something Sage should remember." />
+        <EmptyState
+          title={text === "" && tab === "all" ? "No memories yet" : "No matching memories"}
+          description={
+            text === "" && tab === "all"
+              ? "Add something Sage should remember."
+              : "Try a different type or search."
+          }
+        />
       ) : (
         <ul aria-label="Memories">
           {items.map((item) => (
-            <MemoryRow key={item.id} item={item} onDelete={setPending} />
+            <MemoryRow key={item.id} item={item} onOpen={setOpen} onDelete={setPending} />
           ))}
         </ul>
       )}
+      <MemorySheet
+        item={open}
+        onClose={() => {
+          setOpen(undefined);
+        }}
+        onSave={save}
+        onExpire={expire}
+        onDelete={setPending}
+      />
       <ConfirmDialog
         open={pending !== undefined}
         title="Delete this memory?"

@@ -5,7 +5,9 @@ import { route } from "@/server/platform/http/handler";
 
 export const dynamic = "force-dynamic";
 
-export const GET = route(async (request) => await listMemoriesResponse(await ownerOf(request)));
+export const GET = route(
+  async (request) => await listMemoriesResponse({ request, userId: await ownerOf(request) }),
+);
 
 export const POST = route(
   async (request) => await createMemoryResponse({ request, userId: await ownerOf(request) }),

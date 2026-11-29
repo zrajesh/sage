@@ -138,3 +138,28 @@ export async function deleteMemory(tx: Tx, id: string): Promise<boolean> {
   const rows = await tx`delete from memories where id = ${id} returning id`;
   return rows.length === 1;
 }
+
+/** The owner's own view: every active memory, sensitive ones included, with simple filters. */
+export async function searchActive(
+  tx: Tx,
+  input: {
+    memoryType?: string | undefined;
+    trust?: string | undefined;
+    text?: string | undefined;
+    limit: number;
+  },
+): Promise<FullMemoryRow[]> {
+  const { memoryType = null, trust = null, text = null, limit } = input;
+  const pattern = text === null ? null : `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+  return await tx<FullMemoryRow[]>`
+    select ${tx.unsafe(FULL_COLUMNS)} from memories
+    where status = 'active'
+      and (${memoryType}::text is null or memory_type = ${memoryType})
+      and (${trust}::text is null or trust = ${trust})
+      and (${pattern}::text is null or content ilike ${pattern})
+    order by created_at desc, id desc limit ${limit}`;
+}
+
+export async function setExpiry(tx: Tx, id: string): Promise<boolean> {
+  return await setStatus(tx, { id, from: "active", to: "expired" });
+}

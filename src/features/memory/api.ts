@@ -3,12 +3,26 @@ import {
   candidateListSchema,
   memoryListSchema,
   type CandidateItem,
+  memoryHistorySchema,
+  type MemoryDetail,
+  type MemoryHistory,
   type MemoryItem,
 } from "@/contracts/memory";
 import { apiFetch } from "@/features/shell/api-fetch";
 
-export async function fetchMemories(): Promise<MemoryItem[] | undefined> {
-  const response = await apiFetch("/api/v1/memories", { cache: "no-store" }).catch(() => undefined);
+export type MemoryFilter = { type?: string; trust?: string; q?: string };
+
+export async function fetchMemories(
+  filter: MemoryFilter = {},
+): Promise<MemoryDetail[] | undefined> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filter)) {
+    if (value !== "") params.set(key, value);
+  }
+  const query = params.size === 0 ? "" : `?${params.toString()}`;
+  const response = await apiFetch(`/api/v1/memories${query}`, { cache: "no-store" }).catch(
+    () => undefined,
+  );
   if (response?.ok !== true) {
     return undefined;
   }
@@ -57,5 +71,33 @@ export async function decideCandidate(input: {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   }).catch(() => undefined);
+  return response?.ok === true;
+}
+
+export async function fetchHistory(id: string): Promise<MemoryHistory | undefined> {
+  const response = await apiFetch(`/api/v1/memories/${id}`, { cache: "no-store" }).catch(
+    () => undefined,
+  );
+  if (response?.ok !== true) {
+    return undefined;
+  }
+  const { success, data } = memoryHistorySchema.safeParse(await response.json());
+  return success ? data : undefined;
+}
+
+export async function editMemory(input: { id: string; content: string }): Promise<boolean> {
+  const { id, content } = input;
+  const response = await apiFetch(`/api/v1/memories/${id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ content }),
+  }).catch(() => undefined);
+  return response?.ok === true;
+}
+
+export async function expireMemory(id: string): Promise<boolean> {
+  const response = await apiFetch(`/api/v1/memories/${id}/expire`, { method: "POST" }).catch(
+    () => undefined,
+  );
   return response?.ok === true;
 }

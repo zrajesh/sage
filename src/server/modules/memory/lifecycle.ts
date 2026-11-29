@@ -25,8 +25,8 @@ export type Proposal = {
   memoryType: string;
   trust: Trust;
   sensitivity?: "public" | "personal" | "sensitive";
-  validFrom?: Date;
-  validUntil?: Date;
+  validFrom?: Date | undefined;
+  validUntil?: Date | undefined;
   supersedesId?: string | undefined;
 };
 

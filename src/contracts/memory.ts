@@ -18,7 +18,29 @@ export const memoryItemSchema = z.object({
   createdAt: z.iso.datetime(),
 });
 
-export const memoryListSchema = z.object({ items: z.array(memoryItemSchema) });
+/** A memory as shown in the explorer, with the fields behind its trust and validity. */
+export const memoryDetailSchema = memoryItemSchema.extend({
+  sensitivity: z.enum(["public", "personal", "sensitive"]),
+  version: z.number().int().positive(),
+  validFrom: z.iso.datetime().nullable(),
+  validUntil: z.iso.datetime().nullable(),
+});
+
+export const memoryHistorySchema = z.object({
+  item: memoryDetailSchema,
+  /** Every version, oldest first, including the current one. */
+  versions: z.array(
+    memoryDetailSchema.extend({
+      status: z.enum(["active", "superseded", "expired", "candidate", "rejected"]),
+    }),
+  ),
+});
+
+export const editMemoryBodySchema = z.object({
+  content: z.string().trim().min(1).max(MAX_MEMORY_LENGTH),
+});
+
+export const memoryListSchema = z.object({ items: z.array(memoryDetailSchema) });
 
 export const createMemoryBodySchema = z.object({
   content: z.string().trim().min(1).max(MAX_MEMORY_LENGTH),
@@ -26,6 +48,8 @@ export const createMemoryBodySchema = z.object({
 });
 
 export type MemoryItem = z.infer<typeof memoryItemSchema>;
+export type MemoryDetail = z.infer<typeof memoryDetailSchema>;
+export type MemoryHistory = z.infer<typeof memoryHistorySchema>;
 
 export const candidateItemSchema = z.object({
   id: z.uuid(),
