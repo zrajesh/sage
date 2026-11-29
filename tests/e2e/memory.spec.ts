@@ -67,6 +67,10 @@ test("the explorer filters by type, searches, and a correction keeps the old ver
   await list.getByRole("listitem").filter({ hasText: tag }).getByRole("button").first().click();
   await expect(sheet.getByText("Version 1")).toBeVisible();
   await expect(sheet.getByText("superseded")).toBeVisible();
+  // Both versions' sources are listed: typed by the owner, then corrected by the owner.
+  const sources = sheet.getByRole("region", { name: "Sources" });
+  await expect(sources.getByText(/Added by you/)).toBeVisible();
+  await expect(sources.getByText(/Your correction/)).toBeVisible();
   await sheet.getByRole("button", { name: "Mark expired" }).click();
   await expect(list.getByText(`Lives in Bergen ${tag}`)).toHaveCount(0);
 });

@@ -69,6 +69,24 @@ export function parseExtraction(text: string): ExtractedItem[] {
     .slice(0, MAX_ITEMS);
 }
 
+const EXCERPT_LENGTH = 280;
+const WITHHELD = "[withheld]";
+
+/** A short piece of the source for the owner to recognise, with anything secret-shaped withheld. */
+export function excerptOf(text: string): string | undefined {
+  let excerpt = text
+    .slice(0, EXCERPT_LENGTH * 4)
+    .replace(/\s+/g, " ")
+    .trim();
+  for (const { source, flags } of SECRET_PATTERNS) {
+    excerpt = excerpt.replace(new RegExp(source, `${flags}g`), WITHHELD);
+  }
+  if (excerpt === "") {
+    return undefined;
+  }
+  return excerpt.length > EXCERPT_LENGTH ? `${excerpt.slice(0, EXCERPT_LENGTH - 1)}…` : excerpt;
+}
+
 export function isSecret(content: string): boolean {
   return SECRET_PATTERNS.some((pattern) => pattern.test(content));
 }
@@ -99,6 +117,8 @@ export type ExtractionInput = {
   /** "owner" text is the owner's own words; "outside" text (mail, pages, files) is untrusted. */
   origin: "owner" | "outside";
   known: { id: string; content: string }[];
+  /** The record the text came from (conversation or document), kept as the memory's source. */
+  source?: { conversationId?: string | undefined; referenceId?: string | undefined } | undefined;
 };
 
 /** Asks the model for candidates. Returns undefined when the model is unavailable, so the caller can retry later. */
@@ -158,7 +178,12 @@ export async function saveExtracted(
   tx: Tx,
   input: ExtractionInput & { items: ExtractedItem[] },
 ): Promise<ProposalOutcome[]> {
-  const { userId, origin, known, items, text } = input;
+  const { userId, origin, known, items, text, source: from = {} } = input;
+  const source = {
+    ...from,
+    kind: origin === "owner" ? "conversation" : "document",
+    excerpt: excerptOf(text),
+  };
   const outcomes: ProposalOutcome[] = [];
   for (const item of items) {
     const { content, contradicts, memoryType } = item;
@@ -180,6 +205,7 @@ export async function saveExtracted(
         trust,
         sensitivity,
         supersedesId: target?.id,
+        source,
       }),
     );
   }

@@ -26,8 +26,28 @@ export const memoryDetailSchema = memoryItemSchema.extend({
   validUntil: z.iso.datetime().nullable(),
 });
 
+export const MEMORY_SOURCE_KIND_VALUES = [
+  "conversation",
+  "onboarding",
+  "owner_entry",
+  "correction",
+  "document",
+] as const;
+
+/** Where a memory came from, with a short excerpt (secrets withheld) when there is one. */
+export const memorySourceSchema = z.object({
+  id: z.uuid(),
+  kind: z.enum(MEMORY_SOURCE_KIND_VALUES),
+  excerpt: z.string().nullable(),
+  /** Set while the conversation still exists, so the owner can open it. */
+  conversationId: z.uuid().nullable(),
+  createdAt: z.iso.datetime(),
+});
+
 export const memoryHistorySchema = z.object({
   item: memoryDetailSchema,
+  /** Every source of every version, oldest first. */
+  sources: z.array(memorySourceSchema),
   /** Every version, oldest first, including the current one. */
   versions: z.array(
     memoryDetailSchema.extend({
@@ -50,6 +70,7 @@ export const createMemoryBodySchema = z.object({
 export type MemoryItem = z.infer<typeof memoryItemSchema>;
 export type MemoryDetail = z.infer<typeof memoryDetailSchema>;
 export type MemoryHistory = z.infer<typeof memoryHistorySchema>;
+export type MemorySource = z.infer<typeof memorySourceSchema>;
 
 export const candidateItemSchema = z.object({
   id: z.uuid(),
@@ -59,6 +80,8 @@ export const candidateItemSchema = z.object({
   sensitivity: z.enum(["public", "personal", "sensitive"]),
   /** The memory this one would replace, shown side by side in review. */
   current: z.string().nullable(),
+  /** What the candidate was taken from, shown on the review card. */
+  source: memorySourceSchema.nullable(),
   createdAt: z.iso.datetime(),
 });
 export const candidateListSchema = z.object({ items: z.array(candidateItemSchema) });

@@ -79,7 +79,12 @@ function portsFor(input: { userId: string; conversationId: string }): {
         appendMessage(tx, { userId, conversationId, role: "assistant", content, citations }),
       );
       // Memory extraction runs after the reply is saved and never delays it.
-      extractInBackground({ userId, text: ownerText, origin: "owner" });
+      extractInBackground({
+        userId,
+        text: ownerText,
+        origin: "owner",
+        source: { conversationId },
+      });
       return id;
     },
     recordRun: async (summary) => {

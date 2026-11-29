@@ -11,6 +11,7 @@ import { useToast } from "@/components/ui/toast";
 import { LoadView } from "@/features/shell/load-view";
 import { loadedValue, useLoad } from "@/features/shell/use-load";
 import { decideCandidate, fetchCandidates } from "./api";
+import { SourceExcerpt } from "./memory-source";
 import { TRUST_LABELS } from "./trust-labels";
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -98,7 +99,7 @@ function CandidateCard(props: {
   onDraft: (value: string) => void;
 }) {
   const { item, isEditing, draft, onDraft } = props;
-  const { content, current, memoryType, trust, sensitivity } = item;
+  const { content, current, memoryType, trust, sensitivity, source } = item;
   const proposed = (
     <Proposed content={content} isEditing={isEditing} draft={draft} onDraft={onDraft} />
   );
@@ -115,6 +116,12 @@ function CandidateCard(props: {
           <Badge tone={trust === "untrusted" ? "warning" : "neutral"}>{TRUST_LABELS[trust]}</Badge>
           {sensitivity === "sensitive" ? <Badge tone="warning">Sensitive</Badge> : null}
         </div>
+        {source === null ? null : (
+          <section aria-label="Source" className="flex flex-col gap-1">
+            <h3 className="text-sm font-medium">Source</h3>
+            <SourceExcerpt source={source} />
+          </section>
+        )}
       </div>
     </Card>
   );

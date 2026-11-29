@@ -8,6 +8,7 @@ import { Sheet } from "@/components/ui/dialog";
 import { Field, Textarea } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/surface";
 import { fetchHistory } from "./api";
+import { SourceList } from "./memory-source";
 import { TRUST_LABELS } from "./trust-labels";
 
 function formatDate(iso: string): string {
@@ -118,7 +119,10 @@ function SheetBody({ item, onSave, onExpire, onDelete }: BodyProps) {
           </Button>
         </div>
       ) : (
-        <Versions history={history} />
+        <>
+          <SourceList sources={history.sources} />
+          <Versions history={history} />
+        </>
       )}
       <div className="flex flex-wrap justify-end gap-2">
         <Button

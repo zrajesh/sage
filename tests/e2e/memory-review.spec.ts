@@ -18,7 +18,9 @@ async function signIn(page: Page) {
 }
 
 /** Puts synthetic candidate memories (inferred and untrusted) in the signed-in owner's queue. */
-async function seedCandidates(contents: { content: string; trust: string; replaces?: string }[]) {
+type Seed = { content: string; trust: string; replaces?: string; excerpt?: string };
+
+async function seedCandidates(contents: Seed[]) {
   const pool = new pg.Pool({ connectionString: TEST_DATABASE_URL });
   try {
     const lookup = await pool.connect();
@@ -35,7 +37,7 @@ async function seedCandidates(contents: { content: string; trust: string; replac
     await asUser(pool, userId, async (client) => {
       await client.query("delete from memories where status = 'candidate'");
       // Later items are newer, so the queue (newest first) shows the last one first.
-      for (const [index, { content, trust, replaces }] of contents.entries()) {
+      for (const [index, { content, trust, replaces, excerpt }] of contents.entries()) {
         // A candidate that replaces an active memory: the active one is shown as "Current".
         const replaced =
           replaces === undefined
@@ -50,12 +52,21 @@ async function seedCandidates(contents: { content: string; trust: string; replac
                   )
                 ).rows[0],
               ).id;
-        await client.query(
+        const { rows } = await client.query(
           `insert into memories (id, user_id, content, memory_type, trust, sensitivity, status, created_at, supersedes_id, version)
            values (gen_random_uuid(), $1, $2, 'semantic', $3, 'personal', 'candidate',
-                   now() + make_interval(secs => $4::int), $5, $6)`,
+                   now() + make_interval(secs => $4::int), $5, $6) returning id`,
           [userId, content, trust, index, replaced, replaced === null ? 1 : 2],
         );
+        if (excerpt !== undefined) {
+          // The candidate came from a conversation; the review card quotes it.
+          await client.query(
+            `with chat as (insert into conversations (id, user_id, title) values (gen_random_uuid(), $1, 'Seeded') returning id)
+             insert into memory_sources (id, user_id, memory_id, kind, conversation_id, excerpt)
+             select gen_random_uuid(), $1, $2, 'conversation', chat.id, $3 from chat`,
+            [userId, z.object({ id: z.string() }).parse(rows[0]).id, excerpt],
+          );
+        }
       }
     });
   } finally {
@@ -165,8 +176,16 @@ test("a candidate that would replace a memory shows current and proposed side by
   const before = `Lives in Lisbon ${tag}`;
   const after = `Lives in Porto ${tag}`;
   await signIn(page);
-  await seedCandidates([{ content: after, trust: "inferred", replaces: before }]);
+  const excerpt = `We moved to Porto last month ${tag}`;
+  await seedCandidates([{ content: after, trust: "inferred", replaces: before, excerpt }]);
   await page.goto("/memory/review");
+  const source = page.getByRole("region", { name: "Source" });
+  await expect(source.getByText(excerpt)).toBeVisible();
+  await expect(source.getByText(/From a conversation/)).toBeVisible();
+  await expect(source.getByRole("link", { name: "Open conversation" })).toHaveAttribute(
+    "href",
+    /^\/chat\/[0-9a-f-]{36}$/,
+  );
   const current = page.getByRole("region", { name: "Current memory" });
   const proposed = page.getByRole("region", { name: "Proposed memory" });
   await expect(current).toContainText(before);

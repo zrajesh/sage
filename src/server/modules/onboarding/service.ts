@@ -81,6 +81,7 @@ export async function finishOnboarding(
       content,
       memoryType,
       trust: "owner_stated",
+      source: { kind: "onboarding" },
     });
     saved += outcome === "duplicate" ? 0 : 1;
   }

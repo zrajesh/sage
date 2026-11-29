@@ -50,8 +50,13 @@ export async function memoryWithHistory(tx: Tx, id: string): Promise<MemoryHisto
   if (current === undefined) {
     throw errors.notFound();
   }
+  const sources = await repository.listSources(
+    tx,
+    chain.map(({ id: versionId }) => versionId),
+  );
   return memoryHistorySchema.parse({
     item: toDetail(current),
+    sources: sources.map(repository.toSource),
     versions: chain.map((row) => ({ ...toDetail(row), status: row.status })),
   });
 }
@@ -76,6 +81,7 @@ export async function correctMemory(
     validFrom: valid_from ?? undefined,
     validUntil: valid_until ?? undefined,
     supersedesId: id,
+    source: { kind: "correction" },
   });
   const { outcome: kind, id: newId } = outcome;
   if (kind === "duplicate") {

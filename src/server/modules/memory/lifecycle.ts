@@ -28,6 +28,8 @@ export type Proposal = {
   validFrom?: Date | undefined;
   validUntil?: Date | undefined;
   supersedesId?: string | undefined;
+  /** Where the words came from; kept with the memory and shown to the owner. */
+  source?: repository.NewSource | undefined;
 };
 
 export type ProposalOutcome =
@@ -69,7 +71,7 @@ async function activeTarget(tx: Tx, id: string): Promise<repository.FullMemoryRo
 
 export async function proposeMemory(tx: Tx, proposal: Proposal): Promise<ProposalOutcome> {
   const { userId, content, memoryType, trust, supersedesId, validFrom, validUntil } = proposal;
-  const { sensitivity = "personal" } = proposal;
+  const { sensitivity = "personal", source } = proposal;
   const duplicate = await repository.findDuplicate(tx, normalizeContent(content));
   if (duplicate !== undefined) {
     return { outcome: "duplicate", id: duplicate.id };
@@ -91,6 +93,9 @@ export async function proposeMemory(tx: Tx, proposal: Proposal): Promise<Proposa
     validFrom,
     validUntil,
   });
+  if (source !== undefined) {
+    await repository.insertSource(tx, { ...source, userId, memoryId: id });
+  }
   if (!isActive) {
     return { outcome: "needs_review", id };
   }

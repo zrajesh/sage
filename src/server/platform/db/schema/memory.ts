@@ -12,6 +12,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { users } from "./access";
+import { conversations } from "./conversations";
 import { createdAt, oneOf, ownerId, primaryKey, updatedAt } from "./common";
 
 export const MEMORY_TYPES = ["profile", "episodic", "semantic", "project", "procedural"] as const;
@@ -73,5 +74,40 @@ export const memoryEmbeddings = pgTable(
   ({ memoryId, model, embedding }) => [
     uniqueIndex("memory_embeddings_unique").on(memoryId, model),
     index("memory_embeddings_vector").using("hnsw", embedding.op("vector_cosine_ops")),
+  ],
+);
+
+/** Where a memory came from (MEM-8): shown on review cards and in the memory sheet. */
+export const MEMORY_SOURCE_KINDS = [
+  "conversation",
+  "onboarding",
+  "owner_entry",
+  "correction",
+  "document",
+] as const;
+
+export const memorySources = pgTable(
+  "memory_sources",
+  {
+    id: primaryKey(),
+    userId: ownerId().references(() => users.id, { onDelete: "cascade" }),
+    memoryId: uuid("memory_id")
+      .notNull()
+      .references(() => memories.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    /** Deleting the conversation removes its excerpts; the memory itself stays. */
+    conversationId: uuid("conversation_id").references(() => conversations.id, {
+      onDelete: "cascade",
+    }),
+    /** Another record the memory came from (a document), without a foreign key across modules. */
+    referenceId: uuid("reference_id"),
+    /** A short piece of the source text, secrets withheld. */
+    excerpt: text("excerpt"),
+    createdAt: createdAt(),
+  },
+  ({ memoryId }) => [
+    index("memory_sources_memory").on(memoryId),
+    check("memory_sources_kind_check", oneOf("kind", MEMORY_SOURCE_KINDS)),
+    check("memory_sources_excerpt_length", sql`char_length(excerpt) <= 300`),
   ],
 );

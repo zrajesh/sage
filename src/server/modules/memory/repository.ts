@@ -21,6 +21,7 @@ export async function insertMemory(
   await tx`
     insert into memories (id, user_id, content, memory_type, trust)
     values (${id}, ${userId}, ${content}, ${memoryType}, ${trust})`;
+  await insertSource(tx, { userId, memoryId: id, kind: "owner_entry" });
   return id;
 }
 
@@ -176,4 +177,54 @@ export async function searchListed(
 
 export async function setExpiry(tx: Tx, id: string): Promise<boolean> {
   return await setStatus(tx, { id, from: "active", to: "expired" });
+}
+
+export type SourceRow = {
+  id: string;
+  memory_id: string;
+  kind: string;
+  conversation_id: string | null;
+  excerpt: string | null;
+  created_at: Date;
+};
+
+export type NewSource = {
+  kind: string;
+  conversationId?: string | undefined;
+  referenceId?: string | undefined;
+  excerpt?: string | undefined;
+};
+
+export function toSource(row: SourceRow): {
+  id: string;
+  kind: string;
+  excerpt: string | null;
+  conversationId: string | null;
+  createdAt: string;
+} {
+  const { id, kind, excerpt, conversation_id: conversationId, created_at } = row;
+  return { id, kind, excerpt, conversationId, createdAt: created_at.toISOString() };
+}
+
+export async function insertSource(
+  tx: Tx,
+  input: NewSource & { userId: string; memoryId: string },
+): Promise<void> {
+  const { userId, memoryId, kind } = input;
+  const { conversationId = null, referenceId = null, excerpt = null } = input;
+  await tx`
+    insert into memory_sources (id, user_id, memory_id, kind, conversation_id, reference_id, excerpt)
+    values (${uuidv7()}, ${userId}, ${memoryId}, ${kind}, ${conversationId}, ${referenceId},
+      ${excerpt})`;
+}
+
+/** Sources of the given memories, oldest first. */
+export async function listSources(tx: Tx, memoryIds: string[]): Promise<SourceRow[]> {
+  if (memoryIds.length === 0) {
+    return [];
+  }
+  return await tx<SourceRow[]>`
+    select id, memory_id, kind, conversation_id, excerpt, created_at from memory_sources
+    where memory_id = any(${memoryIds}::uuid[])
+    order by created_at, id limit 200`;
 }
