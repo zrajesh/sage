@@ -19,6 +19,12 @@ import { replyEvents, toEventStream, type ReplyPorts } from "./reply";
 import { getChatModel } from "./runtime";
 
 const HISTORY_LIMIT = 30;
+
+/**
+ * One reply at a time per conversation, so two tabs cannot interleave messages. Held in this
+ * process (the app runs as one server process, ADR-016); it is released when the stream ends.
+ */
+const activeReplies = new Set<string>();
 const PAUSE_MS = 15;
 
 function portsFor(input: { userId: string; conversationId: string }): {
@@ -84,10 +90,19 @@ export async function sendMessageResponse(input: {
     throw errors.invalidInput("The message is empty or too long.");
   }
   await withOwner(getDb(), userId, (tx) => getConversation(tx, conversationId));
+  if (activeReplies.has(conversationId)) {
+    throw errors.conflict(
+      "reply_in_progress",
+      "A reply is already being written. Wait or stop it.",
+    );
+  }
+  activeReplies.add(conversationId);
   const { ports, stop } = portsFor({ userId, conversationId });
   const { content, editMessageId } =
     "content" in data ? data : { content: undefined, editMessageId: undefined };
-  const body = toEventStream(replyEvents(content, ports, editMessageId), stop);
+  const body = toEventStream(replyEvents(content, ports, editMessageId), stop, () => {
+    activeReplies.delete(conversationId);
+  });
   return new Response(body, {
     headers: {
       "content-type": "text/event-stream; charset=utf-8",

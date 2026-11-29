@@ -197,6 +197,24 @@ describe("tool executor approval rules", () => {
   });
 });
 
+describe("audit failures", () => {
+  it("still returns the result when the audit write fails, and reports the failure", async () => {
+    const reported: AuditEvent[] = [];
+    const executor = createToolExecutor({
+      registry: createRegistry([tool({})]),
+      permissions: { modeFor: () => Promise.resolve("allow") },
+      sources: { isEnabled: () => Promise.resolve(true) },
+      approvals: { consume: () => Promise.resolve(false) },
+      audit: () => Promise.reject(new Error("db down")),
+      onAuditFailure: (event) => {
+        reported.push(event);
+      },
+    });
+    expect(await executor.execute(call)).toMatchObject({ status: "ok" });
+    expect(reported).toHaveLength(1);
+  });
+});
+
 describe("acting rule (ACT-1 to ACT-5)", () => {
   const asked = { ...call, explicitRequest: true };
 

@@ -4,6 +4,7 @@
  * dropped connection, and the owner's message is always kept. A stopped reply keeps its partial text.
  * Public: replyEvents(input) yields ChatEvent values; toEventStream(events, onCancel).
  */
+import { log } from "@/server/platform/http/logger";
 import type { ChatMessage } from "@/server/platform/llm/types";
 import type { ChatModel } from "./runtime";
 
@@ -131,17 +132,23 @@ function frame(event: ChatEvent): Uint8Array {
 export function toEventStream(
   events: AsyncGenerator<ChatEvent, void>,
   onCancel: () => void,
+  onFinish: () => void = () => undefined,
 ): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
         const { done, value } = await events.next();
         if (done) {
+          onFinish();
           controller.close();
           return;
         }
         controller.enqueue(frame(value));
-      } catch {
+      } catch (error) {
+        log("error", "chat.stream_failed", {
+          causeName: error instanceof Error ? error.name : typeof error,
+        });
+        onFinish();
         controller.enqueue(frame({ type: "error", message: "Something went wrong. Try again." }));
         controller.close();
       }
@@ -156,6 +163,8 @@ export function toEventStream(
         }
       } catch {
         // The stream is already closed; nothing more to report.
+      } finally {
+        onFinish();
       }
     },
   });

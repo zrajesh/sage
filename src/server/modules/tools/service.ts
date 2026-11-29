@@ -63,6 +63,8 @@ export type ExecutorPorts = {
     consume(grant: { userId: string; runId: string; actionHash: Buffer }): Promise<boolean>;
   };
   audit: (event: AuditEvent) => Promise<void>;
+  /** Called when writing the audit record fails; the outcome is still returned (see executeCall). */
+  onAuditFailure?: (event: AuditEvent) => void;
 };
 
 export function approvalReasons(
@@ -112,7 +114,7 @@ async function runWithTimeout(tool: Tool, input: unknown, call: ToolCall): Promi
 }
 
 export function createToolExecutor(ports: ExecutorPorts) {
-  const { registry, permissions, sources, approvals, audit } = ports;
+  const { registry, permissions, sources, approvals, audit, onAuditFailure } = ports;
 
   /** ACT-1, ACT-2 and ACT-4: checked in code before any approval or execution. */
   async function refusal(tool: Tool, call: ToolCall): Promise<RefusalReason | undefined> {
@@ -181,7 +183,12 @@ export function createToolExecutor(ports: ExecutorPorts) {
   async function executeCall(call: ToolCall): Promise<ToolOutcome> {
     const { userId, runId, toolId } = call;
     const outcome = await decide(call);
-    await audit({ userId, runId, toolId, outcome: outcome.status });
+    const event = { userId, runId, toolId, outcome: outcome.status };
+    // The action may already have happened: a failed audit write must never hide its result,
+    // or the agent would retry and repeat it. The failure is reported instead.
+    await audit(event).catch(() => {
+      onAuditFailure?.(event);
+    });
     return outcome;
   }
 

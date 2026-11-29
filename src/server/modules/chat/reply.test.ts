@@ -119,3 +119,42 @@ describe("chat reply", () => {
     expect(saved[0]?.length).toBeLessThan(200);
   });
 });
+
+describe("stream finish hook", () => {
+  async function drain(stream: ReadableStream<Uint8Array>) {
+    const reader = stream.getReader();
+    while (!(await reader.read()).done) {
+      // read to the end
+    }
+  }
+
+  it("runs once when the reply completes", async () => {
+    const { ports } = setup(ok("short"));
+    let finished = 0;
+    await drain(
+      toEventStream(
+        replyEvents("hi", ports),
+        () => undefined,
+        () => {
+          finished += 1;
+        },
+      ),
+    );
+    expect(finished).toBe(1);
+  });
+
+  it("runs when the client stops the reply", async () => {
+    const { ports } = setup(ok("y".repeat(200)));
+    let finished = 0;
+    const reader = toEventStream(
+      replyEvents("hi", ports),
+      () => undefined,
+      () => {
+        finished += 1;
+      },
+    ).getReader();
+    await reader.read();
+    await reader.cancel();
+    expect(finished).toBeGreaterThanOrEqual(1);
+  });
+});

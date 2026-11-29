@@ -117,3 +117,16 @@ it depends on are built in release 1, so adding it later is clean.
 
 **Rejected.** Unofficial WhatsApp clients that emulate WhatsApp Web: against WhatsApp's terms, risk a
 ban of the owner's number, and would put private chats on a cloud service.
+
+## ADR-016: One reply at a time per conversation, held in the server process (Accepted 2026-11-29)
+
+**Context.** Two tabs sending in the same conversation could interleave messages and replies.
+
+**Decision.** The send endpoint refuses a second reply for a conversation while one is being written
+(409 `reply_in_progress`). The guard is an in-memory set released when the stream ends or is stopped.
+
+**Why.** Sage runs as one server process for one owner. A database lock would have to be held for the
+whole stream, which costs a connection per reply.
+
+**Consequence.** If the app is ever run as several instances, replace the set with a row in the run
+table. A crashed process loses the set, which is the correct reset.
