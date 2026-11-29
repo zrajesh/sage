@@ -14,8 +14,13 @@ import { finishOnboarding, notesToProposals } from "./service";
 
 type Input = { request: Request; userId: string };
 
-export async function proposalsResponse({ request }: Input): Promise<Response> {
+export async function proposalsResponse({ request, userId }: Input): Promise<Response> {
   assertSameOrigin(request, getConfig().appUrl);
+  await enforceRateLimit(getDb(), {
+    bucket: `onboarding:proposals:${userId}`,
+    limit: 20,
+    windowSeconds: 600,
+  });
   const { success, data } = onboardingAnswersSchema.safeParse(
     await request.json().catch(() => undefined),
   );
@@ -47,6 +52,11 @@ export async function notesResponse({ request, userId }: Input): Promise<Respons
 
 export async function finishResponse({ request, userId }: Input): Promise<Response> {
   assertSameOrigin(request, getConfig().appUrl);
+  await enforceRateLimit(getDb(), {
+    bucket: `onboarding:finish:${userId}`,
+    limit: 10,
+    windowSeconds: 600,
+  });
   const { success, data } = finishBodySchema.safeParse(await request.json().catch(() => undefined));
   if (!success) {
     throw errors.invalidInput("Some memories are empty or too long.");

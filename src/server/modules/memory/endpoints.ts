@@ -11,6 +11,7 @@ import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
 import { assertSameOrigin } from "@/server/platform/http/origin";
+import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { decideCandidate } from "./lifecycle";
 import { correctMemory, expireMemory, exploreMemories, memoryWithHistory } from "./explorer";
 import { addMemory, removeMemory, reviewQueue } from "./service";
@@ -28,6 +29,16 @@ function memoryFilter(url: URL): Parameters<typeof exploreMemories>[1] {
   if (TRUSTS.some((value) => value === trust) && trust !== null) filter.trust = trust;
   if (text !== undefined && text !== "") filter.text = text;
   return filter;
+}
+
+/** Same-origin check plus a per-owner limit on memory writes (security section 7). */
+async function guardWrite(request: Request, userId: string): Promise<void> {
+  assertSameOrigin(request, getConfig().appUrl);
+  await enforceRateLimit(getDb(), {
+    bucket: `memory:write:${userId}`,
+    limit: 120,
+    windowSeconds: 600,
+  });
 }
 
 export async function listMemoriesResponse(input: {
@@ -57,7 +68,7 @@ export async function editMemoryResponse(input: {
   id: string;
 }): Promise<Response> {
   const { request, userId, id } = input;
-  assertSameOrigin(request, getConfig().appUrl);
+  await guardWrite(request, userId);
   if (!z.uuid().safeParse(id).success) {
     throw errors.notFound();
   }
@@ -80,7 +91,7 @@ export async function expireMemoryResponse(input: {
   id: string;
 }): Promise<Response> {
   const { request, userId, id } = input;
-  assertSameOrigin(request, getConfig().appUrl);
+  await guardWrite(request, userId);
   if (!z.uuid().safeParse(id).success) {
     throw errors.notFound();
   }
@@ -93,7 +104,7 @@ export async function createMemoryResponse(input: {
   userId: string;
 }): Promise<Response> {
   const { request, userId } = input;
-  assertSameOrigin(request, getConfig().appUrl);
+  await guardWrite(request, userId);
   const { success, data } = createMemoryBodySchema.safeParse(
     await request.json().catch(() => undefined),
   );
@@ -113,7 +124,7 @@ export async function deleteMemoryResponse(input: {
   id: string;
 }): Promise<Response> {
   const { request, userId, id } = input;
-  assertSameOrigin(request, getConfig().appUrl);
+  await guardWrite(request, userId);
   if (!z.uuid().safeParse(id).success) {
     throw errors.notFound();
   }
@@ -132,7 +143,7 @@ export async function decideCandidateResponse(input: {
   id: string;
 }): Promise<Response> {
   const { request, userId, id } = input;
-  assertSameOrigin(request, getConfig().appUrl);
+  await guardWrite(request, userId);
   if (!z.uuid().safeParse(id).success) {
     throw errors.notFound();
   }
