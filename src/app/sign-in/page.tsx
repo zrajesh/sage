@@ -29,6 +29,8 @@ export default async function SignInPage({ searchParams }: { searchParams: Searc
             {message}
           </p>
         )}
+        {/* An API redirect, not a page: a plain anchor is required so the browser follows it. */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a
           href="/api/v1/auth/github/start"
           className="flex h-12 w-full items-center justify-center rounded-md bg-accent px-4 font-medium text-accent-fg hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"

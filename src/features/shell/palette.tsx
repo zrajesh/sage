@@ -1,0 +1,84 @@
+"use client";
+/** Command palette (design 03, section 5): navigate and run actions from one filtered list. */
+import { useRouter } from "next/navigation";
+import { useId, useState } from "react";
+import { Dialog } from "@/components/ui/dialog";
+import { TextInput } from "@/components/ui/field";
+import { FOOTER_NAV, PRIMARY_NAV } from "./nav-config";
+
+type Entry = { id: string; label: string; run: () => void };
+type PaletteProps = {
+  open: boolean;
+  onClose: () => void;
+  onCapture: () => void;
+  onTheme: () => void;
+};
+
+export function CommandPalette({ open, onClose, onCapture, onTheme }: PaletteProps) {
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const inputId = useId();
+  const go = (href: string) => () => {
+    router.push(href);
+  };
+  const entries: Entry[] = [
+    ...[...PRIMARY_NAV, ...FOOTER_NAV].map(({ href, label }) => ({
+      id: href,
+      label: `Go to ${label}`,
+      run: go(href),
+    })),
+    { id: "new-chat", label: "New chat", run: go("/chat") },
+    { id: "capture", label: "Quick capture", run: onCapture },
+    { id: "theme", label: "Toggle theme", run: onTheme },
+  ];
+  const needle = query.trim().toLowerCase();
+  const shown = entries.filter(({ label }) => label.toLowerCase().includes(needle));
+  const choose = (entry: Entry) => {
+    onClose();
+    entry.run();
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={() => {
+        setQuery("");
+        onClose();
+      }}
+      title="Search or ask"
+    >
+      <TextInput
+        id={inputId}
+        aria-label="Search commands"
+        value={query}
+        placeholder="Type a command or page"
+        autoComplete="off"
+        onChange={(event) => {
+          setQuery(event.target.value);
+        }}
+        onKeyDown={({ key }) => {
+          const [first] = shown;
+          if (key === "Enter" && first !== undefined) choose(first);
+        }}
+      />
+      <ul aria-label="Results" className="flex max-h-72 flex-col overflow-y-auto">
+        {shown.map((entry) => {
+          const { id, label } = entry;
+          return (
+            <li key={id}>
+              <button
+                type="button"
+                onClick={() => {
+                  choose(entry);
+                }}
+                className="flex min-h-11 w-full items-center rounded-md px-3 text-left hover:bg-surface-2 sm:min-h-9"
+              >
+                {label}
+              </button>
+            </li>
+          );
+        })}
+        {shown.length === 0 ? <li className="px-3 py-2 text-muted">No matches</li> : null}
+      </ul>
+    </Dialog>
+  );
+}

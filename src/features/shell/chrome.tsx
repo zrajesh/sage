@@ -1,0 +1,181 @@
+"use client";
+/** Sidebar, top bar and bottom bar (design 03, sections 2 to 4). Presentational; state lives in AppShell. */
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
+import { Logo } from "@/components/logo";
+import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/surface";
+import { Icon } from "./icon";
+import {
+  BOTTOM_NAV,
+  FOOTER_NAV,
+  isActive,
+  PRIMARY_NAV,
+  titleFor,
+  type NavItem,
+} from "./nav-config";
+
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+function NavLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
+  const { href, label, icon } = item;
+  const active = isActive(usePathname(), href);
+  return (
+    <Link
+      href={href}
+      title={collapsed ? label : undefined}
+      aria-current={active ? "page" : undefined}
+      className={`flex h-8 items-center gap-2 rounded-md px-2 text-sm ${FOCUS} ${
+        active ? "bg-accent-soft font-medium text-accent-soft-fg" : "text-text hover:bg-surface-2"
+      }`}
+    >
+      <Icon name={icon} />
+      <span className={collapsed ? "sr-only" : ""}>{label}</span>
+    </Link>
+  );
+}
+
+type SidebarProps = {
+  collapsed: boolean;
+  onCollapse: () => void;
+  onNewChat: () => void;
+  footer: ReactNode;
+};
+
+export function Sidebar({ collapsed, onCollapse, onNewChat, footer }: SidebarProps) {
+  return (
+    <aside
+      aria-label="Sidebar"
+      className={`hidden shrink-0 flex-col gap-3 border-r border-border bg-surface p-3 sm:flex ${collapsed ? "w-14" : "w-60"}`}
+    >
+      <div className="flex items-center justify-between text-accent">
+        <Link
+          href="/"
+          aria-label="Sage home"
+          className={`flex items-center gap-2 rounded-md ${FOCUS}`}
+        >
+          <Logo size={22} />
+          <span className={`text-base font-semibold text-text ${collapsed ? "sr-only" : ""}`}>
+            Sage
+          </span>
+        </Link>
+        <Button variant="ghost" size="icon" aria-label="Collapse sidebar" onClick={onCollapse}>
+          <Icon name="sidebar" />
+        </Button>
+      </div>
+      <Button
+        variant="primary"
+        onClick={onNewChat}
+        aria-label="New chat"
+        className="justify-center"
+      >
+        <Icon name="plus" />
+        <span className={collapsed ? "sr-only" : ""}>New chat</span>
+      </Button>
+      <nav aria-label="Primary" className="flex flex-col gap-0.5">
+        {PRIMARY_NAV.map((item) => (
+          <NavLink key={item.href} item={item} collapsed={collapsed} />
+        ))}
+      </nav>
+      <nav aria-label="Secondary" className="mt-auto flex flex-col gap-0.5">
+        {FOOTER_NAV.map((item) => (
+          <NavLink key={item.href} item={item} collapsed={collapsed} />
+        ))}
+        {footer}
+      </nav>
+    </aside>
+  );
+}
+
+type TopBarProps = {
+  onSearch: () => void;
+  onCapture: () => void;
+  onApprovals: () => void;
+  onNotifications: () => void;
+};
+
+export function TopBar({ onSearch, onCapture, onApprovals, onNotifications }: TopBarProps) {
+  const title = titleFor(usePathname());
+  return (
+    <header className="sticky top-0 z-10 flex h-[52px] items-center gap-2 border-b border-border bg-bg/90 px-4 backdrop-blur sm:h-12 sm:px-6">
+      <p className="min-w-0 flex-1 truncate text-base font-semibold sm:flex-none sm:text-sm sm:font-medium sm:text-muted">
+        {title}
+      </p>
+      <button
+        type="button"
+        onClick={onSearch}
+        className={`hidden h-8 flex-1 items-center justify-between rounded-md border border-border-strong bg-surface px-3 text-sm text-muted sm:mx-auto sm:flex sm:max-w-md ${FOCUS}`}
+      >
+        <span>Search or ask…</span>
+        <Kbd>⌘ K</Kbd>
+      </button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Search"
+        className="sm:hidden"
+        onClick={onSearch}
+      >
+        <Icon name="search" />
+      </Button>
+      <Button variant="ghost" size="icon" aria-label="Approvals" onClick={onApprovals}>
+        <Icon name="check" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Notifications"
+        className="max-sm:hidden"
+        onClick={onNotifications}
+      >
+        <Icon name="bell" />
+      </Button>
+      <Button size="sm" className="max-sm:hidden" onClick={onCapture}>
+        <Icon name="plus" size={14} />
+        Capture
+      </Button>
+    </header>
+  );
+}
+
+type BottomBarProps = { onCapture: () => void; onMore: () => void };
+
+export function BottomBar({ onCapture, onMore }: BottomBarProps) {
+  const pathname = usePathname();
+  const tab =
+    "flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-xs";
+  return (
+    <nav
+      aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-10 flex items-center border-t border-border bg-surface px-2 pb-[env(safe-area-inset-bottom)] sm:hidden"
+    >
+      {BOTTOM_NAV.map(({ href, label, icon }) => {
+        const active = isActive(pathname, href);
+        return (
+          <Link
+            key={href}
+            href={href}
+            aria-current={active ? "page" : undefined}
+            className={`${tab} ${FOCUS} ${active ? "text-accent" : "text-muted"}`}
+          >
+            <Icon name={icon} size={22} />
+            {label}
+          </Link>
+        );
+      })}
+      <button
+        type="button"
+        aria-label="Capture"
+        onClick={onCapture}
+        className={`mx-2 -mt-4 flex size-11 items-center justify-center rounded-full bg-accent text-accent-fg shadow-2 ${FOCUS}`}
+      >
+        <Icon name="plus" size={22} />
+      </button>
+      <button type="button" onClick={onMore} className={`${tab} text-muted ${FOCUS}`}>
+        <Icon name="more" size={22} />
+        More
+      </button>
+    </nav>
+  );
+}

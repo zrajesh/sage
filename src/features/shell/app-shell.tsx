@@ -1,0 +1,180 @@
+"use client";
+/**
+ * App shell (design 03). Responsibility: arrange chrome and own overlay state.
+ * Public: AppShell. Sidebar on wide screens, bottom bar and "More" sheet on phones.
+ */
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { Sheet } from "@/components/ui/dialog";
+import { ToastProvider } from "@/components/ui/toast";
+import { BottomBar, Sidebar, TopBar } from "./chrome";
+import { Icon } from "./icon";
+import { MORE_NAV } from "./nav-config";
+import { CommandPalette } from "./palette";
+import { ApprovalsSheet, NotificationsSheet, QuickCapture, ShortcutHelp } from "./overlays";
+import { useShortcuts } from "./use-shortcuts";
+import { useTheme } from "./use-theme";
+
+export type OverlayName = "palette" | "capture" | "help" | "approvals" | "notifications" | "more";
+
+const THEME_LABEL = {
+  system: "Theme: system",
+  light: "Theme: light",
+  dark: "Theme: dark",
+} as const;
+
+function MoreSheet({
+  open,
+  onClose,
+  onTheme,
+  onNotifications,
+  themeLabel,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onTheme: () => void;
+  onNotifications: () => void;
+  themeLabel: string;
+}) {
+  const row =
+    "flex min-h-12 w-full items-center gap-3 rounded-md px-2 text-left hover:bg-surface-2";
+  return (
+    <Sheet open={open} onClose={onClose} title="More">
+      <nav aria-label="More destinations" className="flex flex-col">
+        {MORE_NAV.map(({ href, label, icon }) => (
+          <Link key={href} href={href} onClick={onClose} className={row}>
+            <Icon name={icon} />
+            {label}
+          </Link>
+        ))}
+        <button type="button" onClick={onNotifications} className={row}>
+          <Icon name="bell" />
+          Notifications
+        </button>
+        <button type="button" onClick={onTheme} className={row}>
+          <Icon name="sun" />
+          {themeLabel}
+        </button>
+      </nav>
+    </Sheet>
+  );
+}
+
+type ShellOverlaysProps = {
+  open: OverlayName | undefined;
+  close: () => void;
+  show: (name: OverlayName) => () => void;
+  theme: { label: string; cycle: () => void };
+};
+
+function ShellOverlays({ open, close, show, theme }: ShellOverlaysProps) {
+  const { label, cycle } = theme;
+  return (
+    <>
+      <CommandPalette
+        open={open === "palette"}
+        onClose={close}
+        onCapture={show("capture")}
+        onTheme={cycle}
+      />
+      <QuickCapture open={open === "capture"} onClose={close} />
+      <ShortcutHelp open={open === "help"} onClose={close} />
+      <ApprovalsSheet open={open === "approvals"} onClose={close} />
+      <NotificationsSheet open={open === "notifications"} onClose={close} />
+      <MoreSheet
+        open={open === "more"}
+        onClose={close}
+        onTheme={cycle}
+        onNotifications={show("notifications")}
+        themeLabel={label}
+      />
+    </>
+  );
+}
+
+function useOverlayState() {
+  const [open, setOpen] = useState<OverlayName | undefined>(undefined);
+  const show = useCallback(
+    (name: OverlayName) => () => {
+      setOpen(name);
+    },
+    [],
+  );
+  const close = useCallback(() => {
+    setOpen(undefined);
+  }, []);
+  return { open, show, close };
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const { theme, cycle } = useTheme();
+  const [collapsed, setCollapsed] = useState(false);
+  const { open, show, close } = useOverlayState();
+  const toggleSidebar = useCallback(() => {
+    setCollapsed((value) => !value);
+  }, []);
+  const actions = useMemo(
+    () => ({
+      palette: show("palette"),
+      capture: show("capture"),
+      help: show("help"),
+      collapse: toggleSidebar,
+    }),
+    [show, toggleSidebar],
+  );
+  useShortcuts(actions);
+  const newChat = () => {
+    router.push("/chat");
+  };
+  return (
+    <ToastProvider>
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-surface focus:p-2"
+      >
+        Skip to content
+      </a>
+      <div className="flex min-h-dvh">
+        <Sidebar
+          collapsed={collapsed}
+          onCollapse={toggleSidebar}
+          onNewChat={newChat}
+          footer={
+            <button
+              type="button"
+              onClick={cycle}
+              title={THEME_LABEL[theme]}
+              className="flex h-8 items-center gap-2 rounded-md px-2 text-sm hover:bg-surface-2"
+            >
+              <Icon name="sun" />
+              <span className={collapsed ? "sr-only" : ""}>{THEME_LABEL[theme]}</span>
+            </button>
+          }
+        />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <TopBar
+            onSearch={show("palette")}
+            onCapture={show("capture")}
+            onApprovals={show("approvals")}
+            onNotifications={show("notifications")}
+          />
+          <main
+            id="main"
+            className="flex flex-1 flex-col gap-4 px-4 py-4 pb-24 sm:px-8 sm:py-8 sm:pb-8"
+          >
+            {children}
+          </main>
+        </div>
+      </div>
+      <BottomBar onCapture={show("capture")} onMore={show("more")} />
+      <ShellOverlays
+        open={open}
+        close={close}
+        show={show}
+        theme={{ label: THEME_LABEL[theme], cycle }}
+      />
+    </ToastProvider>
+  );
+}

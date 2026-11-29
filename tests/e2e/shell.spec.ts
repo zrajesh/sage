@@ -1,0 +1,100 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+const BASE = "http://localhost:3201";
+test.use({ baseURL: BASE });
+
+async function signIn(page: Page) {
+  const response = await page.request.post("/api/v1/auth/test-sign-in", {
+    headers: { origin: BASE },
+  });
+  expect(response.status()).toBe(200);
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`home inside the shell is accessible in ${colorScheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await signIn(page);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations).toEqual([]);
+  });
+}
+
+test("navigation adapts: sidebar on wide screens, bottom bar on phones", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/");
+  const wide = (page.viewportSize()?.width ?? 0) >= 640;
+  await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible({ visible: wide });
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible({ visible: !wide });
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(false);
+});
+
+test("the command palette navigates and the page title follows", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: /^Search/ })
+    .first()
+    .click();
+  const palette = page.getByRole("dialog", { name: "Search or ask" });
+  await palette.getByLabel("Search commands").fill("tasks");
+  await palette.getByRole("button", { name: "Go to Tasks" }).click();
+  await expect(page).toHaveURL(`${BASE}/tasks`);
+  await expect(page.getByRole("heading", { name: "Tasks", level: 1 })).toBeVisible();
+});
+
+test("unknown sections are not found", async ({ page }) => {
+  await signIn(page);
+  expect((await page.goto("/nope"))?.status()).toBe(404);
+});
+
+test("quick capture saves on this device", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: /^Capture$/ })
+    .first()
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Quick capture" });
+  await dialog.getByLabel("Note").fill("synthetic note");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved on this device")).toBeVisible();
+});
+
+test("keyboard shortcuts open help and go-to navigation works", async ({ page, isMobile }) => {
+  test.skip(isMobile, "keyboard shortcuts are a desktop feature");
+  await signIn(page);
+  await page.goto("/");
+  await page.keyboard.press("?");
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("g");
+  await page.keyboard.press("m");
+  await expect(page).toHaveURL(`${BASE}/memory`);
+});
+
+test("the theme can be switched and is remembered", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the desktop footer control; mobile uses the More sheet");
+  await signIn(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Theme: system" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+});
+
+test("mobile More sheet lists the other destinations", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "bottom bar is a phone layout");
+  await signIn(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "More" }).click();
+  const sheet = page.getByRole("dialog", { name: "More" });
+  await expect(sheet.getByRole("link", { name: "Memory" })).toBeVisible();
+  await sheet.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(`${BASE}/settings`);
+});
