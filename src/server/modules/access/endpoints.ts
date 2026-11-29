@@ -7,6 +7,8 @@ import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { ApiError } from "@/server/platform/http/api-error";
 import { assertSameOrigin } from "@/server/platform/http/origin";
+import { log } from "@/server/platform/http/logger";
+import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { createProviders } from "@/server/platform/providers";
 import { beginGithubSignIn, finishGithubSignIn, requireSession, signOut, testSignIn } from "./web";
 
@@ -22,7 +24,13 @@ function redirect(location: string, cookies: string[]): Response {
   return withCookies(new Response(null, { status: 303, headers: { location } }), cookies);
 }
 
-export function startGithub(): Response {
+/** Sign-in endpoints share one coarse bucket: this is a single-owner app, so any burst is abuse. */
+async function limitSignIn(): Promise<void> {
+  await enforceRateLimit(getDb(), { bucket: "auth:sign-in", limit: 30, windowSeconds: 60 });
+}
+
+export async function startGithub(): Promise<Response> {
+  await limitSignIn();
   const { location, cookie } = beginGithubSignIn(getConfig(), new Date());
   return redirect(location, [cookie]);
 }
@@ -34,8 +42,18 @@ function signInFailure(appUrl: string, error: unknown): Response {
   return redirect(location.toString(), []);
 }
 
+function logSignInFailure(error: unknown): void {
+  if (error instanceof ApiError) {
+    const { code } = error;
+    log("warn", "sign_in.failed", { code });
+    return;
+  }
+  log("error", "sign_in.failed", { causeName: error instanceof Error ? error.name : typeof error });
+}
+
 export async function completeGithub(request: Request): Promise<Response> {
   const config = getConfig();
+  await limitSignIn();
   try {
     const { cookies } = await finishGithubSignIn({
       sql: getDb(),
@@ -46,6 +64,7 @@ export async function completeGithub(request: Request): Promise<Response> {
     });
     return redirect(new URL("/", config.appUrl).toString(), cookies);
   } catch (error) {
+    logSignInFailure(error);
     return signInFailure(config.appUrl, error);
   }
 }

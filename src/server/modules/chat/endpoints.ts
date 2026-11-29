@@ -13,6 +13,7 @@ import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
 import { assertSameOrigin } from "@/server/platform/http/origin";
+import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import type { ChatMessage } from "@/server/platform/llm/types";
 import { replyEvents, toEventStream, type ReplyPorts } from "./reply";
 import { getChatModel } from "./runtime";
@@ -75,6 +76,7 @@ export async function sendMessageResponse(input: {
   const { request, userId, id } = input;
   assertSameOrigin(request, getConfig().appUrl);
   const conversationId = validId(id);
+  await enforceRateLimit(getDb(), { bucket: `chat:${userId}`, limit: 60, windowSeconds: 60 });
   const { success, data } = sendMessageBodySchema.safeParse(
     await request.json().catch(() => undefined),
   );

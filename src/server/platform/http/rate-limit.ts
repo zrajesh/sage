@@ -4,6 +4,7 @@
  * are counted exactly. Buckets are keyed by caller and action and hold no personal content.
  */
 import type { Sql } from "postgres";
+import { errors } from "./api-error";
 
 export type RateLimitOptions = {
   bucket: string;
@@ -33,4 +34,12 @@ export async function consumeRateLimit(
     Math.ceil((windowStart.getTime() + windowMs - now.getTime()) / 1000),
   );
   return { isAllowed: count <= limit, retryAfterSeconds };
+}
+
+/** Counts one call against a bucket and throws the shared 429 when the limit is passed. */
+export async function enforceRateLimit(sql: Sql, options: RateLimitOptions): Promise<void> {
+  const { isAllowed, retryAfterSeconds } = await consumeRateLimit(sql, options);
+  if (!isAllowed) {
+    throw errors.rateLimited(retryAfterSeconds);
+  }
 }
