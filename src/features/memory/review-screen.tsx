@@ -183,12 +183,80 @@ function useReviewQueue() {
   return { queue, reload, first, isEditing, isDeciding, draft, setDraft, controls };
 }
 
+type ActionsProps = {
+  isDeciding: boolean;
+  canAccept: boolean;
+  onAccept: () => void;
+  onEdit: () => void;
+  onReject: () => void;
+  onSkip: () => void;
+};
+
+/**
+ * One row of actions with shortcut hints on wider screens. On phones Edit and Skip stay under the
+ * card and large Accept and Reject buttons sit in a bar that docks onto the bottom navigation; its
+ * bottom padding clears the raised capture button (design 06).
+ */
+function ReviewActions(props: ActionsProps) {
+  const { isDeciding, canAccept, onAccept, onEdit, onReject, onSkip } = props;
+  const wide = "max-sm:hidden";
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="primary"
+          className={wide}
+          loading={isDeciding}
+          disabled={!canAccept}
+          onClick={onAccept}
+        >
+          Accept <Kbd>A</Kbd>
+        </Button>
+        <Button variant="secondary" disabled={isDeciding} onClick={onEdit}>
+          Edit <Kbd>E</Kbd>
+        </Button>
+        <Button variant="secondary" className={wide} disabled={isDeciding} onClick={onReject}>
+          Reject <Kbd>R</Kbd>
+        </Button>
+        <Button variant="ghost" disabled={isDeciding} onClick={onSkip}>
+          Skip <Kbd>S</Kbd>
+        </Button>
+      </div>
+      <div
+        role="group"
+        aria-label="Decide"
+        className="fixed inset-x-0 bottom-[calc(var(--spacing)*10+env(safe-area-inset-bottom))] flex gap-3 border-t border-border bg-bg px-4 pt-3 pb-7 sm:hidden"
+      >
+        <Button
+          variant="secondary"
+          size="lg"
+          className="flex-1 justify-center"
+          disabled={isDeciding}
+          onClick={onReject}
+        >
+          Reject
+        </Button>
+        <Button
+          variant="primary"
+          size="lg"
+          className="flex-1 justify-center"
+          loading={isDeciding}
+          disabled={!canAccept}
+          onClick={onAccept}
+        >
+          Accept
+        </Button>
+      </div>
+    </>
+  );
+}
+
 export function ReviewScreen() {
   const { queue, reload, first, isEditing, isDeciding, draft, setDraft, controls } =
     useReviewQueue();
   const { accept, reject, skip, startEdit } = controls;
   return (
-    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-6 max-sm:pb-20">
       <div className="flex items-baseline justify-between gap-3">
         <h1 className="text-2xl font-semibold">Review memories</h1>
         <Link href="/memory" className="text-accent underline-offset-2 hover:underline">
@@ -210,25 +278,14 @@ export function ReviewScreen() {
                 {list.length} waiting
               </p>
               <CandidateCard item={first} isEditing={isEditing} draft={draft} onDraft={setDraft} />
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="primary"
-                  loading={isDeciding}
-                  disabled={isEditing && draft.trim() === ""}
-                  onClick={accept}
-                >
-                  Accept <Kbd>A</Kbd>
-                </Button>
-                <Button variant="secondary" disabled={isDeciding} onClick={startEdit}>
-                  Edit <Kbd>E</Kbd>
-                </Button>
-                <Button variant="secondary" disabled={isDeciding} onClick={reject}>
-                  Reject <Kbd>R</Kbd>
-                </Button>
-                <Button variant="ghost" disabled={isDeciding} onClick={skip}>
-                  Skip <Kbd>S</Kbd>
-                </Button>
-              </div>
+              <ReviewActions
+                isDeciding={isDeciding}
+                canAccept={!(isEditing && draft.trim() === "")}
+                onAccept={accept}
+                onEdit={startEdit}
+                onReject={reject}
+                onSkip={skip}
+              />
             </>
           )
         }

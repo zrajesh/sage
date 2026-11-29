@@ -178,6 +178,11 @@ test("a candidate that would replace a memory shows current and proposed side by
   // On a phone the two stack, current above proposed.
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await layoutOf(current, proposed)).toBe("column");
+  // Large Accept and Reject sit in a bar at the bottom of the phone screen.
+  const decide = page.getByRole("group", { name: "Decide" });
+  await expect(decide.getByRole("button", { name: "Reject" })).toBeVisible();
+  const box = await decide.getByRole("button", { name: "Accept" }).boundingBox();
+  expect(box?.y ?? 0).toBeGreaterThan(844 - 160);
 
   await page.getByRole("button", { name: /^Accept/ }).click();
   await expect(page.getByRole("heading", { name: "All caught up", exact: true })).toBeVisible();
