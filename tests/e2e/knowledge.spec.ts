@@ -129,3 +129,46 @@ test("a real PDF is read in the isolated parser and becomes ready", async ({ pag
     .filter({ hasText: fileName.replace(/\.pdf$/, "") });
   await expect(row.getByText("Ready")).toBeVisible();
 });
+
+test("the upload dialog stays open while files upload and says when files were left out", async ({
+  page,
+}) => {
+  await signIn(page);
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  // Answer uploads from the test so the dialog can be checked mid-upload without real ingestion.
+  await page.route(/\/api\/v1\/knowledge\/documents$/, async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.fallback();
+      return;
+    }
+    await held;
+    await route.fulfill({
+      status: 400,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: { code: "invalid_input", message: "Held by the test.", requestId: "r", details: {} },
+      }),
+    });
+  });
+  await page.goto("/knowledge");
+  await page.getByRole("button", { name: "Upload" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Upload documents" });
+  const files = Array.from({ length: 12 }, (_, index) => ({
+    name: `note-${index}.txt`,
+    mimeType: "text/plain",
+    buffer: Buffer.from(`note ${index}`),
+  }));
+  await dialog.getByLabel("Files to upload").setInputFiles(files);
+  await expect(dialog.getByRole("status")).toContainText("2 files were left out");
+  await expect(dialog.getByRole("list", { name: "Uploads" }).getByRole("listitem")).toHaveCount(10);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Done" })).toBeDisabled();
+  release();
+  await expect(dialog.getByText("Held by the test.")).toHaveCount(10);
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toBeHidden();
+});

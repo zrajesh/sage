@@ -39,8 +39,10 @@ const intoCollection = (collection: DialogProps["collection"]) =>
 export function UploadDialog(props: DialogProps) {
   const { open, onClose, onChanged, collection } = props;
   const [rows, setRows] = useState<FileRow[]>([]);
+  const [leftOut, setLeftOut] = useState(0);
   const isUploading = rows.some(({ state }) => state === "uploading");
   const upload = async (files: File[]) => {
+    setLeftOut(Math.max(0, files.length - MAX_FILES));
     const picked = files.slice(0, MAX_FILES).map((file, index) => ({
       file,
       row: {
@@ -60,13 +62,18 @@ export function UploadDialog(props: DialogProps) {
     }
   };
   const close = () => {
-    setRows([]);
+    // Should the browser close it anyway mid-upload, progress stays for when it is reopened.
+    if (!isUploading) {
+      setRows([]);
+      setLeftOut(0);
+    }
     onClose();
   };
   return (
     <Dialog
       open={open}
       onClose={close}
+      isDismissible={!isUploading}
       title="Upload documents"
       description={`PDF, Markdown, text or HTML, up to 10 MB each.${intoCollection(collection)}`}
       footer={
@@ -89,6 +96,11 @@ export function UploadDialog(props: DialogProps) {
           className="block w-full rounded-md border border-dashed border-border-strong bg-surface p-4 text-sm"
         />
       </Field>
+      <p role="status" className="text-sm">
+        {leftOut === 0
+          ? ""
+          : `Up to ${MAX_FILES} files at a time: ${leftOut === 1 ? "1 file was" : `${leftOut} files were`} left out. Add ${leftOut === 1 ? "it" : "them"} in another upload.`}
+      </p>
       <ul aria-label="Uploads" className="mt-3 flex flex-col gap-2">
         {rows.map(({ key, name, state, note }) => (
           <li key={key} className="flex flex-col gap-0.5 text-sm">

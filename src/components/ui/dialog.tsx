@@ -14,6 +14,8 @@ type OverlayProps = {
   description?: string;
   children?: ReactNode;
   footer?: ReactNode;
+  /** False while work inside must finish: Escape and the backdrop do not close it. */
+  isDismissible?: boolean;
 };
 
 function useNativeDialog(open: boolean, onClose: () => void) {
@@ -58,15 +60,26 @@ function Body({ title, description, children, footer }: Omit<OverlayProps, "open
 }
 
 export function Dialog(props: OverlayProps) {
-  const { open, onClose, ...bodyProps } = props;
+  const { open, onClose, isDismissible = true, ...bodyProps } = props;
   const ref = useNativeDialog(open, onClose);
+  useEffect(() => {
+    const el = ref.current;
+    if (el === null || isDismissible) return;
+    const keepOpen = (event: Event) => {
+      event.preventDefault();
+    };
+    el.addEventListener("cancel", keepOpen);
+    return () => {
+      el.removeEventListener("cancel", keepOpen);
+    };
+  }, [ref, isDismissible]);
   return (
     // The backdrop click is a pointer convenience; Escape and the buttons are the keyboard path.
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
     <dialog
       ref={ref}
       aria-label={props.title}
-      onClick={closeOnBackdrop}
+      onClick={isDismissible ? closeOnBackdrop : undefined}
       className="m-auto w-[min(480px,calc(100vw-32px))] rounded-lg border border-border bg-surface text-text shadow-3 backdrop:bg-overlay"
     >
       <Body {...bodyProps} />
