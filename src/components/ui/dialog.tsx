@@ -1,0 +1,133 @@
+"use client";
+/**
+ * Overlays (design 02, section 6). Responsibility: Dialog, ConfirmDialog and Sheet on the native
+ * <dialog> element, which traps focus, closes on Escape and returns focus for free.
+ * Public: Dialog, ConfirmDialog, Sheet. Sheet is a right panel on desktop and a bottom sheet on mobile.
+ */
+import { useEffect, useRef, type ReactNode } from "react";
+import { Button } from "./button";
+
+type OverlayProps = {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  description?: string;
+  children?: ReactNode;
+  footer?: ReactNode;
+};
+
+function useNativeDialog(open: boolean, onClose: () => void) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (el === null) return;
+    if (open && !el.open) el.showModal();
+    if (!open && el.open) el.close();
+  }, [open]);
+  useEffect(() => {
+    const el = ref.current;
+    if (el === null) return;
+    el.addEventListener("close", onClose);
+    return () => {
+      el.removeEventListener("close", onClose);
+    };
+  }, [onClose]);
+  return ref;
+}
+
+function closeOnBackdrop(event: React.MouseEvent<HTMLDialogElement>) {
+  const { target, currentTarget } = event;
+  if (target === currentTarget) currentTarget.close();
+}
+
+function Body({ title, description, children, footer }: Omit<OverlayProps, "open" | "onClose">) {
+  return (
+    <div className="flex flex-col gap-3 p-5">
+      <header>
+        <h2 className="text-lg font-semibold">{title}</h2>
+        {description === undefined ? null : <p className="text-muted">{description}</p>}
+      </header>
+      {children}
+      {footer === undefined ? null : (
+        <footer className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          {footer}
+        </footer>
+      )}
+    </div>
+  );
+}
+
+export function Dialog(props: OverlayProps) {
+  const { open, onClose, ...bodyProps } = props;
+  const ref = useNativeDialog(open, onClose);
+  return (
+    // The backdrop click is a pointer convenience; Escape and the buttons are the keyboard path.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
+    <dialog
+      ref={ref}
+      aria-label={props.title}
+      onClick={closeOnBackdrop}
+      className="m-auto w-[min(480px,calc(100vw-32px))] rounded-lg border border-border bg-surface text-text shadow-3 backdrop:bg-overlay"
+    >
+      <Body {...bodyProps} />
+    </dialog>
+  );
+}
+
+type ConfirmProps = Omit<OverlayProps, "footer" | "children"> & {
+  confirmLabel: string;
+  onConfirm: () => void;
+  destructive?: boolean;
+};
+
+/** Cancel is focused by default; the confirm label names the outcome ("Delete project"). */
+export function ConfirmDialog({
+  confirmLabel,
+  onConfirm,
+  destructive = true,
+  ...rest
+}: ConfirmProps) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const { open } = rest;
+  useEffect(() => {
+    if (open) cancelRef.current?.focus();
+  }, [open]);
+  return (
+    <Dialog
+      {...rest}
+      footer={
+        <>
+          <Button ref={cancelRef} onClick={rest.onClose}>
+            Cancel
+          </Button>
+          <Button variant={destructive ? "destructive" : "primary"} onClick={onConfirm}>
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    />
+  );
+}
+
+export function Sheet(props: OverlayProps) {
+  const { open, onClose, ...bodyProps } = props;
+  const ref = useNativeDialog(open, onClose);
+  return (
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
+    <dialog
+      ref={ref}
+      aria-label={props.title}
+      onClick={closeOnBackdrop}
+      className={
+        "m-0 max-h-[85dvh] w-full max-w-none self-end rounded-t-lg border border-border bg-surface text-text shadow-3 backdrop:bg-overlay " +
+        "sm:ml-auto sm:h-dvh sm:max-h-none sm:w-[400px] sm:self-auto sm:rounded-none sm:rounded-l-lg"
+      }
+    >
+      <span
+        aria-hidden="true"
+        className="mx-auto mt-2 block h-1 w-10 rounded-full bg-border-strong sm:hidden"
+      />
+      <Body {...bodyProps} />
+    </dialog>
+  );
+}

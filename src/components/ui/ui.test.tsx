@@ -1,0 +1,90 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { ApprovalCard } from "./approval-card";
+import { StatusPill } from "./badge";
+import { Button } from "./button";
+import { Field, TextInput } from "./field";
+import { QuotaMeter, quotaTone } from "./progress";
+
+const noop = () => undefined;
+
+describe("Button", () => {
+  it("defaults to type button so it never submits a form by accident", () => {
+    expect(renderToStaticMarkup(<Button>Save changes</Button>)).toContain('type="button"');
+  });
+  it("loading is busy, disabled and keeps its label", () => {
+    const html = renderToStaticMarkup(<Button loading>Save changes</Button>);
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain("disabled");
+    expect(html).toContain("Save changes");
+  });
+});
+
+describe("Field", () => {
+  it("links the label to the control and shows the error instead of help", () => {
+    const html = renderToStaticMarkup(
+      <Field id="title" label="Title" help="Shown in lists." error="Required.">
+        <TextInput id="title" invalid />
+      </Field>,
+    );
+    expect(html).toContain('for="title"');
+    expect(html).toContain('aria-invalid="true"');
+    expect(html).toContain("Required.");
+    expect(html).not.toContain("Shown in lists.");
+  });
+  it("marks optional fields", () => {
+    const html = renderToStaticMarkup(
+      <Field id="n" label="Notes" optional>
+        <TextInput id="n" />
+      </Field>,
+    );
+    expect(html).toContain("(optional)");
+  });
+});
+
+describe("StatusPill", () => {
+  it("always carries a text label, not colour alone", () => {
+    expect(renderToStaticMarkup(<StatusPill status="waiting_approval" />)).toContain(
+      "Waiting for approval",
+    );
+  });
+});
+
+describe("quota", () => {
+  it("warns at 70% and fails at 90%", () => {
+    expect(quotaTone(69, 100)).toBe("accent");
+    expect(quotaTone(70, 100)).toBe("warning");
+    expect(quotaTone(90, 100)).toBe("danger");
+    expect(quotaTone(1, 0)).toBe("danger");
+  });
+  it("renders formatted numbers and a clamped progressbar", () => {
+    const html = renderToStaticMarkup(
+      <QuotaMeter used={250000} limit={200000} unit="tokens" resetsAt="00:00 UTC" />,
+    );
+    expect(html).toContain("250,000 of 200,000 tokens today");
+    expect(html).toContain('aria-valuenow="200000"');
+  });
+});
+
+describe("ApprovalCard", () => {
+  const base = {
+    actionSentence: "Send email",
+    risk: "high" as const,
+    input: "to: a",
+    expiresAt: "soon",
+    onApprove: noop,
+    onReject: noop,
+  };
+  it("disables every action when expired", () => {
+    const html = renderToStaticMarkup(<ApprovalCard {...base} isExpired />);
+    expect(html).toContain("Expired");
+    expect(html.match(/disabled/g)?.length).toBe(2);
+  });
+  it("lists untrusted sources and never autofocuses", () => {
+    const html = renderToStaticMarkup(
+      <ApprovalCard {...base} isExpired={false} untrustedSources={["Email"]} />,
+    );
+    expect(html).toContain("Read untrusted sources");
+    expect(html).not.toContain("autofocus");
+  });
+});

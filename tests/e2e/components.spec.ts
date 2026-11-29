@@ -1,0 +1,38 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+
+const BASE = "http://localhost:3201/dev/components";
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`gallery has no accessibility violations (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto(BASE);
+    await expect(page.getByRole("heading", { name: "Components" })).toBeVisible();
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations).toEqual([]);
+  });
+}
+
+test("confirm dialog focuses Cancel, closes on Escape and returns focus", async ({ page }) => {
+  await page.goto(BASE);
+  const opener = page.getByRole("button", { name: "Open confirm" });
+  await opener.click();
+  await expect(page.getByRole("dialog", { name: "Delete project?" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(opener).toBeFocused();
+});
+
+test("toast announces and dismisses", async ({ page }) => {
+  await page.goto(BASE);
+  await page.getByRole("button", { name: "Show toast" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeHidden();
+});
+
+test("approval card does not autofocus Approve", async ({ page }) => {
+  await page.goto(BASE);
+  await expect(page.getByRole("button", { name: "Approve" })).not.toBeFocused();
+});

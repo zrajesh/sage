@@ -1,8 +1,8 @@
 # Build progress
 
 Status: IN PROGRESS
-Lock: 2026-11-29 00:07Z
-Last run: 2026-11-28 23:14Z
+Lock: none
+Last run: 2026-11-29 00:25Z
 
 Status values: `IN PROGRESS`, `WAITING` (only blocked items remain), `DONE` (everything verified).
 A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the owner.
@@ -47,7 +47,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 - [x] 1.2 Authentication: GitHub sign-in, allowlist, sessions, revoke, passkeys; test-only sign-in for automated tests (disabled in production)
   - Evidence (live with simulated GitHub, real Postgres): sign-in page, start and callback routes with signed state cookie, httpOnly SameSite=Lax cookies (Secure and host prefix on https), origin check on writes, logout revokes server-side, test-only sign-in is 404 unless enabled; 5+1 integration tests (incl. concurrent first sign-in race, found and fixed), 3 unit groups, end to end on desktop and mobile in both themes with axe. Not done: passkeys (optional, deferred to hardening, see Blockers) and the real GitHub OAuth adapter (needs keys, label deploy)
 - [ ] 1.3 App shell: sidebar, top bar, mobile bottom bar, command palette, quick capture, theme, shortcuts (design 03)
-- [ ] 1.4 Shared components from design 02 with all states
+- [~] 1.4 Shared components from design 02 with all states
+  - Done (live, desktop and mobile, light and dark, axe clean, 9 unit tests, gallery at /dev/components only when test mode is on): Button, Field/TextInput/Textarea, Badge, StatusPill, Card, EmptyState, Skeleton, Banner, Kbd, ProgressBar, QuotaMeter, Dialog, ConfirmDialog, Sheet, Toast, ApprovalCard. Remaining: select, combobox, checkbox, radio, switch, tabs, segmented control, menu, tooltip, popover, command palette, table, timeline, code block, source chip (built with the shell and screens that need them)
 - [x] 1.5 API foundations: error format, request IDs, idempotency keys, rate limits, cursor pagination, structured logs
   - Evidence (live, 21 unit + 8 integration tests): error format, request IDs, cursor pagination, redacting JSON logger, route wrapper used by the health route; idempotency keys (replay, conflict, in progress, expiry, per owner) and fixed-window rate limits (exact under 30 concurrent calls) on Postgres.
 - [x] 1.6 Model router and quota ledger with data classes and fallbacks
@@ -162,3 +163,4 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 | ---------- | ----- | ------ |
 | 2026-11-28 | 0.1-0.10 (phase 0 complete, audited), 1.1, 1.5, 1.6, 1.7, 1.9, 1.13 done; 1.2, 1.8, 1.12 backend done | IN PROGRESS: all checks green (lint, types, 185 unit, 50 integration, workflow, e2e desktop and mobile, eval 100%). Next: 1.4 components, 1.3 shell, sign-in routes, chat |
 | 2026-11-28 | 1.2 done (sign-in routes, page, cookies, origin check, race fix) | IN PROGRESS: lint, types, unit, 56 integration, e2e desktop and mobile green. Next: 1.4 components, 1.3 shell, chat |
+| 2026-11-29 | 1.4 partly done (16 shared components, live checked) | IN PROGRESS: lint, types, 202 unit, 56 integration, e2e desktop and mobile (22) green. Next: remaining 1.4 components, 1.3 shell, approval UI, chat |

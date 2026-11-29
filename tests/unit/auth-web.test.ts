@@ -20,17 +20,23 @@ describe("origin check", () => {
   const post = (headers: Record<string, string>) =>
     new Request("https://sage.example/api/v1/x", { method: "POST", headers });
   it("lets safe methods through", () => {
-    expect(() => { assertSameOrigin(new Request(app), app); }).not.toThrow();
+    expect(() => {
+      assertSameOrigin(new Request(app), app);
+    }).not.toThrow();
   });
   it("accepts a matching Origin or Referer", () => {
-    expect(() => { assertSameOrigin(post({ origin: app }), app); }).not.toThrow();
-    expect(() => { assertSameOrigin(post({ referer: `${app}/page` }), app); }).not.toThrow();
+    expect(() => {
+      assertSameOrigin(post({ origin: app }), app);
+    }).not.toThrow();
+    expect(() => {
+      assertSameOrigin(post({ referer: `${app}/page` }), app);
+    }).not.toThrow();
   });
   it("rejects a foreign, malformed or missing origin", () => {
     for (const headers of [{ origin: "https://evil.example" }, { origin: "nonsense" }, {}]) {
-      expect(() => { assertSameOrigin(post(headers), app); }).toThrow(
-        expect.objectContaining({ status: 403 }),
-      );
+      expect(() => {
+        assertSameOrigin(post(headers), app);
+      }).toThrow(expect.objectContaining({ status: 403 }));
     }
   });
 });
