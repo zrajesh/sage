@@ -58,7 +58,7 @@ export function AddMemoryForm(props: {
               const { value } = event.target;
               if (isMemoryType(value)) setMemoryType(value);
             }}
-            className="h-8 rounded-sm border border-border-strong bg-surface px-2 text-base text-text [@media(pointer:coarse)]:h-11"
+            className="h-8 rounded-sm border border-border-strong bg-surface px-2 text-base text-text [@media(pointer:coarse)]:h-[44px]"
           >
             {MEMORY_TYPE_VALUES.map((type) => (
               <option key={type} value={type}>

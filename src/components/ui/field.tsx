@@ -50,7 +50,7 @@ export function TextInput({ invalid = false, className, ...rest }: InputProps) {
       {...rest}
       aria-invalid={invalid || undefined}
       aria-describedby={`${rest.id}-message`}
-      className={`${CONTROL} h-8 [@media(pointer:coarse)]:h-9 ${invalid ? "border-danger" : "border-border-strong"} ${className ?? ""}`}
+      className={`${CONTROL} h-8 [@media(pointer:coarse)]:h-[44px] ${invalid ? "border-danger" : "border-border-strong"} ${className ?? ""}`}
     />
   );
 }

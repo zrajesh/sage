@@ -19,7 +19,7 @@ type NavProps = {
 };
 
 const ITEM =
-  "shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-sm [@media(pointer:coarse)]:min-h-11 lg:w-full lg:whitespace-normal lg:break-words";
+  "shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-sm [@media(pointer:coarse)]:min-h-[44px] lg:w-full lg:whitespace-normal lg:break-words";
 const SELECTED = "bg-accent-soft font-medium text-accent-soft-fg";
 const IDLE = "text-text hover:bg-surface-2";
 

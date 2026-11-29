@@ -51,7 +51,7 @@ export function Button({
       aria-busy={loading || undefined}
       className={[
         "inline-flex items-center gap-2 rounded-md font-medium transition-colors duration-[var(--motion-fast)]",
-        "touch-manipulation [@media(pointer:coarse)]:min-h-11",
+        "touch-manipulation [@media(pointer:coarse)]:min-h-[44px]",
         VARIANTS[variant],
         SIZES[size],
         state,

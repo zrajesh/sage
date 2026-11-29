@@ -18,7 +18,7 @@ type HeaderProps = {
 };
 
 const LINK_BUTTON =
-  "inline-flex h-7 items-center rounded-md px-2.5 text-sm font-medium text-text hover:bg-surface-2 [@media(pointer:coarse)]:min-h-11";
+  "inline-flex h-7 items-center rounded-md px-2.5 text-sm font-medium text-text hover:bg-surface-2 [@media(pointer:coarse)]:min-h-[44px]";
 
 export function DocumentHeader(props: HeaderProps) {
   const { id, title, isReindexing, isSummarizing, onSummarize, onDetails, onReindex, onDelete } =
