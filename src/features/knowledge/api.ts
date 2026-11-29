@@ -6,11 +6,13 @@ import {
   documentTextSchema,
   ingestResultSchema,
   searchResponseSchema,
+  summaryResponseSchema,
   type Collection,
   type DocumentItem,
   type DocumentText,
   type IngestResult,
   type SearchResponse,
+  type SummaryResponse,
 } from "@/contracts/knowledge";
 import { apiFetch } from "@/features/shell/api-fetch";
 
@@ -171,4 +173,16 @@ export async function createCollection(
     collection: undefined,
     message: isError ? failure.error.message : "Something went wrong.",
   };
+}
+
+/** Asks for a summary; undefined when Sage could not be reached or answered unexpectedly. */
+export async function summarizeDocument(id: string): Promise<SummaryResponse | undefined> {
+  const response = await apiFetch(`/api/v1/knowledge/documents/${id}/summary`, {
+    method: "POST",
+  }).catch(() => undefined);
+  if (response?.ok !== true) {
+    return undefined;
+  }
+  const { success, data } = summaryResponseSchema.safeParse(await response.json());
+  return success ? data : undefined;
 }

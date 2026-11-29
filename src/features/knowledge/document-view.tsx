@@ -1,7 +1,7 @@
 "use client";
 /**
  * Document view (design 04, section 12): reading column with the extracted text, headings outline
- * on wide screens, metadata sheet, re-index, download and delete. A citation link (#passage-<id>) scrolls to and marks
+ * on wide screens, summary, metadata sheet, re-index, download and delete. A citation link (#passage-<id>) scrolls to and marks
  * its passage (KB-6).
  */
 import Link from "next/link";
@@ -14,6 +14,7 @@ import { useToast } from "@/components/ui/toast";
 import { deleteDocument, fetchDocumentText, reindexDocument } from "./api";
 import { DocumentDetails } from "./document-details";
 import { DocumentHeader } from "./document-header";
+import { SummaryPanel, useSummary } from "./document-summary";
 import { PassageText } from "./passage-text";
 
 type Loaded = DocumentText | "missing" | undefined | "loading";
@@ -154,6 +155,7 @@ export function DocumentView({ id }: { id: string }) {
   const toast = useToast();
   const { loaded, reload } = useDocumentText(id);
   const { isReindexing, reindex } = useReindex(id, reload);
+  const { state: summary, isSummarizing, summarize } = useSummary(id);
   const [panel, setPanel] = useState<"details" | "delete" | undefined>(undefined);
   const cited = useCitedPassage(typeof loaded === "object");
   if (loaded === "loading") return <Skeleton className="h-40 w-full" />;
@@ -182,6 +184,8 @@ export function DocumentView({ id }: { id: string }) {
         id={id}
         title={loaded.document.title}
         isReindexing={isReindexing}
+        isSummarizing={isSummarizing}
+        onSummarize={() => void summarize()}
         onReindex={() => void reindex()}
         onDetails={() => {
           setPanel("details");
@@ -190,6 +194,7 @@ export function DocumentView({ id }: { id: string }) {
           setPanel("delete");
         }}
       />
+      <SummaryPanel state={summary} />
       <Reader text={loaded} cited={cited} />
       <Sheet open={panel === "details"} onClose={close} title="Details">
         <DocumentDetails text={loaded} />

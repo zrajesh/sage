@@ -94,7 +94,9 @@ test("a document can be deleted from its page", async ({ page }) => {
   await expect(page.getByRole("link", { name: title })).toHaveCount(0);
 });
 
-test("a document is re-indexed and its original downloaded from its page", async ({ page }) => {
+test("a document is summarized, re-indexed and its original downloaded from its page", async ({
+  page,
+}) => {
   const title = `Field log ${tag()}`;
   await signIn(page);
   await uploadNote(page, { title, body: "Rain on Monday." });
@@ -102,6 +104,11 @@ test("a document is re-indexed and its original downloaded from its page", async
   await page.getByRole("link", { name: title }).click();
   await page.getByRole("button", { name: "Re-index" }).click();
   await expect(page.getByText("Search index rebuilt")).toBeVisible();
+  await page.getByRole("button", { name: "Summarize" }).click();
+  const summary = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Summary", exact: true }) });
+  await expect(summary).toContainText("Rain on Monday.");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("link", { name: "Download original" }).click(),

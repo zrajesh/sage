@@ -96,3 +96,12 @@ export const documentTextSchema = z.object({
 
 export type ReadingPassage = z.infer<typeof readingPassageSchema>;
 export type DocumentText = z.infer<typeof documentTextSchema>;
+
+/** Outcome of Summarize (KB-7): the summary, or why there is none right now. */
+export const summaryResponseSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("ok"), summary: z.string(), isPartial: z.boolean() }),
+  z.object({ status: z.literal("quota"), resetAt: z.iso.datetime() }),
+  z.object({ status: z.literal("unavailable") }),
+]);
+
+export type SummaryResponse = z.infer<typeof summaryResponseSchema>;

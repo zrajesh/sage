@@ -1,5 +1,6 @@
 /**
- * Document view header (design 04, section 12): back link, title and actions: Details, Re-index,
+ * Document view header (design 04, section 12): back link, title and actions: Summarize, Details,
+ * Re-index,
  * Download original and Delete. The download is a plain link to the authorized original route.
  */
 import Link from "next/link";
@@ -9,6 +10,8 @@ type HeaderProps = {
   id: string;
   title: string;
   isReindexing: boolean;
+  isSummarizing: boolean;
+  onSummarize: () => void;
   onDetails: () => void;
   onReindex: () => void;
   onDelete: () => void;
@@ -18,7 +21,8 @@ const LINK_BUTTON =
   "inline-flex h-7 items-center rounded-md px-2.5 text-sm font-medium text-text hover:bg-surface-2 [@media(pointer:coarse)]:min-h-11";
 
 export function DocumentHeader(props: HeaderProps) {
-  const { id, title, isReindexing, onDetails, onReindex, onDelete } = props;
+  const { id, title, isReindexing, isSummarizing, onSummarize, onDetails, onReindex, onDelete } =
+    props;
   return (
     <header className="flex flex-col gap-3">
       <Link href="/knowledge" className="text-sm text-accent hover:underline">
@@ -26,6 +30,9 @@ export function DocumentHeader(props: HeaderProps) {
       </Link>
       <h1 className="min-w-0 break-words text-2xl font-semibold">{title}</h1>
       <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="secondary" loading={isSummarizing} onClick={onSummarize}>
+          Summarize
+        </Button>
         <Button size="sm" variant="secondary" onClick={onDetails}>
           Details
         </Button>

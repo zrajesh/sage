@@ -3,7 +3,7 @@
  * Public: listCollectionsResponse, createCollectionResponse, listDocumentsResponse,
  * uploadDocumentResponse, ingestUrlResponse, documentResponse, deleteDocumentResponse,
  * retryDocumentResponse, searchResponse, documentTextResponse, reindexDocumentResponse,
- * reindexStaleResponse, originalResponse. Writes check the origin and are rate limited per owner.
+ * reindexStaleResponse, originalResponse, summaryResponse. Writes check the origin and are rate limited per owner.
  */
 import { z } from "zod";
 import {
@@ -12,6 +12,7 @@ import {
   MAX_DOCUMENT_BYTES,
   MAX_SEARCH_QUERY,
 } from "@/contracts/knowledge";
+import { getChatModel } from "@/server/modules/chat/runtime";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -27,6 +28,7 @@ import {
 } from "./library";
 import { originalOf, reindexDocument, reindexStale } from "./maintenance";
 import { loadDocumentText } from "./reading";
+import { summarizeDocument } from "./summary";
 import { findDocument } from "./repository";
 import { ingestUpload } from "./ingest";
 import { retryDocument } from "./retry";
@@ -209,4 +211,14 @@ export async function originalResponse(input: ByIdInput): Promise<Response> {
       "cache-control": "private, no-store",
     },
   });
+}
+
+/** POST /knowledge/documents/{id}/summary: a short summary from the model (KB-7). */
+export async function summaryResponse(input: ByIdInput): Promise<Response> {
+  const { request, userId, id } = input;
+  await guardWrite({ request, userId, bucket: "summary", limit: 30 });
+  const model = getChatModel();
+  return Response.json(
+    await summarizeDocument(knowledgeOwner(userId), { id: documentId(id), model }),
+  );
 }
