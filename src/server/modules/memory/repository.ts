@@ -76,6 +76,11 @@ export async function findDuplicate(tx: Tx, content: string): Promise<FullMemory
   return rows[0];
 }
 
+/** Row lock so two corrections of one memory are applied one after the other. */
+export async function lockMemory(tx: Tx, id: string): Promise<void> {
+  await tx`select id from memories where id = ${id} for update`;
+}
+
 export async function setStatus(
   tx: Tx,
   input: { id: string; from: string; to: string },
@@ -135,8 +140,15 @@ export async function listActive(tx: Tx, input: { limit: number }): Promise<Memo
 }
 
 export async function deleteMemory(tx: Tx, id: string): Promise<boolean> {
-  const rows = await tx`delete from memories where id = ${id} returning id`;
-  return rows.length === 1;
+  // Earlier versions hold the same personal fact, so the whole correction chain goes with it.
+  const rows = await tx`
+    with recursive chain(id, supersedes_id) as (
+      select id, supersedes_id from memories where id = ${id}
+      union
+      select m.id, m.supersedes_id from memories m join chain c on m.id = c.supersedes_id
+    )
+    delete from memories where id in (select id from chain) returning id`;
+  return rows.length >= 1;
 }
 
 /** The owner's own view: every active memory, sensitive ones included, with simple filters. */

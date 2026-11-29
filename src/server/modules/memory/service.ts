@@ -12,6 +12,7 @@ import {
 import type { Tx } from "@/server/platform/db/tx";
 import { neutralizeTags } from "@/server/platform/llm/delimit";
 import { errors } from "@/server/platform/http/api-error";
+import { log } from "@/server/platform/http/logger";
 import type { EmbeddingProvider } from "@/server/platform/embeddings/types";
 import { listCandidates } from "./lifecycle";
 import * as repository from "./repository";
@@ -100,18 +101,24 @@ export async function retrievedContext(
 ): Promise<string> {
   const { userId, query, embeddings } = input;
   try {
-    await indexMissing(tx, { userId, embeddings });
-    const { items } = await retrieveMemories(tx, { query, embeddings });
-    const found = items.map(({ content }) => content);
-    // A question with few matches still gets the newest facts, so general preferences are not lost.
-    const padding =
-      found.length >= MIN_CONTEXT_ITEMS
-        ? []
-        : (await repository.listActive(tx, { limit: MIN_CONTEXT_ITEMS })).map(
-            ({ content }) => content,
-          );
-    return formatContext([...new Set([...found, ...padding])]);
-  } catch {
+    // A savepoint keeps a failed search from aborting the transaction that holds the owner's message.
+    return await tx.savepoint(async (sp) => {
+      await indexMissing(sp, { userId, embeddings });
+      const { items } = await retrieveMemories(sp, { query, embeddings });
+      const found = items.map(({ content }) => content);
+      // A question with few matches still gets the newest facts, so general preferences are not lost.
+      const padding =
+        found.length >= MIN_CONTEXT_ITEMS
+          ? []
+          : (await repository.listActive(sp, { limit: MIN_CONTEXT_ITEMS })).map(
+              ({ content }) => content,
+            );
+      return formatContext([...new Set([...found, ...padding])]);
+    });
+  } catch (error: unknown) {
+    log("warn", "memory.retrieval_failed", {
+      causeName: error instanceof Error ? error.name : typeof error,
+    });
     return await memoryContext(tx);
   }
 }

@@ -47,16 +47,22 @@ function startsActive(trust: Trust, sensitivity: string): boolean {
   return trust === "observed" && sensitivity !== "sensitive";
 }
 
+const STALE_TARGET = () =>
+  errors.conflict("memory_not_current", "That memory has already been replaced or removed.");
+
+async function supersede(tx: Tx, id: string): Promise<void> {
+  const isDone = await repository.setStatus(tx, { id, from: "active", to: "superseded" });
+  if (!isDone) throw STALE_TARGET();
+}
+
 async function activeTarget(tx: Tx, id: string): Promise<repository.FullMemoryRow> {
+  await repository.lockMemory(tx, id);
   const target = await repository.findFull(tx, id);
   if (target === undefined) {
     throw errors.notFound();
   }
   if (target.status !== "active") {
-    throw errors.conflict(
-      "memory_not_current",
-      "That memory has already been replaced or removed.",
-    );
+    throw STALE_TARGET();
   }
   return target;
 }
@@ -91,7 +97,7 @@ export async function proposeMemory(tx: Tx, proposal: Proposal): Promise<Proposa
   if (targetId === undefined) {
     return { outcome: "created", id };
   }
-  await repository.setStatus(tx, { id: targetId, from: "active", to: "superseded" });
+  await supersede(tx, targetId);
   return { outcome: "superseded", id, replacedId: targetId };
 }
 
@@ -106,6 +112,7 @@ export async function decideCandidate(
   input: { id: string; decision: "accept" | "reject"; content?: string | undefined },
 ): Promise<void> {
   const { id, decision, content } = input;
+  await repository.lockMemory(tx, id);
   const candidate = await repository.findFull(tx, id);
   if (candidate?.status !== "candidate") {
     throw errors.notFound();
@@ -113,9 +120,11 @@ export async function decideCandidate(
   const { content: storedContent, version: storedVersion } = candidate;
   if (decision === "reject") {
     await repository.setStatus(tx, { id, from: "candidate", to: "rejected" });
+    // Candidates are locked above, so the status cannot change between the read and this update.
     return;
   }
   const { supersedes_id: supersedesId } = candidate;
+  if (supersedesId !== null) await repository.lockMemory(tx, supersedesId);
   const replaced = supersedesId === null ? undefined : await repository.findFull(tx, supersedesId);
   const { status, version: replacedVersion, id: replacedId } = replaced ?? {};
   const isReplaceable = status === "active" && replacedId !== undefined;
@@ -125,7 +134,7 @@ export async function decideCandidate(
     version: isReplaceable ? (replacedVersion ?? 0) + 1 : storedVersion,
   });
   if (isReplaceable) {
-    await repository.setStatus(tx, { id: replacedId, from: "active", to: "superseded" });
+    await supersede(tx, replacedId);
   }
 }
 

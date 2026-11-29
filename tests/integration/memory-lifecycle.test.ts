@@ -8,7 +8,7 @@ import {
   proposeMemory,
   type Proposal,
 } from "@/server/modules/memory/lifecycle";
-import { listMemories, memoryContext } from "@/server/modules/memory/service";
+import { listMemories, memoryContext, removeMemory } from "@/server/modules/memory/service";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { runMigrations } from "@/server/platform/db/migrate";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -139,5 +139,34 @@ describe("validity", () => {
     expect(listed).not.toContain("Moving next month");
     expect(await as((tx) => expireDueMemories(tx))).toBe(1);
     expect(await as((tx) => expireDueMemories(tx))).toBe(0);
+  });
+});
+
+describe("audit fixes", () => {
+  it("two concurrent corrections of one memory leave exactly one active version", async () => {
+    const first = await propose({ content: "Desk is in room 101", trust: "owner_stated" });
+    const corrections = await Promise.allSettled(
+      ["Desk is in room 202", "Desk is in room 303"].map((content) =>
+        propose({ content, trust: "owner_stated", supersedesId: first.id }),
+      ),
+    );
+    expect(corrections.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+    const active = await as(
+      (tx) => tx`select content from memories where content like 'Desk is in room%'
+        and status = 'active'`,
+    );
+    expect(active).toHaveLength(1);
+  });
+
+  it("deleting a corrected memory also deletes its earlier versions", async () => {
+    const first = await propose({ content: "Lives in Oldtown", trust: "owner_stated" });
+    const second = await propose({
+      content: "Lives in Newtown",
+      trust: "owner_stated",
+      supersedesId: first.id,
+    });
+    await as((tx) => removeMemory(tx, second.id));
+    const left = await as((tx) => tx`select id from memories where content like 'Lives in %town'`);
+    expect(left).toHaveLength(0);
   });
 });
