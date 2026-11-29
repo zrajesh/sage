@@ -1,7 +1,7 @@
 # Build progress
 
 Status: IN PROGRESS
-Lock: none
+Lock: 2026-11-29 22:09Z
 Last run: 2026-11-29 21:38Z
 
 Status values: `IN PROGRESS`, `WAITING` (only blocked items remain), `DONE` (everything verified).
