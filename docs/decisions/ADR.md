@@ -250,3 +250,30 @@ checkable.
 HTML and no chat, summary or extraction call has tools. End-to-end runs now start from an empty test
 database (global setup), and the simulated embeddings use signed hashing over four buckets per word, so
 chance collisions between unrelated words stay below the 0.25 similarity floor as the test data grows.
+
+## ADR-022: Phase 2 audit: isolate parsers, cap bodies while streaming, pasted text is not owner-stated (Accepted 2026-11-29)
+
+**Context.** The phase 2 review (frontend, backend and security) found two ways hostile content could
+stall the server (quadratic HTML regexes, PDF decompression bombs whose timeout did not stop the work),
+uploads buffered before their size was checked, and pasted outside text inside an owner message being
+saved as an active owner-stated memory.
+
+**Decision.**
+
+- Web pages are read by a single forward pass (no backtracking regexes); hostile markup is linear.
+- PDFs are parsed in a `worker_threads` worker with a 256 MB heap limit, terminated on timeout, and the
+  document is always destroyed. Onboarding notes use the same reader with a page cap and a timeout.
+  Remaining risk: decompressed buffers live outside the V8 heap, so a bomb can still use memory until
+  the timeout ends the worker. Accepted for release 1 (single owner who adds the file); revisit if a
+  sandbox service is added (task 8.2).
+- Multipart bodies are counted while they stream and cut off at the limit; a missing or invalid
+  Content-Length no longer skips the check.
+- An extracted fact from an owner message is owner-stated only when the message does not look pasted
+  (over 600 characters, quoted lines, mail headers or code fences); otherwise it is an inferred
+  candidate for review. Loosely phrased secrets (PIN, passphrase, recovery codes, Google keys, JWTs)
+  are dropped.
+- Memory extraction stays in-process after the reply for now; making it a durable, retried workflow
+  with an outbox row belongs to task 4.1, which builds the workflow runtime.
+
+**Consequence.** Some genuine long owner messages produce candidates instead of active memories; the
+owner accepts them in the review inbox.
