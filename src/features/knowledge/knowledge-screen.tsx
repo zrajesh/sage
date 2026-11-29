@@ -4,33 +4,72 @@
  * upload, add a web page, retry a failed document, delete one with its original, and search.
  */
 import { useCallback, useEffect, useState } from "react";
-import type { DocumentItem } from "@/contracts/knowledge";
+import type { Collection, DocumentItem } from "@/contracts/knowledge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
-import { EmptyState, Skeleton } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
 import { UploadDialog, UrlDialog } from "./add-dialogs";
-import { deleteDocument, fetchDocuments, retryDocument } from "./api";
-import { DocumentRow } from "./document-row";
-import { SearchForm, SearchResults, useKnowledgeSearch } from "./search-results";
+import { deleteDocument, fetchCollections, fetchDocuments, retryDocument } from "./api";
+import { CollectionsNav } from "./collections-nav";
+import { DocumentList, type Items } from "./document-list";
+import { SearchForm, SearchResults, useKnowledgeSearch, type SearchState } from "./search-results";
 
-type Items = DocumentItem[] | undefined | "loading";
-
-function useDocuments() {
+/** Documents of the chosen collection (all when undefined) and the collection list with counts. */
+function useLibrary() {
+  const [collectionId, setCollectionId] = useState<string | undefined>(undefined);
   const [items, setItems] = useState<Items>("loading");
+  const [collections, setCollections] = useState<Collection[]>([]);
   const reload = useCallback(async () => {
-    setItems(await fetchDocuments());
-  }, []);
+    const [documents, list] = await Promise.all([fetchDocuments(collectionId), fetchCollections()]);
+    setItems(documents);
+    if (list !== undefined) setCollections(list);
+  }, [collectionId]);
   useEffect(() => {
     let isCurrent = true;
-    void fetchDocuments().then((list) => {
-      if (isCurrent) setItems(list);
-    });
+    void Promise.all([fetchDocuments(collectionId), fetchCollections()]).then(
+      ([documents, list]) => {
+        if (!isCurrent) return;
+        setItems(documents);
+        if (list !== undefined) setCollections(list);
+      },
+    );
     return () => {
       isCurrent = false;
     };
-  }, []);
-  return { items, reload };
+  }, [collectionId]);
+  const select = (id: string | undefined) => {
+    setItems("loading");
+    setCollectionId(id);
+  };
+  return { collectionId, select, items, collections, reload };
+}
+
+function KnowledgeHeader({ onAdd }: { onAdd: (kind: "upload" | "url") => void }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h1 className="text-2xl font-semibold">Knowledge</h1>
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            onAdd("url");
+          }}
+        >
+          Add URL
+        </Button>
+        <Button
+          size="sm"
+          variant="primary"
+          onClick={() => {
+            onAdd("upload");
+          }}
+        >
+          Upload
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 function useActions(reload: () => Promise<void>) {
@@ -59,52 +98,23 @@ function useActions(reload: () => Promise<void>) {
   return { busyId, pending, setPending, retry, remove };
 }
 
-function DocumentList(props: {
-  items: Items;
-  busyId: string | undefined;
-  onRetry: (item: DocumentItem) => void;
-  onDelete: (item: DocumentItem) => void;
-  onUpload: () => void;
-}) {
-  const { items, busyId, onRetry, onDelete, onUpload } = props;
-  if (items === "loading") return <Skeleton className="h-16 w-full" />;
-  if (items === undefined) {
-    return (
-      <p role="alert" className="text-danger">
-        Could not load your documents.
-      </p>
-    );
+/** The query of the search on screen, or undefined when none is showing. */
+function shownQuery(search: SearchState): string | undefined {
+  switch (search.kind) {
+    case "idle":
+      return undefined;
+    case "loading":
+    case "failed":
+    case "done": {
+      const { query } = search;
+      return query;
+    }
   }
-  if (items.length === 0) {
-    return (
-      <EmptyState
-        title="No documents yet"
-        description="Upload notes, PDFs or web pages and Sage can answer from them."
-        action={
-          <Button variant="primary" onClick={onUpload}>
-            Upload
-          </Button>
-        }
-      />
-    );
-  }
-  return (
-    <ul aria-label="Documents">
-      {items.map((item) => (
-        <DocumentRow
-          key={item.id}
-          item={item}
-          isBusy={busyId === item.id}
-          onRetry={onRetry}
-          onDelete={onDelete}
-        />
-      ))}
-    </ul>
-  );
 }
 
 export function KnowledgeScreen() {
-  const { items, reload } = useDocuments();
+  const { collectionId, select, items, collections, reload } = useLibrary();
+  const collection = collections.find(({ id }) => id === collectionId);
   const { busyId, pending, setPending, retry, remove } = useActions(reload);
   const { state: search, run: runSearch } = useKnowledgeSearch();
   const [dialog, setDialog] = useState<"upload" | "url" | undefined>(undefined);
@@ -113,46 +123,50 @@ export function KnowledgeScreen() {
   };
   const changed = () => void reload();
   return (
-    <div className="mx-auto flex w-full max-w-[880px] flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Knowledge</h1>
-        <div className="flex gap-2">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              setDialog("url");
-            }}
-          >
-            Add URL
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() => {
-              setDialog("upload");
-            }}
-          >
-            Upload
-          </Button>
-        </div>
-      </div>
-      <SearchForm onSearch={(query) => void runSearch(query)} />
-      {search.kind === "idle" ? (
-        <DocumentList
-          items={items}
-          busyId={busyId}
-          onRetry={(item) => void retry(item)}
-          onDelete={setPending}
-          onUpload={() => {
-            setDialog("upload");
+    <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-6">
+      <KnowledgeHeader onAdd={setDialog} />
+      <div className="flex flex-col gap-6 lg:flex-row">
+        <CollectionsNav
+          collections={collections}
+          selectedId={collectionId}
+          onSelect={(id) => {
+            select(id);
+            const query = shownQuery(search);
+            if (query !== undefined) void runSearch(query, id);
+          }}
+          onCreated={({ id }) => {
+            select(id);
           }}
         />
-      ) : (
-        <SearchResults state={search} />
-      )}
-      <UploadDialog open={dialog === "upload"} onClose={closeDialog} onChanged={changed} />
-      <UrlDialog open={dialog === "url"} onClose={closeDialog} onChanged={changed} />
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          <SearchForm onSearch={(query) => void runSearch(query, collectionId)} />
+          {search.kind === "idle" ? (
+            <DocumentList
+              items={items}
+              busyId={busyId}
+              onRetry={(item) => void retry(item)}
+              onDelete={setPending}
+              onUpload={() => {
+                setDialog("upload");
+              }}
+            />
+          ) : (
+            <SearchResults state={search} />
+          )}
+        </div>
+      </div>
+      <UploadDialog
+        open={dialog === "upload"}
+        onClose={closeDialog}
+        onChanged={changed}
+        collection={collection}
+      />
+      <UrlDialog
+        open={dialog === "url"}
+        onClose={closeDialog}
+        onChanged={changed}
+        collection={collection}
+      />
       <ConfirmDialog
         open={pending !== undefined}
         title="Delete this document?"

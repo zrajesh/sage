@@ -1,10 +1,12 @@
 /** Knowledge API calls from the browser, with validated responses. */
 import { z } from "zod";
 import {
+  collectionSchema,
   documentItemSchema,
   documentTextSchema,
   ingestResultSchema,
   searchResponseSchema,
+  type Collection,
   type DocumentItem,
   type DocumentText,
   type IngestResult,
@@ -13,6 +15,15 @@ import {
 import { apiFetch } from "@/features/shell/api-fetch";
 
 const documentListSchema = z.object({ items: z.array(documentItemSchema) });
+const collectionListSchema = z.object({ items: z.array(collectionSchema) });
+
+/** Query string for an optional collection filter, empty when showing everything. */
+const inCollection = (collectionId: string | undefined, extra: Record<string, string> = {}) => {
+  const params = new URLSearchParams(extra);
+  if (collectionId !== undefined) params.set("collectionId", collectionId);
+  const query = params.toString();
+  return query === "" ? "" : `?${query}`;
+};
 const errorSchema = z.object({ error: z.object({ message: z.string() }) });
 
 /** `result` is set when Sage accepted the request; otherwise `message` says why not. */
@@ -33,10 +44,10 @@ async function outcomeOf(response: Response | undefined): Promise<IngestOutcome>
   return failure(success ? data.error.message : "Something went wrong.");
 }
 
-export async function fetchDocuments(): Promise<DocumentItem[] | undefined> {
-  const response = await apiFetch("/api/v1/knowledge/documents", { cache: "no-store" }).catch(
-    () => undefined,
-  );
+export async function fetchDocuments(collectionId?: string): Promise<DocumentItem[] | undefined> {
+  const response = await apiFetch(`/api/v1/knowledge/documents${inCollection(collectionId)}`, {
+    cache: "no-store",
+  }).catch(() => undefined);
   if (response?.ok !== true) {
     return undefined;
   }
@@ -44,9 +55,10 @@ export async function fetchDocuments(): Promise<DocumentItem[] | undefined> {
   return success ? data.items : undefined;
 }
 
-export async function uploadDocument(file: File): Promise<IngestOutcome> {
+export async function uploadDocument(file: File, collectionId?: string): Promise<IngestOutcome> {
   const form = new FormData();
   form.set("file", file);
+  if (collectionId !== undefined) form.set("collectionId", collectionId);
   const response = await apiFetch("/api/v1/knowledge/documents", {
     method: "POST",
     body: form,
@@ -54,11 +66,11 @@ export async function uploadDocument(file: File): Promise<IngestOutcome> {
   return await outcomeOf(response);
 }
 
-export async function addUrl(url: string): Promise<IngestOutcome> {
+export async function addUrl(url: string, collectionId?: string): Promise<IngestOutcome> {
   const response = await apiFetch("/api/v1/knowledge/documents/url", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ url }),
+    body: JSON.stringify({ url, collectionId }),
   }).catch(() => undefined);
   return await outcomeOf(response);
 }
@@ -78,11 +90,16 @@ export async function deleteDocument(id: string): Promise<boolean> {
 }
 
 /** Hybrid search; undefined when the search could not run. */
-export async function searchKnowledge(query: string): Promise<SearchResponse | undefined> {
-  const params = new URLSearchParams({ q: query });
-  const response = await apiFetch(`/api/v1/knowledge/search?${params.toString()}`, {
-    cache: "no-store",
-  }).catch(() => undefined);
+export async function searchKnowledge(
+  query: string,
+  collectionId?: string,
+): Promise<SearchResponse | undefined> {
+  const response = await apiFetch(
+    `/api/v1/knowledge/search${inCollection(collectionId, { q: query })}`,
+    {
+      cache: "no-store",
+    },
+  ).catch(() => undefined);
   if (response?.ok !== true) {
     return undefined;
   }
@@ -119,4 +136,39 @@ export async function reindexDocument(id: string): Promise<boolean> {
   }
   const { success, data } = documentItemSchema.safeParse(await response.json());
   return success && data.status === "ready";
+}
+
+export async function fetchCollections(): Promise<Collection[] | undefined> {
+  const response = await apiFetch("/api/v1/knowledge/collections", { cache: "no-store" }).catch(
+    () => undefined,
+  );
+  if (response?.ok !== true) {
+    return undefined;
+  }
+  const { success, data } = collectionListSchema.safeParse(await response.json());
+  return success ? data.items : undefined;
+}
+
+/** `collection` is set when it was created; otherwise `message` says why not. */
+export async function createCollection(
+  name: string,
+): Promise<{ collection: Collection | undefined; message: string }> {
+  const response = await apiFetch("/api/v1/knowledge/collections", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name }),
+  }).catch(() => undefined);
+  if (response === undefined) {
+    return { collection: undefined, message: "Could not reach Sage. Check your connection." };
+  }
+  const body: unknown = await response.json().catch(() => undefined);
+  const { success: isCollection, data: collection } = collectionSchema.safeParse(body);
+  if (response.ok && isCollection) {
+    return { collection, message: "" };
+  }
+  const { success: isError, data: failure } = errorSchema.safeParse(body);
+  return {
+    collection: undefined,
+    message: isError ? failure.error.message : "Something went wrong.",
+  };
 }

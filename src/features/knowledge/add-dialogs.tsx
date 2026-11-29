@@ -25,8 +25,19 @@ function noteFor(outcome: IngestOutcome): Pick<FileRow, "state" | "note"> {
   return { state: "failed", note: statusReason ?? "Could not be added" };
 }
 
-export function UploadDialog(props: { open: boolean; onClose: () => void; onChanged: () => void }) {
-  const { open, onClose, onChanged } = props;
+type DialogProps = {
+  open: boolean;
+  onClose: () => void;
+  onChanged: () => void;
+  /** The collection new documents go into; undefined files them under All documents only. */
+  collection: { id: string; name: string } | undefined;
+};
+
+const intoCollection = (collection: DialogProps["collection"]) =>
+  collection === undefined ? "" : ` They go into ${collection.name}.`;
+
+export function UploadDialog(props: DialogProps) {
+  const { open, onClose, onChanged, collection } = props;
   const [rows, setRows] = useState<FileRow[]>([]);
   const isUploading = rows.some(({ state }) => state === "uploading");
   const upload = async (files: File[]) => {
@@ -41,7 +52,7 @@ export function UploadDialog(props: { open: boolean; onClose: () => void; onChan
     }));
     setRows((current) => [...picked.map(({ row }) => row), ...current]);
     for (const { file, row } of picked) {
-      const next = noteFor(await uploadDocument(file));
+      const next = noteFor(await uploadDocument(file, collection?.id));
       setRows((current) =>
         current.map((item) => (item.key === row.key ? { ...item, ...next } : item)),
       );
@@ -57,7 +68,7 @@ export function UploadDialog(props: { open: boolean; onClose: () => void; onChan
       open={open}
       onClose={close}
       title="Upload documents"
-      description="PDF, Markdown, text or HTML, up to 10 MB each."
+      description={`PDF, Markdown, text or HTML, up to 10 MB each.${intoCollection(collection)}`}
       footer={
         <Button variant="primary" disabled={isUploading} onClick={close}>
           Done
@@ -95,8 +106,8 @@ export function UploadDialog(props: { open: boolean; onClose: () => void; onChan
   );
 }
 
-export function UrlDialog(props: { open: boolean; onClose: () => void; onChanged: () => void }) {
-  const { open, onClose, onChanged } = props;
+export function UrlDialog(props: DialogProps) {
+  const { open, onClose, onChanged, collection } = props;
   const [url, setUrl] = useState("");
   const [error, setError] = useState<string | undefined>(undefined);
   const [isBusy, setBusy] = useState(false);
@@ -107,7 +118,7 @@ export function UrlDialog(props: { open: boolean; onClose: () => void; onChanged
   };
   const submit = async () => {
     setBusy(true);
-    const outcome = await addUrl(url.trim());
+    const outcome = await addUrl(url.trim(), collection?.id);
     setBusy(false);
     const { state, note } = noteFor(outcome);
     onChanged();
@@ -122,7 +133,7 @@ export function UrlDialog(props: { open: boolean; onClose: () => void; onChanged
       open={open}
       onClose={close}
       title="Add a web page"
-      description="Sage reads the page once and keeps a copy. Only public https:// addresses."
+      description={`Sage reads the page once and keeps a copy. Only public https:// addresses.${intoCollection(collection)}`}
       footer={
         <>
           <Button variant="secondary" onClick={close}>

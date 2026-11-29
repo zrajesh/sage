@@ -21,7 +21,7 @@ export type SearchState =
 export function useKnowledgeSearch() {
   const [state, setState] = useState<SearchState>({ kind: "idle" });
   const latest = useRef(0);
-  const run = async (raw: string) => {
+  const run = async (raw: string, collectionId?: string) => {
     const query = raw.trim();
     latest.current += 1;
     const ticket = latest.current;
@@ -30,7 +30,7 @@ export function useKnowledgeSearch() {
       return;
     }
     setState({ kind: "loading", query });
-    const result = await searchKnowledge(query);
+    const result = await searchKnowledge(query, collectionId);
     if (ticket !== latest.current) return;
     setState(result === undefined ? { kind: "failed", query } : { kind: "done", query, result });
   };

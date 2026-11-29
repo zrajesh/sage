@@ -109,3 +109,45 @@ test("a document is re-indexed and its original downloaded from its page", async
   expect(download.suggestedFilename()).toBe("note.md");
   await expectAccessible(page);
 });
+
+test("a collection is created, receives uploads and filters the list and search", async ({
+  page,
+}) => {
+  const name = `Orchard ${tag()}`;
+  const word = `nimbus${tag()}`;
+  const outside = `Loose note ${tag()}`;
+  await signIn(page);
+  await uploadNote(page, { title: outside, body: `The ${word} is outside.` });
+  await page.goto("/knowledge");
+  const collectionsNav = page.getByRole("navigation", { name: "Collections" });
+  await collectionsNav.getByRole("button", { name: "New collection" }).click();
+  const dialog = page.getByRole("dialog", { name: "New collection" });
+  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByRole("button", { name: "Create collection" }).click();
+  const chosen = collectionsNav.getByRole("button", { name: `${name} (0)` });
+  await expect(chosen).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText("No documents yet")).toBeVisible();
+  await expectAccessible(page);
+
+  await page.getByRole("button", { name: "Upload" }).first().click();
+  const upload = page.getByRole("dialog", { name: "Upload documents" });
+  await expect(upload).toContainText(`They go into ${name}.`);
+  await upload.getByLabel("Files to upload").setInputFiles({
+    name: "inside.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from(`# Inside ${word}\n\nThe ${word} is inside.`),
+  });
+  await expect(upload.getByText("Added")).toBeVisible();
+  await upload.getByRole("button", { name: "Done" }).click();
+  const documents = page.getByRole("list", { name: "Documents" });
+  await expect(documents.getByRole("listitem")).toHaveCount(1);
+  await expect(collectionsNav.getByRole("button", { name: `${name} (1)` })).toBeVisible();
+
+  const search = page.getByRole("searchbox", { name: "Search knowledge" });
+  await search.fill(word);
+  await search.press("Enter");
+  const results = page.getByRole("region", { name: "Search results" });
+  await expect(results.getByRole("link")).toHaveCount(1);
+  await collectionsNav.getByRole("button", { name: "All documents" }).click();
+  await expect(results.getByRole("link")).toHaveCount(2);
+});
