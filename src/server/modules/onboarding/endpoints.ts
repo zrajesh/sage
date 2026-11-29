@@ -1,4 +1,5 @@
 /** Onboarding endpoints. Public: proposalsResponse, notesResponse, finishResponse. */
+import { readLimitedForm } from "@/server/platform/http/limited-form";
 import { finishBodySchema, MAX_NOTE_BYTES, onboardingAnswersSchema } from "@/contracts/onboarding";
 import { getChatModel } from "@/server/modules/chat/runtime";
 import { getConfig } from "@/server/platform/config/config";
@@ -31,11 +32,9 @@ export async function notesResponse({ request, userId }: Input): Promise<Respons
     limit: 20,
     windowSeconds: 600,
   });
-  const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > MAX_NOTE_BYTES + 10_000) {
+  const form = await readLimitedForm(request, MAX_NOTE_BYTES + 10_000).catch(() => {
     throw errors.invalidInput("That file is empty or larger than 2 MB.");
-  }
-  const form = await request.formData().catch(() => undefined);
+  });
   const file = form?.get("file");
   if (!(file instanceof File)) {
     throw errors.invalidInput("Choose a file to import.");

@@ -5,6 +5,7 @@
  * retryDocumentResponse, searchResponse, documentTextResponse, reindexDocumentResponse,
  * reindexStaleResponse, originalResponse, summaryResponse. Writes check the origin and are rate limited per owner.
  */
+import { readLimitedForm } from "@/server/platform/http/limited-form";
 import { z } from "zod";
 import {
   createCollectionBodySchema,
@@ -98,11 +99,11 @@ export async function listDocumentsResponse({ request, userId }: Input): Promise
 export async function uploadDocumentResponse(input: Input): Promise<Response> {
   const { request, userId } = input;
   await guardWrite({ request, userId, bucket: "upload", limit: 30 });
-  const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > MAX_DOCUMENT_BYTES + FORM_OVERHEAD_BYTES) {
-    throw errors.invalidInput("That file is empty or larger than 10 MB.");
-  }
-  const form = await request.formData().catch(() => undefined);
+  const form = await readLimitedForm(request, MAX_DOCUMENT_BYTES + FORM_OVERHEAD_BYTES).catch(
+    () => {
+      throw errors.invalidInput("That file is empty or larger than 10 MB.");
+    },
+  );
   const file = form?.get("file");
   if (!(file instanceof File)) {
     throw errors.invalidInput("Choose a file to upload.", { fields: ["file"] });

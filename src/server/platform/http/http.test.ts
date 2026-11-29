@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ProviderTimeoutError, RateLimitError } from "../errors";
 import { ApiError, errors, toApiError } from "./api-error";
 import { route } from "./handler";
+import { readLimitedForm } from "./limited-form";
 import { createLogger } from "./logger";
 import { encodeCursor, MAX_LIMIT, pageOf, parsePage } from "./pagination";
 import { requestIdFor } from "./request-id";
@@ -163,5 +164,37 @@ describe("unexpected failures", () => {
     expect(logged).toContain('"causeName":"Error"');
     expect(logged).toContain('"causeCode":"23505"');
     expect(logged).not.toContain("secret value");
+  });
+});
+
+describe("readLimitedForm", () => {
+  const formRequest = (size: number, headers: Record<string, string> = {}) => {
+    const form = new FormData();
+    form.set("file", new File([new Uint8Array(size)], "a.txt"));
+    const { body, headers: formHeaders } = new Request("https://sage.test/x", {
+      method: "POST",
+      body: form,
+    });
+    return new Request("https://sage.test/x", {
+      method: "POST",
+      body,
+      headers: { "content-type": formHeaders.get("content-type") ?? "", ...headers },
+      duplex: "half",
+    } as RequestInit);
+  };
+
+  it("reads a form under the limit", async () => {
+    const form = await readLimitedForm(formRequest(100), 10_000);
+    expect(form?.get("file")).toBeInstanceOf(File);
+  });
+
+  it("stops a streamed body without a length once it passes the limit", async () => {
+    await expect(readLimitedForm(formRequest(50_000), 10_000)).rejects.toThrow();
+  });
+
+  it("refuses an invalid or oversized declared length", async () => {
+    await expect(
+      readLimitedForm(formRequest(10, { "content-length": "abc" }), 10_000),
+    ).rejects.toThrow();
   });
 });
