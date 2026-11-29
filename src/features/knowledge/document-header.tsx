@@ -3,12 +3,15 @@
  * this, Details, Move, Re-index, Download original and Delete. The download is a plain link to the authorized original route.
  */
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useAskAbout } from "./use-ask-about";
 
 type HeaderProps = {
   id: string;
   title: string;
+  /** The outline button, shown where the outline panel does not fit. */
+  outline: ReactNode;
   isReindexing: boolean;
   isSummarizing: boolean;
   onSummarize: () => void;
@@ -22,7 +25,7 @@ const LINK_BUTTON =
   "inline-flex h-7 items-center rounded-md px-2.5 text-sm font-medium text-text hover:bg-surface-2 [@media(pointer:coarse)]:min-h-[44px]";
 
 export function DocumentHeader(props: HeaderProps) {
-  const { id, title, isReindexing, isSummarizing } = props;
+  const { id, title, outline, isReindexing, isSummarizing } = props;
   const { onSummarize, onDetails, onMove, onReindex, onDelete } = props;
   const { ask, isStarting } = useAskAbout(id);
   return (
@@ -32,6 +35,7 @@ export function DocumentHeader(props: HeaderProps) {
       </Link>
       <h1 className="min-w-0 break-words text-2xl font-semibold">{title}</h1>
       <div className="flex flex-wrap gap-2">
+        {outline}
         <Button size="sm" variant="secondary" loading={isSummarizing} onClick={onSummarize}>
           Summarize
         </Button>

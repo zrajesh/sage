@@ -1,13 +1,13 @@
 "use client";
 /**
  * Document view (design 04, section 12): reading column with the extracted text, headings outline
- * on wide screens, summary, metadata sheet, re-index, download and delete. A citation link (#passage-<id>) scrolls to and marks
+ * on wide screens (a sheet below that), summary, metadata sheet, re-index, download and delete. A citation link (#passage-<id>) scrolls to and marks
  * its passage (KB-6).
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import type { DocumentText, ReadingPassage } from "@/contracts/knowledge";
+import type { DocumentText } from "@/contracts/knowledge";
 import { ConfirmDialog, Sheet } from "@/components/ui/dialog";
 import { EmptyState, Skeleton } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
@@ -18,6 +18,7 @@ import { DocumentDetails } from "./document-details";
 import { DocumentHeader } from "./document-header";
 import { MoveDialog } from "./move-dialog";
 import { SummaryPanel, useSummary } from "./document-summary";
+import { OutlinePanel, OutlineSheetButton } from "./document-outline";
 import { PassageText } from "./passage-text";
 
 function useDocumentText(id: string) {
@@ -82,34 +83,6 @@ function useCitedPassage(isReady: boolean): string | undefined {
   return cited;
 }
 
-function outlineOf(passages: readonly ReadingPassage[]) {
-  const seen = new Set<string>();
-  return passages.flatMap(({ chunkId, heading }) => {
-    if (heading === null || seen.has(heading)) return [];
-    seen.add(heading);
-    return [{ chunkId, heading }];
-  });
-}
-
-function Outline({ passages }: { passages: readonly ReadingPassage[] }) {
-  const items = outlineOf(passages);
-  if (items.length < 2) return null;
-  return (
-    <nav aria-label="Outline" className="sticky top-4 hidden w-56 shrink-0 self-start xl:block">
-      <p className="mb-2 text-sm font-medium text-muted">On this page</p>
-      <ul className="flex flex-col gap-1 text-sm">
-        {items.map(({ chunkId, heading }) => (
-          <li key={chunkId}>
-            <a href={`#passage-${chunkId}`} className="text-muted hover:text-text hover:underline">
-              {heading}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
-
 function Missing() {
   return (
     <EmptyState
@@ -142,14 +115,26 @@ function Reader({ text, cited }: { text: DocumentText; cited: string | undefined
           </section>
         ))}
       </article>
-      <Outline passages={passages} />
+      <OutlinePanel passages={passages} />
     </div>
   );
 }
 
-export function DocumentView({ id }: { id: string }) {
+function useDeleteDocument(id: string) {
   const router = useRouter();
   const toast = useToast();
+  return async () => {
+    if (await deleteDocument(id)) {
+      router.push("/knowledge");
+      return;
+    }
+    toast({ tone: "danger", title: "Could not delete the document" });
+  };
+}
+
+export function DocumentView({ id }: { id: string }) {
+  const toast = useToast();
+  const deleteIt = useDeleteDocument(id);
   const { view, reload } = useDocumentText(id);
   const loaded = loadedValue(view);
   const { isReindexing, reindex } = useReindex(id, reload);
@@ -166,23 +151,21 @@ export function DocumentView({ id }: { id: string }) {
       </LoadView>
     );
   }
-  const { title, collectionId } = loaded.document;
+  const { document: info, passages } = loaded;
+  const { title, collectionId } = info;
   const close = () => {
     setPanel(undefined);
   };
-  const remove = async () => {
+  const remove = () => {
     close();
-    if (await deleteDocument(id)) {
-      router.push("/knowledge");
-      return;
-    }
-    toast({ tone: "danger", title: "Could not delete the document" });
+    void deleteIt();
   };
   return (
     <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-6">
       <DocumentHeader
         id={id}
         title={title}
+        outline={<OutlineSheetButton passages={passages} />}
         isReindexing={isReindexing}
         isSummarizing={isSummarizing}
         onSummarize={() => void summarize()}
@@ -222,7 +205,7 @@ export function DocumentView({ id }: { id: string }) {
         description="Its text, search index and stored original are removed for good."
         confirmLabel="Delete document"
         onClose={close}
-        onConfirm={() => void remove()}
+        onConfirm={remove}
       />
     </div>
   );

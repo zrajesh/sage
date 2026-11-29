@@ -261,3 +261,34 @@ test("a document moves into a collection from its page", async ({ page }) => {
     page.getByRole("list", { name: "Documents" }).getByRole("link", { name: title }),
   ).toBeVisible();
 });
+
+test("the document outline sits beside the text on wide screens and in a sheet on small ones", async ({
+  page,
+  isMobile,
+}) => {
+  const title = `Outline guide ${tag()}`;
+  const filler = Array.from({ length: 40 }, (_, index) => `Line ${index} about the season.`);
+  await signIn(page);
+  await uploadNote(page, {
+    title,
+    body: `## Planting\n\n${filler.join("\n\n")}\n\n## Harvest\n\nPick the beans in August.`,
+  });
+  await page.goto("/knowledge");
+  await page.getByRole("link", { name: title }).click();
+  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  const harvest = page.getByText("Pick the beans in August.");
+  if (isMobile) {
+    await page.getByRole("button", { name: "Outline" }).click();
+    const sheet = page.getByRole("dialog", { name: "On this page" });
+    await expect(sheet.getByRole("link", { name: "Planting" })).toBeVisible();
+    await expectAccessible(page);
+    await sheet.getByRole("link", { name: "Harvest" }).click();
+    await expect(sheet).toBeHidden();
+  } else {
+    await expect(page.getByRole("button", { name: "Outline" })).toBeHidden();
+    const outline = page.getByRole("navigation", { name: "Outline" });
+    await outline.getByRole("link", { name: "Harvest" }).click();
+  }
+  await expect(page).toHaveURL(/#passage-/);
+  await expect(harvest).toBeInViewport();
+});
