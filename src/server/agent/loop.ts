@@ -41,7 +41,8 @@ function toolMessage(toolName: string, outcome: ToolOutcome): string {
   const { status } = outcome;
   if (status === "ok") {
     const { output, trust } = outcome;
-    const body = JSON.stringify(output);
+    // JSON.stringify leaves "<" alone, so escape it: untrusted text cannot close the wrapper.
+    const body = JSON.stringify(output).replaceAll("<", "\\u003c");
     return trust === "untrusted" ? `<untrusted_data>${body}</untrusted_data>` : body;
   }
   return JSON.stringify({ error: status, tool: toolName });
