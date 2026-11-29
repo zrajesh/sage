@@ -4,9 +4,16 @@ import path from "node:path";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ingestUpload, type KnowledgeDeps, type Owner } from "@/server/modules/knowledge/ingest";
-import { createCollection, searchKnowledge } from "@/server/modules/knowledge/library";
+import {
+  createCollection,
+  documentsOf,
+  removeDocument,
+  searchKnowledge,
+} from "@/server/modules/knowledge/library";
+import { documentLabel } from "@/server/modules/knowledge/service";
+import { createConversation, getConversation } from "@/server/modules/conversations/service";
 import { loadDocumentText } from "@/server/modules/knowledge/reading";
-import { knowledgeSources } from "@/server/modules/knowledge/citations";
+import { knowledgeSources } from "@/server/modules/knowledge/service";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { runMigrations } from "@/server/platform/db/migrate";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -171,5 +178,43 @@ describe("chat knowledge sources", () => {
     } finally {
       isEmbeddingDown = false;
     }
+  });
+});
+
+describe("ask about one document", () => {
+  const titled = async (title: string) => {
+    const documents = await documentsOf(owner, {});
+    return documents.find((document) => document.title === title)?.id ?? "";
+  };
+
+  it("searches only the chosen document", async () => {
+    const travel = await titled("Travel");
+    const sources = await withOwner(sql, ownerId, (tx) =>
+      knowledgeSources(tx, { message: "pump schedule or ferry", embeddings, documentId: travel }),
+    );
+    expect(sources.length).toBeGreaterThan(0);
+    expect(sources.every(({ documentId }) => documentId === travel)).toBe(true);
+  });
+
+  it("names the owner's document only", async () => {
+    const travel = await titled("Travel");
+    expect(await withOwner(sql, ownerId, (tx) => documentLabel(tx, travel))).toEqual({
+      id: travel,
+      title: "Travel",
+    });
+    expect(await withOwner(sql, strangerId, (tx) => documentLabel(tx, travel))).toBeUndefined();
+  });
+
+  it("keeps the chat but drops the scope when the document is deleted", async () => {
+    await upload(owner, { fileName: "brief.md", text: "# Brief\n\nThe kiln fires on Mondays." });
+    const brief = await titled("Brief");
+    const chat = await withOwner(sql, ownerId, (tx) =>
+      createConversation(tx, { userId: ownerId, title: undefined, documentId: brief }),
+    );
+    const before = await withOwner(sql, ownerId, (tx) => getConversation(tx, chat));
+    expect(before.documentId).toBe(brief);
+    await removeDocument(owner, brief);
+    const after = await withOwner(sql, ownerId, (tx) => getConversation(tx, chat));
+    expect(after.documentId).toBeNull();
   });
 });

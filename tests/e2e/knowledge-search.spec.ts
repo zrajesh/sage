@@ -205,3 +205,30 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(passage).toBeInViewport();
   });
 }
+
+test("ask about this starts a chat that answers from that document only", async ({ page }) => {
+  const word = `tamarind${tag()}`;
+  const title = `Kiln log ${tag()}`;
+  const other = `Kiln rumours ${tag()}`;
+  await signIn(page);
+  await uploadNote(page, { title, body: `The ${word} kiln fires on Mondays.` });
+  await uploadNote(page, {
+    title: other,
+    body: `The ${word} kiln fires on Fridays, says a rumour.`,
+  });
+  await page.goto("/knowledge");
+  await page.getByRole("list", { name: "Documents" }).getByRole("link", { name: title }).click();
+  await page.getByRole("button", { name: "Ask about this" }).click();
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("Answers only from")).toBeVisible();
+  await expect(page.getByRole("heading", { name: `Ask about ${title}` })).toBeVisible();
+  await expectAccessible(page);
+
+  await page.getByLabel("Message", { exact: true }).fill(`When does the ${word} kiln fire?`);
+  await page.getByRole("button", { name: "Send" }).click();
+  const messages = page.getByRole("list", { name: "Messages" });
+  await expect(messages).toContainText("fires on Mondays");
+  const sources = messages.getByRole("list", { name: "Sources" });
+  await expect(sources.getByRole("link", { name: new RegExp(title) })).toBeVisible();
+  await expect(sources.getByRole("link", { name: new RegExp(other) })).toHaveCount(0);
+});

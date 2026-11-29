@@ -219,3 +219,10 @@ citations with the message keeps history stable even if the search would rank di
 new version or is deleted, the chip opens the document without a marked passage (or its not-found
 state). Searching on every message costs one embedding call per message; the filler filter skips small
 talk.
+
+**Addendum (same day): "Ask about this".** A conversation can be scoped to one document
+(`conversations.document_id`, migration 0011, cleared when the document is deleted). Its answers search
+only that document; the chat shows "Answers only from" with the document's chip. The create endpoint
+checks the document under the owner's row-level security first, because the foreign key alone would
+accept another owner's document id. Other modules reach the knowledge module only through its new
+`service.ts`.

@@ -44,14 +44,16 @@ function topicQuery(message: string): string {
 /** Passages that may answer the message, labelled S1, S2, …; empty when the knowledge base has none. */
 export async function knowledgeSources(
   tx: Tx,
-  input: { message: string; embeddings: EmbeddingProvider },
+  input: { message: string; embeddings: EmbeddingProvider; documentId?: string | null },
 ): Promise<KnowledgeSource[]> {
-  const { message, embeddings } = input;
+  const { message, embeddings, documentId = null } = input;
   const query = topicQuery(message);
   if (query === "") {
     return [];
   }
-  const hits = await searchPassages(tx, { query, embeddings, limit: MAX_PASSAGES });
+  // "Ask about this" chats search only their document.
+  const filter = documentId === null ? {} : { documentId };
+  const hits = await searchPassages(tx, { query, embeddings, filter, limit: MAX_PASSAGES });
   return hits.map(({ chunkId, documentId, title, page, content }, index) => ({
     label: `S${index + 1}`,
     chunkId,

@@ -1,10 +1,10 @@
 /**
- * Document view header (design 04, section 12): back link, title and actions: Summarize, Details,
- * Re-index,
- * Download original and Delete. The download is a plain link to the authorized original route.
+ * Document view header (design 04, section 12): back link, title and actions: Summarize, Ask about
+ * this, Details, Re-index, Download original and Delete. The download is a plain link to the authorized original route.
  */
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { useAskAbout } from "./use-ask-about";
 
 type HeaderProps = {
   id: string;
@@ -23,6 +23,7 @@ const LINK_BUTTON =
 export function DocumentHeader(props: HeaderProps) {
   const { id, title, isReindexing, isSummarizing, onSummarize, onDetails, onReindex, onDelete } =
     props;
+  const { ask, isStarting } = useAskAbout(id);
   return (
     <header className="flex flex-col gap-3">
       <Link href="/knowledge" className="text-sm text-accent hover:underline">
@@ -32,6 +33,16 @@ export function DocumentHeader(props: HeaderProps) {
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="secondary" loading={isSummarizing} onClick={onSummarize}>
           Summarize
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          loading={isStarting}
+          onClick={() => {
+            void ask();
+          }}
+        >
+          Ask about this
         </Button>
         <Button size="sm" variant="secondary" onClick={onDetails}>
           Details

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ProviderError } from "@/server/platform/errors";
 import type { RouteOutcome } from "@/server/platform/llm/router";
 import type { Citation } from "@/contracts/chat";
-import type { KnowledgeSource } from "@/server/modules/knowledge/citations";
+import type { KnowledgeSource } from "@/server/modules/knowledge/service";
 import { replyEvents, toEventStream, type ChatEvent, type ReplyPorts } from "./reply";
 
 const ok = (text: string): RouteOutcome => ({

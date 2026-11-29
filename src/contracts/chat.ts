@@ -35,6 +35,8 @@ export const conversationDetailSchema = z.object({
   id: z.uuid(),
   title: z.string(),
   isArchived: z.boolean(),
+  /** Set for "Ask about this": answers search only this document. */
+  document: z.object({ id: z.uuid(), title: z.string() }).nullable(),
   messages: z.array(messageSchema),
 });
 
@@ -43,6 +45,7 @@ export const MAX_TITLE_LENGTH = 120;
 
 export const createConversationBodySchema = z.object({
   title: z.string().trim().max(MAX_TITLE_LENGTH).optional(),
+  documentId: z.uuid().optional(),
 });
 
 export const updateConversationBodySchema = z

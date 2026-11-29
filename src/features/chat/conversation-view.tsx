@@ -5,11 +5,40 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { EmptyState, Skeleton } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
+import type { ConversationDetail } from "@/contracts/chat";
 import { deleteConversation, patchConversation } from "./api";
 import { Composer } from "./composer";
+import { SourceChip } from "@/components/ui/source-chip";
 import { ConversationHeader } from "./conversation-header";
 import { MessageStream } from "./message-stream";
 import { useConversation } from "./use-conversation";
+
+type Scope = ConversationDetail["document"];
+
+/** "Ask about this" chats name the one document their answers come from. */
+function ScopeLine({ scope }: { scope: Scope }) {
+  if (scope === null) {
+    return null;
+  }
+  const { id, title } = scope;
+  return (
+    <p className="-mt-2 flex min-w-0 flex-wrap items-center gap-x-2 text-sm text-muted">
+      Answers only from
+      <SourceChip kind="document" title={title} href={`/knowledge/${id}`} />
+    </p>
+  );
+}
+
+function EmptyChat({ scope }: { scope: Scope }) {
+  return scope === null ? (
+    <EmptyState title="What can I help with?" description="Ask a question or describe a task." />
+  ) : (
+    <EmptyState
+      title={`Ask about ${scope.title}`}
+      description="Answers come from this document, with citations."
+    />
+  );
+}
 
 function useBottomScroll(dependency: unknown) {
   const endRef = useRef<HTMLDivElement>(null);
@@ -48,7 +77,7 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
 
   if (kind === "loading") return <Skeleton className="h-24 w-full" />;
   if (kind === "missing") return <Missing />;
-  const { title, isArchived, messages } = load.detail;
+  const { title, isArchived, messages, document: scope } = load.detail;
 
   const fail = (message: string) => {
     toast({ tone: "danger", title: message });
@@ -87,12 +116,10 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
         onToggleArchive={() => void onToggleArchive()}
         onDelete={() => void onDelete()}
       />
+      <ScopeLine scope={scope} />
       <div className="flex-1">
         {messages.length === 0 && phase.kind === "idle" ? (
-          <EmptyState
-            title="What can I help with?"
-            description="Ask a question or describe a task."
-          />
+          <EmptyChat scope={scope} />
         ) : (
           <MessageStream
             messages={messages}

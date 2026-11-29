@@ -4,7 +4,12 @@
  * updateConversationResponse, deleteConversationResponse.
  */
 import { z } from "zod";
-import { createConversationBodySchema, updateConversationBodySchema } from "@/contracts/chat";
+import {
+  createConversationBodySchema,
+  updateConversationBodySchema,
+  type ConversationDetail,
+} from "@/contracts/chat";
+import { documentLabel } from "@/server/modules/knowledge/service";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -57,8 +62,14 @@ export async function createConversationResponse(input: {
   if (!success) {
     throw errors.invalidInput("The request is not valid.");
   }
-  const { title } = data;
-  const id = await withOwner(getDb(), userId, (tx) => createConversation(tx, { userId, title }));
+  const { title, documentId } = data;
+  const id = await withOwner(getDb(), userId, async (tx) => {
+    // The foreign key alone would accept another owner's document; row-level security here does not.
+    if (documentId !== undefined && (await documentLabel(tx, documentId)) === undefined) {
+      throw errors.notFound();
+    }
+    return await createConversation(tx, { userId, title, documentId });
+  });
   return Response.json({ id }, { status: 201 });
 }
 
@@ -67,7 +78,11 @@ export async function getConversationResponse(input: {
   id: string;
 }): Promise<Response> {
   const { userId, id } = input;
-  const detail = await withOwner(getDb(), userId, (tx) => getConversation(tx, validId(id)));
+  const detail = await withOwner(getDb(), userId, async (tx) => {
+    const { documentId, ...record } = await getConversation(tx, validId(id));
+    const document = documentId === null ? undefined : await documentLabel(tx, documentId);
+    return { ...record, document: document ?? null } satisfies ConversationDetail;
+  });
   return Response.json(detail);
 }
 

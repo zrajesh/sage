@@ -9,7 +9,7 @@ import { validId } from "@/server/modules/conversations/endpoints";
 import { recordRunSummary } from "@/server/modules/usage/service";
 import { extractInBackground } from "@/server/modules/memory/pipeline";
 import { retrievedContext } from "@/server/modules/memory/service";
-import { knowledgeSources, type KnowledgeSource } from "@/server/modules/knowledge/citations";
+import { knowledgeSources, type KnowledgeSource } from "@/server/modules/knowledge/service";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -40,16 +40,19 @@ function portsFor(input: { userId: string; conversationId: string }): {
   const { embeddings } = createProviders(getConfig());
   let isStopped = false;
   let ownerText = "";
-  const findSources = async (message: string): Promise<KnowledgeSource[]> =>
+  const findSources = async (
+    message: string,
+    documentId: string | null,
+  ): Promise<KnowledgeSource[]> =>
     // Its own transaction, so a failed search cannot abort the one that stored the message.
-    await withOwner(db, userId, (tx) => knowledgeSources(tx, { message, embeddings })).catch(
-      (error: unknown) => {
-        log("error", "chat.knowledge_failed", {
-          causeName: error instanceof Error ? error.name : typeof error,
-        });
-        return [];
-      },
-    );
+    await withOwner(db, userId, (tx) =>
+      knowledgeSources(tx, { message, embeddings, documentId }),
+    ).catch((error: unknown) => {
+      log("error", "chat.knowledge_failed", {
+        causeName: error instanceof Error ? error.name : typeof error,
+      });
+      return [];
+    });
   const ports: ReplyPorts = {
     model: getChatModel(),
     prepare: async (content, editMessageId) => {
@@ -61,18 +64,16 @@ function portsFor(input: { userId: string; conversationId: string }): {
           content === undefined
             ? undefined
             : await appendMessage(tx, { userId, conversationId, role: "user", content });
-        const { messages } = await getConversation(tx, conversationId);
+        const { messages, documentId } = await getConversation(tx, conversationId);
         const history: ChatMessage[] = messages
           .slice(-HISTORY_LIMIT)
           .map(({ role, content: text }) => ({ role, content: text }));
         ownerText = history.findLast(({ role }) => role === "user")?.content ?? "";
-        return {
-          id,
-          history,
-          memory: await retrievedContext(tx, { userId, query: ownerText, embeddings }),
-        };
+        const memory = await retrievedContext(tx, { userId, query: ownerText, embeddings });
+        return { id, history, memory, documentId };
       });
-      return { ...prepared, sources: await findSources(ownerText) };
+      const { documentId, ...rest } = prepared;
+      return { ...rest, sources: await findSources(ownerText, documentId) };
     },
     saveReply: async (content, citations) => {
       const id = await withOwner(db, userId, (tx) =>

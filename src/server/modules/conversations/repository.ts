@@ -34,10 +34,14 @@ export type ListQuery = {
 const PREVIEW = `coalesce((select left(m.content, 140) from conversation_messages m
   where m.conversation_id = c.id order by m.created_at desc, m.id desc limit 1), '')`;
 
-export async function insertConversation(tx: Tx, input: { userId: string; title: string }) {
-  const { userId, title } = input;
+export async function insertConversation(
+  tx: Tx,
+  input: { userId: string; title: string; documentId: string | null },
+) {
+  const { userId, title, documentId } = input;
   const id = uuidv7();
-  await tx`insert into conversations (id, user_id, title) values (${id}, ${userId}, ${title})`;
+  await tx`insert into conversations (id, user_id, title, document_id)
+    values (${id}, ${userId}, ${title}, ${documentId})`;
   return id;
 }
 
@@ -65,8 +69,8 @@ export async function listConversations(tx: Tx, query: ListQuery): Promise<Conve
 }
 
 export async function findConversation(tx: Tx, id: string) {
-  const rows = await tx<Omit<ConversationRow, "preview">[]>`
-    select id, title, archived_at, updated_at from conversations where id = ${id}`;
+  const rows = await tx<(Omit<ConversationRow, "preview"> & { document_id: string | null })[]>`
+    select id, title, archived_at, updated_at, document_id from conversations where id = ${id}`;
   return rows[0];
 }
 

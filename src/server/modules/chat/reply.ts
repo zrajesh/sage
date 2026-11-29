@@ -12,7 +12,7 @@ import {
   knowledgeContext,
   resolveCitations,
   type KnowledgeSource,
-} from "@/server/modules/knowledge/citations";
+} from "@/server/modules/knowledge/service";
 import { log } from "@/server/platform/http/logger";
 import type { ChatMessage } from "@/server/platform/llm/types";
 import type { ChatModel } from "./runtime";

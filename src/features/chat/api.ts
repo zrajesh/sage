@@ -36,11 +36,12 @@ export async function fetchConversation(id: string): Promise<ConversationDetail 
   return success ? data : undefined;
 }
 
-export async function createConversation(): Promise<string | undefined> {
+/** Starts a chat; with a document id the chat answers from that document only ("Ask about this"). */
+export async function createConversation(documentId?: string): Promise<string | undefined> {
   const response = await apiFetch("/api/v1/conversations", {
     method: "POST",
     headers: JSON_HEADERS,
-    body: "{}",
+    body: JSON.stringify(documentId === undefined ? {} : { documentId }),
   }).catch(() => undefined);
   if (response?.ok !== true) {
     return undefined;

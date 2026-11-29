@@ -2,6 +2,8 @@
  * Conversations service (CHAT: history, search, rename, archive, delete). Public:
  * createConversation, listConversationPage, getConversation, updateConversation,
  * removeConversation, removeFromMessage, appendMessage. Functions take a transaction from withOwner().
+ * A conversation may be scoped to one knowledge document; this module stores only its id, and the
+ * endpoints ask the knowledge module for its title.
  */
 import {
   citationSchema,
@@ -26,11 +28,20 @@ const TITLE_FROM_MESSAGE = 60;
 
 export async function createConversation(
   tx: Tx,
-  input: { userId: string; title: string | undefined },
+  input: { userId: string; title: string | undefined; documentId?: string | undefined },
 ): Promise<string> {
-  const { userId, title } = input;
-  return await repository.insertConversation(tx, { userId, title: title ?? "" });
+  const { userId, title, documentId } = input;
+  return await repository.insertConversation(tx, {
+    userId,
+    title: title ?? "",
+    documentId: documentId ?? null,
+  });
 }
+
+/** A conversation as stored: the detail without the document's title. */
+export type ConversationRecord = Omit<ConversationDetail, "document"> & {
+  documentId: string | null;
+};
 
 export async function listConversationPage(
   tx: Tx,
@@ -80,17 +91,18 @@ function toView(row: repository.MessageRow): ChatMessageView {
   };
 }
 
-export async function getConversation(tx: Tx, id: string): Promise<ConversationDetail> {
+export async function getConversation(tx: Tx, id: string): Promise<ConversationRecord> {
   const conversation = await repository.findConversation(tx, id);
   if (conversation === undefined) {
     throw errors.notFound();
   }
   const messages = await repository.listMessages(tx, id);
-  const { title, archived_at } = conversation;
+  const { title, archived_at, document_id } = conversation;
   return {
     id,
     title: title === "" ? DEFAULT_TITLE : title,
     isArchived: archived_at !== null,
+    documentId: document_id,
     messages: messages.map(toView),
   };
 }
