@@ -56,7 +56,7 @@
 | Backup and recovery                        | Reliability document, section 7 |
 | Secure credential management               | Security document, section 5    |
 
-Also required: AUT, NTF, PRO, RSH, ENG, MCP, ADV, HOME, ACC-5, ACC-6, CHAT-9.
+Also required: AUT, NTF, PRO, RSH, SHOP, MSG, ACT, ENG, MCP, ADV, HOME, ACC-5, ACC-6, CHAT-9.
 
 ## 4. Final report contents
 

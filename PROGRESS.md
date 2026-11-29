@@ -68,6 +68,7 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   - Backend done (real Postgres, 4 integration tests): step and usage record in one transaction, cursor-paged run steps, usage totals, owner isolation, duplicate-sequence guard. Activity list done (live, simulated model; desktop and mobile, axe clean, 1 integration, 2 e2e): every chat reply is recorded as a run with its model step and tokens, /activity lists runs by day with All and Errors tabs and paging. Remaining: run detail, other tabs (need workflows, tools, approvals), persisting loop checkpoints (with chat, 1.10)
 - [x] 1.13 Evaluation runner with recorded responses; first cases
   - Evidence (mocks): `pnpm eval` runs 11 recorded cases (basic, permission, approval, injection) through the real router, executor and loop; 100% overall and per category (thresholds 85% overall, 100% permission, approval, injection); runs in unit tests and CI
+- [ ] 1.15 Acting rule ACT-1 to ACT-5 (docs/prd/03): enforced in code with tests, including hostile "reply to this" and "buy this" content
 - [ ] 1.14 Phase 1 audits (frontend-axiom, backend-axiom) and fixes
 
 ## Phase 2: Memory and knowledge
@@ -99,6 +100,7 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 - [ ] 4.3 Automations: editor, test run, activate, pause, history, auto-pause
 - [ ] 4.4 Notifications: inbox, push, email, priorities, dedupe, cooldown, quiet hours, rules
 - [ ] 4.5 Installable app: manifest, service worker (shell only), share target, offline capture
+- [ ] 4.5a Shared messages and WhatsApp chat export import (MSG-1 to MSG-4); copy-only replies
 - [ ] 4.6 Interruption and quota-waiting tests
 - [ ] 4.7 Phase 4 audits and fixes
 
@@ -117,7 +119,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 - [ ] 6.1 Research agent workflow with citations, monitoring, quota estimate
 - [ ] 6.2 Engineering agent: repository analysis, reviews, PR summaries, impact
 - [ ] 6.3 Daily briefing and weekly review
-- [ ] 6.4 Phase 6 audits and fixes
+- [ ] 6.4 Shopping research (SHOP-1 to SHOP-8): criteria, search, extraction, review analysis, cited comparison, price watch; no checkout path
+- [ ] 6.5 Phase 6 audits and fixes
 
 ## Phase 7: Proactive
 
@@ -144,6 +147,14 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 - [ ] 9.7 Data export and deletion verified
 - [ ] 9.8 Final audits (both) over the whole code base, all findings fixed
 - [ ] 9.9 Final report: each requirement marked live, mocks, deploy or failed; deployment guide; then Status DONE
+
+## Change requests from the owner
+
+- **CR-1 (2026-11-29):** added shopping research (SHOP, task 6.4), messages shared from other apps and
+  WhatsApp chat export (MSG, task 4.5a), and the explicit acting rule (ACT, task 1.15) to
+  docs/prd/03-agents-integrations.md, with screens in docs/design/04-screens.md sections 13a and 13b.
+  A Mac helper and WhatsApp automation are out of scope for release 1 (ADR-014). The owner edited these
+  documents without running the formatter: run `pnpm format` on them in the next run.
 
 ## Blockers
 

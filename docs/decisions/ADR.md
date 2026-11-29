@@ -100,3 +100,21 @@ a later change behind the same event format, so the interface does not change.
 
 Row-level security does not apply to superusers. The test role must not be a superuser, and the
 extension is created once by an administrator. Tests that check isolation fail loudly otherwise.
+
+## ADR-014: Mac helper deferred to release 2 (Accepted 2026-11-29)
+
+**Context.** The owner wants Sage to open and read apps on their computer, including WhatsApp Desktop.
+A cloud web app cannot reach the owner's devices; this needs a native helper app on the Mac.
+
+**Decision.** Not in release 1. Planned for release 2 as a signed Swift menu-bar app: outbound-only
+paired connection, fixed command list, per-app allowlist set on the Mac, read through the macOS
+accessibility interface, two-key approval (Sage and a local dialog) for any typing or clicking, and a
+"paste the draft, the owner presses Send" rule for messages.
+
+**Why.** It is a second app that cannot be tested in the cloud build, it adds weeks on a limited usage
+plan, and it is the largest security step in the product. The approval, taint and permission systems
+it depends on are built in release 1, so adding it later is clean.
+
+**Rejected.** Unofficial WhatsApp clients that emulate WhatsApp Web: against WhatsApp's terms, risk a
+ban of the owner's number, and would put private chats on a cloud service.
+

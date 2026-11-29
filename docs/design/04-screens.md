@@ -213,6 +213,24 @@ publication dates.
 
 ---
 
+## 13a. Shopping research (inside Chat and Knowledge)
+
+**Start:** from chat ("Compare…" chip) or command palette "Research a purchase". Form: what you want,
+budget (INR default), must-haves (chips), stores to include. Shows the search-credit estimate.
+`secondary` "Cancel", `primary` "Start research".
+**Report:** summary recommendation card at top (product, price, why, source chips); comparison table
+(desktop) or swipeable product cards (mobile) with price, rating, review count, key specs, pros and cons;
+"Review warnings" badges; every value links to its source with the time checked.
+Actions: `secondary sm` "Watch price", `ghost sm` "Open product page" (opens the store in a new tab;
+Sage never buys), `secondary sm` "Save to knowledge".
+
+## 13b. Shared and imported messages
+
+Share target opens Quick capture with the shared text as "Message from another app". Actions:
+`secondary` "Summarize", `secondary` "Draft a reply", `primary` "Save". A drafted reply shows
+`primary` "Copy reply" and the note "Sage can't send this for you. Paste it in the app and send it
+yourself." Chat export import lives in Knowledge → Upload, labelled "Sensitive".
+
 ## 13. Research (inside Chat and Knowledge)
 
 **Start dialog** (from command palette or chat "Research…" chip): topic, depth (Quick / Standard /

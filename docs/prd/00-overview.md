@@ -35,6 +35,9 @@ installs on a phone.
 - Voice input and output.
 - Autonomous spending, deployments to production, or unrestricted computer control.
 - A self-improving agent that changes its own prompts or permissions.
+- Controlling or reading apps on the owner's computer or phone. A Mac helper app for this is planned
+  for release 2 (ADR-014).
+- Automating WhatsApp or any messaging service the owner has not connected through an official API.
 
 ## 6. Core principles
 
