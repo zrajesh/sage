@@ -4,7 +4,7 @@
  * including tool calls, streaming and injected failures (rate limits, timeouts, bad output).
  * Public: createSimulatedModel(options). Behaviour is chosen by a script of steps consumed in
  * order; when the script is empty it replies with a fixed echo of the last user message, and when
- * the system prompt holds labelled passages (<passage id="S1" …>) it quotes the first one and cites
+ * a message holds labelled passages (<passage id="S1" …>) it quotes the first one and cites
  * its label, like a real model answering from documents.
  */
 import { ProviderError, ProviderTimeoutError, RateLimitError } from "../errors";
@@ -42,8 +42,8 @@ const PASSAGE = /<passage id="(S\d{1,2})"[^>]*>\n([\s\S]*?)\n<\/passage>/;
 
 function echoReply(request: ModelRequest): string {
   const echo = `Simulated reply to: ${lastUserText(request)}`;
-  const system = request.messages.find(({ role }) => role === "system")?.content ?? "";
-  const [, label, body = ""] = PASSAGE.exec(system) ?? [];
+  const data = request.messages.find(({ content }) => PASSAGE.test(content))?.content ?? "";
+  const [, label, body = ""] = PASSAGE.exec(data) ?? [];
   // The first line that is not a heading reads like the passage's main statement.
   const lines = body.split("\n").map((line) => line.trim());
   const quote = lines.find((line) => line !== "" && !line.startsWith("#")) ?? lines[0];

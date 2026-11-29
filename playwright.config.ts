@@ -9,6 +9,7 @@ const launchOptions = executablePath ? { executablePath } : {};
 
 export default defineConfig({
   testDir: "tests/e2e",
+  globalSetup: "./tests/helpers/e2e-setup.ts",
   fullyParallel: true,
   retries: 0,
   reporter: [["list"]],

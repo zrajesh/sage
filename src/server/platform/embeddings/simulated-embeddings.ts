@@ -1,6 +1,7 @@
 /**
- * Simulated embeddings: deterministic bag-of-words hashing into a unit vector, so texts that
- * share words are measurably closer. Matches the production dimension (bge-m3: 1024).
+ * Simulated embeddings: deterministic signed bag-of-words hashing (several buckets per word) into
+ * a unit vector, so texts that share words are measurably closer and unrelated words rarely look
+ * alike. Matches the production dimension (bge-m3: 1024).
  * Public: createSimulatedEmbeddings(), cosineSimilarity(a, b).
  */
 import { createHash } from "node:crypto";
@@ -8,16 +9,25 @@ import type { EmbeddingProvider } from "./types";
 
 export const EMBEDDING_DIMENSIONS = 1024;
 
-function bucketOf(word: string): number {
+/** Buckets per word. Spreading a word with random signs keeps a full match at the same score
+ * while a chance collision between two different words counts for only a fraction of it. */
+const BUCKETS_PER_WORD = 4;
+
+/** The signed buckets one word adds to. */
+function featuresOf(word: string): { bucket: number; sign: number }[] {
   const digest = createHash("sha256").update(word).digest();
-  return digest.readUInt32BE(0) % EMBEDDING_DIMENSIONS;
+  return Array.from({ length: BUCKETS_PER_WORD }, (_, index) => {
+    const value = digest.readUInt32BE(index * 4);
+    return { bucket: (value >>> 1) % EMBEDDING_DIMENSIONS, sign: value % 2 === 0 ? 1 : -1 };
+  });
 }
 
 function embedOne(text: string): number[] {
   const vector = new Array<number>(EMBEDDING_DIMENSIONS).fill(0);
   for (const word of text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []) {
-    const bucket = bucketOf(word);
-    vector[bucket] = (vector[bucket] ?? 0) + 1;
+    for (const { bucket, sign } of featuresOf(word)) {
+      vector[bucket] = (vector[bucket] ?? 0) + sign;
+    }
   }
   const norm = Math.sqrt(vector.reduce((sum, value) => sum + value * value, 0));
   return norm === 0 ? vector : vector.map((value) => value / norm);

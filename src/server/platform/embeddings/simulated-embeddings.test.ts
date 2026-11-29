@@ -29,6 +29,13 @@ describe("simulated embeddings", () => {
     expect(cosineSimilarity(query, related)).toBeGreaterThan(cosineSimilarity(query, unrelated));
   });
 
+  it("keeps a word that is absent from short texts below the search floor", async () => {
+    const texts = Array.from({ length: 300 }, (_, index) => `The kiln ${index} fires on Mondays.`);
+    const [query = [], ...others] = await provider.embed(["quasar17959808155"].concat(texts));
+    const best = Math.max(...others.map((other) => cosineSimilarity(query, other)));
+    expect(best).toBeLessThan(0.25);
+  });
+
   it("returns a zero vector for text with no words", async () => {
     const [vector = []] = await provider.embed(["!!!"]);
     expect(vector.every((value) => value === 0)).toBe(true);

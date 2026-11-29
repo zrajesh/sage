@@ -9,6 +9,7 @@
 import { z } from "zod";
 import { MAX_MEMORY_LENGTH, MEMORY_TYPE_VALUES } from "@/contracts/memory";
 import type { Tx } from "@/server/platform/db/tx";
+import { neutralizeTags } from "@/server/platform/llm/delimit";
 import type { ChatModel } from "@/server/modules/chat/runtime";
 import { proposeMemory, type ProposalOutcome, type Trust } from "./lifecycle";
 import * as repository from "./repository";
@@ -84,7 +85,7 @@ const SYSTEM_PROMPT = [
 ].join("\n");
 
 function sourceBlock(text: string): string {
-  return `<source>\n${text.slice(0, MAX_SOURCE_CHARS).replaceAll("<", "&lt;")}\n</source>`;
+  return `<source>\n${neutralizeTags(text.slice(0, MAX_SOURCE_CHARS), ["source"])}\n</source>`;
 }
 
 export type ExtractionInput = {

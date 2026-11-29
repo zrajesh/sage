@@ -226,3 +226,27 @@ only that document; the chat shows "Answers only from" with the document's chip.
 checks the document under the owner's row-level security first, because the foreign key alone would
 accept another owner's document id. Other modules reach the knowledge module only through its new
 `service.ts`.
+
+## ADR-021: Untrusted passages travel as a data message; only delimiter tags are neutralized (Accepted 2026-11-29)
+
+**Context.** The hostile-content suite (task 2.8) showed two gaps. Chat put document passages inside the
+system prompt, against security rule 4 ("never in system instructions"). And escaping every `<` (and
+turning `"` into `'`) in untrusted text leaked into replies: a model quoting a passage showed the owner
+`&lt;img …` instead of the words in the document.
+
+**Decision.** The system prompt holds only instructions, the owner's memory and the rules about
+passages; the passages go in their own `user` message wrapped in `<knowledge>`, placed just before the
+owner's latest message (`modelMessages` in chat). Untrusted text placed between tags goes through
+`neutralizeTags` (platform/llm/delimit.ts), which disarms only opening or closing tags with the
+delimiter's own names plus role-like tags (`system`, `instructions`), in any case, with spaces or
+zero-width characters; all other text stays as written. Attribute values (titles) use `attributeValue`.
+Summaries, memory extraction and the memory context use the same helpers. The reply is rendered by the
+typed Markdown renderer, so markup in a quote shows as text.
+
+**Why.** Separation is a control outside the model; exact quotes keep answers readable and citations
+checkable.
+
+**Consequence.** A real model sees raw `<img …>` text in passages; it is harmless because nothing renders
+HTML and no chat, summary or extraction call has tools. End-to-end runs now start from an empty test
+database (global setup), and the simulated embeddings use signed hashing over four buckets per word, so
+chance collisions between unrelated words stay below the 0.25 similarity floor as the test data grows.

@@ -99,7 +99,7 @@ describe("simulated model with document passages", () => {
       ...request,
       messages: [
         {
-          role: "system",
+          role: "user",
           content:
             '<knowledge>\n<passage id="S1" document="Notes">\n## Basil\n\nBasil likes sun.\nmore\n</passage>',
         },

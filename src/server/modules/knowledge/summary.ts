@@ -1,13 +1,14 @@
 /**
  * Document summaries (KB-7). Responsibility: ask the model for a short summary of one document.
  * Public: summarizeDocument, summaryPrompt.
- * The document text is untrusted data: it is delimited, its angle brackets are escaped so it cannot
+ * The document text is untrusted data: it is delimited, its delimiter tags are neutralized so it cannot
  * close the delimiter, the call has no tools, and the reply is only shown, never acted on.
  */
 import type { SummaryResponse } from "@/contracts/knowledge";
 import type { ChatModel } from "@/server/modules/chat/runtime";
 import type { ChatMessage } from "@/server/platform/llm/types";
 import { withOwner } from "@/server/platform/db/with-owner";
+import { attributeValue, neutralizeTags } from "@/server/platform/llm/delimit";
 import { errors } from "@/server/platform/http/api-error";
 import type { Owner } from "./ingest";
 import { loadDocumentText } from "./reading";
@@ -24,12 +25,12 @@ const SYSTEM_PROMPT = [
 
 export function summaryPrompt(input: { title: string; text: string }): ChatMessage[] {
   const { title, text } = input;
-  const source = text.slice(0, MAX_SOURCE_CHARS).replaceAll("<", "&lt;");
+  const source = neutralizeTags(text.slice(0, MAX_SOURCE_CHARS), ["document"]);
   return [
     { role: "system", content: SYSTEM_PROMPT },
     {
       role: "user",
-      content: `<document title="${title.replaceAll('"', "'").replaceAll("<", "&lt;")}">\n${source}\n</document>`,
+      content: `<document title="${attributeValue(title)}">\n${source}\n</document>`,
     },
   ];
 }

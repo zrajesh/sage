@@ -3,13 +3,15 @@
  * the conversation history, and stream it as server-sent events. Failures become events, never a
  * dropped connection, and the owner's message is always kept. A stopped reply keeps its partial text.
  * Knowledge passages found for the message are supplied as labelled data; the reply's citations are
- * checked against them before anything is streamed or saved (KB-6).
- * Public: replyEvents(input) yields ChatEvent values; toEventStream(events, onCancel).
+ * checked against them before anything is streamed or saved (KB-6). The passages never enter the
+ * system prompt and the call offers no tools.
+ * Public: replyEvents(input) yields ChatEvent values; modelMessages; toEventStream(events, onCancel).
  */
 import type { Citation } from "@/contracts/chat";
 import {
   citationsIn,
-  knowledgeContext,
+  knowledgeData,
+  knowledgeRules,
   resolveCitations,
   type KnowledgeSource,
 } from "@/server/modules/knowledge/service";
@@ -86,10 +88,30 @@ async function* streamText(
   yield { type: "done", id: replyId, citations };
 }
 
-function systemPrompt(memory: string, sources: readonly KnowledgeSource[]): string {
-  return [SYSTEM_PROMPT, memory, knowledgeContext(sources)]
+/**
+ * The messages for the model. Instructions (and the owner's own memory) form the system prompt;
+ * document passages are untrusted, so they go in their own data message just before the owner's
+ * latest message and never into the system prompt (security rule: separation).
+ */
+export function modelMessages(input: {
+  memory: string;
+  sources: readonly KnowledgeSource[];
+  history: readonly ChatMessage[];
+}): ChatMessage[] {
+  const { memory, sources, history } = input;
+  const system = [SYSTEM_PROMPT, memory, knowledgeRules(sources)]
     .filter((part) => part !== "")
     .join("\n\n");
+  const data = knowledgeData(sources);
+  const lastOwner = history.findLastIndex(({ role }) => role === "user");
+  const at = lastOwner < 0 ? history.length : lastOwner;
+  const passages: ChatMessage[] = data === "" ? [] : [{ role: "user", content: data }];
+  return [
+    { role: "system", content: system },
+    ...history.slice(0, at),
+    ...passages,
+    ...history.slice(at),
+  ];
 }
 
 export async function* replyEvents(
@@ -101,10 +123,7 @@ export async function* replyEvents(
   if (id !== undefined) {
     yield { type: "user", id };
   }
-  const messages: ChatMessage[] = [
-    { role: "system", content: systemPrompt(memory, sources) },
-    ...history,
-  ];
+  const messages = modelMessages({ memory, sources, history });
   const started = Date.now();
   const outcome = await ports.model.generate(
     { tier: "standard", dataClass: "personal", messages, maxOutputTokens: 1500 },
