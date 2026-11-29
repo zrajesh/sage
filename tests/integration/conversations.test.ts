@@ -1,3 +1,4 @@
+import { z } from "zod";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -117,6 +118,56 @@ describe("conversations", () => {
     const { items, nextCursor } = first;
     expect(items).toHaveLength(2);
     expect(nextCursor).not.toBeNull();
+  });
+});
+
+const cursorSchema = z.record(z.string(), z.union([z.string(), z.number()]));
+
+describe("conversation paging", () => {
+  it("rejects a malformed cursor with a 400, not a 500", async () => {
+    const bad = [
+      { updatedAt: "not a date", id: "x" },
+      { updatedAt: "2026-01-01T00:00:00Z", id: 5 },
+    ];
+    for (const position of bad) {
+      await expect(
+        as(owner, (tx) =>
+          listConversationPage(tx, {
+            page: { limit: 2, position },
+            isArchived: false,
+            search: undefined,
+          }),
+        ),
+      ).rejects.toMatchObject({ status: 400, code: "invalid_input" });
+    }
+  });
+
+  it("pages without gaps or repeats when many conversations share a millisecond", async () => {
+    const created: string[] = [];
+    for (let index = 0; index < 6; index += 1) {
+      created.push(
+        await as(owner, (tx) => createConversation(tx, { userId: owner, title: `Tie ${index}` })),
+      );
+    }
+    const seen: string[] = [];
+    let position: Record<string, string | number> | undefined;
+    for (let guard = 0; guard < 10; guard += 1) {
+      const page = await as(owner, (tx) =>
+        listConversationPage(tx, {
+          page: { limit: 2, position },
+          isArchived: false,
+          search: "Tie ",
+        }),
+      );
+      const { items, nextCursor } = page;
+      seen.push(...items.map((item) => item.id));
+      if (nextCursor === null) {
+        break;
+      }
+      position = cursorSchema.parse(JSON.parse(Buffer.from(nextCursor, "base64url").toString()));
+    }
+    expect(new Set(seen).size).toBe(seen.length);
+    expect([...seen].sort()).toEqual([...created].sort());
   });
 });
 

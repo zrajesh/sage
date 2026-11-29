@@ -29,6 +29,31 @@ function decodeCursor(cursor: string): CursorPosition {
   }
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function badCursor(): never {
+  throw errors.invalidInput("The cursor is not valid.", { fields: ["cursor"] });
+}
+
+/** Reads a timestamp field of a cursor; a missing field is allowed, a malformed one is a 400. */
+export function cursorTimestamp(value: string | number | undefined): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "string" || Number.isNaN(Date.parse(value))) {
+    return badCursor();
+  }
+  return new Date(value).toISOString();
+}
+
+/** Reads an id field of a cursor; a missing field is allowed, a malformed one is a 400. */
+export function cursorUuid(value: string | number | undefined): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  return typeof value === "string" && UUID.test(value) ? value : badCursor();
+}
+
 function parseLimit(raw: string | null): number {
   if (raw === null) {
     return DEFAULT_LIMIT;

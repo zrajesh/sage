@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { ProviderTimeoutError, RateLimitError } from "../errors";
 import { ApiError, errors, toApiError } from "./api-error";
@@ -143,5 +143,25 @@ describe("route wrapper", () => {
       throw new Error("secret detail");
     });
     expect(JSON.stringify(await response.json())).not.toContain("secret detail");
+  });
+});
+
+describe("unexpected failures", () => {
+  it("logs the error class and code but never the message", async () => {
+    const lines: string[] = [];
+    const spy = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+      lines.push(String(chunk));
+      return true;
+    });
+    const failure = Object.assign(new Error("secret value 123"), { code: "23505" });
+    const response = await call(() => {
+      throw failure;
+    });
+    spy.mockRestore();
+    expect(response.status).toBe(500);
+    const logged = lines.join("");
+    expect(logged).toContain('"causeName":"Error"');
+    expect(logged).toContain('"causeCode":"23505"');
+    expect(logged).not.toContain("secret value");
   });
 });

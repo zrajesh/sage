@@ -55,8 +55,8 @@ export async function listConversations(tx: Tx, query: ListQuery): Promise<Conve
         or exists (select 1 from conversation_messages m
           where m.conversation_id = c.id and m.content ilike ${pattern}))
       and (${updatedAt}::timestamptz is null
-        or (c.updated_at, c.id) < (${updatedAt}::timestamptz, ${beforeId}::uuid))
-    order by c.updated_at desc, c.id desc
+        or (date_trunc('milliseconds', c.updated_at), c.id) < (${updatedAt}::timestamptz, ${beforeId}::uuid))
+    order by date_trunc('milliseconds', c.updated_at) desc, c.id desc
     limit ${limit + 1}`;
 }
 

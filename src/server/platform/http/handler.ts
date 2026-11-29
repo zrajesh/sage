@@ -3,7 +3,7 @@
  * so handlers only parse, call one service and return data.
  * Public: route(handler). Adds `x-request-id` to every response and `Retry-After` on 429.
  */
-import { errorBody, toApiError } from "./api-error";
+import { ApiError, errorBody, toApiError } from "./api-error";
 import { log } from "./logger";
 import { requestIdFor } from "./request-id";
 
@@ -12,6 +12,19 @@ export type RouteHandler = (
   request: Request,
   context: RouteContext,
 ) => Promise<Response> | Response;
+
+/** Safe description of an unexpected failure: class name and error code, never the message. */
+function causeOf(error: unknown): Record<string, unknown> {
+  if (error instanceof ApiError) {
+    return {};
+  }
+  if (error instanceof Error) {
+    const { name } = error;
+    const code: unknown = Reflect.get(error, "code");
+    return { causeName: name, causeCode: typeof code === "string" ? code : undefined };
+  }
+  return { causeName: typeof error };
+}
 
 export function route(handler: RouteHandler): (request: Request) => Promise<Response> {
   return async (request) => {
@@ -41,6 +54,7 @@ export function route(handler: RouteHandler): (request: Request) => Promise<Resp
         pathname,
         status,
         code,
+        ...causeOf(error),
         ms: Math.round(performance.now() - started),
       });
       const headers = new Headers({ "x-request-id": requestId });

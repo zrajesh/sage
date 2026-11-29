@@ -6,7 +6,13 @@
 import type { ChatMessageView, ConversationDetail, ConversationSummary } from "@/contracts/chat";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
-import { pageOf, type Page, type PageRequest } from "@/server/platform/http/pagination";
+import {
+  cursorTimestamp,
+  cursorUuid,
+  pageOf,
+  type Page,
+  type PageRequest,
+} from "@/server/platform/http/pagination";
 import * as repository from "./repository";
 
 const DEFAULT_TITLE = "New chat";
@@ -27,8 +33,12 @@ export async function listConversationPage(
   const { page, isArchived, search } = input;
   const { limit, position } = page;
   const { updatedAt, id } = position ?? {};
+  const cursorAt = cursorTimestamp(updatedAt);
+  const cursorId = cursorUuid(id);
   const before =
-    typeof updatedAt === "string" && typeof id === "string" ? { updatedAt, id } : undefined;
+    cursorAt !== undefined && cursorId !== undefined
+      ? { updatedAt: cursorAt, id: cursorId }
+      : undefined;
   const rows = await repository.listConversations(tx, {
     isArchived,
     search: search === "" ? undefined : search,

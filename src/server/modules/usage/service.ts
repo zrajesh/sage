@@ -6,7 +6,13 @@
  */
 import { uuidv7 } from "@/server/platform/db/ids";
 import type { Tx } from "@/server/platform/db/tx";
-import { pageOf, type CursorPosition, type Page } from "@/server/platform/http/pagination";
+import {
+  cursorTimestamp,
+  cursorUuid,
+  pageOf,
+  type CursorPosition,
+  type Page,
+} from "@/server/platform/http/pagination";
 
 export type ModelStepRecord = {
   userId: string;
@@ -57,7 +63,8 @@ export async function listRunSteps(
   input: { runId: string; limit: number; position: CursorPosition | undefined },
 ): Promise<Page<StepView>> {
   const { runId, limit, position } = input;
-  const after = typeof position?.sequence === "number" ? position.sequence : -1;
+  const { sequence } = position ?? {};
+  const after = typeof sequence === "number" && Number.isSafeInteger(sequence) ? sequence : -1;
   const rows = await tx<StepRow[]>`
     select id, sequence, kind, status, provider, input_tokens, output_tokens from agent_steps
     where run_id = ${runId} and sequence > ${after} order by sequence limit ${limit + 1}`;
@@ -154,16 +161,16 @@ export async function listRuns(
 ): Promise<Page<RunView>> {
   const { limit, position, errorsOnly } = input;
   const { at: cursorAt, id: cursorId } = position ?? {};
-  const at = typeof cursorAt === "string" ? new Date(cursorAt) : new Date("9999-12-31");
-  const lastId = typeof cursorId === "string" ? cursorId : "ffffffff-ffff-ffff-ffff-ffffffffffff";
+  const at = new Date(cursorTimestamp(cursorAt) ?? "9999-12-31T00:00:00.000Z");
+  const lastId = cursorUuid(cursorId) ?? "ffffffff-ffff-ffff-ffff-ffffffffffff";
   const rows = await tx<RunRow[]>`
     select r.id, r.conversation_id, r.status, r.error_code, r.created_at,
       coalesce((select sum(input_tokens) from agent_steps s where s.run_id = r.id), 0)::int as input_tokens,
       coalesce((select sum(output_tokens) from agent_steps s where s.run_id = r.id), 0)::int as output_tokens
     from agent_runs r
-    where (r.created_at, r.id) < (${at}, ${lastId}::uuid)
+    where (date_trunc('milliseconds', r.created_at), r.id) < (${at}, ${lastId}::uuid)
       and (${!errorsOnly} or r.status = 'failed')
-    order by r.created_at desc, r.id desc limit ${limit + 1}`;
+    order by date_trunc('milliseconds', r.created_at) desc, r.id desc limit ${limit + 1}`;
   const views = rows.map(
     ({
       id,
