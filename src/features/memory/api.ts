@@ -1,8 +1,9 @@
 /** Memory API calls from the browser, with validated responses. */
 import { memoryListSchema, type MemoryItem } from "@/contracts/memory";
+import { apiFetch } from "@/features/shell/api-fetch";
 
 export async function fetchMemories(): Promise<MemoryItem[] | undefined> {
-  const response = await fetch("/api/v1/memories", { cache: "no-store" }).catch(() => undefined);
+  const response = await apiFetch("/api/v1/memories", { cache: "no-store" }).catch(() => undefined);
   if (response?.ok !== true) {
     return undefined;
   }
@@ -14,7 +15,7 @@ export async function createMemory(input: {
   content: string;
   memoryType: MemoryItem["memoryType"];
 }): Promise<boolean> {
-  const response = await fetch("/api/v1/memories", {
+  const response = await apiFetch("/api/v1/memories", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
@@ -23,7 +24,7 @@ export async function createMemory(input: {
 }
 
 export async function deleteMemory(id: string): Promise<boolean> {
-  const response = await fetch(`/api/v1/memories/${id}`, { method: "DELETE" }).catch(
+  const response = await apiFetch(`/api/v1/memories/${id}`, { method: "DELETE" }).catch(
     () => undefined,
   );
   return response?.ok === true;

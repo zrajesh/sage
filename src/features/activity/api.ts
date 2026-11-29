@@ -1,5 +1,6 @@
 /** Activity API calls from the browser, with validated responses. */
 import { runPageSchema } from "@/contracts/activity";
+import { apiFetch } from "@/features/shell/api-fetch";
 
 export type RunPage = ReturnType<typeof runPageSchema.parse>;
 
@@ -11,7 +12,7 @@ export async function fetchRuns(input: {
   const params = new URLSearchParams({ limit: "25" });
   if (isErrorsOnly) params.set("filter", "errors");
   if (cursor !== null) params.set("cursor", cursor);
-  const response = await fetch(`/api/v1/activity?${params.toString()}`, {
+  const response = await apiFetch(`/api/v1/activity?${params.toString()}`, {
     cache: "no-store",
   }).catch(() => undefined);
   if (response?.ok !== true) return undefined;

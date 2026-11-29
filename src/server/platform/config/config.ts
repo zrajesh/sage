@@ -59,6 +59,8 @@ export type Config = {
   authSecret: string | undefined;
   encryptionKey: string | undefined;
   allowedGithubId: string | undefined;
+  /** Set only when real GitHub sign-in is configured (client ID and secret both present). */
+  githubClientId: string | undefined;
   /** Test-only sign-in. Always false in production, whatever the variable says. */
   isTestSignInEnabled: boolean;
   providers: Record<ProviderName, ProviderMode>;
@@ -134,6 +136,7 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
   const env = parseEnv(source);
   const { NODE_ENV, APP_URL, DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY } = env;
   const { ALLOWED_GITHUB_ID, ENABLE_TEST_SIGN_IN } = env;
+  const { GITHUB_OAUTH_CLIENT_ID, GITHUB_OAUTH_CLIENT_SECRET } = env;
   const isProduction = NODE_ENV === "production";
   if (isProduction) {
     if (!APP_URL.startsWith("https://")) {
@@ -151,6 +154,7 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
     authSecret: AUTH_SECRET,
     encryptionKey: ENCRYPTION_KEY,
     allowedGithubId: ALLOWED_GITHUB_ID,
+    githubClientId: GITHUB_OAUTH_CLIENT_SECRET === undefined ? undefined : GITHUB_OAUTH_CLIENT_ID,
     isTestSignInEnabled: !isProduction && ENABLE_TEST_SIGN_IN === "true",
     providers: providerModes(env),
   };

@@ -121,3 +121,16 @@ test("sign out ends the session and clears notes kept on this device", async ({
   await page.goto("/chat");
   await expect(page).toHaveURL(/sign-in/);
 });
+
+test("an expired session sends the owner to sign-in on the next request", async ({
+  page,
+  context,
+}) => {
+  await signIn(page);
+  await page.goto("/");
+  await context.clearCookies();
+  await page.keyboard.press("Control+k");
+  await page.getByRole("dialog").getByLabel("Search commands").fill("New chat");
+  await page.keyboard.press("Enter");
+  await page.waitForURL("**/sign-in**");
+});

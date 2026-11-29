@@ -53,6 +53,20 @@ function callbackRequest(
   return new Request(url, { headers });
 }
 
+describe("real GitHub start", () => {
+  it("redirects to GitHub with the client ID and the signed state, and no simulated code", () => {
+    const { location } = beginGithubSignIn(
+      { ...config, githubClientId: "placeholder-client" },
+      now,
+    );
+    const { origin, searchParams } = new URL(location);
+    expect(origin).toBe("https://github.com");
+    expect(searchParams.get("client_id")).toBe("placeholder-client");
+    expect(searchParams.get("state")).not.toBeNull();
+    expect(searchParams.get("code")).toBeNull();
+  });
+});
+
 describe("web sign-in flow", () => {
   it("signs in the allowlisted owner end to end and then signs out", async () => {
     const { location, cookie } = beginGithubSignIn(config, now);

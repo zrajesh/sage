@@ -9,13 +9,16 @@ import { approvalListSchema, type ApprovalItem } from "@/contracts/approvals";
 import { ApprovalCard } from "@/components/ui/approval-card";
 import { Banner, EmptyState, Skeleton } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
+import { apiFetch } from "@/features/shell/api-fetch";
 
 type Decision = "approved" | "rejected";
 type LoadState =
   { kind: "loading" } | { kind: "failed" } | { kind: "ready"; items: ApprovalItem[] };
 
 async function fetchApprovals(): Promise<LoadState> {
-  const response = await fetch("/api/v1/approvals", { cache: "no-store" }).catch(() => undefined);
+  const response = await apiFetch("/api/v1/approvals", { cache: "no-store" }).catch(
+    () => undefined,
+  );
   if (response?.ok !== true) {
     return { kind: "failed" };
   }
@@ -24,7 +27,7 @@ async function fetchApprovals(): Promise<LoadState> {
 }
 
 async function sendDecision(id: string, decision: Decision): Promise<boolean> {
-  const response = await fetch(`/api/v1/approvals/${id}/decision`, {
+  const response = await apiFetch(`/api/v1/approvals/${id}/decision`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ decision }),

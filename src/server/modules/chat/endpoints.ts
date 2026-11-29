@@ -12,6 +12,7 @@ import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
+import { log } from "@/server/platform/http/logger";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import type { ChatMessage } from "@/server/platform/llm/types";
@@ -59,7 +60,11 @@ function portsFor(input: { userId: string; conversationId: string }): {
       // A failure to record must never break the reply the owner is reading.
       await withOwner(db, userId, (tx) =>
         recordRunSummary(tx, { userId, conversationId, ...summary }),
-      ).catch(() => undefined);
+      ).catch((error: unknown) => {
+        log("error", "chat.record_run_failed", {
+          causeName: error instanceof Error ? error.name : typeof error,
+        });
+      });
     },
     isStopped: () => isStopped,
     pause: async () => {

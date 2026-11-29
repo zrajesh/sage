@@ -26,7 +26,7 @@ import {
 type WebConfig = Pick<
   Config,
   "appUrl" | "authSecret" | "allowedGithubId" | "environment" | "isTestSignInEnabled"
->;
+> & { githubClientId?: string | undefined };
 
 const SESSION_COOKIE = "sage_session";
 const STATE_COOKIE = "sage_oauth_state";
@@ -69,6 +69,16 @@ export function beginGithubSignIn(
     maxAgeSeconds: OAUTH_STATE_TTL_MS / 1000,
   });
   const callback = new URL("/api/v1/auth/github/callback", config.appUrl);
+  const { githubClientId } = config;
+  if (githubClientId !== undefined) {
+    // Real GitHub: the browser authorises there and comes back with a one-time code.
+    const authorize = new URL("https://github.com/login/oauth/authorize");
+    authorize.searchParams.set("client_id", githubClientId);
+    authorize.searchParams.set("redirect_uri", callback.toString());
+    authorize.searchParams.set("state", state);
+    authorize.searchParams.set("scope", "read:user");
+    return { location: authorize.toString(), cookie };
+  }
   callback.searchParams.set("state", state);
   callback.searchParams.set("code", "code-sim-owner");
   return { location: callback.toString(), cookie };

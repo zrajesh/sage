@@ -5,6 +5,7 @@ import {
   type ConversationDetail,
   type ConversationSummary,
 } from "@/contracts/chat";
+import { apiFetch } from "@/features/shell/api-fetch";
 
 const JSON_HEADERS = { "content-type": "application/json" };
 
@@ -14,7 +15,7 @@ export async function fetchConversations(input: {
 }): Promise<ConversationSummary[] | undefined> {
   const { search, isArchived } = input;
   const params = new URLSearchParams({ limit: "50", archived: String(isArchived), search });
-  const response = await fetch(`/api/v1/conversations?${params}`, { cache: "no-store" }).catch(
+  const response = await apiFetch(`/api/v1/conversations?${params}`, { cache: "no-store" }).catch(
     () => undefined,
   );
   if (response?.ok !== true) {
@@ -25,7 +26,7 @@ export async function fetchConversations(input: {
 }
 
 export async function fetchConversation(id: string): Promise<ConversationDetail | undefined> {
-  const response = await fetch(`/api/v1/conversations/${id}`, { cache: "no-store" }).catch(
+  const response = await apiFetch(`/api/v1/conversations/${id}`, { cache: "no-store" }).catch(
     () => undefined,
   );
   if (response?.ok !== true) {
@@ -36,7 +37,7 @@ export async function fetchConversation(id: string): Promise<ConversationDetail 
 }
 
 export async function createConversation(): Promise<string | undefined> {
-  const response = await fetch("/api/v1/conversations", {
+  const response = await apiFetch("/api/v1/conversations", {
     method: "POST",
     headers: JSON_HEADERS,
     body: "{}",
@@ -53,7 +54,7 @@ export async function patchConversation(
   id: string,
   change: { title?: string; isArchived?: boolean },
 ): Promise<boolean> {
-  const response = await fetch(`/api/v1/conversations/${id}`, {
+  const response = await apiFetch(`/api/v1/conversations/${id}`, {
     method: "PATCH",
     headers: JSON_HEADERS,
     body: JSON.stringify(change),
@@ -62,7 +63,7 @@ export async function patchConversation(
 }
 
 export async function deleteConversation(id: string): Promise<boolean> {
-  const response = await fetch(`/api/v1/conversations/${id}`, { method: "DELETE" }).catch(
+  const response = await apiFetch(`/api/v1/conversations/${id}`, { method: "DELETE" }).catch(
     () => undefined,
   );
   return response?.ok === true;
@@ -76,7 +77,7 @@ export async function postMessage(input: {
   signal: AbortSignal;
 }): Promise<Response | undefined> {
   const { id, body, signal } = input;
-  const response = await fetch(`/api/v1/conversations/${id}/messages`, {
+  const response = await apiFetch(`/api/v1/conversations/${id}/messages`, {
     method: "POST",
     headers: JSON_HEADERS,
     body: JSON.stringify(body),
