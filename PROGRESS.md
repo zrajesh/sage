@@ -1,7 +1,7 @@
 # Build progress
 
 Status: IN PROGRESS
-Lock: none
+Lock: 2026-11-29 19:09Z
 Last run: 2026-11-29 18:36Z
 
 Status values: `IN PROGRESS`, `WAITING` (only blocked items remain), `DONE` (everything verified).
@@ -89,7 +89,7 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   - Evidence (live, real Postgres with pgvector, simulated embeddings and simulated web behind the real SSRF guard; desktop and mobile, light and dark, axe clean; 15 integration, 50 unit, 8 e2e): migration 0009 (collections, documents, versions, chunks, embeddings, row-level security); PDF (page by page), Markdown, text and HTML checked by content; scanned and wrong-type files reported unsupported with a reason; SHA-256 duplicates skipped (5 concurrent uploads make one document); changed pages become version 2; index failure leaves Failed with working Retry; hard delete removes rows and the stored original; URL guard refuses http, credentials, odd ports, private, loopback, link-local, metadata, mapped IPv6 and redirects into them, caps size, time and redirects; Knowledge screen with upload, Add URL, status, Retry, Delete (ADR-018). Collections have API and tests; the collection list and picker come with the 2.7 screen. Not checked with real embeddings or the real web
 - [x] 2.7 Knowledge search, citations, document view, summaries, re-index
   - Evidence (live, real Postgres with pgvector, simulated embeddings and model; desktop and mobile, light and dark, axe clean; 307 unit, 138 integration, 106 e2e): search, document view, collections, re-index, download and summaries as before (ADR-019); chat answers cite passages (KB-6): up to four passages supplied as escaped, labelled data, cited labels verified before streaming (invented ones removed), citations stored with the reply (migration 0010), superscript markers and source chips that open the document at the marked passage, also after reload (ADR-020); "Ask about this" starts a chat that searches only that document (migration 0011, scope cleared on delete); Move to collection dialog (KB-4). Re-index, Move and Delete move into the menu with the Menu component (1.4). Not checked with a real model or real embeddings
-- [ ] 2.8 Hostile-content tests (documents cannot instruct the agent or create memory)
+- [~] 2.8 Hostile-content tests (documents cannot instruct the agent or create memory)
 - [ ] 2.9 Phase 2 audits and fixes
 
 ## Phase 3: Work
