@@ -11,6 +11,8 @@ import type { DocumentText, ReadingPassage } from "@/contracts/knowledge";
 import { ConfirmDialog, Sheet } from "@/components/ui/dialog";
 import { EmptyState, Skeleton } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
+import { LoadView, RefreshFailure } from "@/features/shell/load-view";
+import { loadedValue, useLoad, type LoadView as LoadViewState } from "@/features/shell/use-load";
 import { deleteDocument, fetchDocumentText, reindexDocument } from "./api";
 import { DocumentDetails } from "./document-details";
 import { DocumentHeader } from "./document-header";
@@ -18,33 +20,17 @@ import { MoveDialog } from "./move-dialog";
 import { SummaryPanel, useSummary } from "./document-summary";
 import { PassageText } from "./passage-text";
 
-type Loaded = DocumentText | "missing" | undefined | "loading";
-
 function useDocumentText(id: string) {
-  const [loaded, setLoaded] = useState<Loaded>("loading");
-  useEffect(() => {
-    let isCurrent = true;
-    void fetchDocumentText(id).then((result) => {
-      if (isCurrent) setLoaded(result);
-    });
-    return () => {
-      isCurrent = false;
-    };
-  }, [id]);
-  const toast = useToast();
-  const reload = useCallback(async () => {
-    const result = await fetchDocumentText(id);
-    if (result === undefined && typeof loaded === "object") {
-      toast({
-        tone: "danger",
-        title: "Could not refresh this document",
-        description: "Try again.",
-      });
-      return;
-    }
-    setLoaded(result);
-  }, [id, loaded, toast]);
-  return { loaded, reload };
+  const load = useCallback(() => fetchDocumentText(id), [id]);
+  const { view, reload } = useLoad(load);
+  return { view, reload };
+}
+
+function isMissing(view: LoadViewState<DocumentText>): boolean {
+  if (view.kind !== "failed") return false;
+  const { failure } = view;
+  const { status } = failure;
+  return status === 404;
 }
 
 function useReindex(id: string, reload: () => Promise<void>) {
@@ -164,18 +150,20 @@ function Reader({ text, cited }: { text: DocumentText; cited: string | undefined
 export function DocumentView({ id }: { id: string }) {
   const router = useRouter();
   const toast = useToast();
-  const { loaded, reload } = useDocumentText(id);
+  const { view, reload } = useDocumentText(id);
+  const loaded = loadedValue(view);
   const { isReindexing, reindex } = useReindex(id, reload);
   const { state: summary, isSummarizing, summarize } = useSummary(id);
   const [panel, setPanel] = useState<"details" | "delete" | "move" | undefined>(undefined);
-  const cited = useCitedPassage(typeof loaded === "object");
-  if (loaded === "loading") return <Skeleton className="h-40 w-full" />;
-  if (loaded === "missing") return <Missing />;
+  const cited = useCitedPassage(loaded !== undefined);
+  const retry = () => void reload();
+  if (isMissing(view)) return <Missing />;
   if (loaded === undefined) {
+    const placeholder = <Skeleton className="h-40 w-full" />;
     return (
-      <p role="alert" className="text-danger">
-        Could not load this document.
-      </p>
+      <LoadView view={view} what="this document" onRetry={retry} placeholder={placeholder}>
+        {() => null}
+      </LoadView>
     );
   }
   const { title, collectionId } = loaded.document;
@@ -209,6 +197,7 @@ export function DocumentView({ id }: { id: string }) {
           setPanel("delete");
         }}
       />
+      <RefreshFailure view={view} what="this document" onRetry={retry} />
       <SummaryPanel state={summary} />
       <Reader text={loaded} cited={cited} />
       <Sheet open={panel === "details"} onClose={close} title="Details">

@@ -8,10 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Field, Textarea } from "@/components/ui/field";
 import { Card, EmptyState, Kbd, Skeleton } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
+import { LoadView } from "@/features/shell/load-view";
+import { loadedValue, useLoad } from "@/features/shell/use-load";
 import { decideCandidate, fetchCandidates } from "./api";
 import { TRUST_LABELS } from "./trust-labels";
-
-type Queue = CandidateItem[] | undefined | "loading";
 
 function isTypingTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && ["TEXTAREA", "INPUT", "SELECT"].includes(target.tagName);
@@ -93,21 +93,21 @@ function CandidateCard(props: {
 
 function useReviewQueue() {
   const toast = useToast();
-  const [queue, setQueue] = useState<Queue>("loading");
+  const { view: queue, reload, update } = useLoad(fetchCandidates);
   const [isEditing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [isDeciding, setDeciding] = useState(false);
   const decidingRef = useRef(false);
 
-  useEffect(() => {
-    void fetchCandidates().then(setQueue);
-  }, []);
-  const [first] = Array.isArray(queue) ? queue : [];
+  const [first] = loadedValue(queue) ?? [];
 
-  const next = useCallback((id: string) => {
-    setEditing(false);
-    setQueue((list) => (Array.isArray(list) ? list.filter((item) => item.id !== id) : list));
-  }, []);
+  const next = useCallback(
+    (id: string) => {
+      setEditing(false);
+      update((list) => list.filter((item) => item.id !== id));
+    },
+    [update],
+  );
   const decide = useCallback(
     async (decision: "accept" | "reject", edited?: string) => {
       if (first === undefined || decidingRef.current) return;
@@ -127,10 +127,8 @@ function useReviewQueue() {
   const skip = useCallback(() => {
     if (decidingRef.current) return;
     setEditing(false);
-    setQueue((list) =>
-      Array.isArray(list) && list.length > 1 ? [...list.slice(1), ...list.slice(0, 1)] : list,
-    );
-  }, []);
+    update((list) => (list.length > 1 ? [...list.slice(1), ...list.slice(0, 1)] : list));
+  }, [update]);
   const startEdit = useCallback(() => {
     if (first === undefined || decidingRef.current) return;
     if (!isEditing) {
@@ -152,12 +150,14 @@ function useReviewQueue() {
     onSkip: skip,
   });
 
-  return { queue, first, isEditing, isDeciding, draft, setDraft, accept, reject, skip, startEdit };
+  const controls = { accept, reject, skip, startEdit };
+  return { queue, reload, first, isEditing, isDeciding, draft, setDraft, controls };
 }
 
 export function ReviewScreen() {
-  const { queue, first, isEditing, isDeciding, draft, setDraft, accept, reject, skip, startEdit } =
+  const { queue, reload, first, isEditing, isDeciding, draft, setDraft, controls } =
     useReviewQueue();
+  const { accept, reject, skip, startEdit } = controls;
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-6">
       <div className="flex items-baseline justify-between gap-3">
@@ -166,41 +166,44 @@ export function ReviewScreen() {
           Back to memory
         </Link>
       </div>
-      {queue === "loading" ? (
-        <Skeleton className="h-32 w-full" />
-      ) : queue === undefined ? (
-        <p role="alert" className="text-danger">
-          Could not load the review queue.
-        </p>
-      ) : first === undefined ? (
-        <EmptyState title="All caught up" description="Nothing is waiting for your review." />
-      ) : (
-        <>
-          <p className="text-sm text-muted" aria-live="polite">
-            {Array.isArray(queue) ? queue.length : 0} waiting
-          </p>
-          <CandidateCard item={first} isEditing={isEditing} draft={draft} onDraft={setDraft} />
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="primary"
-              loading={isDeciding}
-              disabled={isEditing && draft.trim() === ""}
-              onClick={accept}
-            >
-              Accept <Kbd>A</Kbd>
-            </Button>
-            <Button variant="secondary" disabled={isDeciding} onClick={startEdit}>
-              Edit <Kbd>E</Kbd>
-            </Button>
-            <Button variant="secondary" disabled={isDeciding} onClick={reject}>
-              Reject <Kbd>R</Kbd>
-            </Button>
-            <Button variant="ghost" disabled={isDeciding} onClick={skip}>
-              Skip <Kbd>S</Kbd>
-            </Button>
-          </div>
-        </>
-      )}
+      <LoadView
+        view={queue}
+        what="the review queue"
+        onRetry={() => void reload()}
+        placeholder={<Skeleton className="h-32 w-full" />}
+      >
+        {(list) =>
+          first === undefined ? (
+            <EmptyState title="All caught up" description="Nothing is waiting for your review." />
+          ) : (
+            <>
+              <p className="text-sm text-muted" aria-live="polite">
+                {list.length} waiting
+              </p>
+              <CandidateCard item={first} isEditing={isEditing} draft={draft} onDraft={setDraft} />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="primary"
+                  loading={isDeciding}
+                  disabled={isEditing && draft.trim() === ""}
+                  onClick={accept}
+                >
+                  Accept <Kbd>A</Kbd>
+                </Button>
+                <Button variant="secondary" disabled={isDeciding} onClick={startEdit}>
+                  Edit <Kbd>E</Kbd>
+                </Button>
+                <Button variant="secondary" disabled={isDeciding} onClick={reject}>
+                  Reject <Kbd>R</Kbd>
+                </Button>
+                <Button variant="ghost" disabled={isDeciding} onClick={skip}>
+                  Skip <Kbd>S</Kbd>
+                </Button>
+              </div>
+            </>
+          )
+        }
+      </LoadView>
     </div>
   );
 }

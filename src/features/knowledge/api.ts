@@ -15,9 +15,14 @@ import {
   type SummaryResponse,
 } from "@/contracts/knowledge";
 import { apiFetch } from "@/features/shell/api-fetch";
+import { loadJson, type LoadResult } from "@/features/shell/load-result";
 
-const documentListSchema = z.object({ items: z.array(documentItemSchema) });
-const collectionListSchema = z.object({ items: z.array(collectionSchema) });
+const documentItems = z
+  .object({ items: z.array(documentItemSchema) })
+  .transform(({ items }) => items);
+const collectionItems = z
+  .object({ items: z.array(collectionSchema) })
+  .transform(({ items }) => items);
 
 /** Query string for an optional collection filter, empty when showing everything. */
 const inCollection = (collectionId: string | undefined, extra: Record<string, string> = {}) => {
@@ -46,17 +51,8 @@ async function outcomeOf(response: Response | undefined): Promise<IngestOutcome>
   return failure(success ? data.error.message : "Something went wrong.");
 }
 
-export async function fetchDocuments(collectionId?: string): Promise<DocumentItem[] | undefined> {
-  const response = await apiFetch(`/api/v1/knowledge/documents${inCollection(collectionId)}`, {
-    cache: "no-store",
-  }).catch(() => undefined);
-  if (response?.ok !== true) {
-    return undefined;
-  }
-  const { success, data } = documentListSchema.safeParse(
-    await response.json().catch(() => undefined),
-  );
-  return success ? data.items : undefined;
+export async function fetchDocuments(collectionId?: string): Promise<LoadResult<DocumentItem[]>> {
+  return await loadJson(`/api/v1/knowledge/documents${inCollection(collectionId)}`, documentItems);
 }
 
 export async function uploadDocument(file: File, collectionId?: string): Promise<IngestOutcome> {
@@ -93,45 +89,20 @@ export async function deleteDocument(id: string): Promise<boolean> {
   return response?.ok === true;
 }
 
-/** Hybrid search; undefined when the search could not run. */
+/** Hybrid search. */
 export async function searchKnowledge(
   query: string,
   collectionId?: string,
-): Promise<SearchResponse | undefined> {
-  const response = await apiFetch(
+): Promise<LoadResult<SearchResponse>> {
+  return await loadJson(
     `/api/v1/knowledge/search${inCollection(collectionId, { q: query })}`,
-    {
-      cache: "no-store",
-    },
-  ).catch(() => undefined);
-  if (response?.ok !== true) {
-    return undefined;
-  }
-  const { success, data } = searchResponseSchema.safeParse(
-    await response.json().catch(() => undefined),
+    searchResponseSchema,
   );
-  return success ? data : undefined;
 }
 
-/** The document view's text; "missing" when it does not exist, undefined when loading failed. */
-export async function fetchDocumentText(id: string): Promise<DocumentText | "missing" | undefined> {
-  const response = await apiFetch(`/api/v1/knowledge/documents/${id}/text`, {
-    cache: "no-store",
-  }).catch(() => undefined);
-  if (response === undefined) {
-    return undefined;
-  }
-  const { status, ok } = response;
-  if (status === 404) {
-    return "missing";
-  }
-  if (!ok) {
-    return undefined;
-  }
-  const { success, data } = documentTextSchema.safeParse(
-    await response.json().catch(() => undefined),
-  );
-  return success ? data : undefined;
+/** The document view's text; a failure with status 404 means the document does not exist. */
+export async function fetchDocumentText(id: string): Promise<LoadResult<DocumentText>> {
+  return await loadJson(`/api/v1/knowledge/documents/${id}/text`, documentTextSchema);
 }
 
 /** Rebuilds the document's search index; true when it is ready again. */
@@ -148,17 +119,8 @@ export async function reindexDocument(id: string): Promise<boolean> {
   return success && data.status === "ready";
 }
 
-export async function fetchCollections(): Promise<Collection[] | undefined> {
-  const response = await apiFetch("/api/v1/knowledge/collections", { cache: "no-store" }).catch(
-    () => undefined,
-  );
-  if (response?.ok !== true) {
-    return undefined;
-  }
-  const { success, data } = collectionListSchema.safeParse(
-    await response.json().catch(() => undefined),
-  );
-  return success ? data.items : undefined;
+export async function fetchCollections(): Promise<LoadResult<Collection[]>> {
+  return await loadJson("/api/v1/knowledge/collections", collectionItems);
 }
 
 /** `collection` is set when it was created; otherwise `message` says why not. */

@@ -1,9 +1,10 @@
 /**
  * Display surfaces (design 02, section 3 and 6). Responsibility: Card, EmptyState, Skeleton,
- * Banner, Kbd. Public: Card, EmptyState, Skeleton, Banner, Kbd.
+ * Banner, ErrorBlock, Kbd. Public: Card, EmptyState, Skeleton, Banner, ErrorBlock, Kbd.
  */
 import type { ReactNode } from "react";
 import type { BadgeTone } from "./badge";
+import { Button } from "./button";
 
 export function Card({
   title,
@@ -82,6 +83,56 @@ export function Banner({
       className={`rounded-md border px-3 py-2 text-sm ${BANNER_TONES[tone] ?? ""}`}
     >
       {children}
+    </div>
+  );
+}
+
+/**
+ * Inline error (design 05): danger icon, plain cause, request ID the owner can copy into a report,
+ * and Retry. Over content that is still shown, the message says it may be out of date (never hide
+ * existing content behind an error).
+ */
+export function ErrorBlock({
+  message,
+  requestId,
+  onRetry,
+  tone = "danger",
+}: {
+  message: string;
+  requestId: string | null;
+  onRetry: () => void;
+  tone?: "danger" | "warning";
+}) {
+  return (
+    <div
+      role="alert"
+      className={`flex flex-wrap items-start gap-x-3 gap-y-2 rounded-md border px-3 py-2 text-sm ${BANNER_TONES[tone] ?? ""}`}
+    >
+      <svg
+        aria-hidden="true"
+        width={16}
+        height={16}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="mt-0.5 shrink-0"
+      >
+        <path d="M12 3l10 18H2zM12 10v5M12 18h.01" />
+      </svg>
+      <div className="min-w-0 flex-1">
+        <p>{message}</p>
+        {requestId === null ? null : (
+          <p className="mt-0.5 text-xs">
+            Request ID <code className="select-all break-all font-mono">{requestId}</code>
+          </p>
+        )}
+      </div>
+      <Button size="sm" variant="secondary" onClick={onRetry}>
+        Retry
+      </Button>
     </div>
   );
 }

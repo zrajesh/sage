@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import type { Collection } from "@/contracts/knowledge";
+import { resultValue } from "@/features/shell/load-result";
 import { fetchCollections, moveDocument } from "./api";
 
 export type CollectionsState = "loading" | "failed" | Collection[];
@@ -17,8 +18,8 @@ export function useMoveDocument(input: { id: string; onMoved: () => void }) {
 
   useEffect(() => {
     let isCurrent = true;
-    void fetchCollections().then((items) => {
-      if (isCurrent) setCollections(items ?? "failed");
+    void fetchCollections().then((result) => {
+      if (isCurrent) setCollections(resultValue(result) ?? "failed");
     });
     return () => {
       isCurrent = false;

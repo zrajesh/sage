@@ -9,27 +9,22 @@ import {
   type MemoryItem,
 } from "@/contracts/memory";
 import { apiFetch } from "@/features/shell/api-fetch";
+import { loadJson, type LoadResult } from "@/features/shell/load-result";
 
 export type MemoryFilter = { type?: string; trust?: string; q?: string };
 
+const memoryItems = memoryListSchema.transform(({ items }) => items);
+const candidateItems = candidateListSchema.transform(({ items }) => items);
+
 export async function fetchMemories(
   filter: MemoryFilter = {},
-): Promise<MemoryDetail[] | undefined> {
+): Promise<LoadResult<MemoryDetail[]>> {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filter)) {
     if (value !== "") params.set(key, value);
   }
   const query = params.size === 0 ? "" : `?${params.toString()}`;
-  const response = await apiFetch(`/api/v1/memories${query}`, { cache: "no-store" }).catch(
-    () => undefined,
-  );
-  if (response?.ok !== true) {
-    return undefined;
-  }
-  const { success, data } = memoryListSchema.safeParse(
-    await response.json().catch(() => undefined),
-  );
-  return success ? data.items : undefined;
+  return await loadJson(`/api/v1/memories${query}`, memoryItems);
 }
 
 export async function createMemory(input: {
@@ -51,17 +46,8 @@ export async function deleteMemory(id: string): Promise<boolean> {
   return response?.ok === true;
 }
 
-export async function fetchCandidates(): Promise<CandidateItem[] | undefined> {
-  const response = await apiFetch("/api/v1/memories/candidates", { cache: "no-store" }).catch(
-    () => undefined,
-  );
-  if (response?.ok !== true) {
-    return undefined;
-  }
-  const { success, data } = candidateListSchema.safeParse(
-    await response.json().catch(() => undefined),
-  );
-  return success ? data.items : undefined;
+export async function fetchCandidates(): Promise<LoadResult<CandidateItem[]>> {
+  return await loadJson("/api/v1/memories/candidates", candidateItems);
 }
 
 export async function decideCandidate(input: {

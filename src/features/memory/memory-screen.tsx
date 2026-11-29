@@ -1,14 +1,16 @@
 "use client";
 /** Memory explorer (design 04, section 9): filter, open, correct, expire and delete what Sage remembers. */
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { MEMORY_TYPE_VALUES, type MemoryDetail } from "@/contracts/memory";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/controls";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { TextInput } from "@/components/ui/field";
-import { Banner, Card, EmptyState, Skeleton } from "@/components/ui/surface";
+import { Banner, Card, EmptyState } from "@/components/ui/surface";
+import { LoadView, RefreshIndicator } from "@/features/shell/load-view";
+import { useLoad } from "@/features/shell/use-load";
 import { useToast } from "@/components/ui/toast";
 import { AddMemoryForm } from "./add-memory-form";
 import {
@@ -22,7 +24,6 @@ import {
 import { TRUST_LABELS } from "./trust-labels";
 import { MemorySheet } from "./memory-sheet";
 
-type Items = MemoryDetail[] | undefined | "loading";
 type TypeTab = "all" | (typeof MEMORY_TYPE_VALUES)[number];
 
 const TABS: { value: TypeTab; label: string }[] = [
@@ -74,28 +75,21 @@ function MemoryRow(props: {
 function useExplorer() {
   const [tab, setTab] = useState<TypeTab>("all");
   const [text, setText] = useState("");
-  const [items, setItems] = useState<Items>("loading");
   const [waiting, setWaiting] = useState(0);
-  const latest = useRef(0);
-  const reload = useCallback(async () => {
-    latest.current += 1;
-    const ticket = latest.current;
-    const result = await fetchMemories({ type: tab === "all" ? "" : tab, q: text.trim() });
-    // A slower, older answer must never replace the answer to the newest filter.
-    if (ticket === latest.current) setItems(result);
-  }, [tab, text]);
+  const load = useCallback(
+    () => fetchMemories({ type: tab === "all" ? "" : tab, q: text.trim() }),
+    [tab, text],
+  );
+  // Debounced so typing a search does not send a request per key.
+  const { view, reload } = useLoad(load, 200);
   useEffect(() => {
-    const timer = setTimeout(() => void reload(), 200);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [reload]);
-  useEffect(() => {
-    void fetchCandidates().then((list) => {
-      setWaiting(list?.length ?? 0);
+    void fetchCandidates().then((result) => {
+      if (result.kind !== "loaded") return;
+      const { value } = result;
+      setWaiting(value.length);
     });
   }, []);
-  return { tab, setTab, text, setText, items, waiting, reload };
+  return { tab, setTab, text, setText, view, waiting, reload };
 }
 
 function useActions(reload: () => Promise<void>) {
@@ -139,12 +133,15 @@ function useActions(reload: () => Promise<void>) {
 }
 
 export function MemoryScreen() {
-  const { tab, setTab, text, setText, items, waiting, reload } = useExplorer();
+  const { tab, setTab, text, setText, view, waiting, reload } = useExplorer();
   const actions = useActions(reload);
   const { isBusy, open, setOpen, pending, setPending, add, save, expire, remove } = actions;
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Memory</h1>
+      <div className="flex items-center gap-2">
+        <h1 className="text-2xl font-semibold">Memory</h1>
+        <RefreshIndicator view={view} />
+      </div>
       {waiting > 0 ? (
         <Banner>
           {waiting} {waiting === 1 ? "memory needs" : "memories need"} review.{" "}
@@ -167,28 +164,26 @@ export function MemoryScreen() {
           setText(event.target.value);
         }}
       />
-      {items === "loading" ? (
-        <Skeleton className="h-16 w-full" />
-      ) : items === undefined ? (
-        <p role="alert" className="text-danger">
-          Could not load memories.
-        </p>
-      ) : items.length === 0 ? (
-        <EmptyState
-          title={text === "" && tab === "all" ? "No memories yet" : "No matching memories"}
-          description={
-            text === "" && tab === "all"
-              ? "Add something Sage should remember."
-              : "Try a different type or search."
-          }
-        />
-      ) : (
-        <ul aria-label="Memories">
-          {items.map((item) => (
-            <MemoryRow key={item.id} item={item} onOpen={setOpen} onDelete={setPending} />
-          ))}
-        </ul>
-      )}
+      <LoadView view={view} what="memories" onRetry={() => void reload()}>
+        {(items) =>
+          items.length === 0 ? (
+            <EmptyState
+              title={text === "" && tab === "all" ? "No memories yet" : "No matching memories"}
+              description={
+                text === "" && tab === "all"
+                  ? "Add something Sage should remember."
+                  : "Try a different type or search."
+              }
+            />
+          ) : (
+            <ul aria-label="Memories">
+              {items.map((item) => (
+                <MemoryRow key={item.id} item={item} onOpen={setOpen} onDelete={setPending} />
+              ))}
+            </ul>
+          )
+        }
+      </LoadView>
       <MemorySheet
         item={open}
         onClose={() => {

@@ -8,14 +8,15 @@ import Link from "next/link";
 import { useRef, useState, type SyntheticEvent } from "react";
 import type { Passage, SearchResponse } from "@/contracts/knowledge";
 import { TextInput } from "@/components/ui/field";
-import { Skeleton } from "@/components/ui/surface";
+import { ErrorBlock, Skeleton } from "@/components/ui/surface";
+import type { LoadFailure } from "@/features/shell/load-result";
 import { searchKnowledge } from "./api";
 import { Highlighted } from "./highlight";
 
 export type SearchState =
   | { kind: "idle" }
   | { kind: "loading"; query: string }
-  | { kind: "failed"; query: string }
+  | { kind: "failed"; query: string; failure: LoadFailure }
   | { kind: "done"; query: string; result: SearchResponse };
 
 export function useKnowledgeSearch() {
@@ -32,7 +33,12 @@ export function useKnowledgeSearch() {
     setState({ kind: "loading", query });
     const result = await searchKnowledge(query, collectionId);
     if (ticket !== latest.current) return;
-    setState(result === undefined ? { kind: "failed", query } : { kind: "done", query, result });
+    if (result.kind === "failed") {
+      setState({ kind: "failed", query, failure: result });
+      return;
+    }
+    const { value } = result;
+    setState({ kind: "done", query, result: value });
   };
   return { state, run };
 }
@@ -91,19 +97,26 @@ function ResultItem(props: { passage: Passage; terms: readonly string[] }) {
   );
 }
 
-export function SearchResults(props: { state: SearchState }) {
-  const { state } = props;
+export function SearchResults(props: { state: SearchState; onRetry: (query: string) => void }) {
+  const { state, onRetry } = props;
   switch (state.kind) {
     case "idle":
       return null;
     case "loading":
       return <Skeleton className="h-16 w-full" />;
-    case "failed":
+    case "failed": {
+      const { query, failure } = state;
+      const { requestId } = failure;
       return (
-        <p role="alert" className="text-danger">
-          Search did not work. Try again.
-        </p>
+        <ErrorBlock
+          message="Search did not work."
+          requestId={requestId}
+          onRetry={() => {
+            onRetry(query);
+          }}
+        />
       );
+    }
     case "done": {
       const { query, result } = state;
       const { items, terms } = result;

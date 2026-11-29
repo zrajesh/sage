@@ -1,0 +1,106 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+const BASE = "http://localhost:3201";
+test.use({ baseURL: BASE });
+
+async function signIn(page: Page) {
+  const response = await page.request.post("/api/v1/auth/test-sign-in", {
+    headers: { origin: BASE },
+  });
+  expect(response.status()).toBe(200);
+}
+
+/** Makes the next matching reads fail like a server error until `restore` is called. */
+async function failReads(page: Page, pattern: RegExp) {
+  let isFailing = true;
+  await page.route(pattern, async (route) => {
+    if (!isFailing || route.request().method() !== "GET") {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({
+      status: 500,
+      headers: { "content-type": "application/json", "x-request-id": "req_e2e_failure" },
+      body: JSON.stringify({
+        error: { code: "internal", message: "x", requestId: "req_e2e_failure", details: {} },
+      }),
+    });
+  });
+  return () => {
+    isFailing = false;
+  };
+}
+
+test("a failed memory load shows the cause, the request ID and a working Retry", async ({
+  page,
+}) => {
+  await signIn(page);
+  const restore = await failReads(page, /\/api\/v1\/memories(\?.*)?$/);
+  await page.goto("/memory");
+  const alert = page.getByRole("alert").filter({ hasText: "Could not load memories." });
+  await expect(alert).toBeVisible();
+  await expect(alert.getByText("req_e2e_failure")).toBeVisible();
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+  restore();
+  await alert.getByRole("button", { name: "Retry" }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "All" })).toBeVisible();
+});
+
+test("a failed refresh keeps the memories on screen with an out-of-date warning", async ({
+  page,
+}) => {
+  const fact = `I water the plants on Sundays ${Date.now()}`;
+  await signIn(page);
+  const created = await page.request.post("/api/v1/memories", {
+    headers: { origin: BASE },
+    data: { content: fact, memoryType: "profile" },
+  });
+  expect(created.ok()).toBe(true);
+  await page.goto("/memory");
+  const row = page.getByRole("list", { name: "Memories" }).getByText(fact);
+  await expect(row).toBeVisible();
+  const restore = await failReads(page, /\/api\/v1\/memories(\?.*)?$/);
+  await page.getByRole("searchbox", { name: "Search memories" }).fill("plants");
+  const warning = page.getByRole("alert").filter({ hasText: "may be out of date" });
+  await expect(warning).toBeVisible();
+  await expect(warning.getByText("req_e2e_failure")).toBeVisible();
+  await expect(row).toBeVisible();
+  restore();
+  await warning.getByRole("button", { name: "Retry" }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(row).toBeVisible();
+});
+
+test("a failed document list load offers Retry with the request ID", async ({ page }) => {
+  await signIn(page);
+  const restore = await failReads(page, /\/api\/v1\/knowledge\/documents(\?.*)?$/);
+  await page.goto("/knowledge");
+  const alert = page.getByRole("alert").filter({ hasText: "Could not load your documents." });
+  await expect(alert).toBeVisible();
+  await expect(alert.getByText("req_e2e_failure")).toBeVisible();
+  restore();
+  await alert.getByRole("button", { name: "Retry" }).click();
+  await expect(alert).toHaveCount(0);
+});
+
+test("a failed search offers Retry with the request ID", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/knowledge");
+  const restore = await failReads(page, /\/api\/v1\/knowledge\/search/);
+  await page.getByRole("searchbox", { name: "Search knowledge" }).fill("anything at all");
+  await page.getByRole("searchbox", { name: "Search knowledge" }).press("Enter");
+  const alert = page.getByRole("alert").filter({ hasText: "Search did not work." });
+  await expect(alert).toBeVisible();
+  await expect(alert.getByText("req_e2e_failure")).toBeVisible();
+  restore();
+  await alert.getByRole("button", { name: "Retry" }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("region", { name: "Search results" })
+      .or(page.getByText("don’t contain anything")),
+  ).toBeVisible();
+});

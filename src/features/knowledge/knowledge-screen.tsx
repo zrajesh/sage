@@ -3,50 +3,54 @@
  * Knowledge screen (design 04, section 11): the owner's documents with their ingestion status,
  * upload, add a web page, retry a failed document, delete one with its original, and search.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import type { Collection, DocumentItem } from "@/contracts/knowledge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
+import { LoadView, RefreshIndicator } from "@/features/shell/load-view";
+import { loadedValue, useLoad, type LoadView as LoadViewState } from "@/features/shell/use-load";
 import { UploadDialog, UrlDialog } from "./add-dialogs";
 import { deleteDocument, fetchCollections, fetchDocuments, retryDocument } from "./api";
 import { CollectionsNav } from "./collections-nav";
-import { DocumentList, type Items } from "./document-list";
+import { DocumentList } from "./document-list";
 import { SearchForm, SearchResults, useKnowledgeSearch, type SearchState } from "./search-results";
+
+const NO_COLLECTIONS: readonly Collection[] = [];
 
 /** Documents of the chosen collection (all when undefined) and the collection list with counts. */
 function useLibrary() {
   const [collectionId, setCollectionId] = useState<string | undefined>(undefined);
-  const [items, setItems] = useState<Items>("loading");
-  const [collections, setCollections] = useState<Collection[]>([]);
-  const ticket = useRef(0);
-  const fetchLibrary = useCallback((id: string | undefined) => {
-    ticket.current += 1;
-    const mine = ticket.current;
-    return Promise.all([fetchDocuments(id), fetchCollections()]).then(([documents, list]) => {
-      if (mine !== ticket.current) return;
-      setItems(documents);
-      if (list !== undefined) setCollections(list);
-    });
-  }, []);
-  const reload = useCallback(() => fetchLibrary(collectionId), [fetchLibrary, collectionId]);
-  useEffect(() => {
-    void fetchLibrary(collectionId);
-    return () => {
-      ticket.current += 1;
-    };
-  }, [fetchLibrary, collectionId]);
-  const select = (id: string | undefined) => {
-    setItems("loading");
-    setCollectionId(id);
-  };
-  return { collectionId, select, items, collections, reload };
+  const load = useCallback(() => fetchDocuments(collectionId), [collectionId]);
+  const { view, reload: reloadDocuments } = useLoad(load);
+  // A failed count refresh keeps the counts already shown.
+  const { view: collectionsView, reload: reloadCollections } = useLoad(fetchCollections);
+  const collections = loadedValue(collectionsView) ?? NO_COLLECTIONS;
+  const reload = useCallback(async () => {
+    await Promise.all([reloadDocuments(), reloadCollections()]);
+  }, [reloadDocuments, reloadCollections]);
+  // Choosing a collection also refreshes the counts, and a new collection must appear in the list.
+  const select = useCallback(
+    (id: string | undefined) => {
+      setCollectionId(id);
+      void reloadCollections();
+    },
+    [reloadCollections],
+  );
+  return { collectionId, select, view, collections, reload };
 }
 
-function KnowledgeHeader({ onAdd }: { onAdd: (kind: "upload" | "url") => void }) {
+function KnowledgeHeader(props: {
+  view: LoadViewState<DocumentItem[]>;
+  onAdd: (kind: "upload" | "url") => void;
+}) {
+  const { view, onAdd } = props;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-2xl font-semibold">Knowledge</h1>
+      <div className="flex items-center gap-2">
+        <h1 className="text-2xl font-semibold">Knowledge</h1>
+        <RefreshIndicator view={view} />
+      </div>
       <div className="flex gap-2">
         <Button
           size="sm"
@@ -112,7 +116,7 @@ function shownQuery(search: SearchState): string | undefined {
 }
 
 export function KnowledgeScreen() {
-  const { collectionId, select, items, collections, reload } = useLibrary();
+  const { collectionId, select, view, collections, reload } = useLibrary();
   const collection = collections.find(({ id }) => id === collectionId);
   const { busyId, pending, setPending, retry, remove } = useActions(reload);
   const { state: search, run: runSearch } = useKnowledgeSearch();
@@ -123,7 +127,7 @@ export function KnowledgeScreen() {
   const changed = () => void reload();
   return (
     <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-6">
-      <KnowledgeHeader onAdd={setDialog} />
+      <KnowledgeHeader view={view} onAdd={setDialog} />
       <div className="flex flex-col gap-6 lg:flex-row">
         <CollectionsNav
           collections={collections}
@@ -140,17 +144,24 @@ export function KnowledgeScreen() {
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           <SearchForm onSearch={(query) => void runSearch(query, collectionId)} />
           {search.kind === "idle" ? (
-            <DocumentList
-              items={items}
-              busyId={busyId}
-              onRetry={(item) => void retry(item)}
-              onDelete={setPending}
-              onUpload={() => {
-                setDialog("upload");
-              }}
-            />
+            <LoadView view={view} what="your documents" onRetry={changed}>
+              {(items) => (
+                <DocumentList
+                  items={items}
+                  busyId={busyId}
+                  onRetry={(item) => void retry(item)}
+                  onDelete={setPending}
+                  onUpload={() => {
+                    setDialog("upload");
+                  }}
+                />
+              )}
+            </LoadView>
           ) : (
-            <SearchResults state={search} />
+            <SearchResults
+              state={search}
+              onRetry={(query) => void runSearch(query, collectionId)}
+            />
           )}
         </div>
       </div>
