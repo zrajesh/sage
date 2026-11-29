@@ -1,7 +1,7 @@
 /**
  * Conversations service (CHAT: history, search, rename, archive, delete). Public:
  * createConversation, listConversationPage, getConversation, updateConversation,
- * removeConversation, appendMessage. Functions take a transaction from withOwner().
+ * removeConversation, removeFromMessage, appendMessage. Functions take a transaction from withOwner().
  */
 import type { ChatMessageView, ConversationDetail, ConversationSummary } from "@/contracts/chat";
 import type { Tx } from "@/server/platform/db/tx";
@@ -86,6 +86,16 @@ export async function updateConversation(
 
 export async function removeConversation(tx: Tx, id: string): Promise<void> {
   if (!(await repository.deleteConversation(tx, id))) {
+    throw errors.notFound();
+  }
+}
+
+/** Edit and resend: removes an owner message and all that followed it. */
+export async function removeFromMessage(
+  tx: Tx,
+  input: { conversationId: string; messageId: string },
+): Promise<void> {
+  if (!(await repository.deleteFromMessage(tx, input))) {
     throw errors.notFound();
   }
 }

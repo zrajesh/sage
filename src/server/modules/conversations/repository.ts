@@ -86,6 +86,25 @@ export async function insertMessage(
   return id;
 }
 
+/** Deletes an owner message and every message after it. False when it is not an owner message here. */
+export async function deleteFromMessage(
+  tx: Tx,
+  input: { conversationId: string; messageId: string },
+): Promise<boolean> {
+  const { conversationId, messageId } = input;
+  const found = await tx<{ created_at: Date }[]>`
+    select created_at from conversation_messages
+    where id = ${messageId} and conversation_id = ${conversationId} and role = 'user'`;
+  if (found[0] === undefined) {
+    return false;
+  }
+  await tx`
+    delete from conversation_messages
+    where conversation_id = ${conversationId}
+      and (created_at, id) >= (${found[0].created_at}::timestamptz, ${messageId}::uuid)`;
+  return true;
+}
+
 export async function updateConversation(
   tx: Tx,
   input: { id: string; title: string | undefined; isArchived: boolean | undefined; now: Date },

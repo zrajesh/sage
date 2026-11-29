@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { ChatMessageView } from "@/contracts/chat";
-import { fetchConversation } from "./api";
+import { fetchConversation, type SendBody } from "./api";
 import { loadReducer } from "./conversation-state";
 import { runReply, type Phase } from "./run-reply";
 
@@ -31,11 +31,17 @@ export function useConversation(id: string) {
   }, [id]);
 
   const run = useCallback(
-    async (body: { content: string } | { regenerate: true }) => {
+    async (body: SendBody) => {
       const controller = new AbortController();
       abortRef.current = controller;
+      let localId: string | undefined;
       if ("content" in body) {
-        const message = localMessage("user", body.content, undefined);
+        const { content, editMessageId } = body;
+        if (editMessageId !== undefined) {
+          dispatch({ type: "truncate", fromId: editMessageId });
+        }
+        const message = localMessage("user", content, undefined);
+        localId = message.id;
         dispatch({ type: "message", message });
       }
       await runReply({
@@ -44,6 +50,10 @@ export function useConversation(id: string) {
         signal: controller.signal,
         handlers: {
           onPhase: setPhase,
+          onUser: (serverId) => {
+            if (localId !== undefined)
+              dispatch({ type: "renamed", fromId: localId, toId: serverId });
+          },
           onReload: async () => {
             const detail = await fetchConversation(id);
             if (detail !== undefined) dispatch({ type: "loaded", detail });
@@ -62,6 +72,7 @@ export function useConversation(id: string) {
     load,
     phase,
     send: (content: string) => run({ content }),
+    edit: (messageId: string, content: string) => run({ content, editMessageId: messageId }),
     retry: () => run({ regenerate: true }),
     stop: () => {
       abortRef.current?.abort();

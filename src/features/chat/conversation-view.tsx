@@ -37,7 +37,7 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
   const router = useRouter();
   const toast = useToast();
   const conversation = useConversation(id);
-  const { load, phase, send, retry, stop, rename, setArchived } = conversation;
+  const { load, phase, send, edit, retry, stop, rename, setArchived } = conversation;
   const endRef = useBottomScroll(phase);
   const { kind } = load;
   const { kind: phaseKind } = phase;
@@ -94,7 +94,12 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
             description="Ask a question or describe a task."
           />
         ) : (
-          <MessageStream messages={messages} phase={phase} onRetry={() => void retry()} />
+          <MessageStream
+            messages={messages}
+            phase={phase}
+            onRetry={() => void retry()}
+            onEdit={(messageId, content) => void edit(messageId, content)}
+          />
         )}
         <div ref={endRef} />
       </div>

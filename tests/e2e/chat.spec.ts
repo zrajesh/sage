@@ -108,3 +108,21 @@ test("replies render safe Markdown and never raw HTML or script links", async ({
     "https://example.org",
   );
 });
+
+test("edit and resend replaces the message and its reply", async ({ page }) => {
+  const tag = `edit-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  await startChat(page);
+  await send(page, `${tag}-old`);
+  const messages = page.getByRole("list", { name: "Messages" });
+  await expect(messages.getByText(`Simulated reply to: ${tag}-old`)).toBeVisible();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Edit message").fill(`${tag}-new`);
+  await page.getByRole("button", { name: "Save and resend" }).click();
+  await expect(messages.getByText(`Simulated reply to: ${tag}-new`)).toBeVisible();
+  await expect(messages.getByText(`${tag}-old`)).toHaveCount(0);
+  await page.reload();
+  await expect(messages.getByText(`Simulated reply to: ${tag}-new`)).toBeVisible();
+  await expect(messages.getByText(`${tag}-old`)).toHaveCount(0);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+});

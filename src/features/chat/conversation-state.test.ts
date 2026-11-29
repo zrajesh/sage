@@ -36,4 +36,13 @@ describe("loadReducer", () => {
       detail: { ...detail, title: "Budget", isArchived: true },
     });
   });
+
+  it("truncates from a message onward", () => {
+    const withTwo = loadReducer(
+      loadReducer(ready, { type: "message", message: { ...message("a"), id: "1" } }),
+      { type: "message", message: { ...message("b"), id: "2" } },
+    );
+    const cut = loadReducer(withTwo, { type: "truncate", fromId: "2" });
+    expect("detail" in cut && cut.detail.messages.map(({ id }) => id)).toEqual(["1"]);
+  });
 });

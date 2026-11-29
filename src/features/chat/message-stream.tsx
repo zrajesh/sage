@@ -1,9 +1,11 @@
 "use client";
 /** Message stream for one conversation (design 04, section 5). Owner text is plain; replies use safe Markdown, never HTML. */
-import type { ChatMessageView } from "@/contracts/chat";
+import { useState } from "react";
+import { MAX_MESSAGE_LENGTH, type ChatMessageView } from "@/contracts/chat";
 import { Banner } from "@/components/ui/surface";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
+import { Textarea } from "@/components/ui/field";
 import { MarkdownView } from "./markdown-view";
 import type { Phase } from "./run-reply";
 
@@ -26,9 +28,71 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-function Bubble({ message }: { message: ChatMessageView }) {
-  const { role, content } = message;
+function EditForm(props: {
+  id: string;
+  initial: string;
+  onSave: (content: string) => void;
+  onCancel: () => void;
+}) {
+  const { id, initial, onSave, onCancel } = props;
+  const [value, setValue] = useState(initial);
+  const trimmed = value.trim();
+  return (
+    <li className="flex flex-col items-end gap-2">
+      <Textarea
+        id={`edit-${id}`}
+        aria-label="Edit message"
+        rows={3}
+        maxLength={MAX_MESSAGE_LENGTH}
+        value={value}
+        onChange={(event) => {
+          setValue(event.target.value);
+        }}
+        className="w-full max-w-[85%]"
+      />
+      <div className="flex gap-2">
+        <Button size="sm" variant="secondary" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button
+          size="sm"
+          variant="primary"
+          disabled={trimmed === ""}
+          onClick={() => {
+            onSave(trimmed);
+          }}
+        >
+          Save and resend
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+function Bubble(props: {
+  message: ChatMessageView;
+  canEdit: boolean;
+  onEdit: (messageId: string, content: string) => void;
+}) {
+  const { message, canEdit, onEdit } = props;
+  const { id, role, content } = message;
   const isOwner = role === "user";
+  const [isEditing, setIsEditing] = useState(false);
+  if (isEditing) {
+    return (
+      <EditForm
+        id={id}
+        initial={content}
+        onCancel={() => {
+          setIsEditing(false);
+        }}
+        onSave={(next) => {
+          setIsEditing(false);
+          onEdit(id, next);
+        }}
+      />
+    );
+  }
   return (
     <li className={isOwner ? "flex justify-end" : "flex flex-col items-start"}>
       <div
@@ -40,7 +104,22 @@ function Bubble({ message }: { message: ChatMessageView }) {
         <span className="sr-only">{isOwner ? "You: " : "Sage: "}</span>
         {isOwner ? content : <MarkdownView text={content} />}
       </div>
-      {isOwner ? null : <CopyButton text={content} />}
+      {isOwner ? (
+        canEdit ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="self-end"
+            onClick={() => {
+              setIsEditing(true);
+            }}
+          >
+            Edit
+          </Button>
+        ) : null
+      ) : (
+        <CopyButton text={content} />
+      )}
     </li>
   );
 }
@@ -107,12 +186,18 @@ export function MessageStream(props: {
   messages: ChatMessageView[];
   phase: Phase;
   onRetry: () => void;
+  onEdit: (messageId: string, content: string) => void;
 }) {
-  const { messages, phase, onRetry } = props;
+  const { messages, phase, onRetry, onEdit } = props;
   return (
     <ol aria-label="Messages" className="flex flex-col gap-3">
       {messages.map((message) => (
-        <Bubble key={message.id} message={message} />
+        <Bubble
+          key={message.id}
+          message={message}
+          canEdit={phase.kind !== "streaming"}
+          onEdit={onEdit}
+        />
       ))}
       <PhaseNotice phase={phase} onRetry={onRetry} />
     </ol>

@@ -68,9 +68,11 @@ export async function deleteConversation(id: string): Promise<boolean> {
   return response?.ok === true;
 }
 
+export type SendBody = { content: string; editMessageId?: string } | { regenerate: true };
+
 export async function postMessage(input: {
   id: string;
-  body: { content: string } | { regenerate: true };
+  body: SendBody;
   signal: AbortSignal;
 }): Promise<Response | undefined> {
   const { id, body, signal } = input;

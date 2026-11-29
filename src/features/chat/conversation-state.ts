@@ -10,6 +10,8 @@ export type LoadState =
 export type LoadAction =
   | { type: "loaded"; detail: ConversationDetail | undefined }
   | { type: "message"; message: ChatMessageView }
+  | { type: "truncate"; fromId: string }
+  | { type: "renamed"; fromId: string; toId: string }
   | { type: "title"; title: string }
   | { type: "archived"; isArchived: boolean };
 
@@ -35,6 +37,17 @@ export function loadReducer(state: LoadState, action: LoadAction): LoadState {
       const { message } = action;
       const messages = [...detail.messages, message];
       return { kind: "ready", detail: { ...detail, title: titleAfter(detail, message), messages } };
+    }
+    case "renamed": {
+      const { fromId, toId } = action;
+      const messages = detail.messages.map((m) => (m.id === fromId ? { ...m, id: toId } : m));
+      return { kind: "ready", detail: { ...detail, messages } };
+    }
+    case "truncate": {
+      const { fromId } = action;
+      const index = detail.messages.findIndex(({ id }) => id === fromId);
+      const messages = index < 0 ? detail.messages : detail.messages.slice(0, index);
+      return { kind: "ready", detail: { ...detail, messages } };
     }
     case "title": {
       const { title } = action;

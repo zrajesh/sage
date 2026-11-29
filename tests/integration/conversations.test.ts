@@ -6,6 +6,7 @@ import {
   getConversation,
   listConversationPage,
   removeConversation,
+  removeFromMessage,
   updateConversation,
 } from "@/server/modules/conversations/service";
 import { uuidv7 } from "@/server/platform/db/ids";
@@ -146,5 +147,21 @@ describe("conversation ownership", () => {
     const left =
       await sql`select count(*)::int as n from conversation_messages where conversation_id = ${id}`;
     expect(left[0]?.n).toBe(0);
+  });
+
+  it("edit and resend removes the owner message and everything after it, only for the owner", async () => {
+    const id = await as(owner, (tx) => createConversation(tx, { userId: owner, title: undefined }));
+    const add = (role: "user" | "assistant", content: string) =>
+      as(owner, (tx) => appendMessage(tx, { userId: owner, conversationId: id, role, content }));
+    await add("user", "first");
+    await add("assistant", "reply one");
+    const second = await add("user", "second");
+    await add("assistant", "reply two");
+    await expect(
+      as(stranger, (tx) => removeFromMessage(tx, { conversationId: id, messageId: second })),
+    ).rejects.toThrow();
+    await as(owner, (tx) => removeFromMessage(tx, { conversationId: id, messageId: second }));
+    const { messages } = await as(owner, (tx) => getConversation(tx, id));
+    expect(messages.map(({ content }) => content)).toEqual(["first", "reply one"]);
   });
 });

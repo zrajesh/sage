@@ -4,7 +4,7 @@
  * Public: runReply(input).
  */
 import type { ChatStreamEvent } from "@/contracts/chat";
-import { postMessage } from "./api";
+import { postMessage, type SendBody } from "./api";
 import { readChatEvents } from "./sse";
 
 export type Phase =
@@ -17,6 +17,8 @@ export type Phase =
 
 export type ReplyHandlers = {
   onPhase: (phase: Phase) => void;
+  /** The server stored the owner's message under this id. */
+  onUser: (id: string) => void;
   onReply: (reply: { id: string | undefined; text: string }) => void;
   /** Reloads the saved history from the server; true when it worked. */
   onReload: () => Promise<boolean>;
@@ -75,12 +77,12 @@ export function applyEvent(event: ChatStreamEvent, text: string): Applied {
 
 export async function runReply(input: {
   id: string;
-  body: { content: string } | { regenerate: true };
+  body: SendBody;
   signal: AbortSignal;
   handlers: ReplyHandlers;
 }): Promise<void> {
   const { id, body, signal, handlers } = input;
-  const { onPhase, onReply, onReload } = handlers;
+  const { onPhase, onUser, onReply, onReload } = handlers;
   onPhase({ kind: "streaming", text: "" });
   const response = await postMessage({ id, body, signal });
   if (response === undefined) {
@@ -92,6 +94,10 @@ export async function runReply(input: {
     for await (const event of readChatEvents(response)) {
       const { text: nextText, phase, reply } = applyEvent(event, text);
       text = nextText;
+      if (event.type === "user") {
+        const { id: savedId } = event;
+        onUser(savedId);
+      }
       onPhase(phase);
       if (reply !== undefined) onReply(reply);
     }

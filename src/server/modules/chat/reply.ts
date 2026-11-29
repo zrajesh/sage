@@ -20,6 +20,7 @@ export type ReplyPorts = {
   /** Stores a new owner message (or none, when answering again) and returns the history. */
   prepare: (
     content: string | undefined,
+    editMessageId?: string,
   ) => Promise<{ id: string | undefined; history: ChatMessage[]; memory: string }>;
   saveReply: (text: string) => Promise<string>;
   /** Records the finished reply as a run for the activity list. Must not throw into the reply. */
@@ -71,8 +72,9 @@ async function* streamText(
 export async function* replyEvents(
   content: string | undefined,
   ports: ReplyPorts,
+  editMessageId?: string,
 ): AsyncGenerator<ChatEvent, void> {
-  const { id, history, memory } = await ports.prepare(content);
+  const { id, history, memory } = await ports.prepare(content, editMessageId);
   if (id !== undefined) {
     yield { type: "user", id };
   }

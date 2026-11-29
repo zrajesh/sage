@@ -1,6 +1,10 @@
 /** Send-message endpoint: streams the reply as server-sent events. Public: sendMessageResponse. */
 import { sendMessageBodySchema } from "@/contracts/chat";
-import { appendMessage, getConversation } from "@/server/modules/conversations/service";
+import {
+  appendMessage,
+  getConversation,
+  removeFromMessage,
+} from "@/server/modules/conversations/service";
 import { validId } from "@/server/modules/conversations/endpoints";
 import { recordRunSummary } from "@/server/modules/usage/service";
 import { memoryContext } from "@/server/modules/memory/service";
@@ -25,8 +29,11 @@ function portsFor(input: { userId: string; conversationId: string }): {
   let isStopped = false;
   const ports: ReplyPorts = {
     model: getChatModel(),
-    prepare: async (content) =>
+    prepare: async (content, editMessageId) =>
       await withOwner(db, userId, async (tx) => {
+        if (editMessageId !== undefined) {
+          await removeFromMessage(tx, { conversationId, messageId: editMessageId });
+        }
         const id =
           content === undefined
             ? undefined
@@ -76,10 +83,9 @@ export async function sendMessageResponse(input: {
   }
   await withOwner(getDb(), userId, (tx) => getConversation(tx, conversationId));
   const { ports, stop } = portsFor({ userId, conversationId });
-  const body = toEventStream(
-    replyEvents("content" in data ? data.content : undefined, ports),
-    stop,
-  );
+  const { content, editMessageId } =
+    "content" in data ? data : { content: undefined, editMessageId: undefined };
+  const body = toEventStream(replyEvents(content, ports, editMessageId), stop);
   return new Response(body, {
     headers: {
       "content-type": "text/event-stream; charset=utf-8",

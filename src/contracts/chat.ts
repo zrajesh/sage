@@ -42,9 +42,13 @@ export const updateConversationBodySchema = z
   })
   .refine(({ title, isArchived }) => title !== undefined || isArchived !== undefined);
 
-/** Either a new owner message, or a request to answer the last owner message again (Retry). */
+/** Either a new owner message (optionally replacing an earlier one), or a request to answer the last owner message again (Retry). */
 export const sendMessageBodySchema = z.union([
-  z.object({ content: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH) }),
+  z.object({
+    content: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH),
+    /** Edit and resend: this owner message and everything after it are replaced. */
+    editMessageId: z.uuid().optional(),
+  }),
   z.object({ regenerate: z.literal(true) }),
 ]);
 
