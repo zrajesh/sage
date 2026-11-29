@@ -16,7 +16,8 @@ export type IconName =
   | "bell"
   | "check"
   | "sidebar"
-  | "sun";
+  | "sun"
+  | "signout";
 
 export type NavItem = { href: string; label: string; icon: IconName };
 

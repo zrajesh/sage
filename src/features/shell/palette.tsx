@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { TextInput } from "@/components/ui/field";
 import { FOOTER_NAV, PRIMARY_NAV } from "./nav-config";
+import { signOut } from "./sign-out";
 
 type Entry = { id: string; label: string; run: () => void };
 type PaletteProps = {
@@ -30,6 +31,7 @@ export function CommandPalette({ open, onClose, onCapture, onTheme }: PalettePro
     { id: "new-chat", label: "New chat", run: go("/chat") },
     { id: "capture", label: "Quick capture", run: onCapture },
     { id: "theme", label: "Toggle theme", run: onTheme },
+    { id: "sign-out", label: "Sign out", run: () => void signOut() },
   ];
   const needle = query.trim().toLowerCase();
   const shown = entries.filter(({ label }) => label.toLowerCase().includes(needle));

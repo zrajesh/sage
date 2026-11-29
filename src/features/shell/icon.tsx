@@ -18,6 +18,7 @@ const PATHS: Readonly<Record<IconName, string>> = {
   bell: "M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4",
   check: "M5 12l4 4 10-10",
   sidebar: "M4 5h16v14H4zM9 5v14",
+  signout: "M10 4H4v16h6M16 8l4 4-4 4M20 12H9",
   sun: "M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2m0 16v2M2 12h2m16 0h2",
 };
 

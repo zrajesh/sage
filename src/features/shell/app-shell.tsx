@@ -14,6 +14,7 @@ import { Icon } from "./icon";
 import { MORE_NAV } from "./nav-config";
 import { CommandPalette } from "./palette";
 import { ApprovalsSheet, NotificationsSheet, QuickCapture, ShortcutHelp } from "./overlays";
+import { signOut } from "./sign-out";
 import { useShortcuts } from "./use-shortcuts";
 import { useTheme } from "./use-theme";
 
@@ -57,8 +58,30 @@ function MoreSheet({
           <Icon name="sun" />
           {themeLabel}
         </button>
+        <button type="button" onClick={() => void signOut()} className={row}>
+          <Icon name="signout" />
+          Sign out
+        </button>
       </nav>
     </Sheet>
+  );
+}
+
+function SidebarFooter(props: { collapsed: boolean; label: string; onTheme: () => void }) {
+  const { collapsed, label, onTheme } = props;
+  const row = "flex h-8 items-center gap-2 rounded-md px-2 text-sm hover:bg-surface-2";
+  const text = collapsed ? "sr-only" : "";
+  return (
+    <>
+      <button type="button" onClick={onTheme} title={label} className={row}>
+        <Icon name="sun" />
+        <span className={text}>{label}</span>
+      </button>
+      <button type="button" onClick={() => void signOut()} className={row}>
+        <Icon name="signout" />
+        <span className={text}>Sign out</span>
+      </button>
+    </>
   );
 }
 
@@ -145,15 +168,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           onCollapse={toggleSidebar}
           onNewChat={newChat}
           footer={
-            <button
-              type="button"
-              onClick={cycle}
-              title={THEME_LABEL[theme]}
-              className="flex h-8 items-center gap-2 rounded-md px-2 text-sm hover:bg-surface-2"
-            >
-              <Icon name="sun" />
-              <span className={collapsed ? "sr-only" : ""}>{THEME_LABEL[theme]}</span>
-            </button>
+            <SidebarFooter collapsed={collapsed} label={THEME_LABEL[theme]} onTheme={cycle} />
           }
         />
         <div className="flex min-w-0 flex-1 flex-col">

@@ -99,3 +99,25 @@ test("mobile More sheet lists the other destinations", async ({ page, isMobile }
   await sheet.getByRole("link", { name: "Settings" }).click();
   await expect(page).toHaveURL(`${BASE}/settings`);
 });
+
+test("sign out ends the session and clears notes kept on this device", async ({
+  page,
+  isMobile,
+}) => {
+  await signIn(page);
+  await page.goto("/");
+  await page.evaluate(() => {
+    window.localStorage.setItem("sage-capture-queue", '[{"text":"synthetic"}]');
+  });
+  if (isMobile) {
+    await page.getByRole("button", { name: "More" }).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+  } else {
+    await page.getByRole("button", { name: "Sign out" }).click();
+  }
+  await page.waitForURL("**/sign-in");
+  const kept = await page.evaluate(() => window.localStorage.getItem("sage-capture-queue"));
+  expect(kept).toBeNull();
+  await page.goto("/chat");
+  await expect(page).toHaveURL(/sign-in/);
+});

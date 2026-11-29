@@ -8,10 +8,9 @@ import { EmptyState, Kbd } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
 import { ApprovalsList } from "@/features/approvals/approvals-list";
 import { SHORTCUTS } from "./nav-config";
+import { CAPTURE_KEY } from "./sign-out";
 
 type OverlayProps = { open: boolean; onClose: () => void };
-
-const CAPTURE_KEY = "sage-capture-queue";
 
 /** Until capture is stored on the server (tasks 1.11, 4.5) a note is kept on this device only. */
 function queueLocally(text: string): boolean {
