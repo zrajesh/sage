@@ -68,3 +68,14 @@ export async function sessionStatus(request: Request): Promise<Response> {
   await requireSession({ sql: getDb(), config: getConfig(), request, now: new Date() });
   return Response.json({ status: "signed_in" });
 }
+
+/** The signed-in owner's ID for a request, or a 401. Other routes use this to scope their work. */
+export async function ownerOf(request: Request): Promise<string> {
+  const { userId } = await requireSession({
+    sql: getDb(),
+    config: getConfig(),
+    request,
+    now: new Date(),
+  });
+  return userId;
+}

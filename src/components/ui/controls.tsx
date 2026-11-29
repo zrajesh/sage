@@ -34,6 +34,7 @@ export function Checkbox({
         ref={ref}
         id={id}
         type="checkbox"
+        aria-label={label}
         checked={checked}
         disabled={disabled}
         onChange={(event) => {

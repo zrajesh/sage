@@ -27,7 +27,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
   const sources = untrustedSources ?? [];
   return (
     <section
-      aria-label="Approval needed"
+      aria-label={`Approval needed: ${actionSentence}`}
       className="overflow-hidden rounded-md border border-warning bg-surface"
     >
       <header className="flex items-center justify-between gap-2 bg-warning-soft px-4 py-2 text-warning-soft-fg">

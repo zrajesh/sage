@@ -1,8 +1,8 @@
 # Build progress
 
 Status: IN PROGRESS
-Lock: 2026-11-29 03:08Z
-Last run: 2026-11-29 02:19Z
+Lock: none
+Last run: 2026-11-29 03:15Z
 
 Status values: `IN PROGRESS`, `WAITING` (only blocked items remain), `DONE` (everything verified).
 A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the owner.
@@ -56,8 +56,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   - Evidence (mocks + real Postgres): 10 router tests (data-class filtering never falls back to a disallowed provider, secret rejected, rate-limit circuit, interactive reserve, release on failure, day reset, context and tool capability) and 5 Postgres ledger tests (20 concurrent reservations grant exactly the limit). Real provider calls: open, see Blockers
 - [x] 1.7 Tool registry and executor with permissions, risk levels, taint rules
   - Evidence (mocks): 20 unit tests: unknown tool, invalid input, off, sensitive always approval, external write relaxable, tainted egress approval, action-hash binding, single consumption call, timeout, invalid output, no error leakage, audit of every outcome. DB-backed permissions and audit come with 1.8 and 1.12
-- [~] 1.8 Approvals: action hash, single use, expiry, approval card and sheet
-  - Backend done (real Postgres, 10 integration tests): single-use consume under 10 concurrent callers, altered action, expired, rejected, other owner, decide twice. Remaining: approval card and sheet UI (needs 1.4 components)
+- [x] 1.8 Approvals: action hash, single use, expiry, approval card and sheet
+  - Evidence (live, real Postgres): 10 integration tests for the service (single use under 10 concurrent callers, altered action, expiry, rejection, other owner); API routes list and decide with origin check and 401 without session; the sheet in the shell shows pending requests as approval cards and rejecting removes the card (end to end on desktop and mobile, axe clean). Also fixed lint, which crashed on a minimatch override
 - [x] 1.9 Agent loop: limits, checkpoints, cancellation, handoff, verified-result reporting
   - Evidence (mocks): 13 unit tests using the real router, executor and simulated model: completion, tool round trip, checkpoint per step, untrusted data delimited and run tainted, approval pause and resume, failed tool reported from facts, cancel, iteration and tool-call limits, repeated-call block, wait for quota, handoff on time budget. Persistence of checkpoints to agent_runs comes with chat (1.10)
 - [ ] 1.10 Chat: streaming, reconnect, stop, history, search, rename, archive, delete, tool blocks, plan cards (design 04 sections 4–5)
@@ -166,4 +166,5 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 | 2026-11-28 | 1.2 done (sign-in routes, page, cookies, origin check, race fix)                                      | IN PROGRESS: lint, types, unit, 56 integration, e2e desktop and mobile green. Next: 1.4 components, 1.3 shell, chat                                                       |
 | 2026-11-29 | 1.4 checkbox, switch, segmented control, tabs                                                         | IN PROGRESS: 204 unit, 39 e2e green                                                                                                                                       |
 | 2026-11-29 | 1.3 mostly done (shell, palette, capture, shortcuts, theme)                                           | IN PROGRESS: lint, types, 202 unit, 56 integration, e2e desktop and mobile (37) green. Next: remaining 1.4 components, approvals UI, chat                                 |
+| 2026-11-29 | 1.8 done (approvals API and sheet), lint fix | IN PROGRESS: lint, types, 204 unit, 56 integration, 43 e2e, eval 100% green. Next: remaining 1.4 components, chat (1.10) |
 | 2026-11-29 | 1.4 partly done (16 shared components, live checked)                                                  | IN PROGRESS: lint, types, 202 unit, 56 integration, e2e desktop and mobile (22) green. Next: remaining 1.4 components, 1.3 shell, approval UI, chat                       |

@@ -6,6 +6,7 @@ import { Dialog, Sheet } from "@/components/ui/dialog";
 import { Field, Textarea } from "@/components/ui/field";
 import { EmptyState, Kbd } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
+import { ApprovalsList } from "@/features/approvals/approvals-list";
 import { SHORTCUTS } from "./nav-config";
 
 type OverlayProps = { open: boolean; onClose: () => void };
@@ -95,10 +96,7 @@ export function ShortcutHelp({ open, onClose }: OverlayProps) {
 export function ApprovalsSheet({ open, onClose }: OverlayProps) {
   return (
     <Sheet open={open} onClose={onClose} title="Approvals">
-      <EmptyState
-        title="Nothing waiting for you"
-        description="Requests that need your approval will appear here."
-      />
+      {open ? <ApprovalsList /> : null}
     </Sheet>
   );
 }
