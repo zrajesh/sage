@@ -165,3 +165,30 @@ store, fetcher) are the ones the hosted versions plug into.
 **Consequence.** Task 4.1 moves ingestion into a workflow (status `queued` is already modelled). Large
 PDFs make the upload request slower until then; the 10 MB, 500-page and 20-second parse limits bound it.
 Production refuses to start the file store until the hosted adapter exists.
+
+## ADR-019: Knowledge search, document view, originals and summaries (Accepted 2026-11-29)
+
+**Context.** Task 2.7 needs search (KB-5), passages that open at the right place (KB-6), summaries
+(KB-7) and re-indexing (KB-8). Some details were open: when a search runs, how a stored original is
+served safely, where per-document actions live before the shared Menu component exists, and whether
+summaries are stored.
+
+**Decision.** Search runs when the owner presses Enter, not on every keystroke, because every search
+embeds the query and counts against the free embedding quota; it is rate limited per owner. It
+searches only the current version of ready documents, fuses keyword and vector ranks like memory
+retrieval, and falls back to keywords when embeddings fail. The document view shows each passage with
+its own anchor (`#passage-<chunk id>`), removes the overlap chunking adds between neighbours, and
+tracks the fragment itself, because client-side navigation does not update `:target`. Originals are
+downloaded through an owner-checked route as attachments; only PDFs keep their type, everything else
+is sent as `text/plain`, so a stored web page can never run in the app's origin. Summarize, Details,
+Re-index, Download original and Delete are visible buttons until the Menu component (task 1.4) exists;
+then Re-index, Move and Delete move into the menu. Summaries are generated on request with the light
+model tier, no tools, and the document text delimited and escaped; they are not stored yet. Re-index
+drops all of the document's vectors and rebuilds them; `POST /knowledge/reindex` rebuilds documents
+whose vectors come from an older embedding model, and becomes a scheduled job with task 4.1.
+
+**Why.** Each choice is the simplest one that meets the requirement without spending quota or
+weakening the security rules, and each is easy to change later.
+
+**Consequence.** Repeated Summarize calls cost a model call each; storing summaries per version is a
+small follow-up if usage shows it matters.
