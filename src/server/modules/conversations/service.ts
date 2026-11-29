@@ -1,0 +1,113 @@
+/**
+ * Conversations service (CHAT: history, search, rename, archive, delete). Public:
+ * createConversation, listConversationPage, getConversation, updateConversation,
+ * removeConversation, appendMessage. Functions take a transaction from withOwner().
+ */
+import type { ChatMessageView, ConversationDetail, ConversationSummary } from "@/contracts/chat";
+import type { Tx } from "@/server/platform/db/tx";
+import { errors } from "@/server/platform/http/api-error";
+import { pageOf, type Page, type PageRequest } from "@/server/platform/http/pagination";
+import * as repository from "./repository";
+
+const DEFAULT_TITLE = "New chat";
+const TITLE_FROM_MESSAGE = 60;
+
+export async function createConversation(
+  tx: Tx,
+  input: { userId: string; title: string | undefined },
+): Promise<string> {
+  const { userId, title } = input;
+  return await repository.insertConversation(tx, { userId, title: title ?? "" });
+}
+
+export async function listConversationPage(
+  tx: Tx,
+  input: { page: PageRequest; isArchived: boolean; search: string | undefined },
+): Promise<Page<ConversationSummary>> {
+  const { page, isArchived, search } = input;
+  const { limit, position } = page;
+  const { updatedAt, id } = position ?? {};
+  const before =
+    typeof updatedAt === "string" && typeof id === "string" ? { updatedAt, id } : undefined;
+  const rows = await repository.listConversations(tx, {
+    isArchived,
+    search: search === "" ? undefined : search,
+    limit,
+    before,
+  });
+  const { nextCursor, items } = pageOf(rows, limit, ({ updated_at, id: lastId }) => ({
+    updatedAt: updated_at.toISOString(),
+    id: lastId,
+  }));
+  return {
+    nextCursor,
+    items: items.map(({ id: rowId, title, preview, archived_at, updated_at }) => ({
+      id: rowId,
+      title: title === "" ? DEFAULT_TITLE : title,
+      preview,
+      isArchived: archived_at !== null,
+      updatedAt: updated_at.toISOString(),
+    })),
+  };
+}
+
+function toView({ id, role, content, created_at }: repository.MessageRow): ChatMessageView {
+  return {
+    id,
+    role: role === "assistant" ? "assistant" : "user",
+    content,
+    createdAt: created_at.toISOString(),
+  };
+}
+
+export async function getConversation(tx: Tx, id: string): Promise<ConversationDetail> {
+  const conversation = await repository.findConversation(tx, id);
+  if (conversation === undefined) {
+    throw errors.notFound();
+  }
+  const messages = await repository.listMessages(tx, id);
+  const { title, archived_at } = conversation;
+  return {
+    id,
+    title: title === "" ? DEFAULT_TITLE : title,
+    isArchived: archived_at !== null,
+    messages: messages.map(toView),
+  };
+}
+
+export async function updateConversation(
+  tx: Tx,
+  input: { id: string; title: string | undefined; isArchived: boolean | undefined; now: Date },
+): Promise<void> {
+  if (!(await repository.updateConversation(tx, input))) {
+    throw errors.notFound();
+  }
+}
+
+export async function removeConversation(tx: Tx, id: string): Promise<void> {
+  if (!(await repository.deleteConversation(tx, id))) {
+    throw errors.notFound();
+  }
+}
+
+/** Adds a message. The first owner message names an untitled conversation. */
+export async function appendMessage(
+  tx: Tx,
+  input: { userId: string; conversationId: string; role: "user" | "assistant"; content: string },
+): Promise<string> {
+  const { conversationId, role, content } = input;
+  const conversation = await repository.findConversation(tx, conversationId);
+  if (conversation === undefined) {
+    throw errors.notFound();
+  }
+  if (role === "user" && conversation.title === "") {
+    const title = content.replace(/\s+/g, " ").slice(0, TITLE_FROM_MESSAGE);
+    await repository.updateConversation(tx, {
+      id: conversationId,
+      title,
+      isArchived: undefined,
+      now: new Date(),
+    });
+  }
+  return await repository.insertMessage(tx, input);
+}

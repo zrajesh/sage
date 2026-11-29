@@ -1,0 +1,106 @@
+/**
+ * Conversation persistence. Only this file queries conversations and conversation_messages.
+ * Every function takes a transaction from withOwner(), so row-level security scopes each query.
+ */
+import { uuidv7 } from "@/server/platform/db/ids";
+import type { Tx } from "@/server/platform/db/tx";
+
+export type ConversationRow = {
+  id: string;
+  title: string;
+  archived_at: Date | null;
+  updated_at: Date;
+  preview: string;
+};
+
+export type MessageRow = {
+  id: string;
+  role: string;
+  content: string;
+  created_at: Date;
+};
+
+export type ListQuery = {
+  isArchived: boolean;
+  search: string | undefined;
+  limit: number;
+  before: { updatedAt: string; id: string } | undefined;
+};
+
+const PREVIEW = `coalesce((select left(m.content, 140) from conversation_messages m
+  where m.conversation_id = c.id order by m.created_at desc, m.id desc limit 1), '')`;
+
+export async function insertConversation(tx: Tx, input: { userId: string; title: string }) {
+  const { userId, title } = input;
+  const id = uuidv7();
+  await tx`insert into conversations (id, user_id, title) values (${id}, ${userId}, ${title})`;
+  return id;
+}
+
+/** Escapes LIKE wildcards so a search for "100%" matches the text, not everything. */
+function likePattern(text: string): string {
+  return `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+}
+
+export async function listConversations(tx: Tx, query: ListQuery): Promise<ConversationRow[]> {
+  const { isArchived, search, limit, before } = query;
+  const pattern = search === undefined ? null : likePattern(search);
+  const { updatedAt = null, id: beforeId = null } = before ?? {};
+  return await tx<ConversationRow[]>`
+    select c.id, c.title, c.archived_at, c.updated_at, ${tx.unsafe(PREVIEW)} as preview
+    from conversations c
+    where (c.archived_at is not null) = ${isArchived}
+      and (${pattern}::text is null
+        or c.title ilike ${pattern}
+        or exists (select 1 from conversation_messages m
+          where m.conversation_id = c.id and m.content ilike ${pattern}))
+      and (${updatedAt}::timestamptz is null
+        or (c.updated_at, c.id) < (${updatedAt}::timestamptz, ${beforeId}::uuid))
+    order by c.updated_at desc, c.id desc
+    limit ${limit + 1}`;
+}
+
+export async function findConversation(tx: Tx, id: string) {
+  const rows = await tx<Omit<ConversationRow, "preview">[]>`
+    select id, title, archived_at, updated_at from conversations where id = ${id}`;
+  return rows[0];
+}
+
+export async function listMessages(tx: Tx, conversationId: string): Promise<MessageRow[]> {
+  return await tx<MessageRow[]>`
+    select id, role, content, created_at from conversation_messages
+    where conversation_id = ${conversationId} and role in ('user', 'assistant')
+    order by created_at, id`;
+}
+
+export async function insertMessage(
+  tx: Tx,
+  input: { userId: string; conversationId: string; role: "user" | "assistant"; content: string },
+): Promise<string> {
+  const { userId, conversationId, role, content } = input;
+  const id = uuidv7();
+  await tx`
+    insert into conversation_messages (id, user_id, conversation_id, role, content)
+    values (${id}, ${userId}, ${conversationId}, ${role}, ${content})`;
+  await tx`update conversations set updated_at = now() where id = ${conversationId}`;
+  return id;
+}
+
+export async function updateConversation(
+  tx: Tx,
+  input: { id: string; title: string | undefined; isArchived: boolean | undefined; now: Date },
+): Promise<boolean> {
+  const { id, title, isArchived, now } = input;
+  const rows = await tx`
+    update conversations set
+      title = coalesce(${title ?? null}, title),
+      archived_at = case when ${isArchived ?? null}::boolean is null then archived_at
+        when ${isArchived ?? null}::boolean then coalesce(archived_at, ${now}) else null end
+    where id = ${id} returning id`;
+  return rows.length === 1;
+}
+
+export async function deleteConversation(tx: Tx, id: string): Promise<boolean> {
+  const rows = await tx`delete from conversations where id = ${id} returning id`;
+  return rows.length === 1;
+}

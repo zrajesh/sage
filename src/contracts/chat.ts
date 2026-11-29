@@ -1,0 +1,51 @@
+/** Chat contracts shared by the API and the interface. */
+import { z } from "zod";
+
+export const conversationSummarySchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  preview: z.string(),
+  isArchived: z.boolean(),
+  updatedAt: z.iso.datetime(),
+});
+
+export const conversationListSchema = z.object({
+  items: z.array(conversationSummarySchema),
+  nextCursor: z.string().nullable(),
+});
+
+export const messageSchema = z.object({
+  id: z.uuid(),
+  role: z.enum(["user", "assistant"]),
+  content: z.string(),
+  createdAt: z.iso.datetime(),
+});
+
+export const conversationDetailSchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  isArchived: z.boolean(),
+  messages: z.array(messageSchema),
+});
+
+export const MAX_MESSAGE_LENGTH = 8000;
+export const MAX_TITLE_LENGTH = 120;
+
+export const createConversationBodySchema = z.object({
+  title: z.string().trim().max(MAX_TITLE_LENGTH).optional(),
+});
+
+export const updateConversationBodySchema = z
+  .object({
+    title: z.string().trim().min(1).max(MAX_TITLE_LENGTH).optional(),
+    isArchived: z.boolean().optional(),
+  })
+  .refine(({ title, isArchived }) => title !== undefined || isArchived !== undefined);
+
+export const sendMessageBodySchema = z.object({
+  content: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH),
+});
+
+export type ConversationSummary = z.infer<typeof conversationSummarySchema>;
+export type ConversationDetail = z.infer<typeof conversationDetailSchema>;
+export type ChatMessageView = z.infer<typeof messageSchema>;

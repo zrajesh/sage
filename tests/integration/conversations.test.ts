@@ -1,0 +1,150 @@
+import postgres from "postgres";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  appendMessage,
+  createConversation,
+  getConversation,
+  listConversationPage,
+  removeConversation,
+  updateConversation,
+} from "@/server/modules/conversations/service";
+import { uuidv7 } from "@/server/platform/db/ids";
+import { runMigrations } from "@/server/platform/db/migrate";
+import { withOwner } from "@/server/platform/db/with-owner";
+import { TEST_DATABASE_URL } from "../helpers/test-db";
+
+const sql = postgres(TEST_DATABASE_URL, { max: 4 });
+const owner = uuidv7();
+const stranger = uuidv7();
+const page = { limit: 25, position: undefined };
+
+beforeAll(async () => {
+  await runMigrations(TEST_DATABASE_URL);
+  await sql`truncate users cascade`;
+  for (const [id, github] of [
+    [owner, "9001"],
+    [stranger, "9002"],
+  ] as const) {
+    await withOwner(
+      sql,
+      id,
+      (tx) =>
+        tx`insert into users (id, github_id, login) values (${id}, ${github}, ${`sim-${github}`})`,
+    );
+  }
+});
+afterAll(async () => {
+  await sql`truncate users cascade`;
+  await sql.end();
+});
+
+const as = <T>(userId: string, work: Parameters<typeof withOwner<T>>[2]) =>
+  withOwner(sql, userId, work);
+const list = (
+  userId: string,
+  { isArchived = false, search }: { isArchived?: boolean; search?: string } = {},
+) => as(userId, (tx) => listConversationPage(tx, { page, isArchived, search }));
+
+describe("conversations", () => {
+  it("names an untitled chat from the first message and lists a preview", async () => {
+    const id = await as(owner, (tx) => createConversation(tx, { userId: owner, title: undefined }));
+    await as(owner, (tx) =>
+      appendMessage(tx, {
+        userId: owner,
+        conversationId: id,
+        role: "user",
+        content: "Plan my week please",
+      }),
+    );
+    await as(owner, (tx) =>
+      appendMessage(tx, {
+        userId: owner,
+        conversationId: id,
+        role: "assistant",
+        content: "Here is a plan.",
+      }),
+    );
+    const detail = await as(owner, (tx) => getConversation(tx, id));
+    const { title, messages } = detail;
+    expect(title).toBe("Plan my week please");
+    expect(messages.map(({ role }) => role)).toEqual(["user", "assistant"]);
+    const { items } = await list(owner);
+    expect(items[0]).toMatchObject({ id, preview: "Here is a plan.", isArchived: false });
+  });
+
+  it("searches titles and message text, treating wildcards as text", async () => {
+    const id = await as(owner, (tx) => createConversation(tx, { userId: owner, title: "Budget" }));
+    await as(owner, (tx) =>
+      appendMessage(tx, {
+        userId: owner,
+        conversationId: id,
+        role: "user",
+        content: "save 100% of it",
+      }),
+    );
+    expect((await list(owner, { search: "budget" })).items).toHaveLength(1);
+    expect((await list(owner, { search: "100%" })).items).toHaveLength(1);
+    expect((await list(owner, { search: "%" })).items).toHaveLength(1);
+    expect((await list(owner, { search: "zzz" })).items).toHaveLength(0);
+  });
+
+  it("renames, archives and restores", async () => {
+    const id = await as(owner, (tx) => createConversation(tx, { userId: owner, title: "Old" }));
+    await as(owner, (tx) =>
+      updateConversation(tx, { id, title: "New", isArchived: true, now: new Date() }),
+    );
+    expect((await list(owner)).items.find((item) => item.id === id)).toBeUndefined();
+    const archived = (await list(owner, { isArchived: true })).items;
+    expect(archived.find((item) => item.id === id)?.title).toBe("New");
+    await as(owner, (tx) =>
+      updateConversation(tx, { id, title: undefined, isArchived: false, now: new Date() }),
+    );
+    expect((await list(owner)).items.some((item) => item.id === id)).toBe(true);
+  });
+
+  it("pages with a cursor", async () => {
+    for (let index = 0; index < 3; index += 1) {
+      await as(owner, (tx) => createConversation(tx, { userId: owner, title: `Page ${index}` }));
+    }
+    const first = await as(owner, (tx) =>
+      listConversationPage(tx, {
+        page: { limit: 2, position: undefined },
+        isArchived: false,
+        search: "Page",
+      }),
+    );
+    const { items, nextCursor } = first;
+    expect(items).toHaveLength(2);
+    expect(nextCursor).not.toBeNull();
+  });
+});
+
+describe("conversation ownership", () => {
+  it("deletes with messages, and hides everything from another owner", async () => {
+    const id = await as(owner, (tx) => createConversation(tx, { userId: owner, title: "Private" }));
+    await as(owner, (tx) =>
+      appendMessage(tx, {
+        userId: owner,
+        conversationId: id,
+        role: "user",
+        content: "secret plans",
+      }),
+    );
+    await expect(as(stranger, (tx) => getConversation(tx, id))).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(
+      as(stranger, (tx) =>
+        updateConversation(tx, { id, title: "x", isArchived: undefined, now: new Date() }),
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(as(stranger, (tx) => removeConversation(tx, id))).rejects.toMatchObject({
+      status: 404,
+    });
+    expect((await list(stranger, { search: "secret" })).items).toHaveLength(0);
+    await as(owner, (tx) => removeConversation(tx, id));
+    const left =
+      await sql`select count(*)::int as n from conversation_messages where conversation_id = ${id}`;
+    expect(left[0]?.n).toBe(0);
+  });
+});
