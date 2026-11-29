@@ -40,8 +40,12 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
   fi
 done
 
-if command -v gitleaks >/dev/null 2>&1; then
-  gitleaks git . --no-banner --redact >/dev/null || fail "secret scan found a leak"
+scanner="$(git config --get sage.gitleaksPath || true)"
+if [ -z "$scanner" ] || [ ! -x "$scanner" ]; then
+  scanner="$(command -v gitleaks || true)"
+fi
+if [ -n "$scanner" ] && "$scanner" git --help >/dev/null 2>&1; then
+  "$scanner" git . --no-banner --redact >/dev/null || fail "secret scan found a leak"
 elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 git /repo --no-banner --redact >/dev/null \
     || fail "secret scan found a leak or could not run"
