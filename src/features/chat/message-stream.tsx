@@ -1,8 +1,9 @@
 "use client";
-/** Message stream for one conversation (design 04, section 5). Plain text only, never HTML. */
+/** Message stream for one conversation (design 04, section 5). Owner text is plain; replies use safe Markdown, never HTML. */
 import type { ChatMessageView } from "@/contracts/chat";
 import { Banner } from "@/components/ui/surface";
 import { Button } from "@/components/ui/button";
+import { MarkdownView } from "./markdown-view";
 import type { Phase } from "./run-reply";
 
 function Bubble({ message }: { message: ChatMessageView }) {
@@ -17,7 +18,7 @@ function Bubble({ message }: { message: ChatMessageView }) {
         ].join(" ")}
       >
         <span className="sr-only">{isOwner ? "You: " : "Sage: "}</span>
-        {content}
+        {isOwner ? content : <MarkdownView text={content} />}
       </div>
     </li>
   );
@@ -34,7 +35,11 @@ function PhaseNotice({ phase, onRetry }: { phase: Phase; onRetry: () => void }) 
     return (
       <li className="flex justify-start" aria-live="polite">
         <div className="max-w-[85%] whitespace-pre-wrap break-words px-3 py-2">
-          {text === "" ? <span className="text-muted">Working…</span> : text}
+          {text === "" ? (
+            <span className="text-muted">Working…</span>
+          ) : (
+            <MarkdownView text={text} />
+          )}
         </div>
       </li>
     );

@@ -86,3 +86,19 @@ test("a conversation of another owner or a bad id is not found", async ({ page }
 test("chats need a signed-in owner", async ({ request }) => {
   expect((await request.get("/api/v1/conversations")).status()).toBe(401);
 });
+
+test("replies render safe Markdown and never raw HTML or script links", async ({ page }) => {
+  await startChat(page);
+  await send(
+    page,
+    "<img src=x alt=pwn> **strong** [bad](javascript:alert(1)) [good](https://example.org)",
+  );
+  const messages = page.getByRole("list", { name: "Messages" });
+  await expect(messages.locator("strong")).toHaveText("strong");
+  await expect(messages.locator("img")).toHaveCount(0);
+  await expect(messages.locator('a[href^="javascript"]')).toHaveCount(0);
+  await expect(messages.getByRole("link", { name: "good" })).toHaveAttribute(
+    "href",
+    "https://example.org",
+  );
+});
