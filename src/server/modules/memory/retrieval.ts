@@ -9,6 +9,7 @@
  */
 import type { EmbeddingProvider } from "@/server/platform/embeddings/types";
 import type { Tx } from "@/server/platform/db/tx";
+import { enableIterativeIndexScan, vectorLiteral } from "@/server/platform/db/vector";
 import { normalizeContent } from "./lifecycle";
 
 const RRF_K = 60;
@@ -68,10 +69,6 @@ export function weightScore(input: {
 function keywordQuery(text: string): string {
   const words = text.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [];
   return [...new Set(words)].slice(0, 12).join(" | ");
-}
-
-function vectorLiteral(vector: number[]): string {
-  return `[${vector.join(",")}]`;
 }
 
 type Row = {
@@ -151,12 +148,17 @@ async function vectorRanking(
     return [];
   }
   const literal = vectorLiteral(vector);
+  await enableIterativeIndexScan(tx);
+  // Materialized, index-shaped CTE; the outer sort restores the exact order (see db/vector.ts).
   const rows = await tx<{ memory_id: string }[]>`
-    select memory_id from memory_embeddings
-    where memory_id = any(${allowed}::uuid[]) and model = ${embeddings.id}
-      and embedding <=> ${literal}::vector < ${1 - MIN_SIMILARITY}
-    order by embedding <=> ${literal}::vector, memory_id
-    limit ${SEARCH_LIMIT}`;
+    with nearest as materialized (
+      select memory_id, embedding <=> ${literal}::vector as distance from memory_embeddings
+      where memory_id = any(${allowed}::uuid[]) and model = ${embeddings.id}
+      order by embedding <=> ${literal}::vector
+      limit ${SEARCH_LIMIT})
+    select memory_id from nearest
+    where distance < ${1 - MIN_SIMILARITY}
+    order by distance, memory_id`;
   return rows.map(({ memory_id: id }) => id);
 }
 

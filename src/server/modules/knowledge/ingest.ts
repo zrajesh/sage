@@ -10,6 +10,7 @@
 import { createHash } from "node:crypto";
 import { MAX_DOCUMENT_BYTES, type IngestResult } from "@/contracts/knowledge";
 import type { Db } from "@/server/platform/db/tx";
+import { vectorLiteral } from "@/server/platform/db/vector";
 import { withOwner } from "@/server/platform/db/with-owner";
 import type { EmbeddingProvider } from "@/server/platform/embeddings/types";
 import type { FileStore } from "@/server/platform/files/types";
@@ -65,14 +66,50 @@ export async function existingResult(owner: Owner, documentId: string): Promise<
   return { outcome: "duplicate", document };
 }
 
-/** Builds the search vectors; on failure the document is marked failed with a retry reason. */
+const EMBED_BATCH = 32;
+
+/** Embeds the passages in batches, outside any transaction, so no connection waits on the provider. */
+async function embedPassages(
+  embeddings: EmbeddingProvider,
+  passages: readonly { id: string; content: string }[],
+): Promise<{ chunkId: string; vector: string }[]> {
+  const vectors: { chunkId: string; vector: string }[] = [];
+  for (let start = 0; start < passages.length; start += EMBED_BATCH) {
+    const batch = passages.slice(start, start + EMBED_BATCH);
+    const embedded = await embeddings.embed(batch.map(({ content }) => content));
+    for (const [index, { id }] of batch.entries()) {
+      const vector = embedded[index];
+      if (vector === undefined) {
+        throw new Error("embedding provider returned too few vectors");
+      }
+      vectors.push({ chunkId: id, vector: vectorLiteral(vector) });
+    }
+  }
+  return vectors;
+}
+
+/**
+ * Builds the search vectors; on failure the document is marked failed with a retry reason. When a
+ * newer version arrives while this one is embedded, its own indexing sets the status instead.
+ */
 export async function indexDocument(owner: Owner, documentId: string): Promise<void> {
   const { deps, userId } = owner;
   const { db, embeddings } = deps;
+  const { id: model } = embeddings;
   try {
+    const pending = await withOwner(db, userId, (tx) =>
+      repository.passagesWithoutVectors(tx, { documentId, model }),
+    );
+    if (pending === undefined) {
+      return;
+    }
+    const { versionId, passages } = pending;
+    const vectors = await embedPassages(embeddings, passages);
     await withOwner(db, userId, async (tx) => {
-      await repository.indexDocumentChunks(tx, { userId, documentId, embeddings });
-      await repository.setStatus(tx, { id: documentId, status: "ready", reason: null });
+      await repository.insertPassageVectors(tx, { userId, model, vectors });
+      if (await repository.isCurrentVersion(tx, { documentId, versionId })) {
+        await repository.setStatus(tx, { id: documentId, status: "ready", reason: null });
+      }
     });
   } catch (error) {
     log("error", "knowledge.index_failed", {

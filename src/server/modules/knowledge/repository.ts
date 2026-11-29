@@ -6,10 +6,7 @@
 import type { DocumentItem } from "@/contracts/knowledge";
 import { uuidv7 } from "@/server/platform/db/ids";
 import type { Tx } from "@/server/platform/db/tx";
-import type { EmbeddingProvider } from "@/server/platform/embeddings/types";
 import type { Chunk } from "./chunk";
-
-const EMBED_BATCH = 32;
 
 type DocumentRow = {
   id: string;
@@ -162,43 +159,77 @@ export async function insertVersion(
       ${fileName}, ${mediaType}, ${byteSize}, ${pageCount}, ${extractedText})`;
   await tx`update documents set current_version = ${number}, updated_at = now()
     where id = ${documentId}`;
-  for (const { position, content, page, heading } of chunks) {
+  if (chunks.length > 0) {
+    // One statement for all passages instead of one round trip each.
     await tx`
       insert into document_chunks (id, user_id, version_id, position, content, page, heading)
-      values (${uuidv7()}, ${userId}, ${versionId}, ${position}, ${content}, ${page}, ${heading})`;
+      select id, ${userId}, ${versionId}, position, content, page, heading
+      from unnest(${chunks.map(() => uuidv7())}::uuid[], ${chunks.map(({ position }) => position)}::int[],
+        ${chunks.map(({ content }) => content)}::text[], ${chunks.map(({ page }) => page)}::int[],
+        ${chunks.map(({ heading }) => heading)}::text[])
+        as passage(id, position, content, page, heading)`;
   }
   return versionId;
 }
 
-/** Embeds the current version's chunks that have no vector for this model yet. Returns how many. */
-export async function indexDocumentChunks(
+export type PendingPassages = {
+  versionId: string;
+  passages: { id: string; content: string }[];
+};
+
+/** The current version's passages that have no vector from this model yet, in reading order. */
+export async function passagesWithoutVectors(
   tx: Tx,
-  input: { userId: string; documentId: string; embeddings: EmbeddingProvider },
-): Promise<number> {
-  const { userId, documentId, embeddings } = input;
-  const { id: model } = embeddings;
-  const rows = await tx<{ id: string; content: string }[]>`
-    select c.id, c.content from document_chunks c
-    join document_versions v on v.id = c.version_id
+  input: { documentId: string; model: string },
+): Promise<PendingPassages | undefined> {
+  const { documentId, model } = input;
+  const [current] = await tx<{ id: string }[]>`
+    select v.id from document_versions v
     join documents d on d.id = v.document_id and d.current_version = v.version
-    where d.id = ${documentId}
+    where d.id = ${documentId}`;
+  if (current === undefined) {
+    return undefined;
+  }
+  const passages = await tx<{ id: string; content: string }[]>`
+    select c.id, c.content from document_chunks c
+    where c.version_id = ${current.id}
       and not exists (select 1 from document_embeddings e where e.chunk_id = c.id and e.model = ${model})
     order by c.position`;
-  for (let start = 0; start < rows.length; start += EMBED_BATCH) {
-    const batch = rows.slice(start, start + EMBED_BATCH);
-    const vectors = await embeddings.embed(batch.map(({ content }) => content));
-    for (const [index, { id }] of batch.entries()) {
-      const vector = vectors[index];
-      if (vector === undefined) {
-        throw new Error("embedding provider returned too few vectors");
-      }
-      await tx`
-        insert into document_embeddings (chunk_id, user_id, model, embedding)
-        values (${id}, ${userId}, ${model}, ${`[${vector.join(",")}]`}::vector)
-        on conflict (chunk_id, model) do nothing`;
-    }
+  return { versionId: current.id, passages };
+}
+
+/**
+ * Stores passage vectors in one statement. Passages deleted meanwhile are skipped, and vectors
+ * stored by a concurrent run are kept.
+ */
+export async function insertPassageVectors(
+  tx: Tx,
+  input: { userId: string; model: string; vectors: { chunkId: string; vector: string }[] },
+): Promise<void> {
+  const { userId, model, vectors } = input;
+  if (vectors.length === 0) {
+    return;
   }
-  return rows.length;
+  await tx`
+    insert into document_embeddings (chunk_id, user_id, model, embedding)
+    select c.id, ${userId}, ${model}, item.embedding::vector
+    from unnest(${vectors.map(({ chunkId }) => chunkId)}::uuid[],
+      ${vectors.map(({ vector }) => vector)}::text[]) as item(chunk_id, embedding)
+    join document_chunks c on c.id = item.chunk_id
+    on conflict (chunk_id, model) do nothing`;
+}
+
+/** True while the given version is still the document's current one. */
+export async function isCurrentVersion(
+  tx: Tx,
+  input: { documentId: string; versionId: string },
+): Promise<boolean> {
+  const { documentId, versionId } = input;
+  const rows = await tx`
+    select 1 from document_versions v
+    join documents d on d.id = v.document_id and d.current_version = v.version
+    where d.id = ${documentId} and v.id = ${versionId}`;
+  return rows.length > 0;
 }
 
 /** Deletes the document (cascading to versions, chunks and vectors); returns its storage keys. */

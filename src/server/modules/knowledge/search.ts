@@ -8,6 +8,7 @@
  * alone still answers. An empty result means the knowledge base does not hold the answer (KB-9).
  */
 import type { Tx } from "@/server/platform/db/tx";
+import { enableIterativeIndexScan, vectorLiteral } from "@/server/platform/db/vector";
 import type { EmbeddingProvider } from "@/server/platform/embeddings/types";
 
 const RRF_K = 60;
@@ -106,16 +107,27 @@ async function vectorRows(
   if (vector === undefined) {
     return [];
   }
-  const literal = `[${vector.join(",")}]`;
+  const literal = vectorLiteral(vector);
+  await enableIterativeIndexScan(tx);
+  // The CTE has the shape the HNSW index serves (order by distance, limit), with eligibility
+  // checked per row as the scan goes. It is materialized so the outer sort restores exact order,
+  // which relaxed iterative scanning does not guarantee (pgvector documentation).
   return await tx<Row[]>`
-    select ${tx.unsafe(COLUMNS)} ${tx.unsafe(ELIGIBLE)}
-      and (${collectionId}::uuid is null or d.collection_id = ${collectionId})
-      and (${documentId}::uuid is null or d.id = ${documentId})
-      and exists (select 1 from document_embeddings e where e.chunk_id = c.id
-        and e.model = ${embeddings.id} and e.embedding <=> ${literal}::vector < ${1 - MIN_SIMILARITY})
-    order by (select min(e.embedding <=> ${literal}::vector) from document_embeddings e
-      where e.chunk_id = c.id and e.model = ${embeddings.id}), c.id
-    limit ${SEARCH_LIMIT}`;
+    with nearest as materialized (
+      select e.chunk_id, e.embedding <=> ${literal}::vector as distance
+      from document_embeddings e
+      where e.model = ${embeddings.id} and exists (
+        select 1 ${tx.unsafe(ELIGIBLE)} and c.id = e.chunk_id
+          and (${collectionId}::uuid is null or d.collection_id = ${collectionId})
+          and (${documentId}::uuid is null or d.id = ${documentId}))
+      order by e.embedding <=> ${literal}::vector
+      limit ${SEARCH_LIMIT})
+    select ${tx.unsafe(COLUMNS)} from nearest
+    join document_chunks c on c.id = nearest.chunk_id
+    join document_versions v on v.id = c.version_id
+    join documents d on d.id = v.document_id
+    where nearest.distance < ${1 - MIN_SIMILARITY}
+    order by nearest.distance, c.id`;
 }
 
 export type SearchInput = {

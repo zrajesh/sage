@@ -277,3 +277,28 @@ saved as an active owner-stated memory.
 
 **Consequence.** Some genuine long owner messages produce candidates instead of active memories; the
 owner accepts them in the review inbox.
+
+## ADR-023: Vector search uses the HNSW index with iterative scanning; embedding happens outside transactions (Accepted 2026-11-29)
+
+**Context.** The phase 2 audit found that knowledge and memory vector search ordered by a
+correlated subquery or by distance plus id, a shape the HNSW index cannot serve, so every search
+compared the query with every stored vector. Ingestion inserted passages and vectors one row at a
+time inside one transaction that also waited on the embedding provider.
+
+**Decision.**
+
+- Nearest-neighbour queries order by `embedding <=> query` alone with a limit, inside a
+  `materialized` CTE; eligibility (current version, ready, collection, document, allowed memory ids)
+  is a per-row filter. `hnsw.iterative_scan = relaxed_order` is set for the transaction so filters
+  and row-level security cannot starve the result, and the outer query sorts the few rows exactly.
+  Checked with `explain analyze` on 20 000 synthetic 1024-dimension vectors: with a broad filter the
+  plan is an HNSW index scan (about 5 ms); with a filter matching 5% of rows the planner prefers an
+  exact scan, which is the better plan there. Small test tables always plan a sequential scan, so
+  the suite tests results, not plans.
+- Passages are inserted with one `unnest` statement. Indexing reads the passages without vectors in
+  one short transaction, embeds them in batches of 32 with no transaction open, then stores all
+  vectors in one statement. The document becomes ready only if the embedded version is still
+  current; a newer version's own indexing sets the status otherwise.
+
+**Consequence.** Search cost grows with the index, not with the number of passages. Recall depends
+on HNSW settings (defaults: m 16, ef_construction 64, ef_search 40); tune with real data.
