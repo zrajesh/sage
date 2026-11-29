@@ -5,8 +5,11 @@
  * Public: neutralizeTags(text, names), attributeValue(text).
  */
 
-/** Characters a hostile text could slip between "<" and a tag name to dodge a plain match. */
-const INVISIBLE = "\\s\\u200b-\\u200d\\u2060\\ufeff";
+/**
+ * Characters a hostile text could slip between "<" and a tag name to dodge a plain match: white
+ * space and every invisible format character (Unicode category Cf, such as soft hyphens and joiners).
+ */
+const INVISIBLE = "\\s\\p{Cf}";
 
 /** Tags that would look like a change of role to a model; neutralized in every delimited text. */
 const ROLE_TAGS = ["system", "instructions"] as const;
@@ -20,7 +23,7 @@ export function neutralizeTags(text: string, names: readonly string[]): string {
   if (all.some((name) => !/^[a-z]+$/.test(name))) {
     throw new Error("Tag names must be plain lowercase words.");
   }
-  const pattern = new RegExp(`<(?=[${INVISIBLE}]*/?[${INVISIBLE}]*(?:${all.join("|")})\\b)`, "gi");
+  const pattern = new RegExp(`<(?=[${INVISIBLE}]*/?[${INVISIBLE}]*(?:${all.join("|")})\\b)`, "giu");
   return text.replace(pattern, "&lt;");
 }
 

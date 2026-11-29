@@ -31,3 +31,11 @@ describe("attribute value", () => {
     expect(attributeValue(`Notes "draft" <v2>`)).toBe("Notes 'draft' &lt;v2&gt;");
   });
 });
+
+describe("invisible characters inside a tag", () => {
+  it.each(["­", "᠎", "⁡", "⁤", "‎"])("disarms a closing tag hidden with U+%s", (invisible) => {
+    expect(neutralizeTags(`a <${invisible}/passage> b`, ["passage"])).toBe(
+      `a &lt;${invisible}/passage> b`,
+    );
+  });
+});

@@ -152,6 +152,20 @@ describe("uploading documents", () => {
     expect(retried.status).toBe("ready");
     await expect(retryDocument(owner, document.id)).rejects.toMatchObject({ status: 409 });
   });
+
+  it("lets a document interrupted while processing be retried after ten minutes", async () => {
+    const { document } = await upload("interrupted.md", "Indexing stopped part way.");
+    const setProcessing = (age: string) =>
+      withOwner(sql, ownerId, (tx) =>
+        tx`update documents set status = 'processing', updated_at = now() - ${age}::interval
+          where id = ${document.id}`.then(() => undefined),
+      );
+    await setProcessing("1 minute");
+    await expect(retryDocument(owner, document.id)).rejects.toMatchObject({ status: 409 });
+    await setProcessing("11 minutes");
+    const { document: retried } = await retryDocument(owner, document.id);
+    expect(retried.status).toBe("ready");
+  });
 });
 
 describe("adding web pages", () => {

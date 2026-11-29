@@ -25,8 +25,11 @@ const BLOCKED_V4: readonly [string, number][] = [
 ];
 
 const BLOCKED_V6: readonly [string, number][] = [
-  ["::", 128],
-  ["::1", 128],
+  // IPv4-compatible (deprecated) addresses, which include :: and ::1.
+  ["::", 96],
+  // SIIT translated addresses and local-use NAT64 can reach IPv4 networks on some hosts.
+  ["::ffff:0:0:0", 96],
+  ["64:ff9b:1::", 48],
   ["100::", 64],
   ["2001::", 23],
   ["2001:db8::", 32],

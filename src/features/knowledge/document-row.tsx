@@ -2,8 +2,9 @@
  * One document in the knowledge list (design 04, section 11): title, type, status with reason,
  * size and date. Status is never colour alone: each carries a label and a mark.
  */
+import { useState } from "react";
 import Link from "next/link";
-import type { DocumentItem } from "@/contracts/knowledge";
+import { isRetryable, type DocumentItem } from "@/contracts/knowledge";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -42,6 +43,8 @@ export function DocumentRow(props: {
   onDelete: (item: DocumentItem) => void;
 }) {
   const { item, isBusy, onRetry, onDelete } = props;
+  // Read once when the row mounts: render stays pure, and the list reloads after every change.
+  const [shownAt] = useState(() => Date.now());
   const { id, title, status, statusReason, mediaType, byteSize, createdAt, source } = item;
   const { version } = item;
   const { label, tone, mark } = STATUS[status];
@@ -78,7 +81,7 @@ export function DocumentRow(props: {
         {statusReason === null ? null : <p className="mt-1 text-sm text-muted">{statusReason}</p>}
       </div>
       <div className="flex shrink-0 gap-2">
-        {status === "failed" ? (
+        {isRetryable(item, shownAt) ? (
           <Button
             size="sm"
             variant="ghost"

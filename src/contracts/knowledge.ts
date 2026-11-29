@@ -108,3 +108,16 @@ export const summaryResponseSchema = z.discriminatedUnion("status", [
 ]);
 
 export type SummaryResponse = z.infer<typeof summaryResponseSchema>;
+
+/** A document still "processing" after this long was interrupted (timeout or restart) and may be retried. */
+export const STALE_PROCESSING_MS = 10 * 60 * 1000;
+
+/** Failed documents and interrupted ones can be retried. */
+export function isRetryable(
+  item: Pick<DocumentItem, "status" | "updatedAt">,
+  now: number,
+): boolean {
+  const { status, updatedAt } = item;
+  if (status === "failed") return true;
+  return status === "processing" && now - Date.parse(updatedAt) > STALE_PROCESSING_MS;
+}
