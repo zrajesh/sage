@@ -97,3 +97,53 @@ describe("usage and traces", () => {
     ).rejects.toThrow(/agent_steps_run_sequence/);
   });
 });
+
+describe("run list", () => {
+  it("lists the owner's runs newest first with token totals, pages, filters errors, hides strangers", async () => {
+    const { recordRunSummary, listRuns } = await import("@/server/modules/usage/service");
+    const conversationId = undefined;
+    await withOwner(sql, owner, async (tx) => {
+      await recordRunSummary(tx, {
+        userId: owner,
+        conversationId,
+        status: "completed",
+        errorCode: null,
+        model: { routeKey: "groq-large", tier: "standard", inputTokens: 5, outputTokens: 7 },
+        latencyMs: 10,
+      });
+      await recordRunSummary(tx, {
+        userId: owner,
+        conversationId,
+        status: "failed",
+        errorCode: "failed",
+        model: null,
+        latencyMs: 10,
+      });
+    });
+    const first = await withOwner(sql, owner, (tx) =>
+      listRuns(tx, { limit: 2, position: undefined, errorsOnly: false }),
+    );
+    const { items: firstItems, nextCursor } = first;
+    expect(firstItems).toHaveLength(2);
+    expect(firstItems[0]?.status).toBe("failed");
+    expect(nextCursor).not.toBeNull();
+    const errorsOnly = await withOwner(sql, owner, (tx) =>
+      listRuns(tx, { limit: 10, position: undefined, errorsOnly: true }),
+    );
+    expect(errorsOnly.items.every(({ status }) => status === "failed")).toBe(true);
+    const completed = firstItems.concat(
+      (
+        await withOwner(sql, owner, (tx) =>
+          listRuns(tx, { limit: 10, position: undefined, errorsOnly: false }),
+        )
+      ).items,
+    );
+    expect(
+      completed.some(({ inputTokens, outputTokens }) => inputTokens + outputTokens === 12),
+    ).toBe(true);
+    const other = await withOwner(sql, stranger, (tx) =>
+      listRuns(tx, { limit: 10, position: undefined, errorsOnly: false }),
+    );
+    expect(other.items).toHaveLength(0);
+  });
+});

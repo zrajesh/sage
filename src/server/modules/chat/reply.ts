@@ -22,8 +22,17 @@ export type ReplyPorts = {
     content: string | undefined,
   ) => Promise<{ id: string | undefined; history: ChatMessage[]; memory: string }>;
   saveReply: (text: string) => Promise<string>;
+  /** Records the finished reply as a run for the activity list. Must not throw into the reply. */
+  recordRun: (summary: RunOutcome) => Promise<void>;
   isStopped: () => boolean;
   pause: () => Promise<void>;
+};
+
+export type RunOutcome = {
+  status: "completed" | "failed" | "cancelled" | "awaiting_quota";
+  errorCode: string | null;
+  model: { routeKey: string; tier: string; inputTokens: number; outputTokens: number } | null;
+  latencyMs: number;
 };
 
 const CHUNK_CHARS = 12;
@@ -37,11 +46,16 @@ function chunksOf(text: string): string[] {
   return chunks;
 }
 
-async function* streamText(text: string, ports: ReplyPorts): AsyncGenerator<ChatEvent, void> {
+async function* streamText(
+  text: string,
+  ports: ReplyPorts,
+  record: (status: RunOutcome["status"]) => Promise<void>,
+): AsyncGenerator<ChatEvent, void> {
   let kept = "";
   for (const chunk of chunksOf(text)) {
     if (ports.isStopped()) {
       const id = kept === "" ? null : await ports.saveReply(kept);
+      await record("cancelled");
       yield { type: "stopped", id };
       return;
     }
@@ -49,7 +63,9 @@ async function* streamText(text: string, ports: ReplyPorts): AsyncGenerator<Chat
     yield { type: "delta", text: chunk };
     await ports.pause();
   }
-  yield { type: "done", id: await ports.saveReply(text) };
+  const replyId = await ports.saveReply(text);
+  await record("completed");
+  yield { type: "done", id: replyId };
 }
 
 export async function* replyEvents(
@@ -62,6 +78,7 @@ export async function* replyEvents(
   }
   const system = memory === "" ? SYSTEM_PROMPT : `${SYSTEM_PROMPT}\n\n${memory}`;
   const messages: ChatMessage[] = [{ role: "system", content: system }, ...history];
+  const started = Date.now();
   const outcome = await ports.model.generate(
     { tier: "standard", dataClass: "personal", messages, maxOutputTokens: 1500 },
     "interactive",
@@ -69,17 +86,34 @@ export async function* replyEvents(
   const { status } = outcome;
   switch (status) {
     case "ok": {
-      const { result } = outcome;
-      yield* streamText(result.text, ports);
+      const { result, routeKey } = outcome;
+      const { usage, text } = result;
+      const { inputTokens, outputTokens } = usage;
+      const model = { routeKey, tier: "standard", inputTokens, outputTokens };
+      yield* streamText(text, ports, async (status) => {
+        await ports.recordRun({ status, errorCode: null, model, latencyMs: Date.now() - started });
+      });
       return;
     }
     case "quota_exhausted": {
       const { resetAt } = outcome;
+      await ports.recordRun({
+        status: "awaiting_quota",
+        errorCode: "quota_exhausted",
+        model: null,
+        latencyMs: Date.now() - started,
+      });
       yield { type: "quota", resetAt: resetAt.toISOString() };
       return;
     }
     case "no_route":
     case "failed":
+      await ports.recordRun({
+        status: "failed",
+        errorCode: status,
+        model: null,
+        latencyMs: Date.now() - started,
+      });
       yield { type: "error", message: "Sage could not get a reply. Your message is saved." };
       return;
   }

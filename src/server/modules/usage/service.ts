@@ -94,3 +94,94 @@ export async function usageTotals(tx: Tx, since: Date): Promise<UsageTotals> {
   const { requests, input, output } = row;
   return { requests, inputTokens: input, outputTokens: output };
 }
+
+export type RunSummary = {
+  userId: string;
+  conversationId: string | undefined;
+  status: "completed" | "failed" | "cancelled" | "awaiting_quota";
+  errorCode: string | null;
+  model: { routeKey: string; tier: string; inputTokens: number; outputTokens: number } | null;
+  latencyMs: number;
+};
+
+/** Records one finished chat reply as a run, with its model step and usage when a model answered. */
+export async function recordRunSummary(tx: Tx, summary: RunSummary): Promise<void> {
+  const { userId, conversationId, status, errorCode, model, latencyMs } = summary;
+  const runId = uuidv7();
+  await tx`
+    insert into agent_runs (id, user_id, conversation_id, status, driver, error_code)
+    values (${runId}, ${userId}, ${conversationId ?? null}, ${status}, 'stream', ${errorCode})`;
+  if (model !== null) {
+    const { routeKey, tier, inputTokens, outputTokens } = model;
+    await recordModelStep(tx, {
+      userId,
+      runId,
+      sequence: 1,
+      routeKey,
+      tier,
+      inputTokens,
+      outputTokens,
+      latencyMs,
+      status: "ok",
+    });
+  }
+}
+
+export type RunView = {
+  id: string;
+  conversationId: string | null;
+  status: string;
+  errorCode: string | null;
+  createdAt: string;
+  inputTokens: number;
+  outputTokens: number;
+};
+
+type RunRow = {
+  id: string;
+  conversation_id: string | null;
+  status: string;
+  error_code: string | null;
+  created_at: Date;
+  input_tokens: number;
+  output_tokens: number;
+};
+
+/** Runs newest first, a page at a time; the cursor is the last (created_at, id) seen. */
+export async function listRuns(
+  tx: Tx,
+  input: { limit: number; position: CursorPosition | undefined; errorsOnly: boolean },
+): Promise<Page<RunView>> {
+  const { limit, position, errorsOnly } = input;
+  const { at: cursorAt, id: cursorId } = position ?? {};
+  const at = typeof cursorAt === "string" ? new Date(cursorAt) : new Date("9999-12-31");
+  const lastId = typeof cursorId === "string" ? cursorId : "ffffffff-ffff-ffff-ffff-ffffffffffff";
+  const rows = await tx<RunRow[]>`
+    select r.id, r.conversation_id, r.status, r.error_code, r.created_at,
+      coalesce((select sum(input_tokens) from agent_steps s where s.run_id = r.id), 0)::int as input_tokens,
+      coalesce((select sum(output_tokens) from agent_steps s where s.run_id = r.id), 0)::int as output_tokens
+    from agent_runs r
+    where (r.created_at, r.id) < (${at}, ${lastId}::uuid)
+      and (${!errorsOnly} or r.status = 'failed')
+    order by r.created_at desc, r.id desc limit ${limit + 1}`;
+  const views = rows.map(
+    ({
+      id,
+      conversation_id: conversationId,
+      status,
+      error_code: errorCode,
+      created_at: createdAt,
+      input_tokens: inputTokens,
+      output_tokens: outputTokens,
+    }) => ({
+      id,
+      conversationId,
+      status,
+      errorCode,
+      createdAt: createdAt.toISOString(),
+      inputTokens,
+      outputTokens,
+    }),
+  );
+  return pageOf(views, limit, ({ createdAt, id }) => ({ at: createdAt, id }));
+}

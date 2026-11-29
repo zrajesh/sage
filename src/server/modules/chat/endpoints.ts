@@ -2,6 +2,7 @@
 import { sendMessageBodySchema } from "@/contracts/chat";
 import { appendMessage, getConversation } from "@/server/modules/conversations/service";
 import { validId } from "@/server/modules/conversations/endpoints";
+import { recordRunSummary } from "@/server/modules/usage/service";
 import { memoryContext } from "@/server/modules/memory/service";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
@@ -40,6 +41,12 @@ function portsFor(input: { userId: string; conversationId: string }): {
       await withOwner(db, userId, (tx) =>
         appendMessage(tx, { userId, conversationId, role: "assistant", content }),
       ),
+    recordRun: async (summary) => {
+      // A failure to record must never break the reply the owner is reading.
+      await withOwner(db, userId, (tx) =>
+        recordRunSummary(tx, { userId, conversationId, ...summary }),
+      ).catch(() => undefined);
+    },
     isStopped: () => isStopped,
     pause: async () => {
       await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));

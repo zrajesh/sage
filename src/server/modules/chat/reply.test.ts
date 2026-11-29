@@ -14,6 +14,7 @@ function setup(
   { stopAfter, memory = "" }: { stopAfter?: number; memory?: string } = {},
 ) {
   const saved: string[] = [];
+  const runs: string[] = [];
   const requests: string[] = [];
   let pauses = 0;
   const ports: ReplyPorts = {
@@ -33,13 +34,17 @@ function setup(
       saved.push(text);
       return Promise.resolve("a1");
     },
+    recordRun: ({ status }) => {
+      runs.push(status);
+      return Promise.resolve();
+    },
     isStopped: () => stopAfter !== undefined && pauses >= stopAfter,
     pause: () => {
       pauses += 1;
       return Promise.resolve();
     },
   };
-  return { ports, saved, requests };
+  return { ports, saved, requests, runs };
 }
 
 async function collect(events: AsyncGenerator<ChatEvent, void>): Promise<ChatEvent[]> {
@@ -51,13 +56,14 @@ async function collect(events: AsyncGenerator<ChatEvent, void>): Promise<ChatEve
 describe("chat reply", () => {
   it("streams the reply in pieces and saves it once", async () => {
     const text = "A longer reply that arrives in several pieces.";
-    const { ports, saved } = setup(ok(text));
+    const { ports, saved, runs } = setup(ok(text));
     const events = await collect(replyEvents("hi", ports));
     const pieces = events.flatMap((event) => ("text" in event ? [event.text] : []));
     expect(pieces.length).toBeGreaterThan(1);
     expect(pieces.join("")).toBe(text);
     expect(events[0]).toEqual({ type: "user", id: "u1" });
     expect(events.at(-1)).toEqual({ type: "done", id: "a1" });
+    expect(runs).toEqual(["completed"]);
     expect(saved).toEqual([text]);
   });
 
