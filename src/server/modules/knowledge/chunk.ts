@@ -9,7 +9,8 @@ import type { ExtractedPage } from "./extract";
 
 export const CHUNK_CHARS = 1200;
 const OVERLAP_CHARS = 150;
-const MAX_CHUNKS = 2000;
+/** Longer documents keep only their first passages; the owner is told (see ingest). */
+export const MAX_CHUNKS = 2000;
 const HEADING = /^(#{1,6})\s+(.+)$/;
 
 export type Chunk = {

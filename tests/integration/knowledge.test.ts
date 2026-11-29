@@ -227,6 +227,52 @@ describe("adding web pages", () => {
   });
 });
 
+describe("concurrent versions", () => {
+  it("tells the owner when a very long document is only searchable in part", async () => {
+    const paragraph = `${"Synthetic filler sentence for a long report. ".repeat(25)}\n\n`;
+    const { document } = await upload("long-report.txt", paragraph.repeat(2100));
+    expect(document).toMatchObject({
+      status: "ready",
+      statusReason: "Very long document: only the first 2000 passages can be searched.",
+    });
+  });
+
+  it("two changed editions arriving at once become two versions, not an error", async () => {
+    let edition = 0;
+    const fetcher: PageFetcher = {
+      id: "scripted",
+      fetch: (url) => {
+        edition += 1;
+        return Promise.resolve({
+          url,
+          mediaType: "text/plain",
+          bytes: bytes(`Racing synthetic edition ${edition}.`),
+        });
+      },
+    };
+    const scripted: Owner = { deps: { ...deps, fetcher }, userId: ownerId };
+    const url = "https://docs.example/racing";
+    const { document } = await ingestUrl(scripted, { url, collectionId: null });
+    const results = await Promise.all(
+      [1, 2, 3].map(() => ingestUrl(scripted, { url, collectionId: null })),
+    );
+    expect(results.map(({ outcome }) => outcome)).toEqual([
+      "new_version",
+      "new_version",
+      "new_version",
+    ]);
+    expect(results.every(({ document: { id } }) => id === document.id)).toBe(true);
+    const numbers = await withOwner(
+      sql,
+      ownerId,
+      (tx) =>
+        tx<{ version: number }[]>`
+        select version from document_versions where document_id = ${document.id} order by version`,
+    );
+    expect(numbers.map(({ version }) => version)).toEqual([1, 2, 3, 4]);
+  });
+});
+
 describe("collections, deletion and isolation", () => {
   it("files documents in collections and refuses another owner's collection", async () => {
     const research = await createCollection(owner, "Research");

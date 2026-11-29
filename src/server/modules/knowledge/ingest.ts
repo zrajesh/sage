@@ -17,7 +17,7 @@ import type { FileStore } from "@/server/platform/files/types";
 import { errors } from "@/server/platform/http/api-error";
 import { log } from "@/server/platform/http/logger";
 import type { PageFetcher } from "@/server/platform/net/guarded-fetch";
-import { chunkDocument } from "./chunk";
+import { chunkDocument, MAX_CHUNKS } from "./chunk";
 import { extractDocument, type Extraction } from "./extract";
 import * as repository from "./repository";
 
@@ -29,6 +29,7 @@ export type KnowledgeDeps = {
 };
 
 const INDEX_FAILED = "The search index could not be built. Try again.";
+const TRUNCATED = `Very long document: only the first ${MAX_CHUNKS} passages can be searched.`;
 export const MAX_TITLE = 200;
 const UNIQUE_VIOLATION = "23505";
 
@@ -108,7 +109,9 @@ export async function indexDocument(owner: Owner, documentId: string): Promise<v
     await withOwner(db, userId, async (tx) => {
       await repository.insertPassageVectors(tx, { userId, model, vectors });
       if (await repository.isCurrentVersion(tx, { documentId, versionId })) {
-        await repository.setStatus(tx, { id: documentId, status: "ready", reason: null });
+        const isTruncated = (await repository.passageCount(tx, versionId)) >= MAX_CHUNKS;
+        const reason = isTruncated ? TRUNCATED : null;
+        await repository.setStatus(tx, { id: documentId, status: "ready", reason });
       }
     });
   } catch (error) {

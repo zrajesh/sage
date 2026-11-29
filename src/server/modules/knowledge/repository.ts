@@ -148,6 +148,8 @@ export async function insertVersion(
   const { userId, documentId, contentHash, storageKey, fileName, mediaType } = version;
   const { byteSize, pageCount, extractedText } = version;
   const versionId = uuidv7();
+  // Concurrent new versions of one document take turns, so each gets the next number.
+  await tx`select id from documents where id = ${documentId} for update`;
   const [next] = await tx<{ version: number }[]>`
     select coalesce(max(version), 0) + 1 as version from document_versions
     where document_id = ${documentId}`;
@@ -220,6 +222,12 @@ export async function insertPassageVectors(
 }
 
 /** True while the given version is still the document's current one. */
+export async function passageCount(tx: Tx, versionId: string): Promise<number> {
+  const [row] = await tx<{ n: number }[]>`
+    select count(*)::int as n from document_chunks where version_id = ${versionId}`;
+  return row?.n ?? 0;
+}
+
 export async function isCurrentVersion(
   tx: Tx,
   input: { documentId: string; versionId: string },
