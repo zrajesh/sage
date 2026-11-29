@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { chunkDocument, CHUNK_CHARS } from "./chunk";
 import { extractDocument } from "./extract";
 import { htmlToText } from "./html-text";
+import { syntheticPdf } from "./pdf-fixture";
 
+const SCANNED_REASON =
+  "This PDF has no text layer (it looks scanned). Scanned PDFs are not supported yet.";
 const bytes = (text: string) => new TextEncoder().encode(text);
 
 describe("extracting documents", () => {
@@ -42,6 +45,27 @@ describe("extracting documents", () => {
   ])("reports %s as unsupported instead of indexing it", async (fileName, text) => {
     const result = await extractDocument({ fileName, bytes: bytes(text) });
     expect(result.kind).toBe("unsupported");
+  });
+
+  it("reads a PDF page by page so citations can name the page", async () => {
+    const result = await extractDocument({
+      fileName: "report.pdf",
+      bytes: syntheticPdf(["Quarterly summary", "The launch code word is heron"]),
+    });
+    expect(result).toMatchObject({
+      kind: "extracted",
+      value: { mediaType: "application/pdf", pageCount: 2 },
+    });
+    if (result.kind !== "extracted") throw new Error("expected text");
+    const { value } = result;
+    const { pages } = value;
+    expect(pages[1]).toMatchObject({ page: 2 });
+    expect(pages[1]?.text).toContain("heron");
+  });
+
+  it("reports a PDF without a text layer as unsupported, not as an empty document", async () => {
+    const result = await extractDocument({ fileName: "scan.pdf", bytes: syntheticPdf([""]) });
+    expect(result).toEqual({ kind: "unsupported", reason: SCANNED_REASON });
   });
 
   it("reports a damaged PDF as unsupported", async () => {
