@@ -33,8 +33,13 @@ const SECRET_PATTERNS = [
   /\b(?:sk|pk|ghp|gho|xox[bap]|AKIA)[-_A-Za-z0-9]{12,}/,
   /\b(?:\d[ -]?){13,19}\b/,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
-  /\b(?:password|passcode|api[_ -]?key|secret|token)\s*(?:is|:|=)\s*\S+/i,
+  /\b(?:password|passcode|passphrase|pin|otp|api[_ -]?key|secret|token|recovery codes?)\b.{0,30}?(?:\bis\b|:|=)\s*\S+/i,
+  /\bAIza[0-9A-Za-z_-]{35}\b/,
+  /\beyJ[\w-]{8,}\.[\w-]{8,}\./,
 ];
+/** Long messages, quoted blocks and mail headers are likely pasted from somewhere else. */
+const PASTED_PATTERNS = [/^\s*>/m, /^(?:from|to|subject|cc|date):\s/im, /```/];
+const PASTED_LENGTH = 600;
 const SENSITIVE_PATTERNS = [
   /\b(?:diagnos|medication|prescription|therapy|illness|disease|pregnan)/i,
   /\b(?:passport|social security|ssn|bank account|iban|salary|debt|tax id)\b/i,
@@ -126,11 +131,21 @@ export async function requestExtraction(
   return parseExtraction(result.text);
 }
 
-function trustFor(item: ExtractedItem, origin: ExtractionInput["origin"]): Trust {
+/** Whether the owner's message probably carries text written by someone else (security rule 5). */
+export function looksPasted(text: string): boolean {
+  return text.length > PASTED_LENGTH || PASTED_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+function trustFor(
+  item: ExtractedItem,
+  input: { origin: ExtractionInput["origin"]; text: string },
+): Trust {
+  const { origin, text } = input;
   if (origin === "outside") {
     return "untrusted";
   }
-  return item.statedByOwner ? "owner_stated" : "inferred";
+  // Words pasted from elsewhere are not the owner's own statement, so they wait for review.
+  return item.statedByOwner && !looksPasted(text) ? "owner_stated" : "inferred";
 }
 
 /** Trust for items that must wait for review: never higher than inferred, untrusted stays untrusted. */
@@ -143,7 +158,7 @@ export async function saveExtracted(
   tx: Tx,
   input: ExtractionInput & { items: ExtractedItem[] },
 ): Promise<ProposalOutcome[]> {
-  const { userId, origin, known, items } = input;
+  const { userId, origin, known, items, text } = input;
   const outcomes: ProposalOutcome[] = [];
   for (const item of items) {
     const { content, contradicts, memoryType } = item;
@@ -155,7 +170,7 @@ export async function saveExtracted(
     // A conflict is never auto-saved: it waits for review so nothing is silently overwritten.
     const trust =
       target === undefined && sensitivity !== "sensitive"
-        ? trustFor(item, origin)
+        ? trustFor(item, { origin, text })
         : reviewTrust(origin);
     outcomes.push(
       await proposeMemory(tx, {
