@@ -107,3 +107,28 @@ describe("chunking", () => {
     expect(chunkDocument([{ page: null, text: "" }])).toEqual([]);
   });
 });
+
+describe("hostile web pages", () => {
+  it("reads pathological markup in linear time", () => {
+    const cases = [
+      "<!doctype html>" + "<".repeat(2_000_000),
+      "<title>" + "<".repeat(1_000_000),
+      "<script>" + "<a".repeat(500_000),
+      "<h1>" + "<h1 ".repeat(300_000) + ">",
+      "<p>" + "&a".repeat(500_000),
+    ];
+    for (const html of cases) {
+      const started = performance.now();
+      htmlToText(html);
+      expect(performance.now() - started).toBeLessThan(2000);
+    }
+  });
+
+  it("keeps headings, list items and line breaks", () => {
+    const { text, title } = htmlToText(
+      "<head><title>T &amp; U</title></head><h1>A\n b</h1><ul><li>one<li>two</ul>x<br>y",
+    );
+    expect(title).toBe("T & U");
+    expect(text).toBe("# A b\n\n- one\n- two\nx\ny");
+  });
+});
