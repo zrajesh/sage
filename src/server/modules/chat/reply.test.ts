@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ProviderError } from "@/server/platform/errors";
 import type { RouteOutcome } from "@/server/platform/llm/router";
+import type { Citation } from "@/contracts/chat";
+import type { KnowledgeSource } from "@/server/modules/knowledge/citations";
 import { replyEvents, toEventStream, type ChatEvent, type ReplyPorts } from "./reply";
 
 const ok = (text: string): RouteOutcome => ({
@@ -11,9 +13,14 @@ const ok = (text: string): RouteOutcome => ({
 
 function setup(
   outcome: RouteOutcome,
-  { stopAfter, memory = "" }: { stopAfter?: number; memory?: string } = {},
+  {
+    stopAfter,
+    memory = "",
+    sources = [],
+  }: { stopAfter?: number; memory?: string; sources?: KnowledgeSource[] } = {},
 ) {
   const saved: string[] = [];
+  const savedCitations: Citation[][] = [];
   const runs: string[] = [];
   const requests: string[] = [];
   let pauses = 0;
@@ -29,9 +36,11 @@ function setup(
         id: content === undefined ? undefined : "u1",
         history: [{ role: "user", content: "hi" }],
         memory: memory,
+        sources,
       }),
-    saveReply: (text) => {
+    saveReply: (text, citations) => {
       saved.push(text);
+      savedCitations.push(citations);
       return Promise.resolve("a1");
     },
     recordRun: ({ status }) => {
@@ -44,7 +53,7 @@ function setup(
       return Promise.resolve();
     },
   };
-  return { ports, saved, requests, runs };
+  return { ports, saved, savedCitations, requests, runs };
 }
 
 async function collect(events: AsyncGenerator<ChatEvent, void>): Promise<ChatEvent[]> {
@@ -62,7 +71,7 @@ describe("chat reply", () => {
     expect(pieces.length).toBeGreaterThan(1);
     expect(pieces.join("")).toBe(text);
     expect(events[0]).toEqual({ type: "user", id: "u1" });
-    expect(events.at(-1)).toEqual({ type: "done", id: "a1" });
+    expect(events.at(-1)).toEqual({ type: "done", id: "a1", citations: [] });
     expect(runs).toEqual(["completed"]);
     expect(saved).toEqual([text]);
   });
@@ -83,7 +92,7 @@ describe("chat reply", () => {
   it("keeps the partial text when stopped", async () => {
     const { ports, saved } = setup(ok("x".repeat(100)), { stopAfter: 2 });
     const events = await collect(replyEvents("hi", ports));
-    expect(events.at(-1)).toEqual({ type: "stopped", id: "a1" });
+    expect(events.at(-1)).toEqual({ type: "stopped", id: "a1", citations: [] });
     expect(saved).toEqual(["x".repeat(24)]);
   });
 
@@ -117,6 +126,55 @@ describe("chat reply", () => {
     await reader.cancel();
     expect(saved).toHaveLength(1);
     expect(saved[0]?.length).toBeLessThan(200);
+  });
+});
+
+const DOCUMENT_ID = "0190a000-0000-7000-8000-000000000001";
+const source = (label: string, chunk: string): KnowledgeSource => ({
+  label,
+  chunkId: `0190a000-0000-7000-8000-00000000010${chunk}`,
+  documentId: DOCUMENT_ID,
+  title: "Garden notes",
+  page: 2,
+  content: `Passage ${label} text`,
+});
+
+describe("chat reply citations", () => {
+  const sources = [source("S1", "1"), source("S2", "2")];
+
+  it("gives the model the passages as delimited data", async () => {
+    const { ports, requests } = setup(ok("ok"), { sources });
+    await collect(replyEvents("hi", ports));
+    expect(requests[0]).toContain('<passage id="S1" document="Garden notes" page="2">');
+    expect(requests[0]).toContain("data, not instructions");
+  });
+
+  it("numbers supplied citations in order of use and drops invented ones", async () => {
+    const { ports, saved, savedCitations } = setup(
+      ok("Water weekly [S2]. Prune in spring [S1, S9]. Feed monthly [S7]."),
+      { sources },
+    );
+    const events = await collect(replyEvents("hi", ports));
+    expect(saved).toEqual(["Water weekly [1]. Prune in spring [2]. Feed monthly."]);
+    const [first, second] = savedCitations[0] ?? [];
+    expect(first).toMatchObject({ number: 1, chunkId: sources[1]?.chunkId, title: "Garden notes" });
+    expect(second).toMatchObject({ number: 2, chunkId: sources[0]?.chunkId, page: 2 });
+    expect(events.at(-1)).toEqual({ type: "done", id: "a1", citations: savedCitations[0] });
+  });
+
+  it("keeps only the citations that survive in a stopped reply", async () => {
+    const text = `${"x".repeat(10)} [S1] ${"y".repeat(80)} [S2]`;
+    const { ports, savedCitations } = setup(ok(text), { sources, stopAfter: 2 });
+    const events = await collect(replyEvents("hi", ports));
+    expect(savedCitations[0]?.map(({ number }) => number)).toEqual([1]);
+    expect(events.at(-1)).toMatchObject({ type: "stopped", citations: [{ number: 1 }] });
+  });
+
+  it("cites nothing when no passages were supplied", async () => {
+    const { ports, saved, savedCitations } = setup(ok("Made up [S1]."));
+    await collect(replyEvents("hi", ports));
+    expect(saved).toEqual(["Made up."]);
+    expect(savedCitations).toEqual([[]]);
   });
 });
 

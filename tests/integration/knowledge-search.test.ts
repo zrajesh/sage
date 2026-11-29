@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ingestUpload, type KnowledgeDeps, type Owner } from "@/server/modules/knowledge/ingest";
 import { createCollection, searchKnowledge } from "@/server/modules/knowledge/library";
 import { loadDocumentText } from "@/server/modules/knowledge/reading";
+import { knowledgeSources } from "@/server/modules/knowledge/citations";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { runMigrations } from "@/server/platform/db/migrate";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -146,5 +147,29 @@ describe("document text", () => {
     expect(passages?.at(-1)?.text).toContain("every Tuesday at dawn");
     const hidden = await withOwner(sql, strangerId, (tx) => loadDocumentText(tx, documentId));
     expect(hidden).toBeUndefined();
+  });
+});
+
+describe("chat knowledge sources", () => {
+  const sourcesFor = (userId: string, message: string) =>
+    withOwner(sql, userId, (tx) => knowledgeSources(tx, { message, embeddings }));
+
+  it("labels the passages that may answer a question, from the owner's documents only", async () => {
+    const sources = await sourcesFor(ownerId, "When does the pump schedule run?");
+    expect(sources[0]).toMatchObject({ label: "S1", title: "Orchard plan" });
+    expect(sources[0]?.content).toContain("every Tuesday at dawn");
+    expect(sources.map(({ label }) => label)).toEqual(sources.map((_, index) => `S${index + 1}`));
+    expect(sources.some(({ content }) => content.includes("Friday"))).toBe(false);
+    expect(sources.length).toBeLessThanOrEqual(4);
+  });
+
+  it("searches nothing for small talk and finds nothing for an unknown topic", async () => {
+    expect(await sourcesFor(ownerId, "How are you?")).toEqual([]);
+    isEmbeddingDown = true;
+    try {
+      expect(await sourcesFor(ownerId, "volcano telescope")).toEqual([]);
+    } finally {
+      isEmbeddingDown = false;
+    }
   });
 });

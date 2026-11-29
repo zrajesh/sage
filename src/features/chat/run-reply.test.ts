@@ -9,11 +9,27 @@ describe("applyEvent", () => {
   });
 
   it("keeps partial text when stopped, nothing when there is none", () => {
-    expect(applyEvent({ type: "stopped", id: "a" }, "part").reply).toEqual({
+    expect(applyEvent({ type: "stopped", id: "a", citations: [] }, "part").reply).toEqual({
       id: "a",
       text: "part",
+      citations: [],
     });
-    expect(applyEvent({ type: "stopped", id: null }, "").reply).toBeUndefined();
+    expect(applyEvent({ type: "stopped", id: null, citations: [] }, "").reply).toBeUndefined();
+  });
+
+  it("hands over the verified citations with the finished reply", () => {
+    const citation = {
+      number: 1,
+      chunkId: "0190a000-0000-7000-8000-000000000101",
+      documentId: "0190a000-0000-7000-8000-000000000001",
+      title: "Garden notes",
+      page: null,
+    };
+    expect(applyEvent({ type: "done", id: "a", citations: [citation] }, "x [1]").reply).toEqual({
+      id: "a",
+      text: "x [1]",
+      citations: [citation],
+    });
   });
 
   it("reports quota and errors as phases", () => {

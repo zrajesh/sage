@@ -3,7 +3,7 @@
  * callbacks. A stop (abort) keeps the partial text; a failure keeps the owner's message.
  * Public: runReply(input).
  */
-import type { ChatStreamEvent } from "@/contracts/chat";
+import type { ChatStreamEvent, Citation } from "@/contracts/chat";
 import { postMessage, type SendBody } from "./api";
 import { readChatEvents } from "./sse";
 
@@ -15,11 +15,13 @@ export type Phase =
   | { kind: "failed"; message: string }
   | { kind: "quota"; resetAt: string };
 
+export type Reply = { id: string | undefined; text: string; citations: Citation[] };
+
 export type ReplyHandlers = {
   onPhase: (phase: Phase) => void;
   /** The server stored the owner's message under this id. */
   onUser: (id: string) => void;
-  onReply: (reply: { id: string | undefined; text: string }) => void;
+  onReply: (reply: Reply) => void;
   /** Reloads the saved history from the server; true when it worked. */
   onReload: () => Promise<boolean>;
 };
@@ -43,7 +45,7 @@ export async function reconnect(
 
 const NO_REPLY = "Sage could not get a reply. Your message is saved.";
 
-type Applied = { phase: Phase; text: string; reply?: { id: string | undefined; text: string } };
+type Applied = { phase: Phase; text: string; reply?: Reply };
 
 /** Pure step: what one stream event changes. */
 export function applyEvent(event: ChatStreamEvent, text: string): Applied {
@@ -54,12 +56,12 @@ export function applyEvent(event: ChatStreamEvent, text: string): Applied {
       return { phase: { kind: "streaming", text: next }, text: next };
     }
     case "done": {
-      const { id } = event;
-      return { phase: { kind: "idle" }, text, reply: { id, text } };
+      const { id, citations } = event;
+      return { phase: { kind: "idle" }, text, reply: { id, text, citations } };
     }
     case "stopped": {
-      const { id } = event;
-      const reply = text === "" ? undefined : { id: id ?? undefined, text };
+      const { id, citations } = event;
+      const reply = text === "" ? undefined : { id: id ?? undefined, text, citations };
       return { phase: { kind: "stopped" }, text, ...(reply === undefined ? {} : { reply }) };
     }
     case "quota": {
@@ -112,7 +114,7 @@ export async function runReply(input: {
       );
       return;
     }
-    if (text !== "") onReply({ id: undefined, text });
+    if (text !== "") onReply({ id: undefined, text, citations: [] });
     onPhase({ kind: "stopped" });
   }
 }

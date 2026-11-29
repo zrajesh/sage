@@ -2,8 +2,17 @@
  * Chat reply. Responsibility: store the owner's message, ask the model router for a reply using
  * the conversation history, and stream it as server-sent events. Failures become events, never a
  * dropped connection, and the owner's message is always kept. A stopped reply keeps its partial text.
+ * Knowledge passages found for the message are supplied as labelled data; the reply's citations are
+ * checked against them before anything is streamed or saved (KB-6).
  * Public: replyEvents(input) yields ChatEvent values; toEventStream(events, onCancel).
  */
+import type { Citation } from "@/contracts/chat";
+import {
+  citationsIn,
+  knowledgeContext,
+  resolveCitations,
+  type KnowledgeSource,
+} from "@/server/modules/knowledge/citations";
 import { log } from "@/server/platform/http/logger";
 import type { ChatMessage } from "@/server/platform/llm/types";
 import type { ChatModel } from "./runtime";
@@ -11,8 +20,8 @@ import type { ChatModel } from "./runtime";
 export type ChatEvent =
   | { type: "user"; id: string }
   | { type: "delta"; text: string }
-  | { type: "done"; id: string }
-  | { type: "stopped"; id: string | null }
+  | { type: "done"; id: string; citations: Citation[] }
+  | { type: "stopped"; id: string | null; citations: Citation[] }
   | { type: "quota"; resetAt: string }
   | { type: "error"; message: string };
 
@@ -22,8 +31,13 @@ export type ReplyPorts = {
   prepare: (
     content: string | undefined,
     editMessageId?: string,
-  ) => Promise<{ id: string | undefined; history: ChatMessage[]; memory: string }>;
-  saveReply: (text: string) => Promise<string>;
+  ) => Promise<{
+    id: string | undefined;
+    history: ChatMessage[];
+    memory: string;
+    sources: KnowledgeSource[];
+  }>;
+  saveReply: (text: string, citations: Citation[]) => Promise<string>;
   /** Records the finished reply as a run for the activity list. Must not throw into the reply. */
   recordRun: (summary: RunOutcome) => Promise<void>;
   isStopped: () => boolean;
@@ -49,25 +63,33 @@ function chunksOf(text: string): string[] {
 }
 
 async function* streamText(
-  text: string,
+  reply: { text: string; citations: Citation[] },
   ports: ReplyPorts,
   record: (status: RunOutcome["status"]) => Promise<void>,
 ): AsyncGenerator<ChatEvent, void> {
+  const { text, citations } = reply;
   let kept = "";
   for (const chunk of chunksOf(text)) {
     if (ports.isStopped()) {
-      const id = kept === "" ? null : await ports.saveReply(kept);
+      const keptCitations = citationsIn(kept, citations);
+      const id = kept === "" ? null : await ports.saveReply(kept, keptCitations);
       await record("cancelled");
-      yield { type: "stopped", id };
+      yield { type: "stopped", id, citations: id === null ? [] : keptCitations };
       return;
     }
     kept += chunk;
     yield { type: "delta", text: chunk };
     await ports.pause();
   }
-  const replyId = await ports.saveReply(text);
+  const replyId = await ports.saveReply(text, citations);
   await record("completed");
-  yield { type: "done", id: replyId };
+  yield { type: "done", id: replyId, citations };
+}
+
+function systemPrompt(memory: string, sources: readonly KnowledgeSource[]): string {
+  return [SYSTEM_PROMPT, memory, knowledgeContext(sources)]
+    .filter((part) => part !== "")
+    .join("\n\n");
 }
 
 export async function* replyEvents(
@@ -75,12 +97,14 @@ export async function* replyEvents(
   ports: ReplyPorts,
   editMessageId?: string,
 ): AsyncGenerator<ChatEvent, void> {
-  const { id, history, memory } = await ports.prepare(content, editMessageId);
+  const { id, history, memory, sources } = await ports.prepare(content, editMessageId);
   if (id !== undefined) {
     yield { type: "user", id };
   }
-  const system = memory === "" ? SYSTEM_PROMPT : `${SYSTEM_PROMPT}\n\n${memory}`;
-  const messages: ChatMessage[] = [{ role: "system", content: system }, ...history];
+  const messages: ChatMessage[] = [
+    { role: "system", content: systemPrompt(memory, sources) },
+    ...history,
+  ];
   const started = Date.now();
   const outcome = await ports.model.generate(
     { tier: "standard", dataClass: "personal", messages, maxOutputTokens: 1500 },
@@ -93,7 +117,7 @@ export async function* replyEvents(
       const { usage, text } = result;
       const { inputTokens, outputTokens } = usage;
       const model = { routeKey, tier: "standard", inputTokens, outputTokens };
-      yield* streamText(text, ports, async (status) => {
+      yield* streamText(resolveCitations(text, sources), ports, async (status) => {
         await ports.recordRun({ status, errorCode: null, model, latencyMs: Date.now() - started });
       });
       return;

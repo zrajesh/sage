@@ -5,13 +5,25 @@
  * Public: useConversation(id).
  */
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { ChatMessageView } from "@/contracts/chat";
+import type { ChatMessageView, Citation } from "@/contracts/chat";
 import { fetchConversation, type SendBody } from "./api";
 import { loadReducer } from "./conversation-state";
 import { runReply, type Phase } from "./run-reply";
 
-function localMessage(role: ChatMessageView["role"], content: string, id: string | undefined) {
-  return { id: id ?? crypto.randomUUID(), role, content, createdAt: new Date().toISOString() };
+function localMessage(input: {
+  role: ChatMessageView["role"];
+  content: string;
+  id?: string | undefined;
+  citations?: Citation[];
+}): ChatMessageView {
+  const { role, content, id, citations = [] } = input;
+  return {
+    id: id ?? crypto.randomUUID(),
+    role,
+    content,
+    citations,
+    createdAt: new Date().toISOString(),
+  };
 }
 
 export function useConversation(id: string) {
@@ -40,7 +52,7 @@ export function useConversation(id: string) {
         if (editMessageId !== undefined) {
           dispatch({ type: "truncate", fromId: editMessageId });
         }
-        const message = localMessage("user", content, undefined);
+        const message = localMessage({ role: "user", content });
         localId = message.id;
         dispatch({ type: "message", message });
       }
@@ -59,8 +71,14 @@ export function useConversation(id: string) {
             if (detail !== undefined) dispatch({ type: "loaded", detail });
             return detail !== undefined;
           },
-          onReply: ({ id: replyId, text }) => {
-            dispatch({ type: "message", message: localMessage("assistant", text, replyId) });
+          onReply: ({ id: replyId, text, citations }) => {
+            const message = localMessage({
+              role: "assistant",
+              content: text,
+              id: replyId,
+              citations,
+            });
+            dispatch({ type: "message", message });
           },
         },
       });

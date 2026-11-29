@@ -1,7 +1,8 @@
 "use client";
 /** Message stream for one conversation (design 04, section 5). Owner text is plain; replies use safe Markdown, never HTML. */
 import { useState } from "react";
-import { MAX_MESSAGE_LENGTH, type ChatMessageView } from "@/contracts/chat";
+import { MAX_MESSAGE_LENGTH, type ChatMessageView, type Citation } from "@/contracts/chat";
+import { SourceChip } from "@/components/ui/source-chip";
 import { Banner } from "@/components/ui/surface";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
@@ -69,13 +70,50 @@ function EditForm(props: {
   );
 }
 
+const citeAnchor = (messageId: string, number: number): string => `cite-${messageId}-${number}`;
+
+/** Source chips under a reply (design 02, Citation): each opens the cited passage. */
+function SourceList({ messageId, citations }: { messageId: string; citations: Citation[] }) {
+  if (citations.length === 0) {
+    return null;
+  }
+  return (
+    <div className="mt-1 max-w-[85%] px-3">
+      <ul aria-label="Sources" className="flex flex-wrap gap-x-2 gap-y-1">
+        {citations.map(({ number, chunkId, documentId, title, page }) => (
+          <li key={number} className="min-w-0 max-w-full">
+            <SourceChip
+              id={citeAnchor(messageId, number)}
+              kind="document"
+              number={number}
+              title={title}
+              href={`/knowledge/${documentId}#passage-${chunkId}`}
+              {...(page === null ? {} : { detail: `p. ${page}` })}
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ReplyText({ id, content, citations }: ChatMessageView) {
+  const cited = new Set(citations.map(({ number }) => number));
+  return (
+    <MarkdownView
+      text={content}
+      cite={(number) => (cited.has(number) ? `#${citeAnchor(id, number)}` : undefined)}
+    />
+  );
+}
+
 function Bubble(props: {
   message: ChatMessageView;
   canEdit: boolean;
   onEdit: (messageId: string, content: string) => void;
 }) {
   const { message, canEdit, onEdit } = props;
-  const { id, role, content } = message;
+  const { id, role, content, citations } = message;
   const isOwner = role === "user";
   const [isEditing, setIsEditing] = useState(false);
   if (isEditing) {
@@ -102,8 +140,9 @@ function Bubble(props: {
         ].join(" ")}
       >
         <span className="sr-only">{isOwner ? "You: " : "Sage: "}</span>
-        {isOwner ? content : <MarkdownView text={content} />}
+        {isOwner ? content : <ReplyText {...message} />}
       </div>
+      {isOwner ? null : <SourceList messageId={id} citations={citations} />}
       {isOwner ? (
         canEdit ? (
           <Button

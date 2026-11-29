@@ -12,8 +12,8 @@ describe("parseFrames", () => {
 
   it("skips malformed and unknown frames", () => {
     const { events } = parseFrames(
-      'data: not json\n\ndata: {"type":"other"}\n\ndata: {"type":"done","id":"a"}\n\n',
+      'data: not json\n\ndata: {"type":"other"}\n\ndata: {"type":"done","id":"a","citations":[]}\n\n',
     );
-    expect(events).toEqual([{ type: "done", id: "a" }]);
+    expect(events).toEqual([{ type: "done", id: "a", citations: [] }]);
   });
 });

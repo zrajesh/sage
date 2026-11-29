@@ -3,7 +3,13 @@
  * createConversation, listConversationPage, getConversation, updateConversation,
  * removeConversation, removeFromMessage, appendMessage. Functions take a transaction from withOwner().
  */
-import type { ChatMessageView, ConversationDetail, ConversationSummary } from "@/contracts/chat";
+import {
+  citationSchema,
+  type ChatMessageView,
+  type ConversationDetail,
+  type ConversationSummary,
+} from "@/contracts/chat";
+import { z } from "zod";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import {
@@ -61,11 +67,15 @@ export async function listConversationPage(
   };
 }
 
-function toView({ id, role, content, created_at }: repository.MessageRow): ChatMessageView {
+const storedCitations = z.array(citationSchema).catch([]);
+
+function toView(row: repository.MessageRow): ChatMessageView {
+  const { id, role, content, citations, created_at } = row;
   return {
     id,
     role: role === "assistant" ? "assistant" : "user",
     content,
+    citations: storedCitations.parse(citations),
     createdAt: created_at.toISOString(),
   };
 }
@@ -111,10 +121,7 @@ export async function removeFromMessage(
 }
 
 /** Adds a message. The first owner message names an untitled conversation. */
-export async function appendMessage(
-  tx: Tx,
-  input: { userId: string; conversationId: string; role: "user" | "assistant"; content: string },
-): Promise<string> {
+export async function appendMessage(tx: Tx, input: repository.NewMessage): Promise<string> {
   const { conversationId, role, content } = input;
   const conversation = await repository.findConversation(tx, conversationId);
   if (conversation === undefined) {

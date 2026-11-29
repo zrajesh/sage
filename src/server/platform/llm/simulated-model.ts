@@ -3,7 +3,9 @@
  * Responsibility: stand in for Groq, Cloudflare and others in tests and unattended builds,
  * including tool calls, streaming and injected failures (rate limits, timeouts, bad output).
  * Public: createSimulatedModel(options). Behaviour is chosen by a script of steps consumed in
- * order; when the script is empty it replies with a fixed echo of the last user message.
+ * order; when the script is empty it replies with a fixed echo of the last user message, and when
+ * the system prompt holds labelled passages (<passage id="S1" …>) it quotes the first one and cites
+ * its label, like a real model answering from documents.
  */
 import { ProviderError, ProviderTimeoutError, RateLimitError } from "../errors";
 import type { ModelProvider, ModelRequest, ModelResult, ModelStreamEvent, ToolCall } from "./types";
@@ -34,6 +36,21 @@ function inputTokens(request: ModelRequest): number {
 function lastUserText(request: ModelRequest): string {
   const lastUser = request.messages.findLast(({ role }) => role === "user");
   return lastUser?.content ?? "";
+}
+
+const PASSAGE = /<passage id="(S\d{1,2})"[^>]*>\n([\s\S]*?)\n<\/passage>/;
+
+function echoReply(request: ModelRequest): string {
+  const echo = `Simulated reply to: ${lastUserText(request)}`;
+  const system = request.messages.find(({ role }) => role === "system")?.content ?? "";
+  const [, label, body = ""] = PASSAGE.exec(system) ?? [];
+  // The first line that is not a heading reads like the passage's main statement.
+  const lines = body.split("\n").map((line) => line.trim());
+  const quote = lines.find((line) => line !== "" && !line.startsWith("#")) ?? lines[0];
+  if (label === undefined || quote === undefined || quote === "") {
+    return echo;
+  }
+  return `${echo}\n\nFrom your documents: ${quote} [${label}]`;
 }
 
 function failureFor(step: SimulatedStep): ProviderError | undefined {
@@ -83,9 +100,7 @@ export function createSimulatedModel({
     if (request.dataClass === "secret") {
       throw new ProviderError("secret_rejected", "Secret data is never sent to a model", false);
     }
-    return (
-      pending.shift() ?? { kind: "text", text: `Simulated reply to: ${lastUserText(request)}` }
-    );
+    return pending.shift() ?? { kind: "text", text: echoReply(request) };
   }
 
   function generate(request: ModelRequest): Promise<ModelResult> {

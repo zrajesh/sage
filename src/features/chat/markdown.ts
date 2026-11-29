@@ -1,7 +1,7 @@
 /**
  * Safe Markdown for assistant replies. Responsibility: turn text into a small typed tree (never
  * HTML), so rendering cannot inject markup. Supports paragraphs, headings, bullet and numbered lists,
- * fenced code, inline code, bold, italic and http(s) links. Unfinished input (a reply still
+ * fenced code, inline code, bold, italic, http(s) links and citation markers ([1]). Unfinished input (a reply still
  * streaming) renders as what it is so far. Public: parseMarkdown(text), safeHref(url).
  */
 export type Inline =
@@ -9,7 +9,9 @@ export type Inline =
   | { kind: "code"; text: string }
   | { kind: "bold"; text: string }
   | { kind: "italic"; text: string }
-  | { kind: "link"; text: string; href: string };
+  | { kind: "link"; text: string; href: string }
+  /** A [n] marker; the view links it only when the reply really cites source n. */
+  | { kind: "citation"; text: string; number: number };
 
 export type Block =
   | { kind: "paragraph"; inline: Inline[] }
@@ -27,18 +29,21 @@ export function safeHref(candidate: string): string | undefined {
   }
 }
 
-const INLINE = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|\[([^\]\n]+)\]\(([^)\s]+)\)/g;
+const INLINE =
+  /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|\[([^\]\n]+)\]\(([^)\s]+)\)|\[(\d{1,2})\]/g;
 
 function parseInline(text: string): Inline[] {
   const parts: Inline[] = [];
   let last = 0;
   for (const match of text.matchAll(INLINE)) {
-    const [whole, code, bold, italic, label, url] = match;
+    const [whole, code, bold, italic, label, url, cited] = match;
     if (match.index > last) parts.push({ kind: "text", text: text.slice(last, match.index) });
     last = match.index + whole.length;
     if (code !== undefined) parts.push({ kind: "code", text: code });
     else if (bold !== undefined) parts.push({ kind: "bold", text: bold });
     else if (italic !== undefined) parts.push({ kind: "italic", text: italic });
+    else if (cited !== undefined)
+      parts.push({ kind: "citation", text: whole, number: Number(cited) });
     else if (label !== undefined && url !== undefined) {
       const href = safeHref(url);
       parts.push(

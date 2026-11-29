@@ -31,6 +31,17 @@ describe("safe markdown", () => {
     expect(safeHref("data:text/html,x")).toBeUndefined();
   });
 
+  it("marks [n] as a citation but keeps links and longer numbers apart", () => {
+    const [block] = parseMarkdown("Water weekly [1][2]. See [3](https://example.org) and [123].");
+    const inline = block !== undefined && "inline" in block ? block.inline : [];
+    expect(inline.filter(({ kind }) => kind === "citation")).toEqual([
+      { kind: "citation", text: "[1]", number: 1 },
+      { kind: "citation", text: "[2]", number: 2 },
+    ]);
+    expect(inline.filter(({ kind }) => kind === "link")).toHaveLength(1);
+    expect(inline.at(-1)).toEqual({ kind: "text", text: " and [123]." });
+  });
+
   it("renders an unfinished code fence as code while streaming", () => {
     expect(parseMarkdown("```\nlet a")).toEqual([{ kind: "code", text: "let a" }]);
   });

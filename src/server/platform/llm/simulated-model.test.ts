@@ -92,3 +92,23 @@ describe("simulated model", () => {
     await expect(collect(model.stream(request))).rejects.toBeInstanceOf(ProviderTimeoutError);
   });
 });
+
+describe("simulated model with document passages", () => {
+  it("quotes and cites the first supplied passage", async () => {
+    const withPassage: ModelRequest = {
+      ...request,
+      messages: [
+        {
+          role: "system",
+          content:
+            '<knowledge>\n<passage id="S1" document="Notes">\n## Basil\n\nBasil likes sun.\nmore\n</passage>',
+        },
+        ...request.messages,
+      ],
+    };
+    const { text } = await createSimulatedModel().generate(withPassage);
+    expect(text).toBe(
+      "Simulated reply to: plan my week\n\nFrom your documents: Basil likes sun. [S1]",
+    );
+  });
+});

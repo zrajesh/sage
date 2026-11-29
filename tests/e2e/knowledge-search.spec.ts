@@ -158,3 +158,50 @@ test("a collection is created, receives uploads and filters the list and search"
   await collectionsNav.getByRole("button", { name: "All documents" }).click();
   await expect(results.getByRole("link")).toHaveCount(2);
 });
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`a chat answer cites the passage and the citation opens it (${scheme})`, async ({
+    page,
+    isMobile,
+  }) => {
+    const word = `quillon${tag()}`;
+    const title = `Orchard notes ${tag()}`;
+    const filler = Array.from({ length: 30 }, (_, index) => `Line ${index} about bark and roots.`);
+    await signIn(page);
+    await page.emulateMedia({ colorScheme: scheme });
+    await uploadNote(page, {
+      title,
+      body: `${filler.join("\n\n")}\n\n## Pump\n\nThe ${word} pump runs every Tuesday at dawn.`,
+    });
+    await page.goto("/chat");
+    await page.getByRole("button", { name: "New chat" }).first().click();
+    await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
+    await page.getByLabel("Message", { exact: true }).fill(`When does the ${word} pump run?`);
+    await page.getByRole("button", { name: "Send" }).click();
+
+    const messages = page.getByRole("list", { name: "Messages" });
+    await expect(messages.getByText("From your documents:")).toBeVisible();
+    const marker = messages.getByRole("link", { name: "Source 1" });
+    await expect(marker).toBeVisible();
+    await expect(messages.getByText("[S1]")).toHaveCount(0);
+    const chip = messages.getByRole("link", { name: new RegExp(`Document: ${title}`) });
+    await expect(chip).toBeVisible();
+    await expect(messages).toContainText(`The ${word} pump runs every Tuesday at dawn.`);
+    if (isMobile) {
+      // Design 06: touch targets are at least 44 px tall on touch devices.
+      for (const target of [chip, page.getByRole("button", { name: "Send" })]) {
+        expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      }
+    }
+    await expectAccessible(page);
+
+    // Citations survive a reload, then the chip opens the cited passage.
+    await page.reload();
+    await expect(chip).toBeVisible();
+    await chip.click();
+    await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    const passage = page.locator("section[data-cited]");
+    await expect(passage).toContainText(`The ${word} pump runs every Tuesday at dawn.`);
+    await expect(passage).toBeInViewport();
+  });
+}

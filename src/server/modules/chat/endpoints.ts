@@ -9,6 +9,7 @@ import { validId } from "@/server/modules/conversations/endpoints";
 import { recordRunSummary } from "@/server/modules/usage/service";
 import { extractInBackground } from "@/server/modules/memory/pipeline";
 import { retrievedContext } from "@/server/modules/memory/service";
+import { knowledgeSources, type KnowledgeSource } from "@/server/modules/knowledge/citations";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -39,10 +40,20 @@ function portsFor(input: { userId: string; conversationId: string }): {
   const { embeddings } = createProviders(getConfig());
   let isStopped = false;
   let ownerText = "";
+  const findSources = async (message: string): Promise<KnowledgeSource[]> =>
+    // Its own transaction, so a failed search cannot abort the one that stored the message.
+    await withOwner(db, userId, (tx) => knowledgeSources(tx, { message, embeddings })).catch(
+      (error: unknown) => {
+        log("error", "chat.knowledge_failed", {
+          causeName: error instanceof Error ? error.name : typeof error,
+        });
+        return [];
+      },
+    );
   const ports: ReplyPorts = {
     model: getChatModel(),
-    prepare: async (content, editMessageId) =>
-      await withOwner(db, userId, async (tx) => {
+    prepare: async (content, editMessageId) => {
+      const prepared = await withOwner(db, userId, async (tx) => {
         if (editMessageId !== undefined) {
           await removeFromMessage(tx, { conversationId, messageId: editMessageId });
         }
@@ -60,10 +71,12 @@ function portsFor(input: { userId: string; conversationId: string }): {
           history,
           memory: await retrievedContext(tx, { userId, query: ownerText, embeddings }),
         };
-      }),
-    saveReply: async (content) => {
+      });
+      return { ...prepared, sources: await findSources(ownerText) };
+    },
+    saveReply: async (content, citations) => {
       const id = await withOwner(db, userId, (tx) =>
-        appendMessage(tx, { userId, conversationId, role: "assistant", content }),
+        appendMessage(tx, { userId, conversationId, role: "assistant", content, citations }),
       );
       // Memory extraction runs after the reply is saved and never delays it.
       extractInBackground({ userId, text: ownerText, origin: "owner" });

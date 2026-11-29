@@ -14,10 +14,20 @@ export const conversationListSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 
+/** One knowledge passage a reply cites; `number` matches the `[n]` marker in the reply text (KB-6). */
+export const citationSchema = z.object({
+  number: z.int().min(1),
+  chunkId: z.uuid(),
+  documentId: z.uuid(),
+  title: z.string(),
+  page: z.int().nullable(),
+});
+
 export const messageSchema = z.object({
   id: z.uuid(),
   role: z.enum(["user", "assistant"]),
   content: z.string(),
+  citations: z.array(citationSchema),
   createdAt: z.iso.datetime(),
 });
 
@@ -55,8 +65,12 @@ export const sendMessageBodySchema = z.union([
 export const chatEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("user"), id: z.string() }),
   z.object({ type: z.literal("delta"), text: z.string() }),
-  z.object({ type: z.literal("done"), id: z.string() }),
-  z.object({ type: z.literal("stopped"), id: z.string().nullable() }),
+  z.object({ type: z.literal("done"), id: z.string(), citations: z.array(citationSchema) }),
+  z.object({
+    type: z.literal("stopped"),
+    id: z.string().nullable(),
+    citations: z.array(citationSchema),
+  }),
   z.object({ type: z.literal("quota"), resetAt: z.string() }),
   z.object({ type: z.literal("error"), message: z.string() }),
 ]);
@@ -65,3 +79,4 @@ export type ChatStreamEvent = z.infer<typeof chatEventSchema>;
 export type ConversationSummary = z.infer<typeof conversationSummarySchema>;
 export type ConversationDetail = z.infer<typeof conversationDetailSchema>;
 export type ChatMessageView = z.infer<typeof messageSchema>;
+export type Citation = z.infer<typeof citationSchema>;

@@ -215,4 +215,29 @@ describe("conversation ownership", () => {
     const { messages } = await as(owner, (tx) => getConversation(tx, id));
     expect(messages.map(({ content }) => content)).toEqual(["first", "reply one"]);
   });
+
+  it("stores a reply's citations and returns them with the history", async () => {
+    const id = await as(owner, (tx) => createConversation(tx, { userId: owner, title: undefined }));
+    const citation = {
+      number: 1,
+      chunkId: uuidv7(),
+      documentId: uuidv7(),
+      title: "Orchard plan",
+      page: 3,
+    };
+    await as(owner, (tx) =>
+      appendMessage(tx, { userId: owner, conversationId: id, role: "user", content: "pump?" }),
+    );
+    await as(owner, (tx) =>
+      appendMessage(tx, {
+        userId: owner,
+        conversationId: id,
+        role: "assistant",
+        content: "Tuesdays [1].",
+        citations: [citation],
+      }),
+    );
+    const { messages } = await as(owner, (tx) => getConversation(tx, id));
+    expect(messages.map(({ citations }) => citations)).toEqual([[], [citation]]);
+  });
 });

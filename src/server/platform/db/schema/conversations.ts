@@ -1,5 +1,5 @@
 /** Conversations and their messages. */
-import { check, index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { users } from "./access";
 import { createdAt, oneOf, ownerId, primaryKey, updatedAt } from "./common";
 
@@ -29,6 +29,8 @@ export const conversationMessages = pgTable(
     role: text("role").notNull(),
     content: text("content").notNull(),
     runId: uuid("run_id"),
+    /** Knowledge passages a reply cites, verified against the passages supplied to the model. */
+    citations: jsonb("citations").notNull().default([]),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

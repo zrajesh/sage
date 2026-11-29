@@ -192,3 +192,30 @@ weakening the security rules, and each is easy to change later.
 
 **Consequence.** Repeated Summarize calls cost a model call each; storing summaries per version is a
 small follow-up if usage shows it matters.
+
+## ADR-020: Chat answers cite knowledge passages by verified labels (Accepted 2026-11-29)
+
+**Context.** KB-6 requires answers that cite the document and passage, with each citation opening it.
+Architecture 04 section 8 sets the shape (supply passages, verify cited IDs, render links) but left open
+when chat searches the knowledge base, how passages are labelled, where citations are stored and where
+a citation opens before the right panel exists.
+
+**Decision.** Every owner message whose topic words (filler words removed) match the knowledge base gets
+up to four passages from the current version of ready documents, in their own transaction so a failed
+search never touches the stored message. Passages go into the system prompt as escaped, delimited data
+with short labels (`S1`…`S4`), never chunk IDs, so the model cannot cite a passage it was not given.
+Before anything is streamed or saved, labels that were supplied become numbers in order of first use
+(`[1]`), invented labels are removed, and the verified citations (number, chunk, document, title, page)
+are stored as `jsonb` on the reply (migration 0010). A stopped reply keeps only the citations still in
+its text. The reply shows `[n]` as a superscript link to its source chip under the message, and the chip
+opens the document at the passage (`/knowledge/<id>#passage-<chunk>`); it moves to the right panel when
+that exists. The simulated model quotes and cites the first supplied passage so the flow can be checked
+without a real model.
+
+**Why.** Short labels keep prompts small and make verification a simple lookup; storing the verified
+citations with the message keeps history stable even if the search would rank differently later.
+
+**Consequence.** A citation points at a chunk of the version it was made from; after a document gets a
+new version or is deleted, the chip opens the document without a marked passage (or its not-found
+state). Searching on every message costs one embedding call per message; the filler filter skips small
+talk.
