@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import pg from "pg";
 import { z } from "zod";
 import { asUser } from "../helpers/db-actor";
@@ -18,7 +18,7 @@ async function signIn(page: Page) {
 }
 
 /** Puts synthetic candidate memories (inferred and untrusted) in the signed-in owner's queue. */
-async function seedCandidates(contents: { content: string; trust: string }[]) {
+async function seedCandidates(contents: { content: string; trust: string; replaces?: string }[]) {
   const pool = new pg.Pool({ connectionString: TEST_DATABASE_URL });
   try {
     const lookup = await pool.connect();
@@ -35,18 +35,43 @@ async function seedCandidates(contents: { content: string; trust: string }[]) {
     await asUser(pool, userId, async (client) => {
       await client.query("delete from memories where status = 'candidate'");
       // Later items are newer, so the queue (newest first) shows the last one first.
-      for (const [index, { content, trust }] of contents.entries()) {
+      for (const [index, { content, trust, replaces }] of contents.entries()) {
+        // A candidate that replaces an active memory: the active one is shown as "Current".
+        const replaced =
+          replaces === undefined
+            ? null
+            : z.object({ id: z.string() }).parse(
+                (
+                  await client.query(
+                    `insert into memories (id, user_id, content, memory_type, trust, sensitivity, status)
+                     values (gen_random_uuid(), $1, $2, 'semantic', 'owner_stated', 'personal', 'active')
+                     returning id`,
+                    [userId, replaces],
+                  )
+                ).rows[0],
+              ).id;
         await client.query(
-          `insert into memories (id, user_id, content, memory_type, trust, sensitivity, status, created_at)
+          `insert into memories (id, user_id, content, memory_type, trust, sensitivity, status, created_at, supersedes_id, version)
            values (gen_random_uuid(), $1, $2, 'semantic', $3, 'personal', 'candidate',
-                   now() + make_interval(secs => $4::int))`,
-          [userId, content, trust, index],
+                   now() + make_interval(secs => $4::int), $5, $6)`,
+          [userId, content, trust, index, replaced, replaced === null ? 1 : 2],
         );
       }
     });
   } finally {
     await pool.end();
   }
+}
+
+/** Whether the second element sits beside the first ("row") or below it ("column"). */
+async function layoutOf(first: Locator, second: Locator): Promise<string> {
+  const [one, two] = [await first.boundingBox(), await second.boundingBox()];
+  if (one === null || two === null) throw new Error("element is not on screen");
+  const { x: left, y: top } = one;
+  const { x: otherLeft, y: otherTop } = two;
+  if (top === otherTop && left < otherLeft) return "row";
+  if (left === otherLeft && top < otherTop) return "column";
+  return "other";
 }
 
 // Desktop and mobile share one owner and run at the same time, so only desktop changes the queue.
@@ -130,4 +155,33 @@ test("pressing Accept and Reject quickly sends one decision for one candidate", 
   await page.keyboard.press("e");
   await expect(page.getByLabel("Edit the memory")).toHaveValue(`${second} mornings`);
   await expect(page.getByLabel("Edit the memory")).toBeFocused();
+});
+
+test("a candidate that would replace a memory shows current and proposed side by side", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "the queue is shared; mobile checks layout only");
+  const tag = `${Date.now()}`;
+  const before = `Lives in Lisbon ${tag}`;
+  const after = `Lives in Porto ${tag}`;
+  await signIn(page);
+  await seedCandidates([{ content: after, trust: "inferred", replaces: before }]);
+  await page.goto("/memory/review");
+  const current = page.getByRole("region", { name: "Current memory" });
+  const proposed = page.getByRole("region", { name: "Proposed memory" });
+  await expect(current).toContainText(before);
+  await expect(proposed).toContainText(after);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+  expect(await layoutOf(current, proposed)).toBe("row");
+
+  // On a phone the two stack, current above proposed.
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await layoutOf(current, proposed)).toBe("column");
+
+  await page.getByRole("button", { name: /^Accept/ }).click();
+  await expect(page.getByRole("heading", { name: "All caught up", exact: true })).toBeVisible();
+  await page.goto("/memory");
+  await expect(page.getByText(after)).toBeVisible();
+  await expect(page.getByText(before)).toHaveCount(0);
 });

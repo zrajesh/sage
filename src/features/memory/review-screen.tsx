@@ -1,7 +1,7 @@
 "use client";
 /** Memory review (design 04, section 10): one candidate at a time, accept, edit, reject or skip. */
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { MAX_MEMORY_LENGTH, type CandidateItem } from "@/contracts/memory";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,6 +46,51 @@ function useReviewKeys(handlers: ReviewKeys) {
   }, [onAccept, onEdit, onReject, onSkip]);
 }
 
+function Proposed(props: {
+  content: string;
+  isEditing: boolean;
+  draft: string;
+  onDraft: (value: string) => void;
+}) {
+  const { content, isEditing, draft, onDraft } = props;
+  if (!isEditing) return <p className="whitespace-pre-wrap break-words">{content}</p>;
+  return (
+    <Field id="candidate-edit" label="Edit the memory">
+      <Textarea
+        id="candidate-edit"
+        rows={3}
+        maxLength={MAX_MEMORY_LENGTH}
+        value={draft}
+        onChange={(event) => {
+          onDraft(event.target.value);
+        }}
+      />
+    </Field>
+  );
+}
+
+/** Current and proposed side by side on wider screens, stacked on phones (design 06 section 5). */
+function Comparison({ current, proposed }: { current: string; proposed: ReactNode }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <section
+        aria-label="Current memory"
+        className="flex flex-col gap-1 rounded-md border border-border p-3"
+      >
+        <h3 className="text-sm font-medium text-muted">Current</h3>
+        <p className="whitespace-pre-wrap break-words text-muted">{current}</p>
+      </section>
+      <section
+        aria-label="Proposed memory"
+        className="flex flex-col gap-1 rounded-md border border-accent p-3"
+      >
+        <h3 className="text-sm font-medium text-accent">Proposed</h3>
+        {proposed}
+      </section>
+    </div>
+  );
+}
+
 function CandidateCard(props: {
   item: CandidateItem;
   isEditing: boolean;
@@ -54,33 +99,17 @@ function CandidateCard(props: {
 }) {
   const { item, isEditing, draft, onDraft } = props;
   const { content, current, memoryType, trust, sensitivity } = item;
+  const proposed = (
+    <Proposed content={content} isEditing={isEditing} draft={draft} onDraft={onDraft} />
+  );
+  const description =
+    current === null
+      ? "Sage only keeps this if you accept it."
+      : "This would replace what Sage remembers now. Sage only changes it if you accept.";
   return (
-    <Card title="Proposed memory" description="Sage only keeps this if you accept it.">
+    <Card title="Proposed memory" description={description}>
       <div className="flex flex-col gap-3">
-        {current === null ? null : (
-          <p className="text-sm text-muted">
-            <span className="font-medium text-text">Current: </span>
-            {current}
-          </p>
-        )}
-        {isEditing ? (
-          <Field id="candidate-edit" label="Edit the memory">
-            <Textarea
-              id="candidate-edit"
-              rows={3}
-              maxLength={MAX_MEMORY_LENGTH}
-              value={draft}
-              onChange={(event) => {
-                onDraft(event.target.value);
-              }}
-            />
-          </Field>
-        ) : (
-          <p className="whitespace-pre-wrap break-words">
-            <span className="font-medium">{current === null ? "" : "Proposed: "}</span>
-            {content}
-          </p>
-        )}
+        {current === null ? proposed : <Comparison current={current} proposed={proposed} />}
         <div className="flex flex-wrap gap-2">
           <Badge>{memoryType}</Badge>
           <Badge tone={trust === "untrusted" ? "warning" : "neutral"}>{TRUST_LABELS[trust]}</Badge>
