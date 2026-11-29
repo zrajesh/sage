@@ -35,6 +35,9 @@ const envSchema = z.object({
   VAPID_PUBLIC_KEY: optionalText,
   VAPID_PRIVATE_KEY: optionalText,
   SENTRY_DSN: optionalText,
+  BLOB_READ_WRITE_TOKEN: optionalText,
+  ENABLE_WEB_FETCH: z.enum(["true", "false"]).default("false"),
+  FILE_STORE_DIR: optionalText,
 });
 
 export type ProviderMode = "real" | "simulated";
@@ -49,6 +52,8 @@ export const PROVIDERS = [
   "push",
   "github",
   "google",
+  "files",
+  "web",
 ] as const;
 export type ProviderName = (typeof PROVIDERS)[number];
 
@@ -61,6 +66,8 @@ export type Config = {
   allowedGithubId: string | undefined;
   /** Set only when real GitHub sign-in is configured (client ID and secret both present). */
   githubClientId: string | undefined;
+  /** Directory of the simulated file store (development and tests only). */
+  fileStoreDir: string;
   /** Test-only sign-in. Always false in production, whatever the variable says. */
   isTestSignInEnabled: boolean;
   providers: Record<ProviderName, ProviderMode>;
@@ -91,6 +98,9 @@ function providerModes(env: Env): Record<ProviderName, ProviderMode> {
     GITHUB_OAUTH_CLIENT_SECRET,
     GOOGLE_CLIENT_ID,
     GOOGLE_CLIENT_SECRET,
+    BLOB_READ_WRITE_TOKEN,
+    ENABLE_WEB_FETCH,
+    NODE_ENV,
   } = env;
   return {
     groq: modeOf(GROQ_API_KEY),
@@ -102,6 +112,10 @@ function providerModes(env: Env): Record<ProviderName, ProviderMode> {
     push: modeOf(VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY),
     github: modeOf(GITHUB_OAUTH_CLIENT_ID, GITHUB_OAUTH_CLIENT_SECRET),
     google: modeOf(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET),
+    files: modeOf(BLOB_READ_WRITE_TOKEN),
+    // Fetching public pages needs no key; it stays simulated in development and tests so no
+    // request leaves the machine unless asked for.
+    web: NODE_ENV === "production" || ENABLE_WEB_FETCH === "true" ? "real" : "simulated",
   };
 }
 
@@ -136,7 +150,7 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
   const env = parseEnv(source);
   const { NODE_ENV, APP_URL, DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY } = env;
   const { ALLOWED_GITHUB_ID, ENABLE_TEST_SIGN_IN } = env;
-  const { GITHUB_OAUTH_CLIENT_ID, GITHUB_OAUTH_CLIENT_SECRET } = env;
+  const { GITHUB_OAUTH_CLIENT_ID, GITHUB_OAUTH_CLIENT_SECRET, FILE_STORE_DIR } = env;
   const isProduction = NODE_ENV === "production";
   if (isProduction) {
     if (!APP_URL.startsWith("https://")) {
@@ -155,6 +169,7 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
     encryptionKey: ENCRYPTION_KEY,
     allowedGithubId: ALLOWED_GITHUB_ID,
     githubClientId: GITHUB_OAUTH_CLIENT_SECRET === undefined ? undefined : GITHUB_OAUTH_CLIENT_ID,
+    fileStoreDir: FILE_STORE_DIR ?? ".data/files",
     isTestSignInEnabled: !isProduction && ENABLE_TEST_SIGN_IN === "true",
     providers: providerModes(env),
   };

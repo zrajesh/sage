@@ -17,6 +17,10 @@ import { createSimulatedGoogle } from "./google/simulated-google";
 import type { GoogleProvider } from "./google/types";
 import { createSimulatedModel } from "./llm/simulated-model";
 import type { ModelProvider } from "./llm/types";
+import { createSimulatedFileStore } from "./files/simulated-file-store";
+import type { FileStore } from "./files/types";
+import { createGuardedFetcher, type PageFetcher } from "./net/guarded-fetch";
+import { createSimulatedWeb } from "./net/simulated-web";
 import { createSimulatedSearch } from "./search/simulated-search";
 import type { SearchProvider } from "./search/types";
 
@@ -27,6 +31,8 @@ export type Providers = {
   email: EmailProvider;
   github: GithubProvider;
   google: GoogleProvider;
+  files: FileStore;
+  web: PageFetcher;
 };
 
 /** Real adapters are not built yet, and production must never silently serve simulated data. */
@@ -42,9 +48,11 @@ function pick<T>(
   return simulated();
 }
 
-export function createProviders(config: Pick<Config, "providers" | "environment">): Providers {
-  const { providers } = config;
-  const { groq, cloudflare, search, email, github, google } = providers;
+export function createProviders(
+  config: Pick<Config, "providers" | "environment" | "fileStoreDir">,
+): Providers {
+  const { providers, fileStoreDir } = config;
+  const { groq, cloudflare, search, email, github, google, files, web } = providers;
   // The model and embedding routes run on whichever of Groq or Cloudflare is configured.
   const modelMode = groq === "real" || cloudflare === "real" ? "real" : "simulated";
   return {
@@ -54,5 +62,10 @@ export function createProviders(config: Pick<Config, "providers" | "environment"
     email: pick(config, { mode: email, name: "email" }, createSimulatedEmail),
     github: pick(config, { mode: github, name: "github" }, createSimulatedGithub),
     google: pick(config, { mode: google, name: "google" }, createSimulatedGoogle),
+    files: pick(config, { mode: files, name: "files" }, () =>
+      createSimulatedFileStore(fileStoreDir),
+    ),
+    // The guarded fetcher is the real adapter: it needs no key, only the SSRF rules it carries.
+    web: web === "real" ? createGuardedFetcher() : createSimulatedWeb(),
   };
 }

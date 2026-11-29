@@ -1,0 +1,144 @@
+/**
+ * Knowledge endpoints (architecture 02: /knowledge/collections, /knowledge/documents).
+ * Public: listCollectionsResponse, createCollectionResponse, listDocumentsResponse,
+ * uploadDocumentResponse, ingestUrlResponse, documentResponse, deleteDocumentResponse,
+ * retryDocumentResponse. Writes check the origin and are rate limited per owner.
+ */
+import { z } from "zod";
+import {
+  createCollectionBodySchema,
+  ingestUrlBodySchema,
+  MAX_DOCUMENT_BYTES,
+} from "@/contracts/knowledge";
+import { getConfig } from "@/server/platform/config/config";
+import { getDb } from "@/server/platform/db/client";
+import { withOwner } from "@/server/platform/db/with-owner";
+import { errors } from "@/server/platform/http/api-error";
+import { assertSameOrigin } from "@/server/platform/http/origin";
+import { enforceRateLimit } from "@/server/platform/http/rate-limit";
+import { collectionsOf, createCollection, documentsOf, removeDocument } from "./library";
+import { findDocument } from "./repository";
+import { ingestUpload } from "./ingest";
+import { retryDocument } from "./retry";
+import { knowledgeOwner } from "./runtime";
+import { ingestUrl } from "./url-ingest";
+
+type Input = { request: Request; userId: string };
+type ByIdInput = Input & { id: string };
+
+const FORM_OVERHEAD_BYTES = 64 * 1024;
+
+async function guardWrite(input: Input & { bucket: string; limit: number }): Promise<void> {
+  const { request, userId, bucket, limit } = input;
+  assertSameOrigin(request, getConfig().appUrl);
+  await enforceRateLimit(getDb(), {
+    bucket: `knowledge:${bucket}:${userId}`,
+    limit,
+    windowSeconds: 600,
+  });
+}
+
+function documentId(id: string): string {
+  if (!z.uuid().safeParse(id).success) {
+    throw errors.notFound();
+  }
+  return id;
+}
+
+function optionalCollection(value: unknown): string | null {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+  const { success, data } = z.uuid().safeParse(value);
+  if (!success) {
+    throw errors.invalidInput("That collection does not exist.", { fields: ["collectionId"] });
+  }
+  return data;
+}
+
+export async function listCollectionsResponse({ userId }: Input): Promise<Response> {
+  return Response.json({ items: await collectionsOf(knowledgeOwner(userId)) });
+}
+
+export async function createCollectionResponse(input: Input): Promise<Response> {
+  const { request, userId } = input;
+  await guardWrite({ request, userId, bucket: "collections", limit: 30 });
+  const { success, data } = createCollectionBodySchema.safeParse(
+    await request.json().catch(() => undefined),
+  );
+  if (!success) {
+    throw errors.invalidInput("A collection needs a name of up to 80 characters.");
+  }
+  const { name } = data;
+  return Response.json(await createCollection(knowledgeOwner(userId), name), { status: 201 });
+}
+
+export async function listDocumentsResponse({ request, userId }: Input): Promise<Response> {
+  const collectionId = optionalCollection(new URL(request.url).searchParams.get("collectionId"));
+  const items = await documentsOf(knowledgeOwner(userId), {
+    collectionId: collectionId ?? undefined,
+  });
+  return Response.json({ items });
+}
+
+export async function uploadDocumentResponse(input: Input): Promise<Response> {
+  const { request, userId } = input;
+  await guardWrite({ request, userId, bucket: "upload", limit: 30 });
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (declared > MAX_DOCUMENT_BYTES + FORM_OVERHEAD_BYTES) {
+    throw errors.invalidInput("That file is empty or larger than 10 MB.");
+  }
+  const form = await request.formData().catch(() => undefined);
+  const file = form?.get("file");
+  if (!(file instanceof File)) {
+    throw errors.invalidInput("Choose a file to upload.", { fields: ["file"] });
+  }
+  const { name } = file;
+  const result = await ingestUpload(knowledgeOwner(userId), {
+    fileName: name,
+    bytes: new Uint8Array(await file.arrayBuffer()),
+    collectionId: optionalCollection(form?.get("collectionId")),
+  });
+  const { outcome } = result;
+  return Response.json(result, { status: outcome === "duplicate" ? 200 : 201 });
+}
+
+export async function ingestUrlResponse(input: Input): Promise<Response> {
+  const { request, userId } = input;
+  await guardWrite({ request, userId, bucket: "url", limit: 30 });
+  const { success, data } = ingestUrlBodySchema.safeParse(
+    await request.json().catch(() => undefined),
+  );
+  if (!success) {
+    throw errors.invalidInput("Enter a web address.", { fields: ["url"] });
+  }
+  const { url, collectionId } = data;
+  const result = await ingestUrl(knowledgeOwner(userId), {
+    url,
+    collectionId: collectionId ?? null,
+  });
+  const { outcome } = result;
+  return Response.json(result, { status: outcome === "duplicate" ? 200 : 201 });
+}
+
+export async function documentResponse(input: ByIdInput): Promise<Response> {
+  const { userId, id } = input;
+  const document = await withOwner(getDb(), userId, (tx) => findDocument(tx, documentId(id)));
+  if (document === undefined) {
+    throw errors.notFound();
+  }
+  return Response.json(document);
+}
+
+export async function deleteDocumentResponse(input: ByIdInput): Promise<Response> {
+  const { request, userId, id } = input;
+  await guardWrite({ request, userId, bucket: "delete", limit: 120 });
+  await removeDocument(knowledgeOwner(userId), documentId(id));
+  return Response.json({ status: "deleted" });
+}
+
+export async function retryDocumentResponse(input: ByIdInput): Promise<Response> {
+  const { request, userId, id } = input;
+  await guardWrite({ request, userId, bucket: "retry", limit: 30 });
+  return Response.json(await retryDocument(knowledgeOwner(userId), documentId(id)));
+}

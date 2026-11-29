@@ -1,0 +1,230 @@
+/**
+ * Knowledge ingestion (KB-1 to KB-4). Responsibility: take an upload or a URL through hashing,
+ * duplicate check, extraction, storage of the original, chunking and indexing, recording a status
+ * the owner can see at every step. Public: ingest, ingestUpload, recordFailure, indexDocument, existingResult,
+ * type Owner, type KnowledgeDeps, type Incoming. URL ingestion lives in url-ingest.ts.
+ * Document text is untrusted data: it is stored and indexed, never followed as instructions, and
+ * never creates memories. Indexing runs after the document is saved, so an embedding failure
+ * leaves a visible "failed" document with Retry instead of losing the upload.
+ */
+import { createHash } from "node:crypto";
+import { MAX_DOCUMENT_BYTES, type IngestResult } from "@/contracts/knowledge";
+import type { Db } from "@/server/platform/db/tx";
+import { withOwner } from "@/server/platform/db/with-owner";
+import type { EmbeddingProvider } from "@/server/platform/embeddings/types";
+import type { FileStore } from "@/server/platform/files/types";
+import { errors } from "@/server/platform/http/api-error";
+import { log } from "@/server/platform/http/logger";
+import type { PageFetcher } from "@/server/platform/net/guarded-fetch";
+import { chunkDocument } from "./chunk";
+import { extractDocument, type Extraction } from "./extract";
+import * as repository from "./repository";
+
+export type KnowledgeDeps = {
+  db: Db;
+  files: FileStore;
+  embeddings: EmbeddingProvider;
+  fetcher: PageFetcher;
+};
+
+const INDEX_FAILED = "The search index could not be built. Try again.";
+export const MAX_TITLE = 200;
+const UNIQUE_VIOLATION = "23505";
+
+export type Owner = { deps: KnowledgeDeps; userId: string };
+
+export type Incoming = {
+  fileName: string;
+  bytes: Uint8Array;
+  declaredType?: string | undefined;
+  source: "upload" | "url";
+  sourceUrl: string | null;
+  collectionId: string | null;
+};
+
+const hashOf = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
+function titleFor(input: { title: string | undefined; fileName: string }): string {
+  const { title, fileName } = input;
+  const fallback = fileName.replace(/\.[a-z0-9]{1,8}$/i, "") || fileName;
+  return (title ?? fallback).slice(0, MAX_TITLE);
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === UNIQUE_VIOLATION;
+}
+
+export async function existingResult(owner: Owner, documentId: string): Promise<IngestResult> {
+  const { deps, userId } = owner;
+  const document = await withOwner(deps.db, userId, (tx) =>
+    repository.findDocument(tx, documentId),
+  );
+  if (document === undefined) {
+    throw errors.notFound();
+  }
+  return { outcome: "duplicate", document };
+}
+
+/** Builds the search vectors; on failure the document is marked failed with a retry reason. */
+export async function indexDocument(owner: Owner, documentId: string): Promise<void> {
+  const { deps, userId } = owner;
+  const { db, embeddings } = deps;
+  try {
+    await withOwner(db, userId, async (tx) => {
+      await repository.indexDocumentChunks(tx, { userId, documentId, embeddings });
+      await repository.setStatus(tx, { id: documentId, status: "ready", reason: null });
+    });
+  } catch (error) {
+    log("error", "knowledge.index_failed", {
+      documentId,
+      cause: error instanceof Error ? error.name : "unknown",
+    });
+    await withOwner(db, userId, (tx) =>
+      repository.setStatus(tx, { id: documentId, status: "failed", reason: INDEX_FAILED }),
+    );
+  }
+}
+
+async function saveVersion(
+  owner: Owner,
+  input: {
+    incoming: Incoming;
+    extraction: Extract<Extraction, { kind: "extracted" }>;
+    existingId: string | undefined;
+  },
+): Promise<{ documentId: string; isNew: boolean } | { duplicateOf: string }> {
+  const { deps, userId } = owner;
+  const { incoming, extraction, existingId } = input;
+  const { fileName, bytes, source, sourceUrl, collectionId } = incoming;
+  const contentHash = hashOf(bytes);
+  const { mediaType, pages, pageCount, title } = extraction.value;
+  const { files, db } = deps;
+  const storageKey = await files.put(bytes);
+  try {
+    return await withOwner(db, userId, async (tx) => {
+      const documentId =
+        existingId ??
+        (await repository.insertDocument(tx, {
+          userId,
+          title: titleFor({ title, fileName }),
+          source,
+          sourceUrl,
+          collectionId,
+        }));
+      await repository.insertVersion(tx, {
+        version: {
+          userId,
+          documentId,
+          contentHash,
+          storageKey,
+          fileName: fileName.slice(0, MAX_TITLE),
+          mediaType,
+          byteSize: bytes.byteLength,
+          pageCount,
+          extractedText: pages.map(({ text }) => text).join("\n\n"),
+        },
+        chunks: chunkDocument(pages),
+      });
+      await repository.setStatus(tx, { id: documentId, status: "processing", reason: null });
+      return { documentId, isNew: existingId === undefined };
+    });
+  } catch (error) {
+    await files.remove(storageKey);
+    if (!isUniqueViolation(error)) {
+      throw error;
+    }
+    // A concurrent upload of the same bytes won the race: report it as the duplicate it is.
+    const duplicateOf = await withOwner(db, userId, (tx) =>
+      repository.documentWithHash(tx, contentHash),
+    );
+    if (duplicateOf === undefined) {
+      throw error;
+    }
+    return { duplicateOf };
+  }
+}
+
+/**
+ * Records a document that has no usable content (unsupported file, page unavailable) so the owner
+ * sees why. An existing document keeps its last good version and the attempt is an input error.
+ */
+export async function recordFailure(
+  owner: Owner,
+  input: {
+    incoming: Incoming;
+    existingId: string | undefined;
+    status: "failed" | "unsupported";
+    reason: string;
+  },
+): Promise<IngestResult> {
+  const { deps, userId } = owner;
+  const { incoming, existingId, status, reason } = input;
+  const { fileName, source, sourceUrl, collectionId } = incoming;
+  if (existingId !== undefined) {
+    throw errors.invalidInput(reason);
+  }
+  const document = await withOwner(deps.db, userId, async (tx) => {
+    const id = await repository.insertDocument(tx, {
+      userId,
+      title: titleFor({ title: undefined, fileName }),
+      source,
+      sourceUrl,
+      collectionId,
+    });
+    await repository.setStatus(tx, { id, status, reason });
+    return await repository.findDocument(tx, id);
+  });
+  if (document === undefined) {
+    throw errors.notFound();
+  }
+  return { outcome: "created", document };
+}
+
+export async function ingest(
+  owner: Owner,
+  input: { incoming: Incoming; existingId?: string | undefined },
+): Promise<IngestResult> {
+  const { deps, userId } = owner;
+  const { incoming, existingId } = input;
+  const { bytes, collectionId, fileName, declaredType } = incoming;
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_DOCUMENT_BYTES) {
+    throw errors.invalidInput("That file is empty or larger than 10 MB.");
+  }
+  const duplicateOf = await withOwner(deps.db, userId, async (tx) => {
+    if (collectionId !== null && !(await repository.collectionExists(tx, collectionId))) {
+      throw errors.invalidInput("That collection does not exist.", { fields: ["collectionId"] });
+    }
+    return await repository.documentWithHash(tx, hashOf(bytes));
+  });
+  if (duplicateOf !== undefined) {
+    return await existingResult(owner, duplicateOf);
+  }
+  const extraction = await extractDocument({ fileName, bytes, declaredType });
+  if (extraction.kind === "unsupported") {
+    const { reason } = extraction;
+    return await recordFailure(owner, { incoming, existingId, status: "unsupported", reason });
+  }
+  const saved = await saveVersion(owner, { incoming, extraction, existingId });
+  if ("duplicateOf" in saved) {
+    return await existingResult(owner, saved.duplicateOf);
+  }
+  const { documentId, isNew } = saved;
+  await indexDocument(owner, documentId);
+  const document = await withOwner(deps.db, userId, (tx) =>
+    repository.findDocument(tx, documentId),
+  );
+  if (document === undefined) {
+    throw errors.notFound();
+  }
+  return { outcome: isNew ? "created" : "new_version", document };
+}
+
+export async function ingestUpload(
+  owner: Owner,
+  input: { fileName: string; bytes: Uint8Array; collectionId: string | null },
+): Promise<IngestResult> {
+  const { fileName, bytes, collectionId } = input;
+  return await ingest(owner, {
+    incoming: { fileName, bytes, source: "upload", sourceUrl: null, collectionId },
+  });
+}

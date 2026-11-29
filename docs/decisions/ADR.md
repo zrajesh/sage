@@ -142,3 +142,26 @@ like every other proposal. Task 3.1 converts confirmed project memories into pro
 as outside content: the model only proposes, and nothing is saved before the owner confirms.
 
 **Consequence.** PDF text is read with `unpdf` on the server (also used by knowledge ingestion in 2.6).
+
+## ADR-018: Knowledge ingestion runs inside the request until background workflows exist (Accepted 2026-11-29)
+
+**Context.** KB-1 to KB-3 need extraction, storage, chunking and indexing. Background workflows (4.1)
+and the hosted file store are not built yet.
+
+**Decision.** Upload and URL ingestion run synchronously in the request, in two steps: the document,
+its version and its chunks are saved in one transaction, then indexing runs; an indexing failure
+leaves a visible `failed` document with Retry instead of losing the upload. Originals go to a
+`FileStore` behind `src/server/platform/files`; until the hosted private store is configured, a
+simulated store keeps them on local disk (`FILE_STORE_DIR`, default `.data/files`, git-ignored),
+under random keys that are pattern-checked before any path is built. Pages are fetched by the guarded
+fetcher in `src/server/platform/net`; in development and tests it runs against a simulated web
+(synthetic hosts behind the same SSRF checks) unless `ENABLE_WEB_FETCH=true`. Unsupported files are
+recorded with their reason but their bytes are not kept. Exact duplicates are found by SHA-256 per
+owner (unique index), which also settles concurrent uploads of the same file.
+
+**Why.** It meets the acceptance criteria now with the smallest moving parts, and the two seams (file
+store, fetcher) are the ones the hosted versions plug into.
+
+**Consequence.** Task 4.1 moves ingestion into a workflow (status `queued` is already modelled). Large
+PDFs make the upload request slower until then; the 10 MB, 500-page and 20-second parse limits bound it.
+Production refuses to start the file store until the hosted adapter exists.

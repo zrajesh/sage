@@ -42,3 +42,4 @@ docs/intro.md
 next-env.d.ts
 /.swc
 .workflow-vitest/
+.data/
