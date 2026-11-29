@@ -8,6 +8,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { users } from "./access";
@@ -24,6 +25,7 @@ export const MEMORY_STATUSES = [
   "rejected",
 ] as const;
 
+const vector1024 = customType<{ data: number[] }>({ dataType: () => "vector(1024)" });
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 
 export const memories = pgTable(
@@ -53,5 +55,23 @@ export const memories = pgTable(
     check("memories_trust_check", oneOf("trust", MEMORY_TRUST)),
     check("memories_sensitivity_check", oneOf("sensitivity", MEMORY_SENSITIVITY)),
     check("memories_status_check", oneOf("status", MEMORY_STATUSES)),
+  ],
+);
+
+/** Search aid for a memory: one vector per memory and embedding model. Never the record itself. */
+export const memoryEmbeddings = pgTable(
+  "memory_embeddings",
+  {
+    memoryId: uuid("memory_id")
+      .notNull()
+      .references(() => memories.id, { onDelete: "cascade" }),
+    userId: ownerId().references(() => users.id, { onDelete: "cascade" }),
+    model: text("model").notNull(),
+    embedding: vector1024("embedding").notNull(),
+    createdAt: createdAt(),
+  },
+  ({ memoryId, model, embedding }) => [
+    uniqueIndex("memory_embeddings_unique").on(memoryId, model),
+    index("memory_embeddings_vector").using("hnsw", embedding.op("vector_cosine_ops")),
   ],
 );

@@ -8,7 +8,7 @@ import {
 import { validId } from "@/server/modules/conversations/endpoints";
 import { recordRunSummary } from "@/server/modules/usage/service";
 import { extractInBackground } from "@/server/modules/memory/pipeline";
-import { memoryContext } from "@/server/modules/memory/service";
+import { retrievedContext } from "@/server/modules/memory/service";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -18,6 +18,7 @@ import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import type { ChatMessage } from "@/server/platform/llm/types";
 import { replyEvents, toEventStream, type ReplyPorts } from "./reply";
+import { createProviders } from "@/server/platform/providers";
 import { getChatModel } from "./runtime";
 
 const HISTORY_LIMIT = 30;
@@ -35,6 +36,7 @@ function portsFor(input: { userId: string; conversationId: string }): {
 } {
   const { userId, conversationId } = input;
   const db = getDb();
+  const { embeddings } = createProviders(getConfig());
   let isStopped = false;
   let ownerText = "";
   const ports: ReplyPorts = {
@@ -53,7 +55,11 @@ function portsFor(input: { userId: string; conversationId: string }): {
           .slice(-HISTORY_LIMIT)
           .map(({ role, content: text }) => ({ role, content: text }));
         ownerText = history.findLast(({ role }) => role === "user")?.content ?? "";
-        return { id, history, memory: await memoryContext(tx) };
+        return {
+          id,
+          history,
+          memory: await retrievedContext(tx, { userId, query: ownerText, embeddings }),
+        };
       }),
     saveReply: async (content) => {
       const id = await withOwner(db, userId, (tx) =>

@@ -57,6 +57,13 @@
       "when": 1795958535659,
       "tag": "0007_memory_candidates",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795962005555,
+      "tag": "0008_memory_embeddings",
+      "breakpoints": true
     }
   ]
 }

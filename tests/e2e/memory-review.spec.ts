@@ -32,11 +32,13 @@ async function seedCandidates(contents: { content: string; trust: string }[]) {
     }
     await asUser(pool, userId, async (client) => {
       await client.query("delete from memories where status = 'candidate'");
-      for (const { content, trust } of contents) {
+      // Later items are newer, so the queue (newest first) shows the last one first.
+      for (const [index, { content, trust }] of contents.entries()) {
         await client.query(
-          `insert into memories (id, user_id, content, memory_type, trust, sensitivity, status)
-           values (gen_random_uuid(), $1, $2, 'semantic', $3, 'personal', 'candidate')`,
-          [userId, content, trust],
+          `insert into memories (id, user_id, content, memory_type, trust, sensitivity, status, created_at)
+           values (gen_random_uuid(), $1, $2, 'semantic', $3, 'personal', 'candidate',
+                   now() + make_interval(secs => $4::int))`,
+          [userId, content, trust, index],
         );
       }
     });
