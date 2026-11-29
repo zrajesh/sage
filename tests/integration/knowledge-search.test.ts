@@ -7,6 +7,7 @@ import { ingestUpload, type KnowledgeDeps, type Owner } from "@/server/modules/k
 import {
   createCollection,
   documentsOf,
+  moveDocument,
   removeDocument,
   searchKnowledge,
 } from "@/server/modules/knowledge/library";
@@ -216,5 +217,25 @@ describe("ask about one document", () => {
     await removeDocument(owner, brief);
     const after = await withOwner(sql, ownerId, (tx) => getConversation(tx, chat));
     expect(after.documentId).toBeNull();
+  });
+});
+
+describe("move to collection", () => {
+  it("files a document into a collection and out again, never into another owner's", async () => {
+    const documents = await documentsOf(owner, {});
+    const travel = documents.find(({ title }) => title === "Travel")?.id ?? "";
+    const moved = await moveDocument(owner, { id: travel, collectionId: projectCollection });
+    expect(moved.collectionId).toBe(projectCollection);
+    const { items } = await search(owner, "ferry island", projectCollection);
+    expect(items.map(({ documentId }) => documentId)).toContain(travel);
+    expect((await moveDocument(owner, { id: travel, collectionId: null })).collectionId).toBeNull();
+
+    const { id: foreign } = await createCollection(stranger, "Stranger shelf");
+    await expect(moveDocument(owner, { id: travel, collectionId: foreign })).rejects.toMatchObject({
+      status: 400,
+    });
+    await expect(moveDocument(stranger, { id: travel, collectionId: null })).rejects.toMatchObject({
+      status: 404,
+    });
   });
 });

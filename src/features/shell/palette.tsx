@@ -72,7 +72,7 @@ export function CommandPalette({ open, onClose, onCapture, onTheme }: PalettePro
                 onClick={() => {
                   choose(entry);
                 }}
-                className="flex min-h-11 w-full items-center rounded-md px-3 text-left hover:bg-surface-2 sm:min-h-9"
+                className="flex min-h-[44px] w-full items-center rounded-md px-3 text-left hover:bg-surface-2 sm:min-h-9"
               >
                 {label}
               </button>

@@ -186,3 +186,13 @@ export async function summarizeDocument(id: string): Promise<SummaryResponse | u
   const { success, data } = summaryResponseSchema.safeParse(await response.json());
   return success ? data : undefined;
 }
+
+/** Moves a document into a collection (null: none); true when Sage saved it. */
+export async function moveDocument(id: string, collectionId: string | null): Promise<boolean> {
+  const response = await apiFetch(`/api/v1/knowledge/documents/${id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ collectionId }),
+  }).catch(() => undefined);
+  return response?.ok === true;
+}

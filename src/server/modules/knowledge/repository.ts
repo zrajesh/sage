@@ -86,6 +86,18 @@ export async function documentWithUrl(tx: Tx, sourceUrl: string): Promise<string
   return row?.id;
 }
 
+/** False when the document is not visible to this owner. */
+export async function setCollection(
+  tx: Tx,
+  input: { id: string; collectionId: string | null },
+): Promise<boolean> {
+  const { id, collectionId } = input;
+  const rows = await tx`
+    update documents set collection_id = ${collectionId}, updated_at = now()
+    where id = ${id} returning id`;
+  return rows.length > 0;
+}
+
 export async function collectionExists(tx: Tx, id: string): Promise<boolean> {
   const rows = await tx`select 1 from knowledge_collections where id = ${id}`;
   return rows.length > 0;

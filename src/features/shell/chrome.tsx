@@ -144,7 +144,7 @@ type BottomBarProps = { onCapture: () => void; onMore: () => void };
 export function BottomBar({ onCapture, onMore }: BottomBarProps) {
   const pathname = usePathname();
   const tab =
-    "flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-xs";
+    "flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-xs";
   return (
     <nav
       aria-label="Main"
@@ -168,7 +168,7 @@ export function BottomBar({ onCapture, onMore }: BottomBarProps) {
         type="button"
         aria-label="Capture"
         onClick={onCapture}
-        className={`mx-2 -mt-4 flex size-11 items-center justify-center rounded-full bg-accent text-accent-fg shadow-2 ${FOCUS}`}
+        className={`mx-2 -mt-4 flex size-[44px] items-center justify-center rounded-full bg-accent text-accent-fg shadow-2 ${FOCUS}`}
       >
         <Icon name="plus" size={22} />
       </button>

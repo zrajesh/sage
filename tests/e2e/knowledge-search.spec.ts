@@ -232,3 +232,32 @@ test("ask about this starts a chat that answers from that document only", async 
   await expect(sources.getByRole("link", { name: new RegExp(title) })).toBeVisible();
   await expect(sources.getByRole("link", { name: new RegExp(other) })).toHaveCount(0);
 });
+
+test("a document moves into a collection from its page", async ({ page }) => {
+  const title = `Shelf note ${tag()}`;
+  const shelf = `Shelf ${tag()}`;
+  await signIn(page);
+  const created = await page.request.post("/api/v1/knowledge/collections", {
+    headers: { origin: BASE },
+    data: { name: shelf },
+  });
+  expect(created.status()).toBe(201);
+  await uploadNote(page, { title, body: "Short note about shelves." });
+  await page.goto("/knowledge");
+  await page.getByRole("list", { name: "Documents" }).getByRole("link", { name: title }).click();
+  await page.getByRole("button", { name: "Move", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Move to collection" });
+  await expect(dialog.getByRole("radio", { name: "No collection" })).toBeChecked();
+  await dialog.getByRole("radio", { name: shelf }).check();
+  await expectAccessible(page);
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(page.getByText("Moved", { exact: true })).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  await page.goto("/knowledge");
+  const collections = page.getByRole("navigation", { name: "Collections" });
+  await collections.getByRole("button", { name: new RegExp(shelf) }).click();
+  await expect(
+    page.getByRole("list", { name: "Documents" }).getByRole("link", { name: title }),
+  ).toBeVisible();
+});

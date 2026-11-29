@@ -14,7 +14,7 @@ export default function HomePage() {
         action={
           <Link
             href="/onboarding"
-            className="mt-2 inline-flex min-h-11 items-center rounded-md border border-border-strong px-3 text-sm font-medium hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-8"
+            className="mt-2 inline-flex min-h-[44px] items-center rounded-md border border-border-strong px-3 text-sm font-medium hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-8"
           >
             Set up Sage
           </Link>

@@ -9,6 +9,7 @@ import { z } from "zod";
 import {
   createCollectionBodySchema,
   ingestUrlBodySchema,
+  moveDocumentBodySchema,
   MAX_DOCUMENT_BYTES,
   MAX_SEARCH_QUERY,
 } from "@/contracts/knowledge";
@@ -23,6 +24,7 @@ import {
   collectionsOf,
   createCollection,
   documentsOf,
+  moveDocument,
   removeDocument,
   searchKnowledge,
 } from "./library";
@@ -147,6 +149,22 @@ export async function deleteDocumentResponse(input: ByIdInput): Promise<Response
   await guardWrite({ request, userId, bucket: "delete", limit: 120 });
   await removeDocument(knowledgeOwner(userId), documentId(id));
   return Response.json({ status: "deleted" });
+}
+
+/** PATCH /knowledge/documents/:id with { collectionId }: move it into a collection or none. */
+export async function moveDocumentResponse(input: ByIdInput): Promise<Response> {
+  const { request, userId, id } = input;
+  await guardWrite({ request, userId, bucket: "move", limit: 120 });
+  const { success, data } = moveDocumentBodySchema.safeParse(
+    await request.json().catch(() => undefined),
+  );
+  if (!success) {
+    throw errors.invalidInput("Choose a collection.", { fields: ["collectionId"] });
+  }
+  const { collectionId } = data;
+  return Response.json(
+    await moveDocument(knowledgeOwner(userId), { id: documentId(id), collectionId }),
+  );
 }
 
 export async function retryDocumentResponse(input: ByIdInput): Promise<Response> {

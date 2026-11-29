@@ -14,6 +14,7 @@ import { useToast } from "@/components/ui/toast";
 import { deleteDocument, fetchDocumentText, reindexDocument } from "./api";
 import { DocumentDetails } from "./document-details";
 import { DocumentHeader } from "./document-header";
+import { MoveDialog } from "./move-dialog";
 import { SummaryPanel, useSummary } from "./document-summary";
 import { PassageText } from "./passage-text";
 
@@ -156,7 +157,7 @@ export function DocumentView({ id }: { id: string }) {
   const { loaded, reload } = useDocumentText(id);
   const { isReindexing, reindex } = useReindex(id, reload);
   const { state: summary, isSummarizing, summarize } = useSummary(id);
-  const [panel, setPanel] = useState<"details" | "delete" | undefined>(undefined);
+  const [panel, setPanel] = useState<"details" | "delete" | "move" | undefined>(undefined);
   const cited = useCitedPassage(typeof loaded === "object");
   if (loaded === "loading") return <Skeleton className="h-40 w-full" />;
   if (loaded === "missing") return <Missing />;
@@ -167,6 +168,7 @@ export function DocumentView({ id }: { id: string }) {
       </p>
     );
   }
+  const { title, collectionId } = loaded.document;
   const close = () => {
     setPanel(undefined);
   };
@@ -182,13 +184,16 @@ export function DocumentView({ id }: { id: string }) {
     <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-6">
       <DocumentHeader
         id={id}
-        title={loaded.document.title}
+        title={title}
         isReindexing={isReindexing}
         isSummarizing={isSummarizing}
         onSummarize={() => void summarize()}
         onReindex={() => void reindex()}
         onDetails={() => {
           setPanel("details");
+        }}
+        onMove={() => {
+          setPanel("move");
         }}
         onDelete={() => {
           setPanel("delete");
@@ -199,6 +204,19 @@ export function DocumentView({ id }: { id: string }) {
       <Sheet open={panel === "details"} onClose={close} title="Details">
         <DocumentDetails text={loaded} />
       </Sheet>
+      {panel === "move" ? (
+        <MoveDialog
+          id={id}
+          open
+          currentCollectionId={collectionId}
+          onClose={close}
+          onMoved={() => {
+            close();
+            toast({ tone: "success", title: "Moved" });
+            void reload();
+          }}
+        />
+      ) : null}
       <ConfirmDialog
         open={panel === "delete"}
         title="Delete this document?"

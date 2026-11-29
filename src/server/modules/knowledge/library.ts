@@ -1,8 +1,8 @@
 /**
  * Knowledge library. Responsibility: collections, document lists and hard deletion.
- * Public: removeDocument, documentsOf, collectionsOf, createCollection, searchKnowledge.
+ * Public: removeDocument, moveDocument, documentsOf, collectionsOf, createCollection, searchKnowledge.
  */
-import type { Collection, SearchResponse } from "@/contracts/knowledge";
+import type { Collection, DocumentItem, SearchResponse } from "@/contracts/knowledge";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
 import type { Owner } from "./ingest";
@@ -18,6 +18,28 @@ export async function removeDocument(owner: Owner, id: string): Promise<void> {
     throw errors.notFound();
   }
   await Promise.all(keys.map((key) => files.remove(key)));
+}
+
+/** Files a document into one of the owner's collections, or into none (KB-4). */
+export async function moveDocument(
+  owner: Owner,
+  input: { id: string; collectionId: string | null },
+): Promise<DocumentItem> {
+  const { deps, userId } = owner;
+  const { id, collectionId } = input;
+  return await withOwner(deps.db, userId, async (tx) => {
+    // Row-level security hides other owners' collections; the foreign key alone would not.
+    if (collectionId !== null && !(await repository.collectionExists(tx, collectionId))) {
+      throw errors.invalidInput("That collection does not exist.", { fields: ["collectionId"] });
+    }
+    const document =
+      (await repository.setCollection(tx, { id, collectionId })) &&
+      (await repository.findDocument(tx, id));
+    if (document === false || document === undefined) {
+      throw errors.notFound();
+    }
+    return document;
+  });
 }
 
 export async function documentsOf(owner: Owner, filter: { collectionId?: string | undefined }) {

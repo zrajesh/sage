@@ -29,7 +29,7 @@ export function Checkbox({
     if (ref.current !== null) ref.current.indeterminate = indeterminate;
   }, [indeterminate]);
   return (
-    <label htmlFor={id} className="flex min-h-11 items-center gap-2 text-sm sm:min-h-6">
+    <label htmlFor={id} className="flex min-h-[44px] items-center gap-2 text-sm sm:min-h-6">
       <input
         ref={ref}
         id={id}
@@ -57,7 +57,7 @@ type SwitchProps = {
 /** Takes effect immediately; the label sits on the left. */
 export function Switch({ label, checked, disabled, onChange }: SwitchProps) {
   return (
-    <div className="flex min-h-11 items-center justify-between gap-3 sm:min-h-6">
+    <div className="flex min-h-[44px] items-center justify-between gap-3 sm:min-h-6">
       <span className="text-sm">{label}</span>
       <button
         type="button"
@@ -157,7 +157,7 @@ export function SegmentedControl<T extends string>(props: GroupProps<T>) {
       itemRole="radio"
       groupClass="inline-flex rounded-md bg-surface-2 p-0.5"
       itemClass={(selected) =>
-        `min-h-11 rounded-sm px-3 text-sm font-medium sm:min-h-7 ${selected ? "bg-surface text-text shadow-1" : "text-muted hover:text-text"}`
+        `min-h-[44px] rounded-sm px-3 text-sm font-medium sm:min-h-7 ${selected ? "bg-surface text-text shadow-1" : "text-muted hover:text-text"}`
       }
     />
   );
@@ -172,7 +172,7 @@ export function Tabs<T extends string>(props: GroupProps<T>) {
       itemRole="tab"
       groupClass="flex gap-4 overflow-x-auto border-b border-border"
       itemClass={(selected) =>
-        `-mb-px min-h-11 border-b-2 px-1 text-sm font-medium whitespace-nowrap sm:min-h-9 ${
+        `-mb-px min-h-[44px] border-b-2 px-1 text-sm font-medium whitespace-nowrap sm:min-h-9 ${
           selected ? "border-accent text-text" : "border-transparent text-muted hover:text-text"
         }`
       }

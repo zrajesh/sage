@@ -47,6 +47,9 @@ export const createCollectionBodySchema = z.object({
   name: z.string().trim().min(1).max(MAX_COLLECTION_NAME),
 });
 
+/** Move a document into a collection, or out of every collection with null. */
+export const moveDocumentBodySchema = z.object({ collectionId: z.uuid().nullable() });
+
 export const ingestUrlBodySchema = z.object({
   url: z.string().trim().min(1).max(2000),
   collectionId: z.uuid().optional(),
