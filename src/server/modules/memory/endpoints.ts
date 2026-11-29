@@ -17,14 +17,16 @@ import { correctMemory, expireMemory, exploreMemories, memoryWithHistory } from 
 import { addMemory, removeMemory, reviewQueue } from "./service";
 
 const TRUSTS = ["owner_stated", "observed", "inferred"] as const;
+const STATUSES = ["active", "expired"] as const;
 const MAX_QUERY = 100;
 
 function memoryFilter(url: URL): Parameters<typeof exploreMemories>[1] {
   const { searchParams } = url;
   const type = searchParams.get("type");
   const trust = searchParams.get("trust");
+  const status = STATUSES.find((value) => value === searchParams.get("status"));
   const text = searchParams.get("q")?.trim().slice(0, MAX_QUERY);
-  const filter: { memoryType?: string; trust?: string; text?: string } = {};
+  const filter: Parameters<typeof exploreMemories>[1] = status === undefined ? {} : { status };
   if (MEMORY_TYPE_VALUES.some((value) => value === type) && type !== null) filter.memoryType = type;
   if (TRUSTS.some((value) => value === trust) && trust !== null) filter.trust = trust;
   if (text !== undefined && text !== "") filter.text = text;

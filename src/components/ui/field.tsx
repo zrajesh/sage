@@ -1,8 +1,13 @@
 /**
  * Form field (design 02, section 2). Responsibility: label, help and error wiring for inputs.
- * Public: Field, TextInput, Textarea. The error replaces the help text and is announced.
+ * Public: Field, TextInput, Textarea, Select. The error replaces the help text and is announced.
  */
-import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
+import type {
+  InputHTMLAttributes,
+  ReactNode,
+  SelectHTMLAttributes,
+  TextareaHTMLAttributes,
+} from "react";
 
 type FieldProps = {
   id: string;
@@ -68,5 +73,56 @@ export function Textarea({ invalid = false, className, ...rest }: TextareaProps)
       aria-describedby={`${rest.id}-message`}
       className={`${CONTROL} max-h-48 min-h-16 py-2 [field-sizing:content] ${invalid ? "border-danger" : "border-border-strong"} ${className ?? ""}`}
     />
+  );
+}
+
+type SelectProps<T extends string> = Omit<
+  SelectHTMLAttributes<HTMLSelectElement>,
+  "value" | "onChange"
+> & {
+  id: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
+};
+
+/**
+ * Select (design 02, section 2): an input-like trigger with a chevron. The native list gives
+ * type-ahead and the platform picker on touch devices.
+ */
+export function Select<T extends string>(props: SelectProps<T>) {
+  const { value, options, onChange, className, ...rest } = props;
+  return (
+    <span className={`relative inline-flex ${className ?? ""}`}>
+      <select
+        {...rest}
+        value={value}
+        onChange={(event) => {
+          const chosen = options.find((option) => option.value === event.target.value);
+          if (chosen !== undefined) onChange(chosen.value);
+        }}
+        className={`${CONTROL} h-8 appearance-none border-border-strong pr-8 [@media(pointer:coarse)]:h-[44px]`}
+      >
+        {options.map(({ value: optionValue, label }) => (
+          <option key={optionValue} value={optionValue}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <svg
+        aria-hidden="true"
+        width={16}
+        height={16}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.75}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted"
+      >
+        <path d="M6 9l6 6 6-6" />
+      </svg>
+    </span>
   );
 }

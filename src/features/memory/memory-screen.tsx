@@ -21,6 +21,12 @@ import {
   fetchCandidates,
   fetchMemories,
 } from "./api";
+import {
+  activeFilterCount,
+  MemoryFilterBar,
+  NO_FILTERS,
+  type MemoryFilters,
+} from "./memory-filters";
 import { TRUST_LABELS } from "./trust-labels";
 import { MemorySheet } from "./memory-sheet";
 
@@ -72,13 +78,50 @@ function MemoryRow(props: {
   );
 }
 
+function MemoryList(props: {
+  items: readonly MemoryDetail[];
+  isFiltered: boolean;
+  onClear: () => void;
+  onOpen: (item: MemoryDetail) => void;
+  onDelete: (item: MemoryDetail) => void;
+}) {
+  const { items, isFiltered, onClear, onOpen, onDelete } = props;
+  if (items.length === 0) {
+    return (
+      <EmptyState
+        title={isFiltered ? "No memories match these filters" : "No memories yet"}
+        description={
+          isFiltered
+            ? "Try a different type, source, status or search."
+            : "Add something Sage should remember."
+        }
+        action={
+          isFiltered ? (
+            <Button variant="ghost" size="sm" onClick={onClear}>
+              Clear filters
+            </Button>
+          ) : undefined
+        }
+      />
+    );
+  }
+  return (
+    <ul aria-label="Memories">
+      {items.map((item) => (
+        <MemoryRow key={item.id} item={item} onOpen={onOpen} onDelete={onDelete} />
+      ))}
+    </ul>
+  );
+}
+
 function useExplorer() {
   const [tab, setTab] = useState<TypeTab>("all");
   const [text, setText] = useState("");
+  const [filters, setFilters] = useState<MemoryFilters>(NO_FILTERS);
   const [waiting, setWaiting] = useState(0);
   const load = useCallback(
-    () => fetchMemories({ type: tab === "all" ? "" : tab, q: text.trim() }),
-    [tab, text],
+    () => fetchMemories({ type: tab === "all" ? "" : tab, q: text.trim(), ...filters }),
+    [tab, text, filters],
   );
   // Debounced so typing a search does not send a request per key.
   const { view, reload } = useLoad(load, 200);
@@ -89,7 +132,14 @@ function useExplorer() {
       setWaiting(value.length);
     });
   }, []);
-  return { tab, setTab, text, setText, view, waiting, reload };
+  const isFiltered = text !== "" || tab !== "all" || activeFilterCount(filters) > 0;
+  const clear = () => {
+    setTab("all");
+    setText("");
+    setFilters(NO_FILTERS);
+  };
+  const filtering = { filters, setFilters, isFiltered, clear };
+  return { tab, setTab, text, setText, view, waiting, reload, filtering };
 }
 
 function useActions(reload: () => Promise<void>) {
@@ -133,7 +183,8 @@ function useActions(reload: () => Promise<void>) {
 }
 
 export function MemoryScreen() {
-  const { tab, setTab, text, setText, view, waiting, reload } = useExplorer();
+  const { tab, setTab, text, setText, view, waiting, reload, filtering } = useExplorer();
+  const { filters, setFilters, isFiltered, clear } = filtering;
   const actions = useActions(reload);
   const { isBusy, open, setOpen, pending, setPending, add, save, expire, remove } = actions;
   return (
@@ -164,25 +215,17 @@ export function MemoryScreen() {
           setText(event.target.value);
         }}
       />
+      <MemoryFilterBar value={filters} onChange={setFilters} />
       <LoadView view={view} what="memories" onRetry={() => void reload()}>
-        {(items) =>
-          items.length === 0 ? (
-            <EmptyState
-              title={text === "" && tab === "all" ? "No memories yet" : "No matching memories"}
-              description={
-                text === "" && tab === "all"
-                  ? "Add something Sage should remember."
-                  : "Try a different type or search."
-              }
-            />
-          ) : (
-            <ul aria-label="Memories">
-              {items.map((item) => (
-                <MemoryRow key={item.id} item={item} onOpen={setOpen} onDelete={setPending} />
-              ))}
-            </ul>
-          )
-        }
+        {(items) => (
+          <MemoryList
+            items={items}
+            isFiltered={isFiltered}
+            onClear={clear}
+            onOpen={setOpen}
+            onDelete={setPending}
+          />
+        )}
       </LoadView>
       <MemorySheet
         item={open}

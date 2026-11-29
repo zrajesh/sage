@@ -63,6 +63,29 @@ describe("memory explorer", () => {
     expect(await as(stranger, (tx) => exploreMemories(tx, {}))).toEqual([]);
   });
 
+  it("filters by trust and lists expired memories only when asked", async () => {
+    await add("Drinks coffee black");
+    const seen = await as(owner, (tx) =>
+      proposeMemory(tx, {
+        userId: owner,
+        content: "Seems to prefer mornings",
+        memoryType: "semantic",
+        trust: "observed",
+      }),
+    );
+    const gone = await add("Works at the old studio");
+    await as(owner, (tx) => expireMemory(tx, gone.id));
+    const contents = async (filter: Parameters<typeof exploreMemories>[1]) =>
+      (await as(owner, (tx) => exploreMemories(tx, filter))).map(({ content }) => content);
+    const observed = await contents({ trust: "observed" });
+    expect(observed).toEqual(["Seems to prefer mornings"]);
+    expect(seen.outcome).toBe("created");
+    expect(await contents({})).not.toContain("Works at the old studio");
+    expect(await contents({ status: "expired" })).toEqual(["Works at the old studio"]);
+    expect(await contents({ status: "expired", trust: "observed" })).toEqual([]);
+    expect(await as(stranger, (tx) => exploreMemories(tx, { status: "expired" }))).toEqual([]);
+  });
+
   it("a correction makes a new version, keeps the old one in history and drops it from the list", async () => {
     const first = await add("Lives in Oslo", { memoryType: "profile" });
     const newId = await as(owner, (tx) =>

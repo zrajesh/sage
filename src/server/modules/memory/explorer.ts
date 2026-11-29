@@ -16,7 +16,12 @@ import * as repository from "./repository";
 
 const LIST_LIMIT = 200;
 
-export type ExploreFilter = { memoryType?: string; trust?: string; text?: string };
+export type ExploreFilter = {
+  status?: "active" | "expired";
+  memoryType?: string;
+  trust?: string;
+  text?: string;
+};
 
 function toDetail(row: repository.FullMemoryRow): MemoryDetail {
   const { id, content, memory_type, trust, created_at, sensitivity, version } = row;
@@ -35,7 +40,7 @@ function toDetail(row: repository.FullMemoryRow): MemoryDetail {
 }
 
 export async function exploreMemories(tx: Tx, filter: ExploreFilter): Promise<MemoryDetail[]> {
-  const rows = await repository.searchActive(tx, { ...filter, limit: LIST_LIMIT });
+  const rows = await repository.searchListed(tx, { ...filter, limit: LIST_LIMIT });
   return rows.map(toDetail);
 }
 

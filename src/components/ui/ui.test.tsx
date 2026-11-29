@@ -4,7 +4,7 @@ import { ApprovalCard } from "./approval-card";
 import { StatusPill } from "./badge";
 import { Button } from "./button";
 import { Switch, Tabs } from "./controls";
-import { Field, TextInput } from "./field";
+import { Field, Select, TextInput } from "./field";
 import { QuotaMeter, quotaTone } from "./progress";
 
 const noop = () => undefined;
@@ -18,6 +18,26 @@ describe("Button", () => {
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain("disabled");
     expect(html).toContain("Save changes");
+  });
+});
+
+describe("Select", () => {
+  it("renders every option with the chosen one selected and a decorative chevron", () => {
+    const html = renderToStaticMarkup(
+      <Select
+        id="pick"
+        aria-label="Trust"
+        value="b"
+        options={[
+          { value: "a", label: "First" },
+          { value: "b", label: "Second" },
+        ]}
+        onChange={() => undefined}
+      />,
+    );
+    expect(html).toContain('aria-label="Trust"');
+    expect(html).toMatch(/<option value="b" selected="">Second<\/option>/);
+    expect(html).toContain('aria-hidden="true"');
   });
 });
 

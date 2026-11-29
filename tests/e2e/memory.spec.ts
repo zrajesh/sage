@@ -70,3 +70,60 @@ test("the explorer filters by type, searches, and a correction keeps the old ver
   await sheet.getByRole("button", { name: "Mark expired" }).click();
   await expect(list.getByText(`Lives in Bergen ${tag}`)).toHaveCount(0);
 });
+
+test("source and status filters narrow the list, inline on wide screens and in a sheet on phones", async ({
+  page,
+  isMobile,
+}) => {
+  const tag = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const kept = `Runs on Thursdays ${tag}`;
+  const old = `Swims on Mondays ${tag}`;
+  await signIn(page);
+  await page.goto("/memory");
+  const list = page.getByRole("list", { name: "Memories" });
+  for (const content of [kept, old]) {
+    await page.getByLabel("Add a memory").fill(content);
+    await page.getByRole("button", { name: "Add memory" }).click();
+    await expect(list.getByText(content)).toBeVisible();
+  }
+  await page.getByLabel("Search memories").fill(tag);
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await list.getByRole("listitem").filter({ hasText: old }).getByRole("button").first().click();
+  await page
+    .getByRole("dialog", { name: "Memory" })
+    .getByRole("button", { name: "Mark expired" })
+    .click();
+  await expect(list.getByText(old)).toHaveCount(0);
+
+  const choose = async (filters: { source?: string; status?: string }) => {
+    const { source, status } = filters;
+    let scope = page.getByRole("group", { name: "Filters" });
+    if (isMobile) {
+      await page.getByRole("button", { name: /^Filters/ }).click();
+      scope = page.getByRole("dialog", { name: "Filter memories" });
+      await expect(scope).toBeVisible();
+    }
+    if (source !== undefined) await scope.getByLabel("Source").selectOption({ label: source });
+    if (status !== undefined) await scope.getByLabel("Status").selectOption({ label: status });
+    if (isMobile) {
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      expect(violations).toEqual([]);
+      await scope.getByRole("button", { name: "Show memories" }).click();
+      await expect(scope).toBeHidden();
+    }
+  };
+
+  await choose({ status: "Expired" });
+  await expect(list.getByText(old)).toBeVisible();
+  await expect(list.getByText(kept)).toHaveCount(0);
+  if (isMobile) await expect(page.getByRole("button", { name: "Filters (1)" })).toBeVisible();
+
+  await choose({ status: "In use", source: "Sage inferred this" });
+  await expect(page.getByText("No memories match these filters")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByLabel("Search memories")).toHaveValue("");
+  await page.getByLabel("Search memories").fill(tag);
+  await expect(list.getByText(kept)).toBeVisible();
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+});

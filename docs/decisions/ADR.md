@@ -314,3 +314,18 @@ Applied to all reply links, not only replies that used passages, so the rule is 
 for memories and future tool output as well.
 
 **Consequence.** One extra click to follow a link from a reply.
+
+## ADR-025: Memory filters use a native select; the project filter waits for project records (Accepted 2026-11-29)
+
+**Context.** The memory explorer needs trust, project and status filters (design 04 section 9),
+inline on desktop and in a sheet on phones (design 06). There was no Select component yet, and
+memories have no project link until project records exist (ADR-017).
+
+**Decision.** The Select from design 02 is a styled native `select` with a chevron: it gives
+type-ahead, full keyboard and screen-reader support and the platform picker on touch devices
+without a custom menu. The explorer filters by source (trust) and status (in use or expired; an
+expired memory is never used in chats). The project filter is added with project records in
+phase 3 (tasks 3.1 and 3.2), when memories gain a real project reference.
+
+**Consequence.** The option list follows the platform's look rather than the menu style; a custom
+listbox can replace it later behind the same component interface.
