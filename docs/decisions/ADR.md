@@ -117,4 +117,3 @@ it depends on are built in release 1, so adding it later is clean.
 
 **Rejected.** Unofficial WhatsApp clients that emulate WhatsApp Web: against WhatsApp's terms, risk a
 ban of the owner's number, and would put private chats on a cloud service.
-

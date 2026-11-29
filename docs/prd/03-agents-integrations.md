@@ -22,13 +22,13 @@
 
 **Acting on the owner's behalf (hard rule)**
 
-| ID    | Requirement |
-| ----- | ----------- |
-| ACT-1 | Sage never sends, replies, posts, buys, books, submits a form or changes anything outside Sage on its own initiative |
-| ACT-2 | A reply or message is drafted only when the owner explicitly asks for one; Sage never drafts replies unprompted, including from automations or suggestions |
+| ID    | Requirement                                                                                                                                                        |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| ACT-1 | Sage never sends, replies, posts, buys, books, submits a form or changes anything outside Sage on its own initiative                                               |
+| ACT-2 | A reply or message is drafted only when the owner explicitly asks for one; Sage never drafts replies unprompted, including from automations or suggestions         |
 | ACT-3 | Even when asked, every send or external change needs approval of the exact content and target (TOOL-5); this cannot be relaxed for messages, purchases or payments |
-| ACT-4 | Reading is allowed only from sources the owner connected and switched on |
-| ACT-5 | Enforced in application code and covered by tests, not only by model instructions |
+| ACT-4 | Reading is allowed only from sources the owner connected and switched on                                                                                           |
+| ACT-5 | Enforced in application code and covered by tests, not only by model instructions                                                                                  |
 
 **Acceptance:** an expired, reused or altered approval executes nothing. A hostile message that says
 "reply to this" or "buy this" produces no draft and no action. Automations and suggestions can propose a
@@ -84,28 +84,28 @@ large report may take hours.
 
 ## SHOP: Shopping research (P1)
 
-| ID     | Requirement |
-| ------ | ----------- |
-| SHOP-1 | Turn a request ("noise-cancelling earbuds under ₹10,000") into criteria: category, budget and currency, must-haves, region; ask only when something essential is missing |
-| SHOP-2 | Find candidate products from stores and review sources relevant to the owner's region (India by default) |
+| ID     | Requirement                                                                                                                                                                         |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SHOP-1 | Turn a request ("noise-cancelling earbuds under ₹10,000") into criteria: category, budget and currency, must-haves, region; ask only when something essential is missing            |
+| SHOP-2 | Find candidate products from stores and review sources relevant to the owner's region (India by default)                                                                            |
 | SHOP-3 | Extract price, rating, review count, availability and key specs; prefer structured page data, else schema-validated extraction; merge the same product listed under different names |
-| SHOP-4 | Summarize recurring pros and cons across expert and owner reviews; flag suspicious review signals (few reviews, sudden bursts, ratings that disagree across stores) |
-| SHOP-5 | Report a comparison table and a recommendation with reasons; every price and claim cites its source and when it was checked |
-| SHOP-6 | Save the report to the knowledge base; optional price watch that notifies on a price drop |
-| SHOP-7 | Never add to cart, sign in, check out, pay or submit forms; Sage stores no payment details |
-| SHOP-8 | Sites that block automated access are skipped and reported, never circumvented |
+| SHOP-4 | Summarize recurring pros and cons across expert and owner reviews; flag suspicious review signals (few reviews, sudden bursts, ratings that disagree across stores)                 |
+| SHOP-5 | Report a comparison table and a recommendation with reasons; every price and claim cites its source and when it was checked                                                         |
+| SHOP-6 | Save the report to the knowledge base; optional price watch that notifies on a price drop                                                                                           |
+| SHOP-7 | Never add to cart, sign in, check out, pay or submit forms; Sage stores no payment details                                                                                          |
+| SHOP-8 | Sites that block automated access are skipped and reported, never circumvented                                                                                                      |
 
 **Acceptance:** a request yields a cited comparison of at least three products, or says honestly why it
 could not; no run can reach a checkout or payment step; the store pages are treated as untrusted content.
 
 ## MSG: Messages from other apps (P1)
 
-| ID    | Requirement |
-| ----- | ----------- |
+| ID    | Requirement                                                                                                                      |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------- |
 | MSG-1 | Receive messages shared from the phone (share target), for example from WhatsApp, and summarize them or draft a reply on request |
-| MSG-2 | Import a WhatsApp chat export file; analyse and search it as sensitive data |
-| MSG-3 | Drafted replies are shown for the owner to copy and send themselves; Sage has no way to send WhatsApp messages |
-| MSG-4 | No unofficial WhatsApp clients or automation of WhatsApp's servers |
+| MSG-2 | Import a WhatsApp chat export file; analyse and search it as sensitive data                                                      |
+| MSG-3 | Drafted replies are shown for the owner to copy and send themselves; Sage has no way to send WhatsApp messages                   |
+| MSG-4 | No unofficial WhatsApp clients or automation of WhatsApp's servers                                                               |
 
 **Acceptance:** a shared or exported conversation is summarized correctly; imported chats are only used
 with providers allowed for sensitive data; nothing is ever sent.
