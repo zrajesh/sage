@@ -132,7 +132,7 @@ test("a collection is created, receives uploads and filters the list and search"
   await dialog.getByLabel("Name").fill(name);
   await dialog.getByRole("button", { name: "Create collection" }).click();
   const chosen = collectionsNav.getByRole("button", { name: `${name} (0)` });
-  await expect(chosen).toHaveAttribute("aria-current", "page");
+  await expect(chosen).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("No documents yet")).toBeVisible();
   await expectAccessible(page);
 

@@ -94,6 +94,10 @@ test("a hostile document shows only as text and creates no memory", async ({ pag
   // One upload covers both themes (uploads are rate limited).
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
+    // Colours transition after a theme switch; check the settled colours, not a midway frame.
+    await page.evaluate(() =>
+      Promise.all(document.getAnimations().map(({ finished }) => finished.catch(() => undefined))),
+    );
     const { violations } = await new AxeBuilder({ page }).analyze();
     expect(violations).toEqual([]);
   }

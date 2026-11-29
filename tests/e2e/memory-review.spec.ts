@@ -7,6 +7,8 @@ import { TEST_DATABASE_URL } from "../helpers/test-db";
 
 const BASE = "http://localhost:3201";
 test.use({ baseURL: BASE });
+// The tests below share one owner's review queue, so they run one after another.
+test.describe.configure({ mode: "serial" });
 
 async function signIn(page: Page) {
   const response = await page.request.post("/api/v1/auth/test-sign-in", {
@@ -95,4 +97,37 @@ test("the review screen fits a phone and has no accessibility violations", async
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
   );
   expect(overflow).toBe(false);
+});
+
+test("pressing Accept and Reject quickly sends one decision for one candidate", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "the queue is shared; mobile checks layout only");
+  const tag = `${Date.now()}`;
+  const first = `Prefers window seats ${tag}`;
+  const second = `Reads on Sundays ${tag}`;
+  await signIn(page);
+  await seedCandidates([
+    { content: second, trust: "inferred" },
+    { content: first, trust: "inferred" },
+  ]);
+  let decisions = 0;
+  await page.route("**/api/v1/memories/candidates/*", async (route) => {
+    decisions += 1;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.continue();
+  });
+  await page.goto("/memory/review");
+  await expect(page.getByText(first)).toBeVisible();
+  await page.keyboard.press("a");
+  await page.keyboard.press("r");
+  await page.keyboard.press("a");
+  await expect(page.getByText(second)).toBeVisible();
+  expect(decisions).toBe(1);
+  await page.keyboard.press("e");
+  await page.getByLabel("Edit the memory").fill(`${second} mornings`);
+  await page.getByRole("button", { name: /^Accept/ }).focus();
+  await page.keyboard.press("e");
+  await expect(page.getByLabel("Edit the memory")).toHaveValue(`${second} mornings`);
+  await expect(page.getByLabel("Edit the memory")).toBeFocused();
 });

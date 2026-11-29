@@ -1,5 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import pg from "pg";
+import { TEST_DATABASE_URL } from "../helpers/test-db";
 
 const BASE = "http://localhost:3201";
 test.use({ baseURL: BASE });
@@ -100,4 +102,30 @@ test("knowledge needs a signed-in owner and checks the origin of writes", async 
     data: { url: "https://docs.example/handbook" },
   });
   expect(forged.status()).toBe(403);
+});
+
+test("a real PDF is read in the isolated parser and becomes ready", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "uploads share one rate limit; desktop is enough");
+  // This extra upload must not use up the shared upload limit the other upload tests rely on.
+  const pool = new pg.Pool({ connectionString: TEST_DATABASE_URL });
+  await pool.query("delete from rate_limit_buckets").finally(() => pool.end());
+  const { syntheticPdf } = await import("../../src/server/modules/knowledge/pdf-fixture");
+  const word = `Kestrel${tag().replace(/\W/g, "")}`;
+  await signIn(page);
+  await page.goto("/knowledge");
+  await page.getByRole("button", { name: "Upload" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Upload documents" });
+  const fileName = `brief-${tag()}.pdf`;
+  await dialog.getByLabel("Files to upload").setInputFiles({
+    name: fileName,
+    mimeType: "application/pdf",
+    buffer: Buffer.from(syntheticPdf([`Page one mentions ${word}.`, "Page two."])),
+  });
+  await expect(dialog.getByRole("list", { name: "Uploads" }).getByText("Added")).toBeVisible();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  const row = page
+    .getByRole("list", { name: "Documents" })
+    .getByRole("listitem")
+    .filter({ hasText: fileName.replace(/\.pdf$/, "") });
+  await expect(row.getByText("Ready")).toBeVisible();
 });
