@@ -1,8 +1,8 @@
 # Build progress
 
 Status: IN PROGRESS
-Lock: 2026-11-29 15:08Z
-Last run: 2026-11-29 14:39Z
+Lock: none
+Last run: 2026-11-29 15:16Z
 
 Status values: `IN PROGRESS`, `WAITING` (only blocked items remain), `DONE` (everything verified).
 A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the owner.
@@ -83,7 +83,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   - Evidence (mocks for embeddings, real Postgres with pgvector; 4 unit, 8 integration): migration 0008 adds memory_embeddings (1024 dims, HNSW cosine index, row-level security); SQL filter first (active, in validity window, never untrusted, sensitive only on request, type and project filters), keyword search (tsvector) and vector search in parallel, reciprocal rank fusion, trust and recency weighting, duplicates removed, character budget with omitted count, other owners never reached, deleted and superseded memories never returned, keyword-only fallback when embeddings fail. Chat now uses retrieval for its memory context (newest facts pad a question with few matches). Similarity floor 0.25 is a placeholder to tune with the real embedding model
 - [x] 2.4 Memory explorer and review screens (desktop and mobile)
   - Evidence (live, real Postgres, simulated model; desktop and mobile, axe clean; 4 integration, 3 e2e incl. review): explorer with type tabs, text search (percent and underscore literal), detail sheet with editable text, trust, sensitivity, validity, full version history; a correction makes a new owner-stated version and keeps the old one; mark expired; delete; sensitive memories visible to the owner; stale list answers ignored; review screen from 2.2. Dark theme of the sheet only checked through shared tokens
-- [ ] 2.5 Onboarding flow and import
+- [x] 2.5 Onboarding flow and import
+  - Evidence (live, real Postgres, simulated model; desktop and mobile, dark checked, axe clean; 6 integration, 2 e2e): /onboarding five steps (about you, style, projects, notes, review); nothing saved until Finish; confirmed items saved as owner-stated, profile and time zone stored, setup marked done; Markdown, text and PDF notes read server-side (binary and wrong types refused) and only proposed via the model as outside content, secrets dropped. Projects stored as project memories (ADR-017). Simulated model finds no facts in notes, so extraction from notes is only tested with a scripted model. Not checked with a real model or a real PDF file
 - [ ] 2.6 Knowledge: upload, URL ingestion with SSRF guard, extraction, chunking, embeddings, versions, duplicates
 - [ ] 2.7 Knowledge search, citations, document view, summaries, re-index
 - [ ] 2.8 Hostile-content tests (documents cannot instruct the agent or create memory)
@@ -195,3 +196,4 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 | 2026-11-29 | 1.14 phase 1 audit fixes (cursors, rate limits, sign-out, audit failure, reply lock, GitHub redirect) | IN PROGRESS: lint, types, 235 unit, 70 integration, 69 e2e, eval 100% green. Setup note: run apt-get update first; build pgvector v0.8.0 from source; role sage with password and createdb, database sage_test with the extension created by postgres; export TEST_DATABASE_URL, then pnpm build before e2e. Next: finish 1.3/1.4/1.10 leftovers where data exists, then phase 2 |
 | 2026-11-29 | 2.1 memory lifecycle                                                                                  | IN PROGRESS: lint, types, 235 unit, 77 integration green (e2e unchanged). Next: 2.2 extraction pipeline and review inbox                                                                                                                                                                                                                                                         |
 | 2026-11-29 | 2.2 extraction and review inbox, 2.3 hybrid retrieval, 2.4 memory explorer                            | IN PROGRESS: lint, types, 239 unit, 96 integration, 74 e2e green. Setup note: apt-get update, build pgvector v0.8.0, role sage with password, TEST_DATABASE_URL, pnpm build before e2e. Known occasional e2e flakes (palette dialog fill, chat Stop) unrelated to this work. Next: 2.5 onboarding and import                                                                     |
+| 2026-11-29 | 2.5 onboarding and import                                                                             | IN PROGRESS: lint, types, 239 unit, 102 integration, 78 e2e, eval 100% green. Setup note: after apt-get update, apt install postgresql-server-dev-16 and build pgvector v0.8.0; create role sage (password sage, createdb), db sage_test owner sage with vector extension; export TEST_DATABASE_URL in every command; pnpm build before e2e. Next: 2.6 knowledge ingestion       |
