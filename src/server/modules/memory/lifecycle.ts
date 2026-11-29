@@ -72,7 +72,11 @@ async function activeTarget(tx: Tx, id: string): Promise<repository.FullMemoryRo
 export async function proposeMemory(tx: Tx, proposal: Proposal): Promise<ProposalOutcome> {
   const { userId, content, memoryType, trust, supersedesId, validFrom, validUntil } = proposal;
   const { sensitivity = "personal", source } = proposal;
-  const duplicate = await repository.findDuplicate(tx, normalizeContent(content));
+  // A candidate the owner rejected is not proposed again; the owner's own words still count.
+  const duplicate = await repository.findDuplicate(tx, {
+    content: normalizeContent(content),
+    includeRejected: trust !== "owner_stated",
+  });
   if (duplicate !== undefined) {
     return { outcome: "duplicate", id: duplicate.id };
   }

@@ -31,6 +31,31 @@ afterAll(async () => {
   await pool.end();
 });
 
+describe("row-level security coverage", () => {
+  it("is forced on every table with an owner column, with a policy keyed to the owner", async () => {
+    const { rows } = await pool.query<{
+      name: string;
+      enabled: boolean;
+      forced: boolean;
+      policies: string;
+    }>(
+      `select c.relname as name, c.relrowsecurity as enabled, c.relforcerowsecurity as forced,
+         (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname
+            and (p.qual like '%app.user_id%' or p.with_check like '%app.user_id%')) as policies
+       from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public' and c.relkind = 'r'
+         and exists (select 1 from information_schema.columns k
+                     where k.table_schema = 'public' and k.table_name = c.relname
+                       and k.column_name = 'user_id')`,
+    );
+    expect(rows.length).toBeGreaterThan(15);
+    const unsafe = rows.filter(
+      ({ enabled, forced, policies }) => !enabled || !forced || Number(policies) === 0,
+    );
+    expect(unsafe.map(({ name }) => name)).toEqual([]);
+  });
+});
+
 describe("row-level security", () => {
   it("lets an owner create and read their own conversation", async () => {
     const id = uuidv7();

@@ -63,8 +63,9 @@ CREATE INDEX ON memories USING gin (search);
 The specification's `confidence` number is replaced by the `trust` source tier, because a
 model-generated score is not calibrated.
 
-`memory_embeddings(memory_id, model, model_version, embedding vector(N))`, unique per memory and
-model, with an HNSW cosine index. `N` is fixed by the embedding model confirmed in phase 0.
+`memory_embeddings(memory_id, model, embedding vector(N))`, where `model` is the versioned model
+identifier, unique per memory and model, with an HNSW cosine index. `N` is fixed by the embedding
+model confirmed in phase 0.
 
 ```sql
 CREATE TABLE approval_requests (

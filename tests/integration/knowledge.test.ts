@@ -240,6 +240,12 @@ describe("collections, deletion and isolation", () => {
     ).rejects.toMatchObject({
       status: 400,
     });
+    // A page that cannot be fetched is still refused before it is recorded in a foreign collection.
+    const before = await count("documents", strangerId);
+    await expect(
+      ingestUrl(stranger, { url: "https://docs.example/missing", collectionId: research.id }),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(await count("documents", strangerId)).toBe(before);
   });
 
   it("never shows or deletes another owner's documents", async () => {

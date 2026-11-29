@@ -39,7 +39,13 @@ export async function ingestUrl(
   } catch {
     throw errors.invalidInput("That is not a valid web address.", { fields: ["url"] });
   }
-  const existingId = await withOwner(db, userId, (tx) => repository.documentWithUrl(tx, sourceUrl));
+  // Checked before fetching, so a failed fetch can never record a document in a foreign collection.
+  const existingId = await withOwner(db, userId, async (tx) => {
+    if (collectionId !== null && !(await repository.collectionExists(tx, collectionId))) {
+      throw errors.invalidInput("That collection does not exist.", { fields: ["collectionId"] });
+    }
+    return await repository.documentWithUrl(tx, sourceUrl);
+  });
   let page;
   try {
     page = await fetcher.fetch(sourceUrl);

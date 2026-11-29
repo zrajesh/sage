@@ -67,13 +67,21 @@ export async function findFull(tx: Tx, id: string): Promise<FullMemoryRow | unde
   return rows[0];
 }
 
-/** An active or waiting memory with the same words (ignoring case and spacing), if any. */
-export async function findDuplicate(tx: Tx, content: string): Promise<FullMemoryRow | undefined> {
+/**
+ * An active or waiting memory with the same words (ignoring case and spacing), if any. With
+ * includeRejected, one the owner already rejected also counts, so it is not proposed again.
+ */
+export async function findDuplicate(
+  tx: Tx,
+  input: { content: string; includeRejected: boolean },
+): Promise<FullMemoryRow | undefined> {
+  const { content, includeRejected } = input;
+  const statuses = includeRejected ? ["active", "candidate", "rejected"] : ["active", "candidate"];
   const rows = await tx<FullMemoryRow[]>`
     select ${tx.unsafe(FULL_COLUMNS)} from memories
-    where status in ('active', 'candidate')
+    where status = any(${statuses}::text[])
       and lower(regexp_replace(btrim(content), '[[:space:]]+', ' ', 'g')) = ${content}
-    order by created_at limit 1`;
+    order by status = 'rejected', created_at limit 1`;
   return rows[0];
 }
 

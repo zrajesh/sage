@@ -52,7 +52,7 @@ Base path `/api/v1`. JSON. Session cookie authentication.
 | `/runs/{id}`                                                | Get, cancel, retry                                 |
 | `/runs/{id}/events`                                         | Server-sent events, resumable with `Last-Event-ID` |
 | `/memories`                                                 | List, create, update, delete, history              |
-| `/memory-candidates`                                        | List, accept, edit, reject                         |
+| `/memories/candidates`                                      | List, accept, edit, reject                         |
 | `/knowledge/collections`, `/knowledge/documents`            | Create, list, upload, ingest URL, status, delete   |
 | `/knowledge/search`                                         | Hybrid search                                      |
 | `/projects`, `.../milestones`, `.../decisions`, `.../risks` | Manage, report                                     |

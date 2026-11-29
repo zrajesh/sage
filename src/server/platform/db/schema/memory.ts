@@ -1,6 +1,7 @@
 /** Memories: what Sage knows about the owner (data model section 3). */
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   check,
   customType,
   index,
@@ -36,7 +37,9 @@ export const memories = pgTable(
     userId: ownerId().references(() => users.id, { onDelete: "cascade" }),
     // Becomes a foreign key when projects exist (phase 3).
     projectId: uuid("project_id"),
-    supersedesId: uuid("supersedes_id"),
+    supersedesId: uuid("supersedes_id").references((): AnyPgColumn => memories.id, {
+      onDelete: "set null",
+    }),
     content: text("content").notNull(),
     memoryType: text("memory_type").notNull(),
     trust: text("trust").notNull(),

@@ -329,3 +329,36 @@ phase 3 (tasks 3.1 and 3.2), when memories gain a real project reference.
 
 **Consequence.** The option list follows the platform's look rather than the menu style; a custom
 listbox can replace it later behind the same component interface.
+
+## ADR-026: Memory sources keep a short excerpt that goes with the conversation (Accepted 2026-11-29)
+
+**Context.** MEM-8 and design 04 sections 9 and 10 ask for a memory's sources and the source
+excerpt on review cards. An excerpt is a copy of the owner's words, so it must not outlive the
+conversation it came from, and it must not carry secrets.
+
+**Decision.** `memory_sources` (migration 0012, row-level security) holds one row per origin:
+kind (conversation, onboarding, owner entry, correction, document), an optional conversation
+reference with a foreign key that cascades on delete, an optional reference to another record
+without a foreign key across modules, and an excerpt of at most 280 characters in which every
+secret pattern of the extraction filter is replaced with "[withheld]". Accepting a candidate keeps
+its sources (same row); a correction adds a "correction" source to the new version; the memory
+sheet lists the sources of every version. A repeated duplicate does not add a source.
+
+**Consequence.** Deleting a conversation removes its excerpts while the memory stays (it then
+shows "no record of where this came from" if it had no other source). Memories saved before
+migration 0012 have no sources.
+
+## ADR-027: Memory route and embedding model naming follow the code; supersession gets its foreign key (Accepted 2026-11-29)
+
+**Context.** The phase 2 review found three differences between architecture docs and code:
+the candidates route (`/memory-candidates` in the docs, `/memories/candidates` in code), a
+`model_version` column on `memory_embeddings` that the code folds into `model`, and the
+`supersedes_id` reference that the code had no foreign key for.
+
+**Decision.** The route stays nested under `/memories` (it is a view of memories with status
+candidate) and `model` holds the versioned model identifier, so re-embedding on a model change
+works the same; the docs are updated. The foreign key is added (migration 0013, `ON DELETE SET
+NULL`, `NOT VALID` so older rows written before it do not block the migration).
+
+**Consequence.** Deleting a memory version leaves later versions in place with no predecessor
+reference; the explorer's delete already removes the whole chain behind the current version.

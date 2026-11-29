@@ -61,6 +61,15 @@ describe("where a proposed memory starts", () => {
     const again = await propose({ content: "  works   from berlin ", trust: "owner_stated" });
     expect(again).toEqual({ outcome: "duplicate", id: first.id });
   });
+
+  it("a rejected candidate is not proposed again, but the owner can still state it", async () => {
+    const { id } = await propose({ content: "Enjoys loud music at work", trust: "inferred" });
+    await as((tx) => decideCandidate(tx, { id, decision: "reject" }));
+    const again = await propose({ content: "enjoys loud  music at work", trust: "inferred" });
+    expect(again).toEqual({ outcome: "duplicate", id });
+    const stated = await propose({ content: "Enjoys loud music at work", trust: "owner_stated" });
+    expect(stated.outcome).toBe("created");
+  });
 });
 
 describe("supersession and history", () => {
