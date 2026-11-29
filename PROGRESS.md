@@ -1,8 +1,8 @@
 # Build progress
 
 Status: IN PROGRESS
-Lock: 2026-11-29 10:08Z
-Last run: 2026-11-29 06:12Z
+Lock: none
+Last run: 2026-11-29 10:15Z
 
 Status values: `IN PROGRESS`, `WAITING` (only blocked items remain), `DONE` (everything verified).
 A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the owner.
@@ -173,3 +173,4 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 | 2026-11-29 | 1.10 chat (API, streaming, screens), 1.11 basic memory | IN PROGRESS: lint, types, 219 unit, 65 integration, 57 e2e (desktop and mobile), eval 100% green. Next: finish 1.10 leftovers, 1.12 activity list, 1.3 and 1.4 leftovers, 1.14 phase audit |
 | 2026-11-29 | 1.12 activity list, 1.10 safe Markdown | IN PROGRESS: lint, types, 222 unit, 66 integration, 63 e2e, eval 100% green. Note: new containers need gitleaks, pgvector and the sage_test role set up first. Next: 1.10 reconnect and leftovers, 1.3 and 1.4 leftovers, 1.14 phase audit |
 | 2026-11-29 | 1.10 reconnect after dropped stream, copy reply | IN PROGRESS: lint, types, 224 unit, 66 integration, 63 e2e green. Setup note: gitleaks binary, postgresql-16-pgvector, non-superuser sage role with password via TEST_DATABASE_URL. Next: 1.10 edit-and-resend, 1.3 and 1.4 leftovers, 1.14 phase audit |
+| 2026-11-29 | 1.10 edit and resend | IN PROGRESS: lint, types, 225 unit, 67 integration, 65 e2e, eval 100% green. Setup note: gitleaks binary, postgresql-16-pgvector, role sage with TEST_DATABASE_URL. Next: 1.3 and 1.4 leftovers, 1.10 chips/tool blocks when data exists, 1.14 phase audit |
