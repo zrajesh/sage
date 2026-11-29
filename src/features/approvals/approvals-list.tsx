@@ -22,7 +22,9 @@ async function fetchApprovals(): Promise<LoadState> {
   if (response?.ok !== true) {
     return { kind: "failed" };
   }
-  const { success, data } = approvalListSchema.safeParse(await response.json());
+  const { success, data } = approvalListSchema.safeParse(
+    await response.json().catch(() => undefined),
+  );
   return success ? { kind: "ready", items: data.items } : { kind: "failed" };
 }
 

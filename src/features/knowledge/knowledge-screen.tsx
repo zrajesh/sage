@@ -3,7 +3,7 @@
  * Knowledge screen (design 04, section 11): the owner's documents with their ingestion status,
  * upload, add a web page, retry a failed document, delete one with its original, and search.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Collection, DocumentItem } from "@/contracts/knowledge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
@@ -19,24 +19,23 @@ function useLibrary() {
   const [collectionId, setCollectionId] = useState<string | undefined>(undefined);
   const [items, setItems] = useState<Items>("loading");
   const [collections, setCollections] = useState<Collection[]>([]);
-  const reload = useCallback(async () => {
-    const [documents, list] = await Promise.all([fetchDocuments(collectionId), fetchCollections()]);
-    setItems(documents);
-    if (list !== undefined) setCollections(list);
-  }, [collectionId]);
+  const ticket = useRef(0);
+  const fetchLibrary = useCallback((id: string | undefined) => {
+    ticket.current += 1;
+    const mine = ticket.current;
+    return Promise.all([fetchDocuments(id), fetchCollections()]).then(([documents, list]) => {
+      if (mine !== ticket.current) return;
+      setItems(documents);
+      if (list !== undefined) setCollections(list);
+    });
+  }, []);
+  const reload = useCallback(() => fetchLibrary(collectionId), [fetchLibrary, collectionId]);
   useEffect(() => {
-    let isCurrent = true;
-    void Promise.all([fetchDocuments(collectionId), fetchCollections()]).then(
-      ([documents, list]) => {
-        if (!isCurrent) return;
-        setItems(documents);
-        if (list !== undefined) setCollections(list);
-      },
-    );
+    void fetchLibrary(collectionId);
     return () => {
-      isCurrent = false;
+      ticket.current += 1;
     };
-  }, [collectionId]);
+  }, [fetchLibrary, collectionId]);
   const select = (id: string | undefined) => {
     setItems("loading");
     setCollectionId(id);

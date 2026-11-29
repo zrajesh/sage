@@ -19,6 +19,7 @@ import {
   fetchCandidates,
   fetchMemories,
 } from "./api";
+import { TRUST_LABELS } from "./trust-labels";
 import { MemorySheet } from "./memory-sheet";
 
 type Items = MemoryDetail[] | undefined | "loading";
@@ -52,7 +53,7 @@ function MemoryRow(props: {
         <span className="mt-1 flex gap-2">
           <Badge>{memoryType}</Badge>
           <Badge tone={trust === "owner_stated" ? "success" : "neutral"}>
-            {trust === "owner_stated" ? "You said this" : trust.replace("_", " ")}
+            {TRUST_LABELS[trust]}
           </Badge>
         </span>
       </button>

@@ -95,7 +95,7 @@ export function CollectionsNav(props: NavProps) {
             <li key={id ?? "all"}>
               <button
                 type="button"
-                aria-current={isSelected ? "page" : undefined}
+                aria-pressed={isSelected}
                 className={`${ITEM} ${isSelected ? SELECTED : IDLE}`}
                 onClick={() => {
                   onSelect(id);

@@ -16,6 +16,6 @@ export async function fetchRuns(input: {
     cache: "no-store",
   }).catch(() => undefined);
   if (response?.ok !== true) return undefined;
-  const { success, data } = runPageSchema.safeParse(await response.json());
+  const { success, data } = runPageSchema.safeParse(await response.json().catch(() => undefined));
   return success ? data : undefined;
 }

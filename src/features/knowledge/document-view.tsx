@@ -31,9 +31,19 @@ function useDocumentText(id: string) {
       isCurrent = false;
     };
   }, [id]);
+  const toast = useToast();
   const reload = useCallback(async () => {
-    setLoaded(await fetchDocumentText(id));
-  }, [id]);
+    const result = await fetchDocumentText(id);
+    if (result === undefined && typeof loaded === "object") {
+      toast({
+        tone: "danger",
+        title: "Could not refresh this document",
+        description: "Try again.",
+      });
+      return;
+    }
+    setLoaded(result);
+  }, [id, loaded, toast]);
   return { loaded, reload };
 }
 

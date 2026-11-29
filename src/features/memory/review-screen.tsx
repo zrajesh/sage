@@ -1,7 +1,7 @@
 "use client";
 /** Memory review (design 04, section 10): one candidate at a time, accept, edit, reject or skip. */
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MAX_MEMORY_LENGTH, type CandidateItem } from "@/contracts/memory";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,14 +9,9 @@ import { Field, Textarea } from "@/components/ui/field";
 import { Card, EmptyState, Kbd, Skeleton } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
 import { decideCandidate, fetchCandidates } from "./api";
+import { TRUST_LABELS } from "./trust-labels";
 
 type Queue = CandidateItem[] | undefined | "loading";
-const SOURCE_LABELS: Record<CandidateItem["trust"], string> = {
-  owner_stated: "You said this",
-  observed: "Seen in your records",
-  inferred: "Sage inferred this",
-  untrusted: "From outside content",
-};
 
 function isTypingTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && ["TEXTAREA", "INPUT", "SELECT"].includes(target.tagName);
@@ -88,7 +83,7 @@ function CandidateCard(props: {
         )}
         <div className="flex flex-wrap gap-2">
           <Badge>{memoryType}</Badge>
-          <Badge tone={trust === "untrusted" ? "warning" : "neutral"}>{SOURCE_LABELS[trust]}</Badge>
+          <Badge tone={trust === "untrusted" ? "warning" : "neutral"}>{TRUST_LABELS[trust]}</Badge>
           {sensitivity === "sensitive" ? <Badge tone="warning">Sensitive</Badge> : null}
         </div>
       </div>
@@ -101,6 +96,8 @@ function useReviewQueue() {
   const [queue, setQueue] = useState<Queue>("loading");
   const [isEditing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
+  const [isDeciding, setDeciding] = useState(false);
+  const decidingRef = useRef(false);
 
   useEffect(() => {
     void fetchCandidates().then(setQueue);
@@ -113,30 +110,41 @@ function useReviewQueue() {
   }, []);
   const decide = useCallback(
     async (decision: "accept" | "reject", edited?: string) => {
-      if (first === undefined) return;
+      if (first === undefined || decidingRef.current) return;
       const { id } = first;
+      decidingRef.current = true;
+      setDeciding(true);
       const isDone = await decideCandidate(
         edited === undefined ? { id, decision } : { id, decision, content: edited },
       );
+      decidingRef.current = false;
+      setDeciding(false);
       if (isDone) next(id);
       else toast({ tone: "danger", title: "Could not save your decision" });
     },
     [first, next, toast],
   );
   const skip = useCallback(() => {
+    if (decidingRef.current) return;
     setEditing(false);
     setQueue((list) =>
       Array.isArray(list) && list.length > 1 ? [...list.slice(1), ...list.slice(0, 1)] : list,
     );
   }, []);
   const startEdit = useCallback(() => {
-    if (first === undefined) return;
-    setDraft(first.content);
-    setEditing(true);
-  }, [first]);
+    if (first === undefined || decidingRef.current) return;
+    if (!isEditing) {
+      setDraft(first.content);
+      setEditing(true);
+    }
+    requestAnimationFrame(() => {
+      document.getElementById("candidate-edit")?.focus();
+    });
+  }, [first, isEditing]);
 
-  const accept = () => void decide("accept", isEditing ? draft.trim() : undefined);
-  const reject = () => void decide("reject");
+  const editedText = isEditing ? draft.trim() : undefined;
+  const accept = useCallback(() => void decide("accept", editedText), [decide, editedText]);
+  const reject = useCallback(() => void decide("reject"), [decide]);
   useReviewKeys({
     onAccept: accept,
     onEdit: startEdit,
@@ -144,11 +152,11 @@ function useReviewQueue() {
     onSkip: skip,
   });
 
-  return { queue, first, isEditing, draft, setDraft, accept, reject, skip, startEdit };
+  return { queue, first, isEditing, isDeciding, draft, setDraft, accept, reject, skip, startEdit };
 }
 
 export function ReviewScreen() {
-  const { queue, first, isEditing, draft, setDraft, accept, reject, skip, startEdit } =
+  const { queue, first, isEditing, isDeciding, draft, setDraft, accept, reject, skip, startEdit } =
     useReviewQueue();
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-6">
@@ -173,16 +181,21 @@ export function ReviewScreen() {
           </p>
           <CandidateCard item={first} isEditing={isEditing} draft={draft} onDraft={setDraft} />
           <div className="flex flex-wrap gap-2">
-            <Button variant="primary" disabled={isEditing && draft.trim() === ""} onClick={accept}>
+            <Button
+              variant="primary"
+              loading={isDeciding}
+              disabled={isEditing && draft.trim() === ""}
+              onClick={accept}
+            >
               Accept <Kbd>A</Kbd>
             </Button>
-            <Button variant="secondary" disabled={isEditing} onClick={startEdit}>
+            <Button variant="secondary" disabled={isDeciding} onClick={startEdit}>
               Edit <Kbd>E</Kbd>
             </Button>
-            <Button variant="secondary" onClick={reject}>
+            <Button variant="secondary" disabled={isDeciding} onClick={reject}>
               Reject <Kbd>R</Kbd>
             </Button>
-            <Button variant="ghost" onClick={skip}>
+            <Button variant="ghost" disabled={isDeciding} onClick={skip}>
               Skip <Kbd>S</Kbd>
             </Button>
           </div>

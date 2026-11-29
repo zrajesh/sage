@@ -26,7 +26,9 @@ export async function fetchMemories(
   if (response?.ok !== true) {
     return undefined;
   }
-  const { success, data } = memoryListSchema.safeParse(await response.json());
+  const { success, data } = memoryListSchema.safeParse(
+    await response.json().catch(() => undefined),
+  );
   return success ? data.items : undefined;
 }
 
@@ -56,7 +58,9 @@ export async function fetchCandidates(): Promise<CandidateItem[] | undefined> {
   if (response?.ok !== true) {
     return undefined;
   }
-  const { success, data } = candidateListSchema.safeParse(await response.json());
+  const { success, data } = candidateListSchema.safeParse(
+    await response.json().catch(() => undefined),
+  );
   return success ? data.items : undefined;
 }
 
@@ -81,7 +85,9 @@ export async function fetchHistory(id: string): Promise<MemoryHistory | undefine
   if (response?.ok !== true) {
     return undefined;
   }
-  const { success, data } = memoryHistorySchema.safeParse(await response.json());
+  const { success, data } = memoryHistorySchema.safeParse(
+    await response.json().catch(() => undefined),
+  );
   return success ? data : undefined;
 }
 

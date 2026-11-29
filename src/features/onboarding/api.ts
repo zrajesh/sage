@@ -6,7 +6,9 @@ const JSON_HEADERS = { "content-type": "application/json" };
 
 async function readProposals(response: Response | undefined): Promise<Proposal[] | undefined> {
   if (response?.ok !== true) return undefined;
-  const { success, data } = proposalListSchema.safeParse(await response.json());
+  const { success, data } = proposalListSchema.safeParse(
+    await response.json().catch(() => undefined),
+  );
   return success ? data.items : undefined;
 }
 

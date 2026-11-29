@@ -53,7 +53,9 @@ export async function fetchDocuments(collectionId?: string): Promise<DocumentIte
   if (response?.ok !== true) {
     return undefined;
   }
-  const { success, data } = documentListSchema.safeParse(await response.json());
+  const { success, data } = documentListSchema.safeParse(
+    await response.json().catch(() => undefined),
+  );
   return success ? data.items : undefined;
 }
 
@@ -105,7 +107,9 @@ export async function searchKnowledge(
   if (response?.ok !== true) {
     return undefined;
   }
-  const { success, data } = searchResponseSchema.safeParse(await response.json());
+  const { success, data } = searchResponseSchema.safeParse(
+    await response.json().catch(() => undefined),
+  );
   return success ? data : undefined;
 }
 
@@ -124,7 +128,9 @@ export async function fetchDocumentText(id: string): Promise<DocumentText | "mis
   if (!ok) {
     return undefined;
   }
-  const { success, data } = documentTextSchema.safeParse(await response.json());
+  const { success, data } = documentTextSchema.safeParse(
+    await response.json().catch(() => undefined),
+  );
   return success ? data : undefined;
 }
 
@@ -136,7 +142,9 @@ export async function reindexDocument(id: string): Promise<boolean> {
   if (response?.ok !== true) {
     return false;
   }
-  const { success, data } = documentItemSchema.safeParse(await response.json());
+  const { success, data } = documentItemSchema.safeParse(
+    await response.json().catch(() => undefined),
+  );
   return success && data.status === "ready";
 }
 
@@ -147,7 +155,9 @@ export async function fetchCollections(): Promise<Collection[] | undefined> {
   if (response?.ok !== true) {
     return undefined;
   }
-  const { success, data } = collectionListSchema.safeParse(await response.json());
+  const { success, data } = collectionListSchema.safeParse(
+    await response.json().catch(() => undefined),
+  );
   return success ? data.items : undefined;
 }
 
@@ -183,7 +193,9 @@ export async function summarizeDocument(id: string): Promise<SummaryResponse | u
   if (response?.ok !== true) {
     return undefined;
   }
-  const { success, data } = summaryResponseSchema.safeParse(await response.json());
+  const { success, data } = summaryResponseSchema.safeParse(
+    await response.json().catch(() => undefined),
+  );
   return success ? data : undefined;
 }
 

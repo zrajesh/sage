@@ -1,6 +1,6 @@
 "use client";
 /** Onboarding (design 04, section 2): five steps, one question each, then Home. */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { OnboardingAnswers } from "@/contracts/onboarding";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
@@ -37,9 +37,59 @@ function StepHeader({ step }: { step: number }) {
             key={title}
             aria-current={index === step ? "step" : undefined}
             className={`size-2 rounded-full ${index <= step ? "bg-accent" : "bg-surface-3"}`}
-          />
+          >
+            <span className="sr-only">{title}</span>
+          </li>
         ))}
       </ol>
+    </div>
+  );
+}
+
+type StepActionsProps = {
+  step: number;
+  isBlocked: boolean;
+  canContinue: boolean;
+  busy: boolean;
+  onBack: () => void;
+  onSkip: () => void;
+  onNext: () => void;
+  onFinish: () => void;
+};
+
+function StepActions(props: StepActionsProps) {
+  const { step, isBlocked, canContinue: isReady, busy, onBack, onSkip, onNext, onFinish } = props;
+  return (
+    <div className="flex flex-wrap justify-between gap-2">
+      {step > 0 ? (
+        <Button variant="secondary" size="lg" disabled={busy} onClick={onBack}>
+          Back
+        </Button>
+      ) : (
+        <span />
+      )}
+      <div className="flex gap-2">
+        {SKIPPABLE.has(step) ? (
+          <Button variant="ghost" size="lg" disabled={isBlocked} onClick={onSkip}>
+            Skip
+          </Button>
+        ) : null}
+        {step === LAST ? (
+          <Button variant="primary" size="lg" loading={busy} onClick={onFinish}>
+            Finish setup
+          </Button>
+        ) : (
+          <Button
+            variant="primary"
+            size="lg"
+            disabled={!isReady || isBlocked}
+            loading={busy}
+            onClick={onNext}
+          >
+            Continue
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -48,6 +98,13 @@ export function OnboardingScreen() {
   const [step, setStep] = useState(0);
   const flow = useOnboarding();
   const { answers, setAnswers, files, drafts, setDrafts, busy, error } = flow;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shownStep = useRef(step);
+  useEffect(() => {
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    heading.current?.focus();
+  }, [step]);
 
   const next = () => {
     flow.clearError();
@@ -64,7 +121,9 @@ export function OnboardingScreen() {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-[560px] flex-col gap-6 px-4 py-8">
       <StepHeader step={step} />
-      <h1 className="text-3xl font-semibold">{TITLES[step]}</h1>
+      <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold focus:outline-none">
+        {TITLES[step]}
+      </h1>
       {error === undefined ? null : <Banner tone="danger">{error}</Banner>}
       {busy && step === LAST ? (
         <p role="status" className="text-muted">
@@ -76,43 +135,21 @@ export function OnboardingScreen() {
       {step === 2 ? <ProjectsStep answers={answers} onChange={setAnswers} /> : null}
       {step === 3 ? <NotesStep files={files} onPick={flow.pickFiles} /> : null}
       {step === LAST ? <ReviewStep drafts={drafts} onChange={setDrafts} /> : null}
-      <div className="flex flex-wrap justify-between gap-2">
-        {step > 0 ? (
-          <Button
-            variant="secondary"
-            size="lg"
-            onClick={() => {
-              setStep(step - 1);
-            }}
-          >
-            Back
-          </Button>
-        ) : (
-          <span />
-        )}
-        <div className="flex gap-2">
-          {SKIPPABLE.has(step) ? (
-            <Button variant="ghost" size="lg" onClick={next}>
-              Skip
-            </Button>
-          ) : null}
-          {step === LAST ? (
-            <Button variant="primary" size="lg" loading={busy} onClick={() => void flow.finish()}>
-              Finish setup
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              size="lg"
-              disabled={!canContinue(step, answers, busy) || (step === 3 && isReading)}
-              loading={busy}
-              onClick={next}
-            >
-              Continue
-            </Button>
-          )}
-        </div>
-      </div>
+      <StepActions
+        step={step}
+        isBlocked={busy || (step === 3 && isReading)}
+        canContinue={canContinue(step, answers, busy)}
+        busy={busy}
+        onBack={() => {
+          setStep(step - 1);
+        }}
+        onSkip={() => {
+          if (step === 2) setAnswers({ ...answers, projects: [] });
+          next();
+        }}
+        onNext={next}
+        onFinish={() => void flow.finish()}
+      />
     </main>
   );
 }

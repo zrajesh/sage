@@ -21,7 +21,9 @@ export async function fetchConversations(input: {
   if (response?.ok !== true) {
     return undefined;
   }
-  const { success, data } = conversationListSchema.safeParse(await response.json());
+  const { success, data } = conversationListSchema.safeParse(
+    await response.json().catch(() => undefined),
+  );
   return success ? data.items : undefined;
 }
 
@@ -32,7 +34,9 @@ export async function fetchConversation(id: string): Promise<ConversationDetail 
   if (response?.ok !== true) {
     return undefined;
   }
-  const { success, data } = conversationDetailSchema.safeParse(await response.json());
+  const { success, data } = conversationDetailSchema.safeParse(
+    await response.json().catch(() => undefined),
+  );
   return success ? data : undefined;
 }
 
@@ -46,7 +50,7 @@ export async function createConversation(documentId?: string): Promise<string | 
   if (response?.ok !== true) {
     return undefined;
   }
-  const body: unknown = await response.json();
+  const body: unknown = await response.json().catch(() => undefined);
   const id = typeof body === "object" && body !== null && "id" in body ? body.id : undefined;
   return typeof id === "string" ? id : undefined;
 }
