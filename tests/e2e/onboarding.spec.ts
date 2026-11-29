@@ -65,3 +65,38 @@ test("the interview, an import and the confirmation step save memories", async (
   await expect(page.getByText("The owner works as gardener.")).toHaveCount(0);
   await expect(page.getByText(/Greenhouse/)).toBeVisible();
 });
+
+test("phones show a progress bar and keep Back and Continue in a bar at the bottom", async ({
+  page,
+  isMobile,
+}) => {
+  await signIn(page);
+  await page.goto("/onboarding");
+  await expect(page.getByRole("heading", { name: "Tell Sage about yourself" })).toBeVisible();
+  await page.getByLabel("Your name").fill("Sam Progress");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "How do you like answers?" })).toBeVisible();
+  const progress = page.getByRole("progressbar", { name: "Step 2 of 5" });
+  const dots = page.getByRole("list", { name: "Step 2 of 5" });
+  const back = page.getByRole("button", { name: "Back" });
+  const next = page.getByRole("button", { name: "Continue" });
+  if (!isMobile) {
+    await expect(dots).toBeVisible();
+    await expect(progress).toBeHidden();
+    return;
+  }
+  await expect(progress).toBeVisible();
+  await expect(progress).toHaveAttribute("aria-valuenow", "2");
+  await expect(dots).toBeHidden();
+  const viewport = page.viewportSize();
+  const box = await next.boundingBox();
+  const backBox = await back.boundingBox();
+  expect(viewport && box && backBox).toBeTruthy();
+  if (viewport === null || box === null || backBox === null) return;
+  // The bar sits at the bottom of the screen with both actions side by side.
+  const { y, height } = box;
+  expect(y + height).toBeGreaterThan(viewport.height - 80);
+  expect(Math.abs(y - backBox.y)).toBeLessThan(2);
+  expect(height).toBeGreaterThanOrEqual(44);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});

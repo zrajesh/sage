@@ -1,9 +1,13 @@
 "use client";
-/** Onboarding (design 04, section 2): five steps, one question each, then Home. */
+/**
+ * Onboarding (design 04 section 2, design 06 section 5): five steps, one question each, then Home.
+ * Step dots on wider screens; on phones a progress bar at the top and a sticky bottom action bar.
+ */
 import { useEffect, useRef, useState } from "react";
 import type { OnboardingAnswers } from "@/contracts/onboarding";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
+import { ProgressBar } from "@/components/ui/progress";
 import { Banner } from "@/components/ui/surface";
 import { ReviewStep } from "./review-step";
 import { AboutStep, NotesStep, ProjectsStep, StyleStep } from "./steps";
@@ -28,20 +32,29 @@ function canContinue(step: number, answers: OnboardingAnswers, busy: boolean): b
 }
 
 function StepHeader({ step }: { step: number }) {
+  const label = `Step ${step + 1} of ${TITLES.length}`;
   return (
-    <div className="flex items-center justify-between text-accent">
-      <Logo size={28} />
-      <ol className="flex gap-2" aria-label={`Step ${step + 1} of ${TITLES.length}`}>
-        {TITLES.map((title, index) => (
-          <li
-            key={title}
-            aria-current={index === step ? "step" : undefined}
-            className={`size-2 rounded-full ${index <= step ? "bg-accent" : "bg-surface-3"}`}
-          >
-            <span className="sr-only">{title}</span>
-          </li>
-        ))}
-      </ol>
+    <div className="flex flex-col gap-4">
+      <div className="sm:hidden">
+        <ProgressBar value={step + 1} max={TITLES.length} label={label} />
+      </div>
+      <div className="flex items-center justify-between text-accent">
+        <Logo size={28} />
+        <ol className="hidden gap-2 sm:flex" aria-label={label}>
+          {TITLES.map((title, index) => (
+            <li
+              key={title}
+              aria-current={index === step ? "step" : undefined}
+              className={`size-2 rounded-full ${index <= step ? "bg-accent" : "bg-surface-3"}`}
+            >
+              <span className="sr-only">{title}</span>
+            </li>
+          ))}
+        </ol>
+        <p className="font-mono text-sm text-muted sm:hidden" aria-hidden="true">
+          {step + 1}/{TITLES.length}
+        </p>
+      </div>
     </div>
   );
 }
@@ -60,7 +73,12 @@ type StepActionsProps = {
 function StepActions(props: StepActionsProps) {
   const { step, isBlocked, canContinue: isReady, busy, onBack, onSkip, onNext, onFinish } = props;
   return (
-    <div className="flex flex-wrap justify-between gap-2">
+    <div
+      className={
+        "sticky bottom-0 -mx-4 mt-auto flex flex-wrap justify-between gap-2 border-t border-border bg-bg px-4 pt-3 pb-[max(calc(var(--spacing)*3),env(safe-area-inset-bottom))] " +
+        "sm:static sm:mx-0 sm:mt-0 sm:border-0 sm:bg-transparent sm:p-0"
+      }
+    >
       {step > 0 ? (
         <Button variant="secondary" size="lg" disabled={busy} onClick={onBack}>
           Back
@@ -119,7 +137,7 @@ export function OnboardingScreen() {
   const isReading = files.some(({ state }) => state === "reading");
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[560px] flex-col gap-6 px-4 py-8">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[560px] flex-col gap-6 px-4 pt-6 sm:py-8">
       <StepHeader step={step} />
       <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold focus:outline-none">
         {TITLES[step]}
