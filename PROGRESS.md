@@ -2,7 +2,7 @@
 
 Status: IN PROGRESS
 Lock: none
-Last run: 2026-11-29 13:22Z
+Last run: 2026-11-29 13:24Z
 
 Status values: `IN PROGRESS`, `WAITING` (only blocked items remain), `DONE` (everything verified).
 A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the owner.
@@ -75,7 +75,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 
 ## Phase 2: Memory and knowledge
 
-- [ ] 2.1 Memory types, trust tiers, sensitivity, validity, history, supersession
+- [x] 2.1 Memory types, trust tiers, sensitivity, validity, history, supersession
+  - Evidence (live, real Postgres, 8 integration tests): migration 0007 adds the candidate status; owner words active at once, inferred, untrusted and sensitive-observed content only become candidates and are never listed or sent to the model; exact duplicates detected; a contradicting statement supersedes and keeps versioned history; a lower-trust source never replaces a higher one without review; accept (becomes owner-stated) or reject a candidate; expiry and not-yet-valid dates honoured. API routes and screens follow in 2.2 and 2.4
 - [ ] 2.2 Extraction pipeline and review inbox
 - [ ] 2.3 Hybrid retrieval (filters, keyword, vector, fusion, trust and recency)
 - [ ] 2.4 Memory explorer and review screens (desktop and mobile)
@@ -189,3 +190,4 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 | 2026-11-29 | 1.10 edit and resend                                                                                  | IN PROGRESS: lint, types, 225 unit, 67 integration, 65 e2e, eval 100% green. Setup note: gitleaks binary, postgresql-16-pgvector, role sage with TEST_DATABASE_URL. Next: 1.3 and 1.4 leftovers, 1.10 chips/tool blocks when data exists, 1.14 phase audit                                                                                                                       |
 | 2026-11-29 | 1.15 acting rule, owner format change request, 1.14 audit (part fixed)                                | IN PROGRESS: lint, types, 231 unit, 67 integration, 65 e2e, eval 100% green. Setup note: pgvector built from source (apt lacks it; needs apt-get update then postgresql-server-dev-16), role sage with password, export TEST_DATABASE_URL before e2e. Next: fix remaining 1.14 audit items, then phase 2                                                                         |
 | 2026-11-29 | 1.14 phase 1 audit fixes (cursors, rate limits, sign-out, audit failure, reply lock, GitHub redirect) | IN PROGRESS: lint, types, 235 unit, 70 integration, 69 e2e, eval 100% green. Setup note: run apt-get update first; build pgvector v0.8.0 from source; role sage with password and createdb, database sage_test with the extension created by postgres; export TEST_DATABASE_URL, then pnpm build before e2e. Next: finish 1.3/1.4/1.10 leftovers where data exists, then phase 2 |
+| 2026-11-29 | 2.1 memory lifecycle                                                                                  | IN PROGRESS: lint, types, 235 unit, 77 integration green (e2e unchanged). Next: 2.2 extraction pipeline and review inbox                                                                                                                                                                                                                                                         |
