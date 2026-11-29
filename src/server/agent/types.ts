@@ -32,6 +32,8 @@ export type RunState = {
   iteration: number;
   toolCallCount: number;
   isTainted: boolean;
+  /** True only when the owner explicitly asked for this run's drafts or actions (ACT-1, ACT-2). */
+  explicitRequest: boolean;
   /** Calls the model requested that have not run yet. The head may be waiting for approval. */
   pending: ToolCall[];
   /** Counts of identical calls, keyed by tool and canonical arguments. */
@@ -61,9 +63,12 @@ export function newRunState(input: {
   runId: string;
   userId: string;
   messages: ChatMessage[];
+  explicitRequest?: boolean;
 }): RunState {
+  const { explicitRequest = false } = input;
   return {
     ...input,
+    explicitRequest,
     iteration: 0,
     toolCallCount: 0,
     isTainted: false,

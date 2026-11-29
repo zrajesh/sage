@@ -19,15 +19,24 @@ export type ToolCall = {
   idempotencyKey: string;
   /** True once the run has read untrusted content. */
   isTainted: boolean;
+  /**
+   * True only when the owner explicitly asked for this (their own message or their own rule).
+   * Automations, suggestions and anything read from outside never set it (ACT-1, ACT-2).
+   */
+  explicitRequest: boolean;
 };
 
-export type ApprovalReason = "permission_ask" | "sensitive" | "external_write" | "tainted_egress";
+export type ApprovalReason =
+  "permission_ask" | "sensitive" | "external_write" | "tainted_egress" | "acting";
+
+export type RefusalReason = "not_requested" | "source_off";
 
 export type ToolOutcome =
   | { status: "ok"; output: unknown; trust: "trusted" | "untrusted" }
   | { status: "unknown_tool" }
   | { status: "invalid_input"; fields: string[] }
   | { status: "denied" }
+  | { status: "refused"; reason: RefusalReason }
   | {
       status: "needs_approval";
       reasons: ApprovalReason[];
@@ -47,6 +56,8 @@ export type AuditEvent = {
 export type ExecutorPorts = {
   registry: ToolRegistry;
   permissions: { modeFor(userId: string, toolId: string): Promise<PermissionMode> };
+  /** Whether the owner connected the source and switched it on (ACT-4). */
+  sources: { isEnabled(userId: string, source: string): Promise<boolean> };
   /** Atomically consumes a matching approved request; true only once per approval. */
   approvals: {
     consume(grant: { userId: string; runId: string; actionHash: Buffer }): Promise<boolean>;
@@ -59,8 +70,12 @@ export function approvalReasons(
   mode: PermissionMode,
   isTainted: boolean,
 ): ApprovalReason[] {
-  const { risk, hasEgress } = tool;
+  const { risk, hasEgress, effect } = tool;
   const reasons: ApprovalReason[] = [];
+  // ACT-3: sending or changing anything outside Sage always needs approval, whatever the mode.
+  if (effect === "act") {
+    reasons.push("acting");
+  }
   if (risk === "sensitive") {
     reasons.push("sensitive");
   }
@@ -97,7 +112,20 @@ async function runWithTimeout(tool: Tool, input: unknown, call: ToolCall): Promi
 }
 
 export function createToolExecutor(ports: ExecutorPorts) {
-  const { registry, permissions, approvals, audit } = ports;
+  const { registry, permissions, sources, approvals, audit } = ports;
+
+  /** ACT-1, ACT-2 and ACT-4: checked in code before any approval or execution. */
+  async function refusal(tool: Tool, call: ToolCall): Promise<RefusalReason | undefined> {
+    const { effect, source } = tool;
+    const { explicitRequest, userId } = call;
+    if (effect !== "none" && !explicitRequest) {
+      return "not_requested";
+    }
+    if (source !== undefined && !(await sources.isEnabled(userId, source))) {
+      return "source_off";
+    }
+    return undefined;
+  }
 
   async function decide(call: ToolCall): Promise<ToolOutcome> {
     const { userId, runId, toolId, rawInput, isTainted } = call;
@@ -113,6 +141,10 @@ export function createToolExecutor(ports: ExecutorPorts) {
     const mode = await permissions.modeFor(userId, toolId);
     if (mode === "off") {
       return { status: "denied" };
+    }
+    const refusedFor = await refusal(tool, call);
+    if (refusedFor !== undefined) {
+      return { status: "refused", reason: refusedFor };
     }
     const reasons = approvalReasons(tool, mode, isTainted);
     if (reasons.length > 0) {

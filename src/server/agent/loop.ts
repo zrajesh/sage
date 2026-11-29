@@ -23,6 +23,7 @@ export type AgentPorts = {
     rawInput: unknown;
     idempotencyKey: string;
     isTainted: boolean;
+    explicitRequest: boolean;
   }) => Promise<ToolOutcome>;
   checkpoint: (state: RunState) => Promise<void>;
   isCancelRequested: (runId: string) => Promise<boolean>;
@@ -83,6 +84,7 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
   const { maxToolCalls, maxIdenticalCalls } = limits;
   const { pending, toolCallCount, callCounts, messages, summaries, userId, runId, isTainted } =
     state;
+  const { explicitRequest } = state;
   const [call] = pending;
   if (call === undefined) {
     return { state, stop: undefined };
@@ -103,6 +105,7 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
     rawInput: args,
     idempotencyKey: `${runId}:${state.iteration}:${summaries.length}`,
     isTainted,
+    explicitRequest,
   });
   if (outcome.status === "needs_approval") {
     return { state, stop: { status: "awaiting_approval", toolId: name } };

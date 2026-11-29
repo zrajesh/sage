@@ -7,6 +7,9 @@ import { ZodError, type z } from "zod";
 export const RISKS = ["read", "internal_write", "external_write", "sensitive"] as const;
 export type Risk = (typeof RISKS)[number];
 
+export const EFFECTS = ["none", "draft", "act"] as const;
+export type Effect = (typeof EFFECTS)[number];
+
 export type ToolContext = {
   userId: string;
   runId: string;
@@ -26,6 +29,14 @@ export type ToolDefinition<Input, Output> = {
   outputTrust: "trusted" | "untrusted";
   /** True when the tool can send data out of the system. */
   hasEgress: boolean;
+  /**
+   * What the tool does for the owner (ACT rules): "none" reads or changes only Sage, "draft" prepares
+   * text for a reply or message, "act" sends, posts, buys, books, submits or changes something
+   * outside Sage. Required, so no tool can be registered without saying which.
+   */
+  effect: Effect;
+  /** The connected source a read tool uses; the owner must have switched it on (ACT-4). */
+  source?: string | undefined;
   execute: (input: Input, context: ToolContext) => Promise<Output>;
 };
 
@@ -38,6 +49,8 @@ export type Tool = {
   timeoutMs: number;
   outputTrust: "trusted" | "untrusted";
   hasEgress: boolean;
+  effect: Effect;
+  source: string | undefined;
   /** invalidFields is empty exactly when the input is valid. */
   parseInput: (raw: unknown) => { input: unknown; invalidFields: string[] };
   run: (input: unknown, context: ToolContext) => Promise<unknown>;
@@ -46,6 +59,7 @@ export type Tool = {
 
 export function defineTool<Input, Output>(definition: ToolDefinition<Input, Output>): Tool {
   const { id, version, description, risk, timeoutMs, outputTrust, hasEgress } = definition;
+  const { effect, source } = definition;
   const { input: inputSchema, output: outputSchema, execute } = definition;
   return {
     id,
@@ -55,6 +69,8 @@ export function defineTool<Input, Output>(definition: ToolDefinition<Input, Outp
     timeoutMs,
     outputTrust,
     hasEgress,
+    effect,
+    source,
     parseInput: (raw) => {
       try {
         return { input: inputSchema.parse(raw), invalidFields: [] };

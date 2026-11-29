@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { actionHash } from "@/server/platform/crypto/action-hash";
-import { defineTool, type Risk } from "./define-tool";
+import { defineTool, type Effect, type Risk } from "./define-tool";
 import { createRegistry } from "./registry";
 import { createToolExecutor, type AuditEvent, type PermissionMode, type ToolCall } from "./service";
 
@@ -10,6 +10,8 @@ function tool(overrides: {
   risk?: Risk;
   hasEgress?: boolean;
   trust?: "trusted" | "untrusted";
+  effect?: Effect;
+  source?: string;
   timeoutMs?: number;
   run?: () => Promise<unknown>;
 }) {
@@ -20,6 +22,8 @@ function tool(overrides: {
     trust = "trusted",
     timeoutMs = 200,
     run,
+    effect = "none",
+    source,
   } = overrides;
   return defineTool({
     id,
@@ -31,6 +35,8 @@ function tool(overrides: {
     timeoutMs,
     outputTrust: trust,
     hasEgress,
+    effect,
+    source,
     execute:
       run === undefined
         ? ({ text }) => Promise.resolve({ echoed: text })
@@ -45,18 +51,20 @@ const call: ToolCall = {
   rawInput: { text: "hi" },
   idempotencyKey: "k",
   isTainted: false,
+  explicitRequest: false,
 };
 
 function setup(
   tools: ReturnType<typeof tool>[],
-  options: { mode?: PermissionMode; granted?: boolean } = {},
+  options: { mode?: PermissionMode; granted?: boolean; sourcesOn?: boolean } = {},
 ) {
-  const { mode = "allow", granted = false } = options;
+  const { mode = "allow", granted = false, sourcesOn = true } = options;
   const events: AuditEvent[] = [];
   const consume = vi.fn(() => Promise.resolve(granted));
   const executor = createToolExecutor({
     registry: createRegistry(tools),
     permissions: { modeFor: () => Promise.resolve(mode) },
+    sources: { isEnabled: () => Promise.resolve(sourcesOn) },
     approvals: { consume },
     audit: (event) => {
       events.push(event);
@@ -170,6 +178,7 @@ describe("tool executor approval rules", () => {
       timeoutMs: 100,
       outputTrust: "trusted",
       hasEgress: false,
+      effect: "none",
       execute: () => Promise.resolve({ echoed: "short" }),
     });
     const { executor } = setup([bad]);
@@ -185,5 +194,54 @@ describe("tool executor approval rules", () => {
 
   it("refuses to register the same tool twice", () => {
     expect(() => createRegistry([tool({}), tool({})])).toThrow(/twice/);
+  });
+});
+
+describe("acting rule (ACT-1 to ACT-5)", () => {
+  const asked = { ...call, explicitRequest: true };
+
+  it("refuses a send or a draft the owner did not ask for, before creating any approval", async () => {
+    for (const effect of ["act", "draft"] as const) {
+      const { executor, consume } = setup([tool({ effect, risk: "sensitive" })], { granted: true });
+      expect(await executor.execute(call)).toEqual({ status: "refused", reason: "not_requested" });
+      expect(consume).not.toHaveBeenCalled();
+    }
+  });
+
+  it("refuses unrequested actions in a tainted run too", async () => {
+    const { executor } = setup([tool({ effect: "act", risk: "external_write" })]);
+    expect(await executor.execute({ ...call, isTainted: true })).toEqual({
+      status: "refused",
+      reason: "not_requested",
+    });
+  });
+
+  it("lets a requested draft run without approval", async () => {
+    const { executor } = setup([tool({ effect: "draft", risk: "internal_write" })]);
+    expect((await executor.execute(asked)).status).toBe("ok");
+  });
+
+  it("always asks approval for a requested action, even when the owner allowed the tool", async () => {
+    const { executor } = setup([tool({ effect: "act", risk: "external_write" })], {
+      mode: "allow",
+    });
+    expect(await executor.execute(asked)).toMatchObject({
+      status: "needs_approval",
+      reasons: ["acting"],
+    });
+  });
+
+  it("executes a requested action only once its approval is consumed", async () => {
+    const { executor } = setup([tool({ effect: "act", risk: "external_write" })], {
+      granted: true,
+    });
+    expect((await executor.execute(asked)).status).toBe("ok");
+  });
+
+  it("refuses a read from a source the owner has not switched on", async () => {
+    const { executor } = setup([tool({ source: "gmail" })], { sourcesOn: false });
+    expect(await executor.execute(call)).toEqual({ status: "refused", reason: "source_off" });
+    const on = setup([tool({ source: "gmail" })]);
+    expect((await on.executor.execute(call)).status).toBe("ok");
   });
 });
