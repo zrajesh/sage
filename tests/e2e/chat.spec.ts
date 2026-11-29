@@ -33,6 +33,12 @@ test("a message gets a streamed reply, names the chat and appears in the list", 
   const messages = page.getByRole("list", { name: "Messages" });
   await expect(messages.getByText(`Simulated reply to: ${tag}`)).toBeVisible();
   await expect(page.getByRole("button", { name: `Rename conversation: ${tag}` })).toBeVisible();
+  await page
+    .context()
+    .grantPermissions(["clipboard-read", "clipboard-write"])
+    .catch(() => undefined);
+  await page.getByRole("button", { name: "Copy reply" }).click();
+  await expect(page.getByText("Copied").or(page.getByText("Could not copy"))).toBeVisible();
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations).toEqual([]);
   // History survives a reload.

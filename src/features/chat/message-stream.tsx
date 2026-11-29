@@ -3,14 +3,34 @@
 import type { ChatMessageView } from "@/contracts/chat";
 import { Banner } from "@/components/ui/surface";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { MarkdownView } from "./markdown-view";
 import type { Phase } from "./run-reply";
+
+function CopyButton({ text }: { text: string }) {
+  const toast = useToast();
+  const copy = () => {
+    navigator.clipboard.writeText(text).then(
+      () => {
+        toast({ title: "Copied", tone: "success" });
+      },
+      () => {
+        toast({ title: "Could not copy", tone: "danger" });
+      },
+    );
+  };
+  return (
+    <Button variant="ghost" size="sm" onClick={copy} aria-label="Copy reply">
+      Copy
+    </Button>
+  );
+}
 
 function Bubble({ message }: { message: ChatMessageView }) {
   const { role, content } = message;
   const isOwner = role === "user";
   return (
-    <li className={isOwner ? "flex justify-end" : "flex justify-start"}>
+    <li className={isOwner ? "flex justify-end" : "flex flex-col items-start"}>
       <div
         className={[
           "max-w-[85%] whitespace-pre-wrap break-words rounded-lg px-3 py-2",
@@ -20,6 +40,7 @@ function Bubble({ message }: { message: ChatMessageView }) {
         <span className="sr-only">{isOwner ? "You: " : "Sage: "}</span>
         {isOwner ? content : <MarkdownView text={content} />}
       </div>
+      {isOwner ? null : <CopyButton text={content} />}
     </li>
   );
 }
