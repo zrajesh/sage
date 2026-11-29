@@ -1,7 +1,7 @@
 /** Onboarding endpoints. Public: proposalsResponse, notesResponse, finishResponse. */
 import { readLimitedForm } from "@/server/platform/http/limited-form";
 import { finishBodySchema, MAX_NOTE_BYTES, onboardingAnswersSchema } from "@/contracts/onboarding";
-import { getChatModel } from "@/server/modules/chat/runtime";
+import { getChatModel } from "@/server/platform/llm/chat-model";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";

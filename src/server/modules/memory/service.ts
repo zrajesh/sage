@@ -15,6 +15,11 @@ import { errors } from "@/server/platform/http/api-error";
 import { log } from "@/server/platform/http/logger";
 import type { EmbeddingProvider } from "@/server/platform/embeddings/types";
 import { listCandidates } from "./lifecycle";
+
+// Other modules reach memory only through this file (architecture rule: module boundaries).
+export { isSecret, requestExtraction } from "./extraction";
+export { proposeMemory } from "./lifecycle";
+export { extractInBackground } from "./pipeline";
 import * as repository from "./repository";
 import { indexMissing, retrieveMemories } from "./retrieval";
 

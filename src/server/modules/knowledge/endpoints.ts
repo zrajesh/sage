@@ -14,7 +14,7 @@ import {
   MAX_DOCUMENT_BYTES,
   MAX_SEARCH_QUERY,
 } from "@/contracts/knowledge";
-import { getChatModel } from "@/server/modules/chat/runtime";
+import { getChatModel } from "@/server/platform/llm/chat-model";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";

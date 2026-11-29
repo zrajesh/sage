@@ -3,7 +3,7 @@
  * outside document, off the reply path. Public: extractInBackground(input).
  * A failure never touches the conversation: it is logged by name only and the turn stays as it is.
  */
-import { getChatModel } from "@/server/modules/chat/runtime";
+import { getChatModel } from "@/server/platform/llm/chat-model";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { log } from "@/server/platform/http/logger";

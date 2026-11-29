@@ -15,6 +15,8 @@ const MODULES = [
   "access",
   "profile",
   "conversations",
+  "chat",
+  "onboarding",
   "agents",
   "memory",
   "knowledge",

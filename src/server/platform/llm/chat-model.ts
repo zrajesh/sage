@@ -1,5 +1,5 @@
 /**
- * Chat runtime wiring. Responsibility: build the model router once from configuration, the route
+ * Chat model wiring. Responsibility: build the model router once from configuration, the route
  * table and the Postgres quota ledger. Public: getChatModel().
  */
 import { getConfig } from "@/server/platform/config/config";

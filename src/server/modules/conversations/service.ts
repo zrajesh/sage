@@ -26,6 +26,14 @@ import * as repository from "./repository";
 const DEFAULT_TITLE = "New chat";
 const TITLE_FROM_MESSAGE = 60;
 
+/** A conversation id from a URL; anything that is not a UUID is simply not found. */
+export function validId(id: string): string {
+  if (!z.uuid().safeParse(id).success) {
+    throw errors.notFound();
+  }
+  return id;
+}
+
 export async function createConversation(
   tx: Tx,
   input: { userId: string; title: string | undefined; documentId?: string | undefined },

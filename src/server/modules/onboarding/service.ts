@@ -4,9 +4,8 @@
  * proposal, and nothing is saved until the owner confirms it in the review step.
  */
 import { MAX_PROPOSALS, type Proposal } from "@/contracts/onboarding";
-import type { ChatModel } from "@/server/modules/chat/runtime";
-import { isSecret, requestExtraction } from "@/server/modules/memory/extraction";
-import { proposeMemory } from "@/server/modules/memory/lifecycle";
+import type { ChatModel } from "@/server/platform/llm/chat-model";
+import { isSecret, proposeMemory, requestExtraction } from "@/server/modules/memory/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 

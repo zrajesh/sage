@@ -17,7 +17,7 @@ import {
 } from "@/server/modules/knowledge/service";
 import { log } from "@/server/platform/http/logger";
 import type { ChatMessage } from "@/server/platform/llm/types";
-import type { ChatModel } from "./runtime";
+import type { ChatModel } from "@/server/platform/llm/chat-model";
 
 export type ChatEvent =
   | { type: "user"; id: string }

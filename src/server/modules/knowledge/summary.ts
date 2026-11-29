@@ -5,7 +5,7 @@
  * close the delimiter, the call has no tools, and the reply is only shown, never acted on.
  */
 import type { SummaryResponse } from "@/contracts/knowledge";
-import type { ChatModel } from "@/server/modules/chat/runtime";
+import type { ChatModel } from "@/server/platform/llm/chat-model";
 import type { ChatMessage } from "@/server/platform/llm/types";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { attributeValue, neutralizeTags } from "@/server/platform/llm/delimit";

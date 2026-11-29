@@ -1,6 +1,6 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { ChatModel } from "@/server/modules/chat/runtime";
+import type { ChatModel } from "@/server/platform/llm/chat-model";
 import { listMemories } from "@/server/modules/memory/service";
 import { readNoteText } from "@/server/modules/onboarding/note-text";
 import { answersToProposals } from "@/server/modules/onboarding/proposals";

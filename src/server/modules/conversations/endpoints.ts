@@ -3,7 +3,6 @@
  * listConversationsResponse, createConversationResponse, getConversationResponse,
  * updateConversationResponse, deleteConversationResponse.
  */
-import { z } from "zod";
 import {
   createConversationBodySchema,
   updateConversationBodySchema,
@@ -22,16 +21,10 @@ import {
   listConversationPage,
   removeConversation,
   updateConversation,
+  validId,
 } from "./service";
 
 const MAX_SEARCH_LENGTH = 100;
-
-export function validId(id: string): string {
-  if (!z.uuid().safeParse(id).success) {
-    throw errors.notFound();
-  }
-  return id;
-}
 
 async function jsonBody(request: Request): Promise<unknown> {
   return await request.json().catch(() => undefined);

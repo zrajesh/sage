@@ -10,7 +10,7 @@ import { z } from "zod";
 import { MAX_MEMORY_LENGTH, MEMORY_TYPE_VALUES } from "@/contracts/memory";
 import type { Tx } from "@/server/platform/db/tx";
 import { neutralizeTags } from "@/server/platform/llm/delimit";
-import type { ChatModel } from "@/server/modules/chat/runtime";
+import type { ChatModel } from "@/server/platform/llm/chat-model";
 import { proposeMemory, type ProposalOutcome, type Trust } from "./lifecycle";
 import * as repository from "./repository";
 

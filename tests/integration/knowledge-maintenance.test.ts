@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ingestUpload, type KnowledgeDeps, type Owner } from "@/server/modules/knowledge/ingest";
 import { originalOf, reindexDocument, reindexStale } from "@/server/modules/knowledge/maintenance";
 import { summarizeDocument } from "@/server/modules/knowledge/summary";
-import type { ChatModel } from "@/server/modules/chat/runtime";
+import type { ChatModel } from "@/server/platform/llm/chat-model";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { runMigrations } from "@/server/platform/db/migrate";
 import { withOwner } from "@/server/platform/db/with-owner";

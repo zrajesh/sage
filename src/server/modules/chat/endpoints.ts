@@ -5,10 +5,9 @@ import {
   getConversation,
   removeFromMessage,
 } from "@/server/modules/conversations/service";
-import { validId } from "@/server/modules/conversations/endpoints";
+import { validId } from "@/server/modules/conversations/service";
 import { recordRunSummary } from "@/server/modules/usage/service";
-import { extractInBackground } from "@/server/modules/memory/pipeline";
-import { retrievedContext } from "@/server/modules/memory/service";
+import { extractInBackground, retrievedContext } from "@/server/modules/memory/service";
 import { knowledgeSources, type KnowledgeSource } from "@/server/modules/knowledge/service";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
@@ -20,7 +19,7 @@ import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import type { ChatMessage } from "@/server/platform/llm/types";
 import { replyEvents, toEventStream, type ReplyPorts } from "./reply";
 import { createProviders } from "@/server/platform/providers";
-import { getChatModel } from "./runtime";
+import { getChatModel } from "@/server/platform/llm/chat-model";
 
 const HISTORY_LIMIT = 30;
 

@@ -12,7 +12,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseMarkdown, type Block } from "@/features/chat/markdown";
 import { modelMessages } from "@/server/modules/chat/reply";
-import type { ChatModel } from "@/server/modules/chat/runtime";
+import type { ChatModel } from "@/server/platform/llm/chat-model";
 import { ingestUpload, type KnowledgeDeps, type Owner } from "@/server/modules/knowledge/ingest";
 import { summarizeDocument } from "@/server/modules/knowledge/summary";
 import { ingestUrl } from "@/server/modules/knowledge/url-ingest";
