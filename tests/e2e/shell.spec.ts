@@ -70,6 +70,7 @@ test("keyboard shortcuts open help and go-to navigation works", async ({ page, i
   test.skip(isMobile, "keyboard shortcuts are a desktop feature");
   await signIn(page);
   await page.goto("/");
+  await page.waitForLoadState("networkidle"); // listeners attach on hydration
   await page.keyboard.press("?");
   await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
   await page.keyboard.press("Escape");

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ApprovalCard } from "./approval-card";
 import { StatusPill } from "./badge";
 import { Button } from "./button";
+import { Switch, Tabs } from "./controls";
 import { Field, TextInput } from "./field";
 import { QuotaMeter, quotaTone } from "./progress";
 
@@ -86,5 +87,30 @@ describe("ApprovalCard", () => {
     );
     expect(html).toContain("Read untrusted sources");
     expect(html).not.toContain("autofocus");
+  });
+});
+
+describe("choice controls", () => {
+  it("a switch exposes its state and name", () => {
+    const html = renderToStaticMarkup(<Switch label="Daily briefing" checked onChange={noop} />);
+    expect(html).toContain('role="switch"');
+    expect(html).toContain('aria-checked="true"');
+    expect(html).toContain('aria-label="Daily briefing"');
+  });
+  it("only the selected tab is a tab stop", () => {
+    const html = renderToStaticMarkup(
+      <Tabs
+        label="Notifications"
+        value="all"
+        onChange={noop}
+        options={[
+          { value: "all", label: "All" },
+          { value: "unread", label: "Unread" },
+        ]}
+      />,
+    );
+    expect(html).toContain('role="tablist"');
+    expect(html.match(/tabindex="0"/g)).toHaveLength(1);
+    expect(html.match(/tabindex="-1"/g)).toHaveLength(1);
   });
 });

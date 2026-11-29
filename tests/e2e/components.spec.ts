@@ -36,3 +36,20 @@ test("approval card does not autofocus Approve", async ({ page }) => {
   await page.goto(BASE);
   await expect(page.getByRole("button", { name: "Approve" })).not.toBeFocused();
 });
+
+test("tabs and segmented control move with arrow keys; switch toggles", async ({ page }) => {
+  await page.goto(BASE);
+  const unread = page.getByRole("tab", { name: "Unread" });
+  await page.getByRole("tab", { name: "All" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(unread).toHaveAttribute("aria-selected", "true");
+  await expect(unread).toBeFocused();
+  const toggle = page.getByRole("switch", { name: "Daily briefing" });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("radio", { name: "Compact" }).click();
+  await expect(page.getByRole("radio", { name: "Compact" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+});

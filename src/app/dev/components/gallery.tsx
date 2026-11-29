@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ApprovalCard } from "@/components/ui/approval-card";
 import { Badge, StatusPill, type RunStatus } from "@/components/ui/badge";
 import { Button, type ButtonVariant } from "@/components/ui/button";
+import { Checkbox, SegmentedControl, Switch, Tabs } from "@/components/ui/controls";
 import { ConfirmDialog, Sheet } from "@/components/ui/dialog";
 import { Field, TextInput, Textarea } from "@/components/ui/field";
 import { QuotaMeter } from "@/components/ui/progress";
@@ -80,6 +81,44 @@ function Overlays() {
   );
 }
 
+function Choices() {
+  const [checked, setChecked] = useState(true);
+  const [on, setOn] = useState(false);
+  const [density, setDensity] = useState<"comfortable" | "compact">("comfortable");
+  const [tab, setTab] = useState<"all" | "unread">("all");
+  return (
+    <div className="flex flex-col gap-3">
+      <Checkbox id="gal-check" label="Remember me" checked={checked} onChange={setChecked} />
+      <Checkbox
+        id="gal-mixed"
+        label="Some selected"
+        checked={false}
+        indeterminate
+        onChange={setChecked}
+      />
+      <Switch label="Daily briefing" checked={on} onChange={setOn} />
+      <SegmentedControl
+        label="Density"
+        value={density}
+        onChange={setDensity}
+        options={[
+          { value: "comfortable", label: "Comfortable" },
+          { value: "compact", label: "Compact" },
+        ]}
+      />
+      <Tabs
+        label="Notifications"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "all", label: "All" },
+          { value: "unread", label: "Unread" },
+        ]}
+      />
+    </div>
+  );
+}
+
 export function Gallery() {
   return (
     <ToastProvider>
@@ -126,6 +165,7 @@ export function Gallery() {
           onReject={() => undefined}
           onEdit={() => undefined}
         />
+        <Choices />
         <Overlays />
       </main>
     </ToastProvider>
