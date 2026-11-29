@@ -1,0 +1,150 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import postgres from "postgres";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ingestUpload, type KnowledgeDeps, type Owner } from "@/server/modules/knowledge/ingest";
+import { createCollection, searchKnowledge } from "@/server/modules/knowledge/library";
+import { loadDocumentText } from "@/server/modules/knowledge/reading";
+import { uuidv7 } from "@/server/platform/db/ids";
+import { runMigrations } from "@/server/platform/db/migrate";
+import { withOwner } from "@/server/platform/db/with-owner";
+import { createSimulatedEmbeddings } from "@/server/platform/embeddings/simulated-embeddings";
+import type { EmbeddingProvider } from "@/server/platform/embeddings/types";
+import { createSimulatedFileStore } from "@/server/platform/files/simulated-file-store";
+import { createSimulatedWeb } from "@/server/platform/net/simulated-web";
+import { TEST_DATABASE_URL } from "../helpers/test-db";
+
+const sql = postgres(TEST_DATABASE_URL, { max: 4 });
+const ownerId = uuidv7();
+const strangerId = uuidv7();
+const directory = await mkdtemp(path.join(os.tmpdir(), "sage-knowledge-search-"));
+const working = createSimulatedEmbeddings();
+let isEmbeddingDown = false;
+const { id: model, dimensions } = working;
+const embeddings: EmbeddingProvider = {
+  id: model,
+  dimensions,
+  embed: (texts) =>
+    isEmbeddingDown ? Promise.reject(new Error("embedding outage")) : working.embed(texts),
+};
+const deps: KnowledgeDeps = {
+  db: sql,
+  files: createSimulatedFileStore(directory),
+  embeddings,
+  fetcher: createSimulatedWeb(),
+};
+const owner: Owner = { deps, userId: ownerId };
+const stranger: Owner = { deps, userId: strangerId };
+const upload = (who: Owner, input: { fileName: string; text: string; collectionId?: string }) => {
+  const { fileName, text, collectionId = null } = input;
+  return ingestUpload(who, { fileName, bytes: new TextEncoder().encode(text), collectionId });
+};
+const search = (who: Owner, query: string, collectionId?: string) =>
+  searchKnowledge(who, { query, filter: { collectionId } });
+
+let projectCollection = "";
+
+beforeAll(async () => {
+  await runMigrations(TEST_DATABASE_URL);
+  await sql`truncate users cascade`;
+  for (const [id, github] of [
+    [ownerId, "9601"],
+    [strangerId, "9602"],
+  ] as const) {
+    await withOwner(
+      sql,
+      id,
+      (tx) =>
+        tx`insert into users (id, github_id, login) values (${id}, ${github}, ${`sim-${github}`})`,
+    );
+  }
+  ({ id: projectCollection } = await createCollection(owner, "Orchard project"));
+  await upload(owner, {
+    fileName: "orchard.md",
+    text: "# Orchard plan\n\nIntro text about apples.\n\n## Irrigation\n\nThe pump schedule is every Tuesday at dawn.",
+    collectionId: projectCollection,
+  });
+  await upload(owner, {
+    fileName: "travel.md",
+    text: "# Travel\n\nThe ferry to the island leaves at noon.",
+  });
+  await upload(stranger, {
+    fileName: "secret.md",
+    text: "# Stranger notes\n\nThe pump schedule of the stranger is Friday.",
+  });
+});
+afterAll(async () => {
+  await sql`truncate users cascade`;
+  await sql.end();
+  await rm(directory, { recursive: true, force: true });
+});
+
+describe("knowledge search", () => {
+  it("finds the passage holding a fact, with its document, heading and snippet", async () => {
+    const { items, terms } = await search(owner, "pump schedule");
+    expect(terms).toEqual(["pump", "schedule"]);
+    const [first] = items;
+    expect(first).toMatchObject({ title: "Orchard plan", heading: "Irrigation" });
+    expect(first?.snippet).toContain("every Tuesday at dawn");
+    expect(items.some(({ snippet }) => snippet.includes("Friday"))).toBe(false);
+  });
+
+  it("filters by collection", async () => {
+    const inProject = await search(owner, "ferry pump", projectCollection);
+    expect(inProject.items.map(({ title }) => title)).toEqual(["Orchard plan"]);
+  });
+
+  it("returns nothing when the knowledge base does not hold the answer", async () => {
+    expect((await search(owner, "volcano eruption")).items).toEqual([]);
+    expect((await search(owner, "?? !!")).items).toEqual([]);
+  });
+
+  it("treats query punctuation as text, never as search syntax", async () => {
+    const { items } = await search(owner, "ferry') | !(& noon:*");
+    expect(items[0]?.title).toBe("Travel");
+  });
+
+  it("still answers from keywords when embeddings are down", async () => {
+    isEmbeddingDown = true;
+    try {
+      const { items } = await search(owner, "ferry island");
+      expect(items[0]?.title).toBe("Travel");
+    } finally {
+      isEmbeddingDown = false;
+    }
+  });
+
+  it("only searches the current version of ready documents", async () => {
+    const { document } = await upload(owner, {
+      fileName: "draft.md",
+      text: "# Draft\n\nThe lantern festival is in May.",
+    });
+    await withOwner(
+      sql,
+      ownerId,
+      (tx) => tx`update documents set status = 'failed' where id = ${document.id}`,
+    );
+    expect((await search(owner, "lantern festival")).items).toEqual([]);
+  });
+
+  it("never returns another owner's passages", async () => {
+    const { items } = await search(stranger, "ferry island noon");
+    expect(items).toEqual([]);
+  });
+});
+
+describe("document text", () => {
+  it("returns the current version's passages in order with metadata, for the owner only", async () => {
+    const { items } = await search(owner, "pump schedule");
+    const documentId = items[0]?.documentId ?? "";
+    const text = await withOwner(sql, ownerId, (tx) => loadDocumentText(tx, documentId));
+    const { fileName, embeddingModel, passages } = text ?? {};
+    expect(fileName).toBe("orchard.md");
+    expect(embeddingModel).toBe(model);
+    expect(passages?.map(({ chunkId }) => chunkId)).toContain(items[0]?.chunkId);
+    expect(passages?.at(-1)?.text).toContain("every Tuesday at dawn");
+    const hidden = await withOwner(sql, strangerId, (tx) => loadDocumentText(tx, documentId));
+    expect(hidden).toBeUndefined();
+  });
+});

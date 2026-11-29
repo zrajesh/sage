@@ -2,9 +2,13 @@
 import { z } from "zod";
 import {
   documentItemSchema,
+  documentTextSchema,
   ingestResultSchema,
+  searchResponseSchema,
   type DocumentItem,
+  type DocumentText,
   type IngestResult,
+  type SearchResponse,
 } from "@/contracts/knowledge";
 import { apiFetch } from "@/features/shell/api-fetch";
 
@@ -71,4 +75,36 @@ export async function deleteDocument(id: string): Promise<boolean> {
     () => undefined,
   );
   return response?.ok === true;
+}
+
+/** Hybrid search; undefined when the search could not run. */
+export async function searchKnowledge(query: string): Promise<SearchResponse | undefined> {
+  const params = new URLSearchParams({ q: query });
+  const response = await apiFetch(`/api/v1/knowledge/search?${params.toString()}`, {
+    cache: "no-store",
+  }).catch(() => undefined);
+  if (response?.ok !== true) {
+    return undefined;
+  }
+  const { success, data } = searchResponseSchema.safeParse(await response.json());
+  return success ? data : undefined;
+}
+
+/** The document view's text; "missing" when it does not exist, undefined when loading failed. */
+export async function fetchDocumentText(id: string): Promise<DocumentText | "missing" | undefined> {
+  const response = await apiFetch(`/api/v1/knowledge/documents/${id}/text`, {
+    cache: "no-store",
+  }).catch(() => undefined);
+  if (response === undefined) {
+    return undefined;
+  }
+  const { status, ok } = response;
+  if (status === 404) {
+    return "missing";
+  }
+  if (!ok) {
+    return undefined;
+  }
+  const { success, data } = documentTextSchema.safeParse(await response.json());
+  return success ? data : undefined;
 }

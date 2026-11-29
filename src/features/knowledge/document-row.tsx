@@ -2,6 +2,7 @@
  * One document in the knowledge list (design 04, section 11): title, type, status with reason,
  * size and date. Status is never colour alone: each carries a label and a mark.
  */
+import Link from "next/link";
 import type { DocumentItem } from "@/contracts/knowledge";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,7 +42,8 @@ export function DocumentRow(props: {
   onDelete: (item: DocumentItem) => void;
 }) {
   const { item, isBusy, onRetry, onDelete } = props;
-  const { title, status, statusReason, mediaType, byteSize, createdAt, source, version } = item;
+  const { id, title, status, statusReason, mediaType, byteSize, createdAt, source } = item;
+  const { version } = item;
   const { label, tone, mark } = STATUS[status];
   const type =
     mediaType === null
@@ -52,7 +54,15 @@ export function DocumentRow(props: {
   return (
     <li className="flex flex-col gap-2 border-b border-border py-3 last:border-b-0 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0 flex-1">
-        <p className="break-words font-medium">{title}</p>
+        <p className="break-words font-medium">
+          {status === "ready" ? (
+            <Link href={`/knowledge/${id}`} className="hover:underline">
+              {title}
+            </Link>
+          ) : (
+            title
+          )}
+        </p>
         <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
           <Badge tone={tone}>
             <span aria-hidden="true" className="mr-1">

@@ -2,13 +2,14 @@
  * Knowledge endpoints (architecture 02: /knowledge/collections, /knowledge/documents).
  * Public: listCollectionsResponse, createCollectionResponse, listDocumentsResponse,
  * uploadDocumentResponse, ingestUrlResponse, documentResponse, deleteDocumentResponse,
- * retryDocumentResponse. Writes check the origin and are rate limited per owner.
+ * retryDocumentResponse, searchResponse, documentTextResponse. Writes check the origin and are rate limited per owner.
  */
 import { z } from "zod";
 import {
   createCollectionBodySchema,
   ingestUrlBodySchema,
   MAX_DOCUMENT_BYTES,
+  MAX_SEARCH_QUERY,
 } from "@/contracts/knowledge";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
@@ -16,7 +17,14 @@ import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
-import { collectionsOf, createCollection, documentsOf, removeDocument } from "./library";
+import {
+  collectionsOf,
+  createCollection,
+  documentsOf,
+  removeDocument,
+  searchKnowledge,
+} from "./library";
+import { loadDocumentText } from "./reading";
 import { findDocument } from "./repository";
 import { ingestUpload } from "./ingest";
 import { retryDocument } from "./retry";
@@ -141,4 +149,31 @@ export async function retryDocumentResponse(input: ByIdInput): Promise<Response>
   const { request, userId, id } = input;
   await guardWrite({ request, userId, bucket: "retry", limit: 30 });
   return Response.json(await retryDocument(knowledgeOwner(userId), documentId(id)));
+}
+
+/** GET /knowledge/search?q=&collectionId=. Rate limited: every search embeds the query. */
+export async function searchResponse({ request, userId }: Input): Promise<Response> {
+  const { searchParams } = new URL(request.url);
+  const query = (searchParams.get("q") ?? "").trim();
+  if (query === "" || query.length > MAX_SEARCH_QUERY) {
+    throw errors.invalidInput("Search for up to 500 characters.", { fields: ["q"] });
+  }
+  const collectionId = optionalCollection(searchParams.get("collectionId"));
+  await enforceRateLimit(getDb(), {
+    bucket: `knowledge:search:${userId}`,
+    limit: 120,
+    windowSeconds: 600,
+  });
+  const filter = { collectionId: collectionId ?? undefined };
+  return Response.json(await searchKnowledge(knowledgeOwner(userId), { query, filter }));
+}
+
+/** GET /knowledge/documents/{id}/text: metadata and passages for the document view. */
+export async function documentTextResponse(input: ByIdInput): Promise<Response> {
+  const { userId, id } = input;
+  const text = await withOwner(getDb(), userId, (tx) => loadDocumentText(tx, documentId(id)));
+  if (text === undefined) {
+    throw errors.notFound();
+  }
+  return Response.json(text);
 }

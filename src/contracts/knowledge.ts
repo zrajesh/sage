@@ -55,3 +55,44 @@ export const ingestUrlBodySchema = z.object({
 export type Collection = z.infer<typeof collectionSchema>;
 export type DocumentItem = z.infer<typeof documentItemSchema>;
 export type IngestResult = z.infer<typeof ingestResultSchema>;
+
+export const MAX_SEARCH_QUERY = 500;
+
+/** One passage found by knowledge search (KB-5); `chunkId` is the anchor a citation opens (KB-6). */
+export const passageSchema = z.object({
+  chunkId: z.uuid(),
+  documentId: z.uuid(),
+  title: z.string(),
+  page: z.number().int().positive().nullable(),
+  heading: z.string().nullable(),
+  snippet: z.string(),
+});
+
+export const searchResponseSchema = z.object({
+  items: z.array(passageSchema),
+  /** Query words, for highlighting matches in the interface. */
+  terms: z.array(z.string()),
+});
+
+export type Passage = z.infer<typeof passageSchema>;
+export type SearchResponse = z.infer<typeof searchResponseSchema>;
+
+/** One passage of a document in reading order; overlap with the previous passage is removed. */
+export const readingPassageSchema = z.object({
+  chunkId: z.uuid(),
+  page: z.number().int().positive().nullable(),
+  heading: z.string().nullable(),
+  text: z.string(),
+});
+
+/** The document view (design 04, section 12): metadata and extracted text by passage. */
+export const documentTextSchema = z.object({
+  document: documentItemSchema,
+  fileName: z.string(),
+  pageCount: z.number().int().positive().nullable(),
+  embeddingModel: z.string().nullable(),
+  passages: z.array(readingPassageSchema),
+});
+
+export type ReadingPassage = z.infer<typeof readingPassageSchema>;
+export type DocumentText = z.infer<typeof documentTextSchema>;

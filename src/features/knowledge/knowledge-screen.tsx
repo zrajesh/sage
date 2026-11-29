@@ -1,7 +1,7 @@
 "use client";
 /**
  * Knowledge screen (design 04, section 11): the owner's documents with their ingestion status,
- * upload, add a web page, retry a failed document and delete one with its original.
+ * upload, add a web page, retry a failed document, delete one with its original, and search.
  */
 import { useCallback, useEffect, useState } from "react";
 import type { DocumentItem } from "@/contracts/knowledge";
@@ -12,6 +12,7 @@ import { useToast } from "@/components/ui/toast";
 import { UploadDialog, UrlDialog } from "./add-dialogs";
 import { deleteDocument, fetchDocuments, retryDocument } from "./api";
 import { DocumentRow } from "./document-row";
+import { SearchForm, SearchResults, useKnowledgeSearch } from "./search-results";
 
 type Items = DocumentItem[] | undefined | "loading";
 
@@ -105,6 +106,7 @@ function DocumentList(props: {
 export function KnowledgeScreen() {
   const { items, reload } = useDocuments();
   const { busyId, pending, setPending, retry, remove } = useActions(reload);
+  const { state: search, run: runSearch } = useKnowledgeSearch();
   const [dialog, setDialog] = useState<"upload" | "url" | undefined>(undefined);
   const closeDialog = () => {
     setDialog(undefined);
@@ -135,15 +137,20 @@ export function KnowledgeScreen() {
           </Button>
         </div>
       </div>
-      <DocumentList
-        items={items}
-        busyId={busyId}
-        onRetry={(item) => void retry(item)}
-        onDelete={setPending}
-        onUpload={() => {
-          setDialog("upload");
-        }}
-      />
+      <SearchForm onSearch={(query) => void runSearch(query)} />
+      {search.kind === "idle" ? (
+        <DocumentList
+          items={items}
+          busyId={busyId}
+          onRetry={(item) => void retry(item)}
+          onDelete={setPending}
+          onUpload={() => {
+            setDialog("upload");
+          }}
+        />
+      ) : (
+        <SearchResults state={search} />
+      )}
       <UploadDialog open={dialog === "upload"} onClose={closeDialog} onChanged={changed} />
       <UrlDialog open={dialog === "url"} onClose={closeDialog} onChanged={changed} />
       <ConfirmDialog
