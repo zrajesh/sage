@@ -2,7 +2,8 @@
  * Knowledge endpoints (architecture 02: /knowledge/collections, /knowledge/documents).
  * Public: listCollectionsResponse, createCollectionResponse, listDocumentsResponse,
  * uploadDocumentResponse, ingestUrlResponse, documentResponse, deleteDocumentResponse,
- * retryDocumentResponse, searchResponse, documentTextResponse. Writes check the origin and are rate limited per owner.
+ * retryDocumentResponse, searchResponse, documentTextResponse, reindexDocumentResponse,
+ * reindexStaleResponse, originalResponse. Writes check the origin and are rate limited per owner.
  */
 import { z } from "zod";
 import {
@@ -24,6 +25,7 @@ import {
   removeDocument,
   searchKnowledge,
 } from "./library";
+import { originalOf, reindexDocument, reindexStale } from "./maintenance";
 import { loadDocumentText } from "./reading";
 import { findDocument } from "./repository";
 import { ingestUpload } from "./ingest";
@@ -176,4 +178,35 @@ export async function documentTextResponse(input: ByIdInput): Promise<Response> 
     throw errors.notFound();
   }
   return Response.json(text);
+}
+
+export async function reindexDocumentResponse(input: ByIdInput): Promise<Response> {
+  const { request, userId, id } = input;
+  await guardWrite({ request, userId, bucket: "reindex", limit: 30 });
+  return Response.json(await reindexDocument(knowledgeOwner(userId), documentId(id)));
+}
+
+/** POST /knowledge/reindex: rebuilds documents indexed with an older embedding model (KB-8). */
+export async function reindexStaleResponse(input: Input): Promise<Response> {
+  const { request, userId } = input;
+  await guardWrite({ request, userId, bucket: "reindex", limit: 30 });
+  return Response.json({ reindexed: await reindexStale(knowledgeOwner(userId)) });
+}
+
+/**
+ * GET /knowledge/documents/{id}/original: the stored original as a download. Only PDFs keep their
+ * type; everything else is sent as plain text so a stored web page can never run in the app.
+ */
+export async function originalResponse(input: ByIdInput): Promise<Response> {
+  const { userId, id } = input;
+  const { bytes, fileName, mediaType } = await originalOf(knowledgeOwner(userId), documentId(id));
+  const type = mediaType === "application/pdf" ? mediaType : "text/plain; charset=utf-8";
+  const body = new Blob([bytes.slice()], { type });
+  return new Response(body, {
+    headers: {
+      "content-type": type,
+      "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      "cache-control": "private, no-store",
+    },
+  });
 }

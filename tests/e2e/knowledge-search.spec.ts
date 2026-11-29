@@ -93,3 +93,19 @@ test("a document can be deleted from its page", async ({ page }) => {
   await expect(page).toHaveURL(/\/knowledge$/);
   await expect(page.getByRole("link", { name: title })).toHaveCount(0);
 });
+
+test("a document is re-indexed and its original downloaded from its page", async ({ page }) => {
+  const title = `Field log ${tag()}`;
+  await signIn(page);
+  await uploadNote(page, { title, body: "Rain on Monday." });
+  await page.goto("/knowledge");
+  await page.getByRole("link", { name: title }).click();
+  await page.getByRole("button", { name: "Re-index" }).click();
+  await expect(page.getByText("Search index rebuilt")).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Download original" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("note.md");
+  await expectAccessible(page);
+});

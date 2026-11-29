@@ -1,24 +1,24 @@
 "use client";
 /**
  * Document view (design 04, section 12): reading column with the extracted text, headings outline
- * on wide screens, metadata sheet and delete. A citation link (#passage-<id>) scrolls to and marks
+ * on wide screens, metadata sheet, re-index, download and delete. A citation link (#passage-<id>) scrolls to and marks
  * its passage (KB-6).
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { DocumentText, ReadingPassage } from "@/contracts/knowledge";
-import { Button } from "@/components/ui/button";
 import { ConfirmDialog, Sheet } from "@/components/ui/dialog";
 import { EmptyState, Skeleton } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
-import { deleteDocument, fetchDocumentText } from "./api";
+import { deleteDocument, fetchDocumentText, reindexDocument } from "./api";
 import { DocumentDetails } from "./document-details";
+import { DocumentHeader } from "./document-header";
 import { PassageText } from "./passage-text";
 
 type Loaded = DocumentText | "missing" | undefined | "loading";
 
-function useDocumentText(id: string): Loaded {
+function useDocumentText(id: string) {
   const [loaded, setLoaded] = useState<Loaded>("loading");
   useEffect(() => {
     let isCurrent = true;
@@ -29,7 +29,31 @@ function useDocumentText(id: string): Loaded {
       isCurrent = false;
     };
   }, [id]);
-  return loaded;
+  const reload = useCallback(async () => {
+    setLoaded(await fetchDocumentText(id));
+  }, [id]);
+  return { loaded, reload };
+}
+
+function useReindex(id: string, reload: () => Promise<void>) {
+  const toast = useToast();
+  const [isReindexing, setReindexing] = useState(false);
+  const reindex = async () => {
+    setReindexing(true);
+    const isReady = await reindexDocument(id);
+    setReindexing(false);
+    toast(
+      isReady
+        ? { tone: "success", title: "Search index rebuilt" }
+        : {
+            tone: "danger",
+            title: "Could not rebuild the search index",
+            description: "Try again.",
+          },
+    );
+    await reload();
+  };
+  return { isReindexing, reindex };
 }
 
 const PASSAGE_HASH = "#passage-";
@@ -125,33 +149,11 @@ function Reader({ text, cited }: { text: DocumentText; cited: string | undefined
   );
 }
 
-function Header(props: { text: DocumentText; onDetails: () => void; onDelete: () => void }) {
-  const { text, onDetails, onDelete } = props;
-  const { title } = text.document;
-  return (
-    <header className="flex flex-col gap-3">
-      <Link href="/knowledge" className="text-sm text-accent hover:underline">
-        ← Knowledge
-      </Link>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <h1 className="min-w-0 break-words text-2xl font-semibold">{title}</h1>
-        <div className="flex gap-2">
-          <Button size="sm" variant="secondary" onClick={onDetails}>
-            Details
-          </Button>
-          <Button size="sm" variant="destructive-ghost" onClick={onDelete}>
-            Delete
-          </Button>
-        </div>
-      </div>
-    </header>
-  );
-}
-
 export function DocumentView({ id }: { id: string }) {
   const router = useRouter();
   const toast = useToast();
-  const loaded = useDocumentText(id);
+  const { loaded, reload } = useDocumentText(id);
+  const { isReindexing, reindex } = useReindex(id, reload);
   const [panel, setPanel] = useState<"details" | "delete" | undefined>(undefined);
   const cited = useCitedPassage(typeof loaded === "object");
   if (loaded === "loading") return <Skeleton className="h-40 w-full" />;
@@ -176,8 +178,11 @@ export function DocumentView({ id }: { id: string }) {
   };
   return (
     <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-6">
-      <Header
-        text={loaded}
+      <DocumentHeader
+        id={id}
+        title={loaded.document.title}
+        isReindexing={isReindexing}
+        onReindex={() => void reindex()}
         onDetails={() => {
           setPanel("details");
         }}

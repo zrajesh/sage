@@ -108,3 +108,15 @@ export async function fetchDocumentText(id: string): Promise<DocumentText | "mis
   const { success, data } = documentTextSchema.safeParse(await response.json());
   return success ? data : undefined;
 }
+
+/** Rebuilds the document's search index; true when it is ready again. */
+export async function reindexDocument(id: string): Promise<boolean> {
+  const response = await apiFetch(`/api/v1/knowledge/documents/${id}/reindex`, {
+    method: "POST",
+  }).catch(() => undefined);
+  if (response?.ok !== true) {
+    return false;
+  }
+  const { success, data } = documentItemSchema.safeParse(await response.json());
+  return success && data.status === "ready";
+}

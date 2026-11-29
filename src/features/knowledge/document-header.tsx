@@ -1,0 +1,44 @@
+/**
+ * Document view header (design 04, section 12): back link, title and actions: Details, Re-index,
+ * Download original and Delete. The download is a plain link to the authorized original route.
+ */
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+
+type HeaderProps = {
+  id: string;
+  title: string;
+  isReindexing: boolean;
+  onDetails: () => void;
+  onReindex: () => void;
+  onDelete: () => void;
+};
+
+const LINK_BUTTON =
+  "inline-flex h-7 items-center rounded-md px-2.5 text-sm font-medium text-text hover:bg-surface-2 [@media(pointer:coarse)]:min-h-11";
+
+export function DocumentHeader(props: HeaderProps) {
+  const { id, title, isReindexing, onDetails, onReindex, onDelete } = props;
+  return (
+    <header className="flex flex-col gap-3">
+      <Link href="/knowledge" className="text-sm text-accent hover:underline">
+        ← Knowledge
+      </Link>
+      <h1 className="min-w-0 break-words text-2xl font-semibold">{title}</h1>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="secondary" onClick={onDetails}>
+          Details
+        </Button>
+        <Button size="sm" variant="ghost" loading={isReindexing} onClick={onReindex}>
+          Re-index
+        </Button>
+        <a href={`/api/v1/knowledge/documents/${id}/original`} download className={LINK_BUTTON}>
+          Download original
+        </a>
+        <Button size="sm" variant="destructive-ghost" onClick={onDelete}>
+          Delete
+        </Button>
+      </div>
+    </header>
+  );
+}

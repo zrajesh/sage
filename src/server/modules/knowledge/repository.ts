@@ -216,3 +216,33 @@ export async function insertCollection(
     on conflict (user_id, lower(name)) do nothing returning id`;
   return rows.length === 0 ? undefined : id;
 }
+
+/** Removes every search vector of the document, in all versions and models. */
+export async function deleteDocumentVectors(tx: Tx, documentId: string): Promise<void> {
+  await tx`delete from document_embeddings e using document_chunks c, document_versions v
+    where e.chunk_id = c.id and c.version_id = v.id and v.document_id = ${documentId}`;
+}
+
+/** Ready documents whose current passages lack vectors from this model, oldest first. */
+export async function staleDocumentIds(
+  tx: Tx,
+  input: { model: string; limit: number },
+): Promise<string[]> {
+  const { model, limit } = input;
+  const rows = await tx<{ id: string }[]>`
+    select d.id from documents d
+    join document_versions v on v.document_id = d.id and v.version = d.current_version
+    where d.status = 'ready' and exists (
+      select 1 from document_chunks c where c.version_id = v.id and not exists (
+        select 1 from document_embeddings e where e.chunk_id = c.id and e.model = ${model}))
+    order by d.created_at limit ${limit}`;
+  return rows.map(({ id }) => id);
+}
+
+export async function currentOriginal(tx: Tx, documentId: string) {
+  const [row] = await tx<{ storage_key: string; file_name: string; media_type: string }[]>`
+    select v.storage_key, v.file_name, v.media_type from document_versions v
+    join documents d on d.id = v.document_id and d.current_version = v.version
+    where d.id = ${documentId}`;
+  return row;
+}
