@@ -77,7 +77,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 
 - [x] 2.1 Memory types, trust tiers, sensitivity, validity, history, supersession
   - Evidence (live, real Postgres, 8 integration tests): migration 0007 adds the candidate status; owner words active at once, inferred, untrusted and sensitive-observed content only become candidates and are never listed or sent to the model; exact duplicates detected; a contradicting statement supersedes and keeps versioned history; a lower-trust source never replaces a higher one without review; accept (becomes owner-stated) or reject a candidate; expiry and not-yet-valid dates honoured. API routes and screens follow in 2.2 and 2.4
-- [ ] 2.2 Extraction pipeline and review inbox
+- [x] 2.2 Extraction pipeline and review inbox
+  - Evidence (mocks for the model, real Postgres; desktop and mobile, axe clean; 7 integration, 2 e2e): after a chat reply is saved, extraction runs in the background (light tier, no tools, source delimited); output is schema-checked and capped; secrets dropped; sensitive, inferred, contradicting and outside-sourced items become candidates only (outside text can never auto-save, "remember X" in a mail stays a candidate); owner statements with no conflict save at once; failure leaves the chat untouched. Review inbox: API list and decide, /memory/review with Accept, Edit, Reject, Skip (A/E/R/S keys), current-versus-proposed view, banner on Memory. Not checked with a real model
 - [ ] 2.3 Hybrid retrieval (filters, keyword, vector, fusion, trust and recency)
 - [ ] 2.4 Memory explorer and review screens (desktop and mobile)
 - [ ] 2.5 Onboarding flow and import

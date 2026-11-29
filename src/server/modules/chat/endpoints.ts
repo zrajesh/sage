@@ -7,6 +7,7 @@ import {
 } from "@/server/modules/conversations/service";
 import { validId } from "@/server/modules/conversations/endpoints";
 import { recordRunSummary } from "@/server/modules/usage/service";
+import { extractInBackground } from "@/server/modules/memory/pipeline";
 import { memoryContext } from "@/server/modules/memory/service";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
@@ -35,6 +36,7 @@ function portsFor(input: { userId: string; conversationId: string }): {
   const { userId, conversationId } = input;
   const db = getDb();
   let isStopped = false;
+  let ownerText = "";
   const ports: ReplyPorts = {
     model: getChatModel(),
     prepare: async (content, editMessageId) =>
@@ -50,12 +52,17 @@ function portsFor(input: { userId: string; conversationId: string }): {
         const history: ChatMessage[] = messages
           .slice(-HISTORY_LIMIT)
           .map(({ role, content: text }) => ({ role, content: text }));
+        ownerText = history.findLast(({ role }) => role === "user")?.content ?? "";
         return { id, history, memory: await memoryContext(tx) };
       }),
-    saveReply: async (content) =>
-      await withOwner(db, userId, (tx) =>
+    saveReply: async (content) => {
+      const id = await withOwner(db, userId, (tx) =>
         appendMessage(tx, { userId, conversationId, role: "assistant", content }),
-      ),
+      );
+      // Memory extraction runs after the reply is saved and never delays it.
+      extractInBackground({ userId, text: ownerText, origin: "owner" });
+      return id;
+    },
     recordRun: async (summary) => {
       // A failure to record must never break the reply the owner is reading.
       await withOwner(db, userId, (tx) =>

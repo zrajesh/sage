@@ -26,3 +26,22 @@ export const createMemoryBodySchema = z.object({
 });
 
 export type MemoryItem = z.infer<typeof memoryItemSchema>;
+
+export const candidateItemSchema = z.object({
+  id: z.uuid(),
+  content: z.string(),
+  memoryType: z.enum(MEMORY_TYPE_VALUES),
+  trust: z.enum(["owner_stated", "observed", "inferred", "untrusted"]),
+  sensitivity: z.enum(["public", "personal", "sensitive"]),
+  /** The memory this one would replace, shown side by side in review. */
+  current: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+});
+export const candidateListSchema = z.object({ items: z.array(candidateItemSchema) });
+
+export const decideCandidateBodySchema = z.object({
+  decision: z.enum(["accept", "reject"]),
+  content: z.string().trim().min(1).max(MAX_MEMORY_LENGTH).optional(),
+});
+
+export type CandidateItem = z.infer<typeof candidateItemSchema>;

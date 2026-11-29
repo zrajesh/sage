@@ -27,7 +27,7 @@ export type Proposal = {
   sensitivity?: "public" | "personal" | "sensitive";
   validFrom?: Date;
   validUntil?: Date;
-  supersedesId?: string;
+  supersedesId?: string | undefined;
 };
 
 export type ProposalOutcome =
@@ -103,7 +103,7 @@ export async function listCandidates(tx: Tx): Promise<repository.FullMemoryRow[]
 /** The owner accepts (optionally with edited words) or rejects a candidate. Accepting is stated trust. */
 export async function decideCandidate(
   tx: Tx,
-  input: { id: string; decision: "accept" | "reject"; content?: string },
+  input: { id: string; decision: "accept" | "reject"; content?: string | undefined },
 ): Promise<void> {
   const { id, decision, content } = input;
   const candidate = await repository.findFull(tx, id);
