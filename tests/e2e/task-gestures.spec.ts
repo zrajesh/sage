@@ -88,3 +88,31 @@ test("desktop rows keep their plain layout without a More button", async ({ page
   await expect(page.getByRole("button", { name: title })).toBeVisible();
   await expect(page.getByRole("button", { name: `More actions: ${title}` })).toBeHidden();
 });
+
+test("phones pull the task list down to refresh it", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "pull to refresh is a phone pattern (design 06)");
+  await signIn(page);
+  await page.goto("/tasks");
+  await expect(page.getByRole("heading", { name: "Tasks", level: 1 })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Inbox" })).toBeVisible();
+  let listLoads = 0;
+  page.on("request", (request) => {
+    if (request.method() === "GET" && request.url().includes("/api/v1/tasks?")) listLoads += 1;
+  });
+  const client = await page.context().newCDPSession(page);
+  const x = 180;
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y: 200 }],
+  });
+  for (let step = 1; step <= 6; step += 1) {
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x, y: 200 + step * 30 }],
+    });
+  }
+  await expect(page.getByText("Release to refresh")).toBeVisible();
+  await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(page.getByText("Release to refresh")).toBeHidden();
+  await expect.poll(() => listLoads).toBeGreaterThan(0);
+});

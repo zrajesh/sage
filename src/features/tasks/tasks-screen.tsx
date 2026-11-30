@@ -2,7 +2,7 @@
 /**
  * Tasks (design 04, section 6): view tabs, filters by project and priority, grouping by due date
  * or project, the grouped list with inline add, bulk selection with the bulk bar, the New task
- * dialog (`C`), and the task sheet.
+ * dialog (`C`), the task sheet, and pull to refresh on touch screens.
  */
 import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/surface";
 import type { CreateTaskBody, TaskItem, TaskView } from "@/contracts/tasks";
 import { LoadView } from "@/features/shell/load-view";
 import { loadedValue } from "@/features/shell/use-load";
+import { PullIndicator, usePullToRefresh } from "@/features/shell/use-pull-to-refresh";
 import { BoardPanel } from "./board-panel";
 import { BulkBar } from "./bulk-bar";
 import { groupTasks, type GroupBy } from "./group";
@@ -177,6 +178,7 @@ export function TasksScreen() {
   const reloadList = useCallback(() => void actions.reload(), [actions]);
   const { openTaskId, setOpenTaskId, changeCount, closeSheet, onTaskChanged } =
     useOpenTask(reloadList);
+  const pulled = usePullToRefresh(onTaskChanged);
   const { isCreating, openNewTask, closeNewTask } = useNewTaskDialog();
   const createWithToast = useCreateWithToast(actions.create, setOpenTaskId);
   const filterDefaults: Partial<CreateTaskBody> = projectId === "" ? {} : { projectId };
@@ -186,6 +188,7 @@ export function TasksScreen() {
     isSelecting && layout === "list" ? { chosenIds, onToggle: toggle, setMany } : undefined;
   return (
     <div className="mx-auto flex w-full max-w-[960px] flex-col gap-5">
+      <PullIndicator height={pulled} />
       <TasksHeader view={view} onNewTask={openNewTask} />
       {layout === "list" ? (
         <Tabs label="Task views" options={VIEWS} value={taskView} onChange={setTaskView} />
