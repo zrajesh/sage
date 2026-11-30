@@ -28,23 +28,30 @@ async function post(page: Page, url: string, data: object): Promise<string> {
  * A project of its own, so other tests' inbox tasks never join the selection. Titles carry the
  * project's tag, so rows from a parallel run of the same test never match.
  */
-async function projectWithTasks(page: Page, titles: string[]) {
+async function projectWithTasks(page: Page, titles: string[], isMobile: boolean) {
   const tag = unique();
   const name = `Bulk ${tag}`;
   const projectId = await post(page, "/api/v1/projects", { name });
   for (const title of titles)
     await post(page, "/api/v1/tasks", { title: `${title} ${tag}`, projectId });
   await page.goto("/tasks");
-  await page.getByLabel("Filter by project").selectOption({ label: name });
+  if (isMobile) {
+    await page.getByRole("button", { name: "Filters" }).click();
+    const sheet = page.getByRole("dialog", { name: "Filter tasks" });
+    await sheet.getByLabel("Project").selectOption({ label: name });
+    await sheet.getByRole("button", { name: "Show tasks" }).click();
+  } else {
+    await page.getByLabel("Filter by project").selectOption({ label: name });
+  }
   return (title: string) => `${title} ${tag}`;
 }
 
 const row = (page: Page, title: string) => page.getByRole("listitem").filter({ hasText: title });
 
-test("selected tasks change status together, with Undo", async ({ page }) => {
+test("selected tasks change status together, with Undo", async ({ page, isMobile }) => {
   const titles = ["Sand the deck", "Oil the deck", "Sweep the deck"];
   await signIn(page);
-  const t = await projectWithTasks(page, titles);
+  const t = await projectWithTasks(page, titles, isMobile);
   await expect(row(page, t("Sweep the deck"))).toBeVisible();
   await page.getByRole("button", { name: "Select", exact: true }).click();
   const bar = page.getByRole("region", { name: "Bulk actions" });
@@ -69,10 +76,11 @@ test("selected tasks change status together, with Undo", async ({ page }) => {
 
 test("selected tasks get a due date, move to no project, and delete after confirming", async ({
   page,
+  isMobile,
 }) => {
   const titles = ["Call the plumber", "Order tiles"];
   await signIn(page);
-  const t = await projectWithTasks(page, titles);
+  const t = await projectWithTasks(page, titles, isMobile);
   await expect(row(page, t("Order tiles"))).toBeVisible();
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await page.getByLabel("Select all").check();
@@ -109,7 +117,7 @@ test("Cancel leaves selection, and the bar stays clear of the phone bottom bar",
   isMobile,
 }) => {
   await signIn(page);
-  const t = await projectWithTasks(page, ["Rake leaves"]);
+  const t = await projectWithTasks(page, ["Rake leaves"], isMobile);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   const bar = page.getByRole("region", { name: "Bulk actions" });
   await expect(bar).toBeVisible();

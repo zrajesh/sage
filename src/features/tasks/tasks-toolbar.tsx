@@ -1,12 +1,15 @@
 "use client";
 /**
  * Tasks toolbar (design 04, section 6): project and priority filters, grouping, Select (bulk bar)
- * and the List / Board toggle (board on wider screens only, design 06). Public: Toolbar,
- * type PriorityFilter, type Layout.
+ * and the List / Board toggle (board on wider screens only, design 06). Filters are inline on wider
+ * screens and in a sheet behind a "Filters" button on phones (design 06, section 5). Public: Toolbar,
+ * useTaskFilters, type PriorityFilter, type Layout.
  */
+import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/controls";
-import { Select } from "@/components/ui/field";
+import { Sheet } from "@/components/ui/dialog";
+import { Field, Select } from "@/components/ui/field";
 import type { ProjectItem } from "@/contracts/projects";
 import type { TaskItem } from "@/contracts/tasks";
 import type { GroupBy } from "./group";
@@ -28,24 +31,130 @@ const LAYOUTS: { value: Layout; label: string }[] = [
   { value: "board", label: "Board" },
 ];
 
-export function Toolbar(props: {
-  projects: readonly ProjectItem[];
-  filters: { projectId: string; priority: PriorityFilter; groupBy: GroupBy; layout: Layout };
+type ToolbarFilters = {
+  projectId: string;
+  priority: PriorityFilter;
+  groupBy: GroupBy;
+  layout: Layout;
+};
+type FilterHandlers = {
   onProject: (id: string) => void;
   onPriority: (priority: PriorityFilter) => void;
   onGroupBy: (groupBy: GroupBy) => void;
-  onLayout: (layout: Layout) => void;
-  /** Starts selecting rows for the bulk bar; list layout only. */
-  onSelect: () => void;
+};
+
+const projectOptionsOf = (projects: readonly ProjectItem[]) => [
+  { value: "", label: "All projects" },
+  ...projects.map(({ id, name }) => ({ value: id, label: name })),
+];
+
+/** How many filters narrow the list (grouping does not). */
+const activeFilterCount = ({ projectId, priority }: ToolbarFilters) =>
+  (projectId === "" ? 0 : 1) + (priority === "any" ? 0 : 1);
+
+function FilterFields(props: {
+  projects: readonly ProjectItem[];
+  filters: ToolbarFilters;
+  handlers: FilterHandlers;
 }) {
-  const { projects, filters, onProject, onPriority, onGroupBy, onLayout, onSelect } = props;
+  const { projects, filters, handlers } = props;
   const { projectId, priority, groupBy, layout } = filters;
-  const projectOptions = [
-    { value: "", label: "All projects" },
-    ...projects.map(({ id, name }) => ({ value: id, label: name })),
-  ];
+  const { onProject, onPriority, onGroupBy } = handlers;
+  const projectOptions = projectOptionsOf(projects);
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <>
+      <Field id="task-sheet-project-filter" label="Project">
+        <Select
+          id="task-sheet-project-filter"
+          value={projectId}
+          options={projectOptions}
+          onChange={onProject}
+        />
+      </Field>
+      <Field id="task-sheet-priority-filter" label="Priority">
+        <Select
+          id="task-sheet-priority-filter"
+          value={priority}
+          options={PRIORITY_FILTERS}
+          onChange={onPriority}
+        />
+      </Field>
+      {layout === "list" ? (
+        <Field id="task-sheet-grouping" label="Group by">
+          <Select
+            id="task-sheet-grouping"
+            value={groupBy}
+            options={GROUPINGS}
+            onChange={onGroupBy}
+          />
+        </Field>
+      ) : null}
+    </>
+  );
+}
+
+/** Phones (design 06): the filters sit in a sheet behind a "Filters" button with their count. */
+function FilterSheet(props: {
+  projects: readonly ProjectItem[];
+  filters: ToolbarFilters;
+  handlers: FilterHandlers;
+}) {
+  const { filters, handlers } = props;
+  const { onProject, onPriority } = handlers;
+  const [isOpen, setOpen] = useState(false);
+  const count = activeFilterCount(filters);
+  const close = () => {
+    setOpen(false);
+  };
+  return (
+    <div className="sm:hidden">
+      <Button
+        variant="secondary"
+        size="sm"
+        aria-haspopup="dialog"
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        {count === 0 ? "Filters" : `Filters (${count})`}
+      </Button>
+      <Sheet open={isOpen} onClose={close} title="Filter tasks">
+        <div className="flex flex-col gap-4">
+          <FilterFields {...props} />
+          <div className="flex justify-between gap-2">
+            <Button
+              variant="ghost"
+              disabled={count === 0}
+              onClick={() => {
+                onProject("");
+                onPriority("any");
+              }}
+            >
+              Clear filters
+            </Button>
+            <Button variant="primary" onClick={close}>
+              Show tasks
+            </Button>
+          </div>
+        </div>
+      </Sheet>
+    </div>
+  );
+}
+
+/** Wider screens: the filters inline in the toolbar. */
+function InlineFilters(props: {
+  projects: readonly ProjectItem[];
+  filters: ToolbarFilters;
+  handlers: FilterHandlers;
+}) {
+  const { projects, filters, handlers } = props;
+  const { projectId, priority, groupBy, layout } = filters;
+  const { onProject, onPriority, onGroupBy } = handlers;
+  const projectOptions = projectOptionsOf(projects);
+  return (
+    // `contents` lets the selects wrap with the rest of the toolbar as one row.
+    <div className="hidden sm:contents">
       <Select
         id="task-project-filter"
         aria-label="Filter by project"
@@ -70,6 +179,26 @@ export function Toolbar(props: {
           onChange={onGroupBy}
         />
       ) : null}
+    </div>
+  );
+}
+
+export function Toolbar(props: {
+  projects: readonly ProjectItem[];
+  filters: ToolbarFilters;
+  handlers: FilterHandlers & {
+    onLayout: (layout: Layout) => void;
+    /** Starts selecting rows for the bulk bar; list layout only. */
+    onSelect: () => void;
+  };
+}) {
+  const { projects, filters, handlers } = props;
+  const { onLayout, onSelect } = handlers;
+  const { layout } = filters;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <InlineFilters projects={projects} filters={filters} handlers={handlers} />
+      <FilterSheet projects={projects} filters={filters} handlers={handlers} />
       {layout === "list" ? (
         <Button variant="ghost" size="sm" onClick={onSelect}>
           Select
@@ -81,4 +210,26 @@ export function Toolbar(props: {
       </div>
     </div>
   );
+}
+
+/** Filters, grouping and layout of the Tasks screen. */
+export function useTaskFilters() {
+  const [projectId, setProjectId] = useState("");
+  const [priority, setPriority] = useState<PriorityFilter>("any");
+  const [groupBy, setGroupBy] = useState<GroupBy>("due");
+  const [layout, setLayout] = useState<Layout>("list");
+  const filters = {
+    ...(projectId === "" ? {} : { projectId }),
+    ...(priority === "any" ? {} : { priority }),
+  };
+  const clearFilters = useCallback(() => {
+    setProjectId("");
+    setPriority("any");
+  }, []);
+  return {
+    state: { projectId, priority, groupBy, layout },
+    set: { setProjectId, setPriority, setGroupBy, setLayout },
+    filters,
+    clearFilters,
+  };
 }

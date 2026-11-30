@@ -115,7 +115,7 @@ test("the task sheet edits fields, subtasks, comments and refuses a dependency l
   await expect(sheet.getByRole("alert")).toContainText("wait for each other");
 });
 
-test("a filter with no matches offers to clear it", async ({ page }) => {
+test("a filter with no matches offers to clear it", async ({ page, isMobile }) => {
   await signIn(page);
   const project = await page.request.post("/api/v1/projects", {
     headers: { origin: BASE, "idempotency-key": crypto.randomUUID() },
@@ -123,11 +123,43 @@ test("a filter with no matches offers to clear it", async ({ page }) => {
   });
   const id = await idOf(project);
   await page.goto("/tasks");
-  await page.getByLabel("Filter by project").selectOption(id);
-  await page.getByLabel("Filter by priority").selectOption("low");
+  if (isMobile) {
+    // Phones keep the filters in a sheet (design 06).
+    await expect(page.getByLabel("Filter by project")).toBeHidden();
+    await page.getByRole("button", { name: "Filters" }).click();
+    const sheet = page.getByRole("dialog", { name: "Filter tasks" });
+    await sheet.getByLabel("Project").selectOption(id);
+    await sheet.getByLabel("Priority").selectOption("low");
+    await noAxeViolations(page);
+    await sheet.getByRole("button", { name: "Show tasks" }).click();
+    await expect(page.getByRole("button", { name: "Filters (2)" })).toBeVisible();
+  } else {
+    await page.getByLabel("Filter by project").selectOption(id);
+    await page.getByLabel("Filter by priority").selectOption("low");
+  }
   await expect(page.getByText("No tasks match these filters")).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(page.getByLabel("Filter by priority")).toHaveValue("any");
+  if (isMobile) {
+    await expect(page.getByRole("button", { name: "Filters", exact: true })).toBeVisible();
+  } else {
+    await expect(page.getByLabel("Filter by priority")).toHaveValue("any");
+  }
+});
+
+test("phones create a task from the floating button, wider screens from the header", async ({
+  page,
+  isMobile,
+}) => {
+  await signIn(page);
+  await page.goto("/tasks");
+  const fab = page.getByRole("button", { name: "New task" });
+  await expect(fab).toHaveCount(1);
+  if (isMobile) {
+    const box = await fab.boundingBox();
+    expect(box?.width).toBe(56);
+  }
+  await fab.click();
+  await expect(page.getByRole("dialog", { name: "New task" })).toBeVisible();
 });
 
 test("a project lists its open tasks, counts them, and turns its recommendation into a task", async ({

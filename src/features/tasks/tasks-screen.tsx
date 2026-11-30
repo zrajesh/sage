@@ -8,9 +8,8 @@ import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Tabs } from "@/components/ui/controls";
 import { EmptyState } from "@/components/ui/surface";
-import { useToast } from "@/components/ui/toast";
 import type { CreateTaskBody, TaskItem, TaskView } from "@/contracts/tasks";
-import { LoadView, RefreshIndicator } from "@/features/shell/load-view";
+import { LoadView } from "@/features/shell/load-view";
 import { loadedValue } from "@/features/shell/use-load";
 import { BoardPanel } from "./board-panel";
 import { BulkBar } from "./bulk-bar";
@@ -18,9 +17,9 @@ import { groupTasks, type GroupBy } from "./group";
 import { NewTaskDialog } from "./new-task-dialog";
 import { TaskList, type ListSelection } from "./task-list";
 import { TaskSheet } from "./task-sheet";
-import { Toolbar, type Layout, type PriorityFilter } from "./tasks-toolbar";
+import { NewTaskFab, TasksHeader, useCreateWithToast, useNewTaskDialog } from "./tasks-header";
+import { Toolbar, useTaskFilters } from "./tasks-toolbar";
 import { useBulkSelection } from "./use-bulk-selection";
-import { useNewTaskKey } from "./use-new-task-key";
 import { useProjectOptions } from "./use-project-options";
 import { useTasks, type TaskActions } from "./use-tasks";
 
@@ -132,90 +131,16 @@ function SelectAll(props: {
   );
 }
 
-/** Creates a task and offers to open it in a "Task created" toast. */
-function useCreateWithToast(
-  create: TaskActions["create"],
-  onView: (id: string) => void,
-): TaskActions["create"] {
-  const toast = useToast();
-  return useCallback(
-    async (body) => {
-      const id = await create(body);
-      if (id === undefined) return undefined;
-      toast({
-        tone: "success",
-        title: "Task created",
-        action: {
-          label: "View",
-          run: () => {
-            onView(id);
-          },
-        },
-      });
-      return id;
-    },
-    [create, toast, onView],
-  );
-}
-
-/** The New task dialog's open state, opened by the button or the `C` key. */
-function useNewTaskDialog() {
-  const [isCreating, setCreating] = useState(false);
-  const openNewTask = useCallback(() => {
-    setCreating(true);
-  }, []);
-  const closeNewTask = useCallback(() => {
-    setCreating(false);
-  }, []);
-  useNewTaskKey(openNewTask);
-  return { isCreating, openNewTask, closeNewTask };
-}
-
-type LoadViewState = ReturnType<typeof useTasks>["view"];
-
-function TasksHeader(props: { view: LoadViewState; onNewTask: () => void }) {
-  const { view, onNewTask } = props;
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <div className="flex items-center gap-2">
-        <h1 className="text-2xl font-semibold">Tasks</h1>
-        <RefreshIndicator view={view} />
-      </div>
-      <Button variant="primary" size="sm" onClick={onNewTask} aria-keyshortcuts="c">
-        New task
-      </Button>
-    </div>
-  );
-}
-
-/** Filters, grouping and layout of the Tasks screen. */
-function useTaskFilters() {
-  const [projectId, setProjectId] = useState("");
-  const [priority, setPriority] = useState<PriorityFilter>("any");
-  const [groupBy, setGroupBy] = useState<GroupBy>("due");
-  const [layout, setLayout] = useState<Layout>("list");
-  const filters = {
-    ...(projectId === "" ? {} : { projectId }),
-    ...(priority === "any" ? {} : { priority }),
-  };
-  const clearFilters = useCallback(() => {
-    setProjectId("");
-    setPriority("any");
-  }, []);
-  return {
-    state: { projectId, priority, groupBy, layout },
-    set: { setProjectId, setPriority, setGroupBy, setLayout },
-    filters,
-    clearFilters,
-  };
-}
-
-function BulkArea(props: {
+/** The bulk bar while selecting; otherwise the floating New task button on phones. */
+function BottomAction(props: {
   bulk: ReturnType<typeof useBulkSelection>;
+  isSelecting: boolean;
   projects: ReturnType<typeof useProjectOptions>;
+  onNewTask: () => void;
 }) {
-  const { bulk, projects } = props;
+  const { bulk, isSelecting, projects, onNewTask } = props;
   const { selected, isBusy, apply, stop } = bulk;
+  if (!isSelecting) return <NewTaskFab onNewTask={onNewTask} />;
   return (
     <BulkBar
       count={selected.length}
@@ -227,26 +152,33 @@ function BulkArea(props: {
   );
 }
 
-export function TasksScreen() {
-  const [taskView, setTaskView] = useState<TaskView>("inbox");
+/** The open task sheet, and a count of changes made in it so the board reloads too. */
+function useOpenTask(reloadList: () => void) {
   const [openTaskId, setOpenTaskId] = useState<string | undefined>(undefined);
   const [changeCount, setChangeCount] = useState(0);
+  const closeSheet = useCallback(() => {
+    setOpenTaskId(undefined);
+  }, []);
+  const onTaskChanged = useCallback(() => {
+    reloadList();
+    setChangeCount((count) => count + 1);
+  }, [reloadList]);
+  return { openTaskId, setOpenTaskId, changeCount, closeSheet, onTaskChanged };
+}
+
+export function TasksScreen() {
+  const [taskView, setTaskView] = useState<TaskView>("inbox");
   const projects = useProjectOptions();
   const { state, set, filters, clearFilters } = useTaskFilters();
   const { projectId, priority, groupBy, layout } = state;
   const { setProjectId, setPriority, setGroupBy, setLayout } = set;
   const { view, actions } = useTasks({ view: taskView, ...filters });
+  const reloadList = useCallback(() => void actions.reload(), [actions]);
+  const { openTaskId, setOpenTaskId, changeCount, closeSheet, onTaskChanged } =
+    useOpenTask(reloadList);
   const { isCreating, openNewTask, closeNewTask } = useNewTaskDialog();
   const createWithToast = useCreateWithToast(actions.create, setOpenTaskId);
   const filterDefaults: Partial<CreateTaskBody> = projectId === "" ? {} : { projectId };
-  const closeSheet = useCallback(() => {
-    setOpenTaskId(undefined);
-  }, []);
-  const reloadList = useCallback(() => void actions.reload(), [actions]);
-  const onTaskChanged = useCallback(() => {
-    reloadList();
-    setChangeCount((count) => count + 1);
-  }, [reloadList]);
   const bulk = useBulkSelection({ items: loadedValue(view)?.items, onChanged: reloadList });
   const { isSelecting, chosenIds, toggle, setMany, start, stop } = bulk;
   const selection =
@@ -260,14 +192,16 @@ export function TasksScreen() {
       <Toolbar
         projects={projects}
         filters={state}
-        onProject={setProjectId}
-        onPriority={setPriority}
-        onGroupBy={setGroupBy}
-        onLayout={(next) => {
-          stop();
-          setLayout(next);
+        handlers={{
+          onProject: setProjectId,
+          onPriority: setPriority,
+          onGroupBy: setGroupBy,
+          onLayout: (next) => {
+            stop();
+            setLayout(next);
+          },
+          onSelect: start,
         }}
-        onSelect={start}
       />
       {layout === "board" ? (
         <BoardPanel filters={filters} changeCount={changeCount} onOpen={setOpenTaskId} />
@@ -287,7 +221,12 @@ export function TasksScreen() {
           )}
         </LoadView>
       )}
-      {selection === undefined ? null : <BulkArea bulk={bulk} projects={projects} />}
+      <BottomAction
+        bulk={bulk}
+        isSelecting={selection !== undefined}
+        projects={projects}
+        onNewTask={openNewTask}
+      />
       <NewTaskDialog
         open={isCreating}
         projects={projects}
