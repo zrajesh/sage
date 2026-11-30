@@ -117,6 +117,35 @@ test("the task sheet edits fields, subtasks, comments and refuses a dependency l
   await expect(sheet.getByRole("alert")).toContainText("wait for each other");
 });
 
+test("the dependency search shows only current results and says when it fails", async ({
+  page,
+}) => {
+  const suffix = unique();
+  await signIn(page);
+  await createTask(page, { title: `Mix mortar ${suffix}` });
+  await createTask(page, { title: `Lay bricks ${suffix}` });
+  await page.route("**/api/v1/tasks?*search=Broken*", async (route) => {
+    await route.fulfill({ status: 500, json: { error: { code: "internal", message: "x" } } });
+  });
+  await page.goto("/tasks");
+  await page.getByRole("button", { name: `Lay bricks ${suffix}`, exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Task" });
+  const search = sheet.getByLabel("Find a task this one waits for");
+  await search.fill(`Mix mortar ${suffix}`);
+  const match = sheet.getByRole("button", { name: `Wait for: Mix mortar ${suffix}` });
+  await expect(match).toBeVisible();
+  await search.fill(`Broken ${suffix}`);
+  // The old match goes at once, before the new search answers.
+  await expect(match).toHaveCount(0);
+  await expect(sheet.getByRole("alert")).toHaveText(
+    "Could not search your tasks. Change the text to try again.",
+  );
+  await search.fill(`Nothing like it ${suffix}`);
+  await expect(sheet.getByText("No open task matches.")).toBeVisible();
+  await expect(sheet.getByRole("alert")).toHaveCount(0);
+  await noAxeViolations(page);
+});
+
 test("a filter with no matches offers to clear it", async ({ page, isMobile }) => {
   await signIn(page);
   const project = await page.request.post("/api/v1/projects", {
@@ -259,6 +288,23 @@ test("New task on the board starts planned and shows on the board at once", asyn
   await expect(dialog).toBeHidden();
   const planned = page.getByRole("list", { name: "Planned tasks" });
   await expect(planned.getByRole("button", { name: title })).toBeVisible();
+});
+
+test("the board gives way to the list below tablet width and returns when wide again", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Phones never show the board");
+  await signIn(page);
+  await page.goto("/tasks");
+  await page.getByRole("radio", { name: "Board" }).click();
+  await expect(page.getByRole("list", { name: "Planned tasks" })).toBeVisible();
+  await page.setViewportSize({ width: 600, height: 800 });
+  await expect(page.getByRole("list", { name: "Planned tasks" })).toHaveCount(0);
+  await expect(page.getByRole("tablist", { name: "Task views" })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByRole("list", { name: "Planned tasks" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Board" })).toBeChecked();
 });
 
 test("a task row's complete box has a 44 px target on touch", async ({ page, isMobile }) => {

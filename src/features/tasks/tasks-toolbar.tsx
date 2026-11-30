@@ -1,7 +1,8 @@
 "use client";
 /**
  * Tasks toolbar (design 04, section 6): project and priority filters, grouping, Select (bulk bar)
- * and the List / Board toggle (board on wider screens only, design 06). Filters are inline on wider
+ * and the List / Board toggle (board on wider screens only, design 06: below `md` the list shows
+ * whatever was chosen, and the board comes back when the screen is wide again). Filters are inline on wider
  * screens and in a sheet behind a "Filters" button on phones (design 06, section 5). Public: Toolbar,
  * useTaskFilters, type PriorityFilter, type Layout.
  */
@@ -10,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/controls";
 import { Sheet } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
+import { useMediaQuery, WIDE_QUERY } from "@/features/shell/use-media-query";
 import type { ProjectItem } from "@/contracts/projects";
 import type { TaskItem } from "@/contracts/tasks";
 import type { GroupBy } from "./group";
@@ -217,7 +219,8 @@ export function useTaskFilters() {
   const [projectId, setProjectId] = useState("");
   const [priority, setPriority] = useState<PriorityFilter>("any");
   const [groupBy, setGroupBy] = useState<GroupBy>("due");
-  const [layout, setLayout] = useState<Layout>("list");
+  const [chosenLayout, setLayout] = useState<Layout>("list");
+  const layout: Layout = useMediaQuery(WIDE_QUERY) ? chosenLayout : "list";
   const filters = {
     ...(projectId === "" ? {} : { projectId }),
     ...(priority === "any" ? {} : { priority }),

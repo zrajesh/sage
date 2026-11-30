@@ -87,17 +87,23 @@ export function SubtaskList(props: { subtasks: readonly TaskItem[]; actions: Tas
   );
 }
 
-/** Open tasks whose titles contain `search`, without the ones that cannot be chosen. */
-function useTaskSearch(search: string, excluded: ReadonlySet<string>) {
-  const [found, setFound] = useState<TaskItem[]>([]);
+type SearchAnswer = { query: string; items: TaskItem[] | undefined };
+/** `items` holds matches only when `kind` is "found". */
+type SearchState = { kind: "idle" | "searching" | "failed" | "found"; items: TaskItem[] };
+
+/**
+ * Open tasks whose titles contain `search`, without the ones that cannot be chosen. Results show
+ * only for the text in the box now: while a newer search is on its way the old ones are gone.
+ */
+function useTaskSearch(search: string, excluded: ReadonlySet<string>): SearchState {
+  const [answer, setAnswer] = useState<SearchAnswer | undefined>(undefined);
   const trimmed = search.trim();
   useEffect(() => {
     if (trimmed === "") return;
     let isCurrent = true;
     const timer = setTimeout(() => {
       void fetchTasks({ view: "open", search: trimmed }).then((result) => {
-        const value = resultValue(result);
-        if (isCurrent && value !== undefined) setFound(value.items);
+        if (isCurrent) setAnswer({ query: trimmed, items: resultValue(result)?.items });
       });
     }, SEARCH_DELAY_MS);
     return () => {
@@ -105,7 +111,33 @@ function useTaskSearch(search: string, excluded: ReadonlySet<string>) {
       clearTimeout(timer);
     };
   }, [trimmed]);
-  return trimmed === "" ? [] : found.filter(({ id }) => !excluded.has(id)).slice(0, 6);
+  if (trimmed === "") return { kind: "idle", items: [] };
+  if (answer?.query !== trimmed) return { kind: "searching", items: [] };
+  const { items } = answer;
+  if (items === undefined) return { kind: "failed", items: [] };
+  return { kind: "found", items: items.filter(({ id }) => !excluded.has(id)).slice(0, 6) };
+}
+
+function SearchNote({ state }: { state: SearchState }) {
+  const { kind, items } = state;
+  if (kind === "failed") {
+    return (
+      <p role="alert" className="text-sm text-danger-soft-fg">
+        Could not search your tasks. Change the text to try again.
+      </p>
+    );
+  }
+  const text =
+    kind === "searching"
+      ? "Searching…"
+      : kind === "found" && items.length === 0
+        ? "No open task matches."
+        : "";
+  return (
+    <p aria-live="polite" className="text-sm text-muted">
+      {text}
+    </p>
+  );
 }
 
 function DependencyPicker(props: { detail: TaskDetail; actions: TaskSheetActions }) {
@@ -118,7 +150,8 @@ function DependencyPicker(props: { detail: TaskDetail; actions: TaskSheetActions
     ...dependsOn.map(({ id }) => id),
     ...subtasks.map(({ id }) => id),
   ]);
-  const found = useTaskSearch(search, excluded);
+  const state = useTaskSearch(search, excluded);
+  const { items: found } = state;
   return (
     <div className="flex flex-col gap-1">
       <TextInput
@@ -139,6 +172,7 @@ function DependencyPicker(props: { detail: TaskDetail; actions: TaskSheetActions
           {error}
         </p>
       )}
+      <SearchNote state={state} />
       {found.length === 0 ? null : (
         <ul aria-label="Matching tasks" className="flex flex-col">
           {found.map(({ id, title }) => (
