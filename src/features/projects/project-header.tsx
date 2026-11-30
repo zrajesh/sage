@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/field";
 import { PROJECT_STATUS_VALUES, type ProjectItem } from "@/contracts/projects";
+import { EditProjectDialog } from "./edit-project-dialog";
 import { formatDay } from "./format";
 import { HealthPill } from "./health-pill";
 import { statusLabel } from "./project-card";
@@ -33,12 +34,22 @@ export function ProjectHeader(props: {
   const { edit, destroy, isBusy } = actions;
   const { name, status, priority, startDate, targetDate, health } = project;
   const [isConfirming, setConfirming] = useState(false);
+  const [isEditing, setEditing] = useState(false);
   return (
     <header className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h1 className="min-w-0 text-2xl font-semibold break-words">{name}</h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {extra}
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setEditing(true);
+            }}
+          >
+            Edit details
+          </Button>
           <Button
             size="sm"
             variant="destructive-ghost"
@@ -67,6 +78,14 @@ export function ProjectHeader(props: {
         <HealthPill health={health} />
         <span>{datesOf(startDate, targetDate)}</span>
       </div>
+      <EditProjectDialog
+        project={project}
+        actions={actions}
+        open={isEditing}
+        onClose={() => {
+          setEditing(false);
+        }}
+      />
       <ConfirmDialog
         open={isConfirming}
         title="Delete this project?"

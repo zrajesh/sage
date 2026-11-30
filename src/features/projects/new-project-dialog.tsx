@@ -18,11 +18,17 @@ export const PRIORITY_OPTIONS: readonly { value: Priority; label: string }[] =
     label: `${value.charAt(0).toUpperCase()}${value.slice(1)} priority`,
   }));
 
-type Draft = { name: string; objective: string; priority: Priority; start: string; target: string };
-type Problems = { name?: string; dates?: string };
+export type Draft = {
+  name: string;
+  objective: string;
+  priority: Priority;
+  start: string;
+  target: string;
+};
+export type Problems = { name?: string; dates?: string };
 const EMPTY: Draft = { name: "", objective: "", priority: "medium", start: "", target: "" };
 
-function problemsOf(draft: Draft): Problems {
+export function problemsOf(draft: Draft): Problems {
   const { name, start, target } = draft;
   return {
     ...(name.trim() === "" ? { name: "Give the project a name." } : {}),
@@ -35,7 +41,11 @@ function problemsOf(draft: Draft): Problems {
 /** Field's `error` is optional, so it is passed only when there is one. */
 const errorOf = (message: string | undefined) => (message === undefined ? {} : { error: message });
 
-function ProjectFields(props: { draft: Draft; problems: Problems; onChange: (d: Draft) => void }) {
+export function ProjectFields(props: {
+  draft: Draft;
+  problems: Problems;
+  onChange: (d: Draft) => void;
+}) {
   const { draft, problems, onChange } = props;
   const { name, objective, priority, start, target } = draft;
   const { name: nameProblem, dates: datesProblem } = problems;

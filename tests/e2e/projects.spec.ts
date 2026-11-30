@@ -166,3 +166,22 @@ test("the status report states stored records and its source chips open them", a
     "true",
   );
 });
+
+test("details can be edited and the header shows the change", async ({ page }) => {
+  const name = `Draft name ${unique()}`;
+  await signIn(page);
+  await page.goto("/projects");
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill(name);
+  await page.getByRole("dialog").getByRole("button", { name: "Create project" }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Edit details" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit details" });
+  await expect(dialog.getByLabel("Name")).toHaveValue(name);
+  await dialog.getByLabel("Name").fill(`${name} renamed`);
+  await dialog.getByLabel("Objective").fill("A clearer goal");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("heading", { name: `${name} renamed`, level: 1 })).toBeVisible();
+  await expect(page.getByText("A clearer goal")).toBeVisible();
+});
