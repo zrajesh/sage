@@ -810,3 +810,23 @@ things outside Sage; acting for real is what activation is for.
 
 **Revisit** when the agent action arrives: its test run may run the agent read-only and show the
 result.
+
+## ADR-045: Automation editor scope for the first action (Accepted 2026-11-30)
+
+**Context.** Design 04 section 15 describes a builder with When, If and Then, a Runs tab with Retry
+on failures, and a row menu with Run now. Only schedule triggers and the "Create task" action exist
+(ADR-044); conditions and manual runs have no contract yet.
+
+**Decision.** The editor shows the sections that have something to set: Name, 1 When (Every day,
+Weekdays or Chosen days, time, readable preview from the shared `describeSchedule`, next three runs
+from the server while the form matches the saved schedule) and 2 Then (action and task title). The
+If section, permissions list and notification rule are added with the event and condition triggers
+and the actions that need them. A new automation is saved as a draft on the first Save, Test run or
+Activate; Test run and Activate save pending changes first, so they act on what is on screen. The
+row menu has Edit, Duplicate (a draft copy) and Delete; Run now and the Runs tab Retry need a
+`manual` run reason and arrive with them. The summary is a side card from 1024 px and a collapsible
+bar pinned above the actions below that (design 06).
+
+**Why.** Controls without behaviour behind them would mislead the owner; each one joins when it works.
+
+**Revisit** when the agent, briefing or notify actions or event triggers arrive (tasks 4.4, 6.x).

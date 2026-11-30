@@ -173,6 +173,12 @@ export function AutomationsScreen() {
       <div className="flex items-center gap-2">
         <h1 className="text-2xl font-semibold">Automations</h1>
         <RefreshIndicator view={view} />
+        <Link
+          href="/automations/new"
+          className="ml-auto inline-flex h-7 items-center rounded-md bg-accent px-2.5 text-sm font-medium text-accent-fg hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-[44px]"
+        >
+          New automation
+        </Link>
       </div>
       <LoadView view={view} what="automations" onRetry={() => void reload()}>
         {(items) => (

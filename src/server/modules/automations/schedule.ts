@@ -4,23 +4,15 @@
  * including across daylight-saving changes, and describe a schedule in words for the editor.
  * Rules: a wall time skipped by a spring-forward change runs the same amount later (02:30 becomes
  * 03:30); a wall time that happens twice in a fall-back change runs once, at the first. Pure: no
- * clock, no database. Public: occurrencesBetween, nextOccurrences, describeSchedule, isTimeZone.
+ * clock, no database. Public: occurrencesBetween, nextOccurrences, isTimeZone. The readable text is
+ * `describeSchedule` in the contracts, shared with the editor.
  */
-import type { Schedule } from "@/contracts/automations";
+import { scheduleDays, type Schedule } from "@/contracts/automations";
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 /** A window longer than this is refused: the reconciler plans a day ahead, the editor a few runs. */
 const MAX_WINDOW_DAYS = 400;
-const WEEKDAY_NAMES = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-] as const;
 
 type LocalDate = { year: number; month: number; day: number };
 
@@ -92,18 +84,6 @@ function minutesOf(time: string): number {
   return hours * 60 + minutes;
 }
 
-const ALL_DAYS: readonly number[] = [0, 1, 2, 3, 4, 5, 6];
-const WORKING_DAYS: readonly number[] = [1, 2, 3, 4, 5];
-
-/** The weekdays (0 is Sunday) a schedule runs on. */
-function daysOf(schedule: Schedule): readonly number[] {
-  if ("days" in schedule) {
-    return schedule.days;
-  }
-  const { frequency } = schedule;
-  return frequency === "weekdays" ? WORKING_DAYS : ALL_DAYS;
-}
-
 function localDateOf(instant: number, timeZone: string): LocalDate {
   const wall = new Date(wallClockMs(instant, timeZone));
   return { year: wall.getUTCFullYear(), month: wall.getUTCMonth() + 1, day: wall.getUTCDate() };
@@ -128,7 +108,7 @@ export function occurrencesBetween(
   }
   const { year, month, day } = localDateOf(start, timeZone);
   const timeMs = minutesOf(schedule.time) * MINUTE_MS;
-  const days = daysOf(schedule);
+  const days = scheduleDays(schedule);
   const runs: Date[] = [];
   // Start a day early: the first local day can begin before `from` in UTC.
   for (let date = Date.UTC(year, month - 1, day) - DAY_MS; date < end + DAY_MS; date += DAY_MS) {
@@ -158,26 +138,4 @@ export function nextOccurrences(
       return runs.slice(0, count);
     }
   }
-}
-
-function listOf(words: readonly string[]): string {
-  if (words.length <= 1) {
-    return words.join("");
-  }
-  return `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
-}
-
-/** "Every weekday at 08:00, your time zone" (design 04 section 15). */
-export function describeSchedule(schedule: Schedule): string {
-  const { time, frequency } = schedule;
-  const suffix = `at ${time}, your time zone`;
-  if (frequency === "weekdays") {
-    return `Every weekday ${suffix}`;
-  }
-  // Monday first, as the editor lists them.
-  const days = [...new Set(daysOf(schedule))].toSorted((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
-  if (days.length === ALL_DAYS.length) {
-    return `Every day ${suffix}`;
-  }
-  return `Every ${listOf(days.map((day) => WEEKDAY_NAMES[day] ?? ""))} ${suffix}`;
 }

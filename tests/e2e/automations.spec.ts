@@ -103,3 +103,78 @@ test("the row menu works from the keyboard and returns focus", async ({ page }) 
   await page.getByRole("heading", { name: "Automations", level: 1 }).click();
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
+
+test("a new automation is checked, saved as a draft, tested and activated", async ({ page }) => {
+  const name = `Weekly plan ${unique()}`;
+  await signIn(page);
+  await page.goto("/automations");
+  await page.getByRole("link", { name: "New automation" }).click();
+  await expect(page.getByRole("heading", { name: "New automation", level: 1 })).toBeVisible();
+
+  const actions = page.getByRole("button", { name: "Save draft" }).filter({ visible: true });
+  await page.getByRole("radio", { name: "Chosen days" }).click();
+  await page.getByRole("checkbox", { name: "Monday" }).uncheck();
+  await actions.click();
+  await expect(page.getByText("Give the automation a name.")).toBeVisible();
+  await expect(page.getByText("Choose at least one day.")).toBeVisible();
+  await expect(page.getByText("Say what the task should be called.")).toBeVisible();
+
+  await page.getByLabel("Name").fill(name);
+  await page.getByRole("checkbox", { name: "Friday" }).check();
+  await page.getByRole("checkbox", { name: "Tuesday" }).check();
+  await page.getByLabel("Time").fill("17:30");
+  await expect(page.getByText("Every Tuesday and Friday at 17:30, your time zone")).toBeVisible();
+  await page.getByLabel("Task title").fill("Plan next week");
+  await noAxeViolations(page);
+  await actions.click();
+
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("Draft", { exact: true })).toBeVisible();
+  await expect(page.getByText("Next runs")).toBeVisible();
+  await noAxeViolations(page);
+
+  await page.getByRole("button", { name: "Test run" }).filter({ visible: true }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Test run: Creates the task “Plan next week”." }),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "Runs" }).click();
+  const runs = page.getByRole("list", { name: "Runs" });
+  await expect(runs.getByText("Test run")).toBeVisible();
+  await expect(runs.getByText("Completed")).toBeVisible();
+  await noAxeViolations(page);
+
+  await page.getByRole("tab", { name: "Setup" }).click();
+  await page.getByRole("button", { name: "Activate" }).filter({ visible: true }).click();
+  await expect(page.getByText("On", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Save changes" }).filter({ visible: true }),
+  ).toBeVisible();
+
+  await page.goto("/automations");
+  await expect(entryFor(page, name).getByRole("switch")).toHaveAttribute("aria-checked", "true");
+});
+
+test("editing an active automation keeps it on and shows the new schedule", async ({ page }) => {
+  const name = `Edit plan ${unique()}`;
+  await signIn(page);
+  await createDraft(page, name);
+  await page.goto("/automations");
+  await entryFor(page, name).getByRole("switch").click();
+  await entryFor(page, name).getByRole("link", { name, exact: true }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await page.getByRole("radio", { name: "Every day" }).click();
+  await expect(page.getByText("Run times appear when you save.")).toBeVisible();
+  await page.getByRole("button", { name: "Save changes" }).filter({ visible: true }).click();
+  await expect(page.getByText("Next runs")).toBeVisible();
+  await page.goto("/automations");
+  const entry = entryFor(page, name);
+  await expect(entry.getByText("Every day at 08:00, your time zone")).toBeVisible();
+  await expect(entry.getByRole("switch")).toHaveAttribute("aria-checked", "true");
+});
+
+test("an unknown automation shows a load error", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/automations/00000000-0000-4000-8000-000000000000");
+  await expect(page.getByText("Could not load the automation.")).toBeVisible();
+});

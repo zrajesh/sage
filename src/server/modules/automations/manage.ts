@@ -9,6 +9,7 @@
  */
 import { z } from "zod";
 import {
+  describeSchedule,
   automationActionSchema,
   automationTriggerSchema,
   describeAction,
@@ -26,7 +27,7 @@ import { ownerTimeZone } from "@/server/modules/access/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import * as repository from "./repository";
-import { describeSchedule, isTimeZone, nextOccurrences, occurrencesBetween } from "./schedule";
+import { isTimeZone, nextOccurrences, occurrencesBetween } from "./schedule";
 import { planOwner } from "./service";
 
 const LIST_LIMIT = 200;

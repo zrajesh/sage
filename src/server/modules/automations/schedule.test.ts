@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { scheduleSchema, type Schedule } from "@/contracts/automations";
-import { describeSchedule, isTimeZone, nextOccurrences, occurrencesBetween } from "./schedule";
+import { describeSchedule, scheduleSchema, type Schedule } from "@/contracts/automations";
+import { isTimeZone, nextOccurrences, occurrencesBetween } from "./schedule";
 
 const at = (iso: string) => new Date(iso);
 const iso = (dates: Date[]) => dates.map((date) => date.toISOString());

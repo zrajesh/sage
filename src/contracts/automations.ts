@@ -24,6 +24,52 @@ export const scheduleSchema = z.discriminatedUnion("frequency", [
 
 export type Schedule = z.infer<typeof scheduleSchema>;
 
+export const WEEKDAY_NAMES = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+] as const;
+
+const ALL_DAYS: readonly number[] = [0, 1, 2, 3, 4, 5, 6];
+const WORKING_DAYS: readonly number[] = [1, 2, 3, 4, 5];
+
+/** The weekdays (0 is Sunday) a schedule runs on. */
+export function scheduleDays(schedule: Schedule): readonly number[] {
+  if ("days" in schedule) {
+    return schedule.days;
+  }
+  const { frequency } = schedule;
+  return frequency === "weekdays" ? WORKING_DAYS : ALL_DAYS;
+}
+
+function listOf(words: readonly string[]): string {
+  if (words.length <= 1) {
+    return words.join("");
+  }
+  return `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
+}
+
+/** "Every weekday at 08:00, your time zone" (design 04 section 15). */
+export function describeSchedule(schedule: Schedule): string {
+  const { time, frequency } = schedule;
+  const suffix = `at ${time}, your time zone`;
+  if (frequency === "weekdays") {
+    return `Every weekday ${suffix}`;
+  }
+  // Monday first, as the editor lists them.
+  const days = [...new Set(scheduleDays(schedule))].toSorted(
+    (a, b) => ((a + 6) % 7) - ((b + 6) % 7),
+  );
+  if (days.length === ALL_DAYS.length) {
+    return `Every day ${suffix}`;
+  }
+  return `Every ${listOf(days.map((day) => WEEKDAY_NAMES[day] ?? ""))} ${suffix}`;
+}
+
 /** When an automation runs. Event and condition triggers join this union (AUT-1). */
 export const automationTriggerSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("schedule"), schedule: scheduleSchema }),
