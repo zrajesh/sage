@@ -22,6 +22,7 @@ import { withOwner } from "@/server/platform/db/with-owner";
 import { createSimulatedEmbeddings } from "@/server/platform/embeddings/simulated-embeddings";
 import { createSimulatedFileStore } from "@/server/platform/files/simulated-file-store";
 import { createSimulatedWeb } from "@/server/platform/net/simulated-web";
+import { nudgeDispatcher } from "@/workflows/dispatcher";
 import { indexDocumentVersion } from "@/workflows/document-indexing";
 import { TEST_DATABASE_URL } from "../helpers/test-db";
 
@@ -184,5 +185,30 @@ describe("running queued work in the request", () => {
     await expect(
       indexDocumentVersion({ userId: ownerId, input: { documentId: gone, versionId: gone } }),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("a signed-in visit runs due work", () => {
+  it("nudges the dispatcher at most once a minute and finishes left-behind indexing", async () => {
+    const { document } = await upload("Indexing that a signed-in visit finishes. ".repeat(20));
+    const { id } = document;
+    await as(async (tx) => {
+      await tx`delete from document_embeddings e using document_chunks c, document_versions v
+               where e.chunk_id = c.id and c.version_id = v.id and v.document_id = ${id}`;
+      await tx`update documents set status = 'processing' where id = ${id}`;
+      await tx`update workflow_records set status = 'queued', attempts = 0,
+                 next_attempt_at = now() - interval '1 second'
+               where input->>'documentId' = ${id}`;
+    });
+    const now = Date.now();
+    expect(nudgeDispatcher(now)).toBe(true);
+    expect(nudgeDispatcher(now + 30_000)).toBe(false);
+    await vi.waitFor(
+      async () => {
+        expect(await documentStatus(id)).toBe("ready");
+      },
+      { timeout: 5000, interval: 100 },
+    );
+    expect(nudgeDispatcher(now + 61_000)).toBe(true);
   });
 });

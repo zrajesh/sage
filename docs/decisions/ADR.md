@@ -730,6 +730,10 @@ An embedding failure still shows on the document as "failed" with Retry (KB-3), 
 succeeded: the owner's Retry, not a silent back-off, decides the next attempt. Owner-started Retry and
 re-index keep running in the request.
 
+Signed-in page loads nudge the dispatcher (at most once a minute per process), so a takeover, a
+retry or a lapsed lease runs on the owner's next visit even when no new work arrives. The daily
+reconciler (task 4.2) adds the trigger that does not need a visit.
+
 **Why.** Uploads stay as fast and predictable as before, nothing that was saved can be left
 unindexed, and the engine adapter later only replaces the dispatcher, not the knowledge code.
 
