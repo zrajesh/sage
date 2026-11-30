@@ -1,22 +1,18 @@
 /**
- * Tool executor on Postgres. Responsibility: give the executor its owner-scoped ports: permission
+ * Tool executor ports on Postgres. Responsibility: the executor's owner-scoped ports: permission
  * modes from tool_permissions (a tool with no row follows its risk: reads and internal writes run,
  * PRD 03 "automatic, undoable, logged"; anything else asks), single-use approvals, and an audit row
  * for every outcome. Connected sources do not exist yet, so a tool that needs one is refused.
- * Public: createPostgresExecutor(input), defaultMode(risk).
+ * Public (through service.ts): postgresPorts(input), defaultMode(risk).
  */
 import { consumeApproval } from "@/server/modules/approvals/service";
 import { uuidv7 } from "@/server/platform/db/ids";
 import type { Db } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { log } from "@/server/platform/http/logger";
-import {
-  createToolExecutor,
-  type AuditEvent,
-  type PermissionMode,
-  type Risk,
-  type ToolRegistry,
-} from "@/server/modules/tools/service";
+import type { Risk } from "./define-tool";
+import type { ToolRegistry } from "./registry";
+import type { AuditEvent, ExecutorPorts, PermissionMode } from "./service";
 
 const MODES: readonly PermissionMode[] = ["off", "ask", "allow"];
 
@@ -27,9 +23,9 @@ export function defaultMode(risk: Risk): PermissionMode {
 const asMode = (value: string | undefined, risk: Risk): PermissionMode =>
   MODES.find((mode) => mode === value) ?? defaultMode(risk);
 
-export function createPostgresExecutor(input: { db: Db; registry: ToolRegistry }) {
+export function postgresPorts(input: { db: Db; registry: ToolRegistry }): ExecutorPorts {
   const { db, registry } = input;
-  return createToolExecutor({
+  return {
     registry,
     permissions: {
       modeFor: async (userId, toolId) => {
@@ -63,5 +59,5 @@ export function createPostgresExecutor(input: { db: Db; registry: ToolRegistry }
     onAuditFailure: ({ toolId, outcome }) => {
       log("error", "tools.audit_failed", { toolId, outcome });
     },
-  });
+  };
 }

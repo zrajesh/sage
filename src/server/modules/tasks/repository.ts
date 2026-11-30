@@ -288,14 +288,6 @@ export async function blocksLinks(tx: Tx, taskId: string): Promise<LinkRow[]> {
  * The owner's calendar day in their profile time zone. The same rule as projects (ADR-028); kept
  * here rather than shared until a third module needs it (coding standards, section 2).
  */
-export async function ownerToday(tx: Tx): Promise<string> {
-  const rows = await tx<{ today: string }[]>`
-    select (now() at time zone coalesce(
-      (select time_zone from user_profiles limit 1), 'UTC'))::date::text as today`;
-  return rows[0]?.today ?? new Date().toISOString().slice(0, 10);
-}
-
-/** Open top-level tasks per project, for the projects' cards. */
 /** The latest task change or task event (comments included) in each project. */
 export async function lastTaskActivity(
   tx: Tx,
@@ -327,6 +319,7 @@ export async function blockedTasks(
     order by project_id, created_at, id`;
 }
 
+/** Open top-level tasks per project, for the projects' cards. */
 export async function countOpenTasks(
   tx: Tx,
   projectIds: string[],

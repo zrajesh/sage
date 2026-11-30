@@ -17,12 +17,15 @@ import {
   createTaskFromChat,
   type ChatTaskResult,
 } from "@/server/modules/tasks/service";
-import { createRegistry, type ToolOutcome } from "@/server/modules/tools/service";
+import {
+  createPostgresExecutor,
+  createRegistry,
+  type ToolOutcome,
+} from "@/server/modules/tools/service";
 import type { Db } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { neutralizeTags } from "@/server/platform/llm/delimit";
 import type { ToolCall, ToolDefinition } from "@/server/platform/llm/types";
-import { createPostgresExecutor } from "./tool-executor";
 
 export type ToolRun = { block: ToolBlock; text: string };
 

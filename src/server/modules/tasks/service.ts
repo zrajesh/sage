@@ -17,6 +17,7 @@ import {
   type UpdateTaskBody,
 } from "@/contracts/tasks";
 import { projectNames } from "@/server/modules/projects/service";
+import { ownerToday } from "@/server/modules/access/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import * as repository from "./repository";
@@ -166,7 +167,7 @@ export async function listTaskItems(
   query: TaskListQuery,
 ): Promise<{ items: TaskItem[]; today: string }> {
   const { view, projectId, priority, search } = query;
-  const today = await repository.ownerToday(tx);
+  const today = await ownerToday(tx);
   const rows = await repository.listTasks(tx, {
     view,
     today,
@@ -193,7 +194,7 @@ const toEntry = ({ id, kind, text, created_at }: repository.EntryRow) => ({
 export async function getTaskDetail(tx: Tx, id: string): Promise<TaskDetail> {
   const row = await repository.findTask(tx, id);
   if (row === undefined) throw errors.notFound();
-  const today = await repository.ownerToday(tx);
+  const today = await ownerToday(tx);
   const [[task], subtaskRows, dependsOn, blocks, comments, events] = await Promise.all([
     itemsFor(tx, { rows: [row], today }),
     repository.subtasksOf(tx, [id]),

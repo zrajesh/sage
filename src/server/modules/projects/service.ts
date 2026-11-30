@@ -14,6 +14,7 @@ import type {
   ProjectOverviewList,
   UpdateProjectBody,
 } from "@/contracts/projects";
+import { ownerToday } from "@/server/modules/access/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import { itemsFor, overviewFor, toMilestone, toRisk } from "./cards";
@@ -139,7 +140,7 @@ export async function getProjectDetail(tx: Tx, id: string): Promise<ProjectDetai
       createdAt: created_at.toISOString(),
     })),
   };
-  const clock = { today: await repository.ownerToday(tx), now: new Date() };
+  const clock = { today: await ownerToday(tx), now: new Date() };
   return { ...records, recommendation: nextAction(records, clock) };
 }
 
@@ -271,6 +272,15 @@ export async function projectName(tx: Tx, id: string): Promise<string | undefine
 export async function projectNames(tx: Tx, ids: string[]): Promise<Map<string, string>> {
   const rows = await repository.namesOf(tx, [...new Set(ids)]);
   return new Map(rows.map(({ id, name }) => [id, name]));
+}
+
+/** The owner's one open project with this name (ignoring case), or undefined when none or several. */
+export async function projectNamed(
+  tx: Tx,
+  name: string,
+): Promise<{ id: string; name: string } | undefined> {
+  const rows = await repository.openProjectsNamed(tx, { name, limit: 2 });
+  return rows.length === 1 ? rows[0] : undefined;
 }
 
 /**

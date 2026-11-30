@@ -4,14 +4,18 @@
  * so other modules reach tools only through this file. Order of checks, none of which trusts the
  * model: known tool, input schema, owner permission, approval rules (permission mode, risk level,
  * tainted egress), single-use approval consumption, timeout, output schema, audit, trust label.
- * Expected outcomes are results, not exceptions.
+ * Expected outcomes are results, not exceptions. createPostgresExecutor wires the ports to the
+ * database (postgres-ports.ts): tool permissions, approvals and the audit log stay in this module.
  */
 import { actionHash } from "@/server/platform/crypto/action-hash";
+import type { Db } from "@/server/platform/db/tx";
 import type { Risk, Tool } from "./define-tool";
+import { postgresPorts } from "./postgres-ports";
 import type { ToolRegistry } from "./registry";
 
 export { defineTool, type Risk, type Tool } from "./define-tool";
 export { createRegistry, type ToolRegistry } from "./registry";
+export { defaultMode } from "./postgres-ports";
 
 export type PermissionMode = "off" | "ask" | "allow";
 
@@ -203,4 +207,9 @@ export function createToolExecutor(ports: ExecutorPorts) {
   }
 
   return { execute: executeCall };
+}
+
+/** The executor with owner-scoped Postgres ports, for callers that run tools for an owner. */
+export function createPostgresExecutor(input: { db: Db; registry: ToolRegistry }) {
+  return createToolExecutor(postgresPorts(input));
 }

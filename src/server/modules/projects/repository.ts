@@ -279,16 +279,20 @@ export async function updateRisk(tx: Tx, input: Omit<RiskRow, "project_id">): Pr
     where id = ${id}`;
 }
 
-/** The owner's local date, from their profile time zone (UTC when none is set). */
-export async function ownerToday(tx: Tx): Promise<string> {
-  const rows = await tx<{ today: string }[]>`
-    select (now() at time zone coalesce(
-      (select time_zone from user_profiles limit 1), 'UTC'))::date::text as today`;
-  return rows[0]?.today ?? new Date().toISOString().slice(0, 10);
-}
-
 export async function namesOf(tx: Tx, ids: string[]): Promise<{ id: string; name: string }[]> {
   if (ids.length === 0) return [];
   return await tx<{ id: string; name: string }[]>`
     select id, name from projects where id = any(${ids})`;
+}
+
+/** Open (not archived) projects with this name, ignoring case. */
+export async function openProjectsNamed(
+  tx: Tx,
+  input: { name: string; limit: number },
+): Promise<{ id: string; name: string }[]> {
+  const { name, limit } = input;
+  return await tx<{ id: string; name: string }[]>`
+    select id, name from projects
+    where lower(name) = lower(${name}) and status <> 'archived'
+    limit ${limit}`;
 }

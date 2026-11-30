@@ -11,6 +11,7 @@ import {
   projectTaskSignals,
   type ProjectTaskSignals,
 } from "@/server/modules/tasks/service";
+import { ownerToday } from "@/server/modules/access/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { projectHealth } from "./health";
 import { nextAction } from "./recommend";
@@ -107,7 +108,7 @@ async function loadRelated(tx: Tx, rows: repository.ProjectRow[]) {
   const [milestones, risks, today, taskCounts, taskSignals] = await Promise.all([
     repository.milestonesOf(tx, ids),
     repository.risksOf(tx, ids),
-    repository.ownerToday(tx),
+    ownerToday(tx),
     openTaskCounts(tx, ids),
     projectTaskSignals(tx, ids),
   ]);

@@ -10,6 +10,8 @@ import { uuidv7 } from "@/server/platform/db/ids";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
 
+export { ownerToday } from "./profile";
+
 const DAY_MS = 86_400_000;
 export const SESSION_ABSOLUTE_MS = 30 * DAY_MS;
 export const SESSION_IDLE_MS = 7 * DAY_MS;

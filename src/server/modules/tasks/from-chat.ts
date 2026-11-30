@@ -12,6 +12,8 @@
  */
 import { z } from "zod";
 import { defineTool } from "@/server/modules/tools/service";
+import { ownerToday } from "@/server/modules/access/service";
+import { projectNamed, projectNames } from "@/server/modules/projects/service";
 import type { Tx } from "@/server/platform/db/tx";
 import {
   beginIdempotent,
@@ -111,32 +113,25 @@ function timeframeFor(
 }
 
 /** Exactly one of the owner's projects with this name (ignoring case), or none. */
-async function projectNamed(
+async function namedProject(
   tx: Tx,
   name: string | null | undefined,
 ): Promise<{ id: string; name: string } | undefined> {
   const wanted = (name ?? "").trim();
-  if (wanted === "") return undefined;
-  const rows = await tx<{ id: string; name: string }[]>`
-    select id, name from projects
-    where lower(name) = lower(${wanted}) and status <> 'archived'
-    limit 2`;
-  return rows.length === 1 ? rows[0] : undefined;
+  return wanted === "" ? undefined : await projectNamed(tx, wanted);
 }
 
 async function storedResult(tx: Tx, taskId: string, timeframe: Timeframe): Promise<ChatTaskResult> {
   const row = await repository.findTask(tx, taskId);
   if (row === undefined) throw new Error("chat_task_missing");
   const { title, project_id, scheduled_on, due_date } = row;
-  const [project] =
-    project_id === null
-      ? []
-      : await tx<{ name: string }[]>`select name from projects where id = ${project_id}`;
+  const projectName =
+    project_id === null ? undefined : (await projectNames(tx, [project_id])).get(project_id);
   const hasDates = due_date !== null;
   return {
     taskId,
     title,
-    projectName: project?.name ?? null,
+    projectName: projectName ?? null,
     scheduledOn: scheduled_on,
     dueDate: due_date,
     timeframe: hasDates ? { kind: "dates" } : timeframe,
@@ -160,7 +155,7 @@ export async function createTaskFromChat(
   const { title, project, timeframe: phrase } = args;
   // One task per call of an owner message, whatever the model says when asked again.
   const requestHash = hashRequest([CHAT_TASK_TOOL_ID]);
-  const today = await repository.ownerToday(tx);
+  const today = await ownerToday(tx);
   const { timeframe, scheduledOn, dueDate } = timeframeFor(
     ownWords(phrase, ownerText),
     today,
@@ -172,7 +167,7 @@ export async function createTaskFromChat(
     const { id } = z.object({ id: z.uuid() }).parse(response);
     return { ...(await storedResult(tx, id, timeframe)), isRepeat: true };
   }
-  const projectId = (await projectNamed(tx, project))?.id ?? null;
+  const projectId = (await namedProject(tx, project))?.id ?? null;
   const taskId = await repository.insertTask(tx, {
     userId,
     projectId,
