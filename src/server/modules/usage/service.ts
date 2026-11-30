@@ -1,18 +1,12 @@
 /**
  * Usage and trace recording. Responsibility: persist one agent step and its usage record in the
  * same transaction, and list recent steps for the activity screen with cursor pagination.
- * Public: recordModelStep, listRunSteps, usageTotals. Takes a transaction from withOwner().
+ * Public: recordModelStep, recordRunSummary, listRunSteps, usageTotals. Takes a transaction from withOwner().
  * Step payloads hold ids and counts only; message content stays in conversation tables.
  */
 import { uuidv7 } from "@/server/platform/db/ids";
 import type { Tx } from "@/server/platform/db/tx";
-import {
-  cursorTimestamp,
-  cursorUuid,
-  pageOf,
-  type CursorPosition,
-  type Page,
-} from "@/server/platform/http/pagination";
+import { pageOf, type CursorPosition, type Page } from "@/server/platform/http/pagination";
 
 export type ModelStepRecord = {
   userId: string;
@@ -170,102 +164,4 @@ export async function recordRunSummary(tx: Tx, summary: RunSummary): Promise<voi
     });
   }
   await recordToolSteps(tx, { userId, runId, first: model === null ? 1 : 2, tools });
-}
-
-export type RunView = {
-  id: string;
-  conversationId: string | null;
-  driver: string;
-  status: string;
-  errorCode: string | null;
-  createdAt: string;
-  inputTokens: number;
-  outputTokens: number;
-  stepCount: number;
-};
-
-/**
- * Which runs a list shows: all, failed only, work that has not finished (Home, Running work),
- * chat replies (agent), background work (workflows), or runs that called a tool.
- */
-export type RunFilter = "all" | "errors" | "running" | "agent" | "workflows" | "tools";
-
-export const RUN_FILTERS: readonly RunFilter[] = [
-  "all",
-  "errors",
-  "running",
-  "agent",
-  "workflows",
-  "tools",
-];
-
-/** Statuses of a run that has not finished yet (architecture 04, run states). */
-export const UNFINISHED_RUN_STATUSES = [
-  "queued",
-  "running",
-  "awaiting_approval",
-  "awaiting_quota",
-] as const;
-
-type RunRow = {
-  id: string;
-  conversation_id: string | null;
-  driver: string;
-  status: string;
-  error_code: string | null;
-  created_at: Date;
-  input_tokens: number;
-  output_tokens: number;
-  step_count: number;
-};
-
-/** Runs newest first, a page at a time; the cursor is the last (created_at, id) seen. */
-export async function listRuns(
-  tx: Tx,
-  input: { limit: number; position: CursorPosition | undefined; filter: RunFilter },
-): Promise<Page<RunView>> {
-  const { limit, position, filter } = input;
-  const unfinished: string[] = [...UNFINISHED_RUN_STATUSES];
-  const { at: cursorAt, id: cursorId } = position ?? {};
-  const at = new Date(cursorTimestamp(cursorAt) ?? "9999-12-31T00:00:00.000Z");
-  const lastId = cursorUuid(cursorId) ?? "ffffffff-ffff-ffff-ffff-ffffffffffff";
-  const rows = await tx<RunRow[]>`
-    select r.id, r.conversation_id, r.driver, r.status, r.error_code, r.created_at,
-      coalesce((select sum(input_tokens) from agent_steps s where s.run_id = r.id), 0)::int as input_tokens,
-      coalesce((select sum(output_tokens) from agent_steps s where s.run_id = r.id), 0)::int as output_tokens,
-      (select count(*) from agent_steps s where s.run_id = r.id)::int as step_count
-    from agent_runs r
-    where (date_trunc('milliseconds', r.created_at), r.id) < (${at}, ${lastId}::uuid)
-      and (${filter} = 'all'
-        or (${filter} = 'errors' and r.status = 'failed')
-        or (${filter} = 'running' and r.status = any(${unfinished}::text[]))
-        or (${filter} = 'agent' and r.driver = 'stream')
-        or (${filter} = 'workflows' and r.driver = 'workflow')
-        or (${filter} = 'tools' and exists
-          (select 1 from agent_steps s where s.run_id = r.id and s.kind = 'tool')))
-    order by date_trunc('milliseconds', r.created_at) desc, r.id desc limit ${limit + 1}`;
-  const views = rows.map(
-    ({
-      id,
-      conversation_id: conversationId,
-      driver,
-      status,
-      error_code: errorCode,
-      created_at: createdAt,
-      input_tokens: inputTokens,
-      output_tokens: outputTokens,
-      step_count: stepCount,
-    }) => ({
-      id,
-      conversationId,
-      driver,
-      status,
-      errorCode,
-      createdAt: createdAt.toISOString(),
-      inputTokens,
-      outputTokens,
-      stepCount,
-    }),
-  );
-  return pageOf(views, limit, ({ createdAt, id }) => ({ at: createdAt, id }));
 }

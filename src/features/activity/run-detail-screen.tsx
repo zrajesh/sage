@@ -130,12 +130,12 @@ function RunErrorBanner({ code }: { code: string }) {
 }
 
 function RunBody({ run, onChanged }: { run: RunDetail; onChanged: () => void }) {
-  const { approvals, id } = run;
+  const { approvals, id, status } = run;
   return (
     <div className="flex flex-col gap-6">
       <RunHeader run={run} onChanged={onChanged} />
       <RunApprovals approvals={approvals} />
-      <RunSteps runId={id} />
+      <RunSteps runId={id} isFinished={!UNFINISHED.has(status)} />
     </div>
   );
 }

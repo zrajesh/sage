@@ -26,14 +26,15 @@ test("a chat reply shows up as a completed run in the activity list", async ({ p
 
   await page.goto("/activity");
   await expect(page.getByRole("heading", { name: "Activity" })).toBeVisible();
-  await expect(page.getByText("Chat reply").first()).toBeVisible();
-  await expect(page.getByText("Completed").first()).toBeVisible();
+  const rows = page.getByRole("main").getByRole("listitem");
+  await expect(rows.getByText("Chat reply").first()).toBeVisible();
+  await expect(rows.getByText("Completed").first()).toBeVisible();
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations).toEqual([]);
 
   await page.getByRole("tab", { name: "Errors" }).click();
   await expect(page.getByRole("tab", { name: "Errors", selected: true })).toBeVisible();
-  await expect(page.getByText("Completed")).toHaveCount(0);
+  await expect(rows.getByText("Completed")).toHaveCount(0);
 });
 
 test("activity needs a signed-in owner", async ({ request }) => {

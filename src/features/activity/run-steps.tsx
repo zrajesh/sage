@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorBlock } from "@/components/ui/surface";
 import { LoadView } from "@/features/shell/load-view";
 import { useLoad } from "@/features/shell/use-load";
+import { approvalStatusBadge, riskTone } from "./approval-badges";
 import { fetchRunSteps, type RunStepPage } from "./api";
 import { formatDuration } from "./run-format";
 
@@ -107,7 +108,7 @@ function StepRow({ step }: { step: RunStep }) {
   );
 }
 
-export function RunSteps({ runId }: { runId: string }) {
+export function RunSteps({ runId, isFinished }: { runId: string; isFinished: boolean }) {
   const load = useCallback(async () => await fetchRunSteps({ id: runId, cursor: null }), [runId]);
   const { view, reload, update } = useLoad<RunStepPage>(load);
   const [moreFailed, setMoreFailed] = useState<string | null | undefined>(undefined);
@@ -135,8 +136,12 @@ export function RunSteps({ runId }: { runId: string }) {
         {({ items, nextCursor }) =>
           items.length === 0 ? (
             <EmptyState
-              title="No steps recorded"
-              description="This run ended before it called a model or a tool."
+              title={isFinished ? "No steps recorded" : "No steps yet"}
+              description={
+                isFinished
+                  ? "This run ended before it called a model or a tool."
+                  : "Steps appear here as the run works."
+              }
             />
           ) : (
             <>
@@ -169,26 +174,16 @@ export function RunSteps({ runId }: { runId: string }) {
   );
 }
 
-const APPROVAL_STATUS: Record<string, { label: string; tone: BadgeTone }> = {
-  pending: { label: "Waiting", tone: "warning" },
-  approved: { label: "Approved", tone: "success" },
-  consumed: { label: "Approved and used", tone: "success" },
-  rejected: { label: "Rejected", tone: "neutral" },
-  expired: { label: "Expired", tone: "neutral" },
-};
-
 function ApprovalRow({ approval }: { approval: RunApproval }) {
   const { toolId, target, risk, status } = approval;
   const [isShown, setShown] = useState(false);
-  const { label, tone } = APPROVAL_STATUS[status] ?? { label: status, tone: "neutral" };
+  const { label, tone } = approvalStatusBadge(status);
   return (
     <li className="flex flex-col gap-1 border-b border-border py-3 last:border-b-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-mono text-sm">{toolId}</p>
         <span className="flex flex-wrap gap-2">
-          <Badge tone={risk === "sensitive" ? "danger" : "warning"}>
-            {risk.replaceAll("_", " ")}
-          </Badge>
+          <Badge tone={riskTone(risk)}>{risk} risk</Badge>
           <Badge tone={tone}>{label}</Badge>
         </span>
       </div>

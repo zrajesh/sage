@@ -1,6 +1,7 @@
 /**
  * Approval endpoints: list what is waiting for the owner and record a decision. The caller has
- * already resolved the owner. Public: listApprovalsResponse, decideApprovalResponse.
+ * already resolved the owner; and the history of every request for Activity.
+ * Public: listApprovalsResponse, approvalHistoryResponse, decideApprovalResponse.
  */
 import { z } from "zod";
 import { decisionBodySchema, type ApprovalItem } from "@/contracts/approvals";
@@ -9,7 +10,8 @@ import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
 import { assertSameOrigin } from "@/server/platform/http/origin";
-import { decideApproval, listPendingApprovals } from "./service";
+import { parsePage } from "@/server/platform/http/pagination";
+import { decideApproval, listApprovalHistory, listPendingApprovals } from "./service";
 
 const RISKS = ["low", "medium", "high"] as const;
 
@@ -28,6 +30,30 @@ export async function listApprovalsResponse(userId: string): Promise<Response> {
     expiresAt: expiresAt.toISOString(),
   }));
   return Response.json({ items });
+}
+
+export async function approvalHistoryResponse(input: {
+  request: Request;
+  userId: string;
+}): Promise<Response> {
+  const { request, userId } = input;
+  const { limit, position } = parsePage(new URL(request.url).searchParams);
+  const page = await withOwner(getDb(), userId, (tx) =>
+    listApprovalHistory(tx, { limit, position, now: new Date() }),
+  );
+  const { items, nextCursor } = page;
+  return Response.json({
+    items: items.map(({ id, runId, toolId, risk, status, createdAt, decidedAt }) => ({
+      id,
+      runId,
+      toolId,
+      risk,
+      status,
+      createdAt: createdAt.toISOString(),
+      decidedAt: decidedAt === null ? null : decidedAt.toISOString(),
+    })),
+    nextCursor,
+  });
 }
 
 export async function decideApprovalResponse(input: {

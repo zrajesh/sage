@@ -1,6 +1,6 @@
 /**
  * Activity endpoints: the owner's runs, newest first (`filter` narrows them: `errors`, `running`
- * for Home, `agent`, `workflows`, `tools`); one run's detail with its approvals; its steps a page
+ * for Home, `agent`, `workflows`, `tools`; plus `status`, `source`, `after`, `before`); one run's detail with its approvals; its steps a page
  * at a time; and a cancel request for an unfinished run.
  * Public: listRunsResponse, getRunResponse, listRunStepsResponse, cancelRunResponse.
  */
@@ -12,12 +12,40 @@ import { errors } from "@/server/platform/http/api-error";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { parsePage } from "@/server/platform/http/pagination";
 import { getRunHeader, requestRunCancel } from "./run-detail";
-import { RUN_FILTERS, listRunSteps, listRuns, type RunFilter } from "./service";
+import { z } from "zod";
+import { RUN_FILTERS, listRuns, type RunFilter, type RunNarrowing } from "./run-list";
+import { listRunSteps } from "./service";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function runFilter(value: string | null): RunFilter {
   return RUN_FILTERS.find((filter) => filter === value) ?? "all";
+}
+
+const narrowingSchema = z.object({
+  status: z.enum(["completed", "failed", "cancelled", "unfinished"]).optional(),
+  source: z.enum(["chat", "background"]).optional(),
+  after: z.iso
+    .datetime()
+    .transform((value) => new Date(value))
+    .optional(),
+  before: z.iso
+    .datetime()
+    .transform((value) => new Date(value))
+    .optional(),
+});
+
+/** Activity filters from the query string; a malformed one is a 400, never silently ignored. */
+function narrowingOf(params: URLSearchParams): RunNarrowing {
+  const raw = Object.fromEntries(
+    ["status", "source", "after", "before"].flatMap((key) => {
+      const value = params.get(key);
+      return value === null || value === "" ? [] : [[key, value]];
+    }),
+  );
+  const { success, data } = narrowingSchema.safeParse(raw);
+  if (!success) throw errors.invalidInput("The activity filters are not valid.");
+  return data;
 }
 
 /** A malformed id can never name a run, so it is a 404 like a foreign one. */
@@ -34,7 +62,10 @@ export async function listRunsResponse(input: {
   const { searchParams } = new URL(request.url);
   const { limit, position } = parsePage(searchParams);
   const filter = runFilter(searchParams.get("filter"));
-  const page = await withOwner(getDb(), userId, (tx) => listRuns(tx, { limit, position, filter }));
+  const narrow = narrowingOf(searchParams);
+  const page = await withOwner(getDb(), userId, (tx) =>
+    listRuns(tx, { limit, position, filter, narrow }),
+  );
   return Response.json(page);
 }
 

@@ -1,12 +1,19 @@
 /**
  * Approvals service (TOOL-4, TOOL-5). An approval is valid once, only for the exact action, and
  * only until it expires; anything else executes nothing.
- * Public: requestApproval, listPendingApprovals, listRunApprovals, decideApproval, consumeApproval,
- * expireApprovals.
+ * Public: requestApproval, listPendingApprovals, listRunApprovals, listApprovalHistory,
+ * decideApproval, consumeApproval, expireApprovals.
  * Every function takes a transaction from withOwner(), so the owner comes from row-level security.
  */
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
+import {
+  cursorTimestamp,
+  cursorUuid,
+  pageOf,
+  type CursorPosition,
+  type Page,
+} from "@/server/platform/http/pagination";
 import * as repository from "./repository";
 
 export const APPROVAL_TTL_MS = 15 * 60 * 1000;
@@ -88,6 +95,22 @@ export type RunApprovalView = {
   decidedAt: Date | null;
 };
 
+/** A pending request past its expiry shows as expired even before the sweep marks it. */
+function runApprovalView(row: repository.RunApprovalRow, now: Date): RunApprovalView {
+  const {
+    id,
+    tool_id: toolId,
+    target,
+    risk,
+    status,
+    expires_at: expiresAt,
+    created_at: createdAt,
+    decided_at: decidedAt,
+  } = row;
+  const shown = status === "pending" && expiresAt <= now ? "expired" : status;
+  return { id, toolId, target, risk, status: shown, createdAt, decidedAt };
+}
+
 /**
  * The approvals one run asked for, for run detail. A pending request past its expiry shows as
  * expired even before the sweep marks it, so the screen never offers a dead approval as waiting.
@@ -98,24 +121,24 @@ export async function listRunApprovals(
 ): Promise<RunApprovalView[]> {
   const { runId, now } = input;
   const rows = await repository.listForRun(tx, runId);
-  return rows.map(
-    ({
-      id,
-      tool_id: toolId,
-      target,
-      risk,
-      status,
-      expires_at: expiresAt,
-      created_at: createdAt,
-      decided_at: decidedAt,
-    }) => ({
-      id,
-      toolId,
-      target,
-      risk,
-      status: status === "pending" && expiresAt <= now ? "expired" : status,
-      createdAt,
-      decidedAt,
-    }),
-  );
+  return rows.map((row) => runApprovalView(row, now));
+}
+
+export type ApprovalHistoryView = RunApprovalView & { runId: string };
+
+/** Every approval request, newest first, a page at a time (Activity, Approvals tab). */
+export async function listApprovalHistory(
+  tx: Tx,
+  input: { limit: number; position: CursorPosition | undefined; now: Date },
+): Promise<Page<ApprovalHistoryView>> {
+  const { limit, position, now } = input;
+  const { at: cursorAt, id: cursorId } = position ?? {};
+  const at = new Date(cursorTimestamp(cursorAt) ?? "9999-12-31T00:00:00.000Z");
+  const lastId = cursorUuid(cursorId) ?? "ffffffff-ffff-ffff-ffff-ffffffffffff";
+  const rows = await repository.listHistory(tx, { limit: limit + 1, at, lastId });
+  const views = rows.map((row) => {
+    const { run_id: runId } = row;
+    return { ...runApprovalView(row, now), runId };
+  });
+  return pageOf(views, limit, ({ createdAt, id }) => ({ at: createdAt.toISOString(), id }));
 }

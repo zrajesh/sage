@@ -1,6 +1,7 @@
 /**
  * Activity API calls from the browser, with validated responses.
- * Public: fetchRuns, fetchRunningWork, fetchRun, fetchRunSteps, requestCancel.
+ * Public: fetchRuns, filterParams, fetchRunningWork, fetchRun, fetchRunSteps, requestCancel,
+ * fetchApprovalHistory.
  */
 import {
   runDetailSchema,
@@ -8,20 +9,53 @@ import {
   runStepPageSchema,
   type RunDetail,
 } from "@/contracts/activity";
+import { approvalHistoryPageSchema } from "@/contracts/approvals";
 import { apiFetch } from "@/features/shell/api-fetch";
 import { loadJson, type LoadResult } from "@/features/shell/load-result";
 
 export type RunPage = ReturnType<typeof runPageSchema.parse>;
 
 /** Tabs of the activity list; each narrows the runs the server returns. */
-export type ActivityFilter = "all" | "agent" | "tools" | "workflows" | "errors";
+export type ActivityFilter = "all" | "agent" | "tools" | "workflows" | "approvals" | "errors";
+
+/** Activity filters as the owner sets them; dates are local calendar days (YYYY-MM-DD). */
+export type RunFilters = {
+  status: "" | "completed" | "failed" | "cancelled" | "unfinished";
+  source: "" | "chat" | "background";
+  from: string;
+  to: string;
+};
+
+export const NO_RUN_FILTERS: RunFilters = { status: "", source: "", from: "", to: "" };
+
+/** Start of a local calendar day as an instant; `dayOffset` 1 gives the start of the next day. */
+function localDayStart(day: string, dayOffset: number): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (match === null) return null;
+  const [, year = "", month = "", date = ""] = match;
+  return new Date(Number(year), Number(month) - 1, Number(date) + dayOffset).toISOString();
+}
+
+/** Query parameters for the filters; an end day includes that whole day. */
+export function filterParams(filters: RunFilters): [string, string][] {
+  const { status, source, from, to } = filters;
+  const after = localDayStart(from, 0);
+  const before = localDayStart(to, 1);
+  return [
+    ["status", status],
+    ["source", source],
+    ["after", after ?? ""],
+    ["before", before ?? ""],
+  ].filter((pair): pair is [string, string] => pair[1] !== "");
+}
 
 export async function fetchRuns(input: {
   filter: ActivityFilter;
+  filters: RunFilters;
   cursor: string | null;
 }): Promise<LoadResult<RunPage>> {
-  const { filter, cursor } = input;
-  const params = new URLSearchParams({ limit: "25" });
+  const { filter, filters, cursor } = input;
+  const params = new URLSearchParams([["limit", "25"], ...filterParams(filters)]);
   if (filter !== "all") params.set("filter", filter);
   if (cursor !== null) params.set("cursor", cursor);
   return await loadJson(`/api/v1/activity?${params.toString()}`, runPageSchema);
@@ -57,4 +91,18 @@ export async function requestCancel(id: string): Promise<boolean> {
     method: "POST",
   }).catch(() => undefined);
   return response?.ok === true;
+}
+
+export type ApprovalHistoryPage = ReturnType<typeof approvalHistoryPageSchema.parse>;
+
+/** Every approval request, newest first, a page at a time. */
+export async function fetchApprovalHistory(
+  cursor: string | null,
+): Promise<LoadResult<ApprovalHistoryPage>> {
+  const params = new URLSearchParams({ limit: "25" });
+  if (cursor !== null) params.set("cursor", cursor);
+  return await loadJson(
+    `/api/v1/approvals/history?${params.toString()}`,
+    approvalHistoryPageSchema,
+  );
 }

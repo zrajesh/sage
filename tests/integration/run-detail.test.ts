@@ -2,6 +2,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { listRunApprovals, requestApproval } from "@/server/modules/approvals/service";
 import { getRunHeader, requestRunCancel } from "@/server/modules/usage/run-detail";
+import type { RunNarrowing } from "@/server/modules/usage/run-list";
 import { listRunSteps, recordRunSummary } from "@/server/modules/usage/service";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { runMigrations } from "@/server/platform/db/migrate";
@@ -181,5 +182,74 @@ describe("run approvals and cancel", () => {
     await expect(
       withOwner(sql, owner, (tx) => requestRunCancel(tx, finished)),
     ).rejects.toMatchObject({ status: 409, code: "run_finished" });
+  });
+});
+
+describe("activity filters and approval history", () => {
+  it("narrows runs by status, source and date range", async () => {
+    const { listRuns } = await import("@/server/modules/usage/run-list");
+    const old = uuidv7();
+    const background = uuidv7();
+    await withOwner(sql, owner, async (tx) => {
+      await tx`insert into agent_runs (id, user_id, status, driver, created_at)
+        values (${old}, ${owner}, 'failed', 'stream', '2020-01-02T12:00:00Z'),
+          (${background}, ${owner}, 'running', 'workflow', now())`;
+    });
+    const list = async (narrow: RunNarrowing) =>
+      (
+        await withOwner(sql, owner, (tx) =>
+          listRuns(tx, { limit: 100, position: undefined, filter: "all", narrow }),
+        )
+      ).items.map(({ id }) => id);
+    expect(await list({ source: "background" })).toEqual([background]);
+    expect(await list({ status: "unfinished", source: "background" })).toEqual([background]);
+    expect(
+      await list({
+        after: new Date("2020-01-02T00:00:00Z"),
+        before: new Date("2020-01-03T00:00:00Z"),
+      }),
+    ).toEqual([old]);
+    expect(await list({ status: "failed", source: "background" })).toEqual([]);
+  });
+
+  it("pages approval history newest first and shows another owner nothing", async () => {
+    const { listApprovalHistory } = await import("@/server/modules/approvals/service");
+    const runId = await recordedReply();
+    const now = new Date();
+    await withOwner(sql, owner, async (tx) => {
+      for (const toolId of ["one.tool", "two.tool", "three.tool"]) {
+        await requestApproval(
+          tx,
+          {
+            userId: owner,
+            runId,
+            toolId,
+            target: "Synthetic",
+            input: {},
+            actionHash: Buffer.from(toolId),
+            risk: "high",
+          },
+          now,
+        );
+        await tx`select pg_sleep(0.002)`;
+      }
+    });
+    const first = await withOwner(sql, owner, (tx) =>
+      listApprovalHistory(tx, { limit: 2, position: undefined, now }),
+    );
+    const { items: firstItems, nextCursor } = first;
+    expect(firstItems.map(({ toolId }) => toolId)).toEqual(["three.tool", "two.tool"]);
+    expect(firstItems[0]?.runId).toBe(runId);
+    expect(nextCursor).not.toBeNull();
+    const { parsePage } = await import("@/server/platform/http/pagination");
+    const { position } = parsePage(new URLSearchParams({ cursor: nextCursor ?? "" }));
+    const second = await withOwner(sql, owner, (tx) =>
+      listApprovalHistory(tx, { limit: 2, position, now }),
+    );
+    expect(second.items.map(({ toolId }) => toolId)).toContain("one.tool");
+    const foreign = await withOwner(sql, stranger, (tx) =>
+      listApprovalHistory(tx, { limit: 10, position: undefined, now }),
+    );
+    expect(foreign.items).toEqual([]);
   });
 });

@@ -102,3 +102,18 @@ export async function listForRun(tx: Tx, runId: string): Promise<RunApprovalRow[
     select id, tool_id, target, risk, status, expires_at, created_at, decided_at
     from approval_requests where run_id = ${runId} order by created_at, id limit 100`;
 }
+
+export type HistoryRow = RunApprovalRow & { run_id: string };
+
+/** Every approval request newest first, after the (created_at, id) position. */
+export async function listHistory(
+  tx: Tx,
+  input: { limit: number; at: Date; lastId: string },
+): Promise<HistoryRow[]> {
+  const { limit, at, lastId } = input;
+  return await tx<HistoryRow[]>`
+    select id, run_id, tool_id, target, risk, status, expires_at, created_at, decided_at
+    from approval_requests
+    where (date_trunc('milliseconds', created_at), id) < (${at}, ${lastId}::uuid)
+    order by date_trunc('milliseconds', created_at) desc, id desc limit ${limit}`;
+}

@@ -1,7 +1,8 @@
 "use client";
 /**
  * Activity screen (design 04, section 17): the owner's runs, newest first, grouped by day, with
- * tabs for agent runs, tool calls, workflows and errors. Each row opens its run detail.
+ * tabs for agent runs, tool calls, workflows, approvals and errors, and status, source and date
+ * filters. Each row opens its run detail.
  * Public: ActivityScreen.
  */
 import Link from "next/link";
@@ -14,7 +15,15 @@ import { EmptyState, ErrorBlock } from "@/components/ui/surface";
 import type { LoadFailure } from "@/features/shell/load-result";
 import { LoadView } from "@/features/shell/load-view";
 import { useLoad } from "@/features/shell/use-load";
-import { fetchRuns, type ActivityFilter, type RunPage } from "./api";
+import { ActivityFilterBar, activeFilterCount } from "./activity-filters";
+import {
+  NO_RUN_FILTERS,
+  fetchRuns,
+  type ActivityFilter,
+  type RunFilters,
+  type RunPage,
+} from "./api";
+import { ApprovalHistory } from "./approval-history";
 import { runError, runTitle } from "./run-format";
 import { runPill } from "./run-status";
 
@@ -23,10 +32,13 @@ const FILTERS = [
   { value: "agent", label: "Agent runs" },
   { value: "tools", label: "Tool calls" },
   { value: "workflows", label: "Workflows" },
+  { value: "approvals", label: "Approvals" },
   { value: "errors", label: "Errors" },
 ] as const;
 
-const EMPTY: Record<ActivityFilter, { title: string; description: string }> = {
+type RunTab = Exclude<ActivityFilter, "approvals">;
+
+const EMPTY: Record<RunTab, { title: string; description: string }> = {
   all: {
     title: "Nothing has run yet",
     description: "Replies and background work appear here as they happen.",
@@ -88,14 +100,17 @@ function RunRow({ run }: { run: RunItem }) {
   );
 }
 
-function RunList({ filter }: { filter: ActivityFilter }) {
-  const load = useCallback(async () => await fetchRuns({ filter, cursor: null }), [filter]);
+function RunList({ filter, filters }: { filter: RunTab; filters: RunFilters }) {
+  const load = useCallback(
+    async () => await fetchRuns({ filter, filters, cursor: null }),
+    [filter, filters],
+  );
   const { view, reload, update } = useLoad<RunPage>(load);
   const [moreFailure, setMoreFailure] = useState<LoadFailure | null>(null);
   const [isLoadingMore, setLoadingMore] = useState(false);
   const more = async (cursor: string) => {
     setLoadingMore(true);
-    const result = await fetchRuns({ filter, cursor });
+    const result = await fetchRuns({ filter, filters, cursor });
     setLoadingMore(false);
     if (result.kind !== "loaded") {
       setMoreFailure(result);
@@ -106,7 +121,10 @@ function RunList({ filter }: { filter: ActivityFilter }) {
     const { items: added, nextCursor } = value;
     update(({ items }) => ({ items: [...items, ...added], nextCursor }));
   };
-  const { title, description } = EMPTY[filter];
+  const isFiltered = activeFilterCount(filters) > 0;
+  const { title, description } = isFiltered
+    ? { title: "No matching runs", description: "Change or clear the filters to see more." }
+    : EMPTY[filter];
   return (
     <LoadView view={view} what="activity" onRetry={() => void reload()}>
       {({ items, nextCursor }) =>
@@ -149,12 +167,20 @@ function RunList({ filter }: { filter: ActivityFilter }) {
 
 export function ActivityScreen() {
   const [filter, setFilter] = useState<ActivityFilter>("all");
+  const [filters, setFilters] = useState<RunFilters>(NO_RUN_FILTERS);
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-6">
       <h1 className="text-2xl font-semibold">Activity</h1>
       <Tabs label="Activity filter" options={FILTERS} value={filter} onChange={setFilter} />
       {/* A new list per tab, so paging and load state never leak between tabs. */}
-      <RunList key={filter} filter={filter} />
+      {filter === "approvals" ? (
+        <ApprovalHistory />
+      ) : (
+        <>
+          <ActivityFilterBar value={filters} onChange={setFilters} />
+          <RunList key={filter} filter={filter} filters={filters} />
+        </>
+      )}
     </div>
   );
 }

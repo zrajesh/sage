@@ -100,7 +100,8 @@ describe("usage and traces", () => {
 
 describe("run list", () => {
   it("lists the owner's runs newest first with token totals, pages, filters errors, hides strangers", async () => {
-    const { recordRunSummary, listRuns } = await import("@/server/modules/usage/service");
+    const { recordRunSummary } = await import("@/server/modules/usage/service");
+    const { listRuns } = await import("@/server/modules/usage/run-list");
     const conversationId = undefined;
     await withOwner(sql, owner, async (tx) => {
       await recordRunSummary(tx, {
@@ -150,7 +151,8 @@ describe("run list", () => {
 
 describe("running work", () => {
   it("lists only unfinished runs, with their step counts, for Home", async () => {
-    const { listRuns, recordModelStep } = await import("@/server/modules/usage/service");
+    const { recordModelStep } = await import("@/server/modules/usage/service");
+    const { listRuns } = await import("@/server/modules/usage/run-list");
     const running = uuidv7();
     const waiting = uuidv7();
     await withOwner(sql, owner, async (tx) => {

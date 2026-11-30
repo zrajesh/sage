@@ -5,7 +5,7 @@
  */
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
-import { UNFINISHED_RUN_STATUSES } from "./service";
+import { UNFINISHED_RUN_STATUSES } from "./run-list";
 
 export type RunHeader = {
   id: string;

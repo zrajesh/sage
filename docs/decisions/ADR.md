@@ -628,8 +628,10 @@ blur. Cancel sets `cancel_requested` on an unfinished run (409 once finished); t
 honours it at its next step. Retry for a failed chat run opens its chat, where Retry already exists.
 The activity tabs All, Agent runs, Tool calls, Workflows and Errors filter runs on the server.
 
-**Open in 3.6.** The Approvals tab (needs an approval history endpoint in the approvals module, so
-activity never reads its table) and the status, source and date-range filters.
+The Approvals tab lists every approval request through an approvals-module endpoint
+(`/api/v1/approvals/history`, target left out), so the activity module never reads that table. The
+status, source and date filters narrow runs on the server; dates are the owner's local days, sent as
+instants, and a malformed filter is a 400.
 
 **Revisit** when workflows record their own steps (phase 4) or when step content is needed for
 debugging, which would need the blurred input and output view and a retention rule.
