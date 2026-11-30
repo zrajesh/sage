@@ -3,7 +3,8 @@
  * Quick capture form (design 03 section 5, design 04 section 22): one text field, a type selector
  * (Note, Task, Ask Sage) and an optional project. Used by the overlay and the `/capture` page.
  * Ask Sage opens a new chat with the text in the composer, so nothing is sent until the owner
- * sends it. Public: CaptureForm.
+ * sends it. Text shared from another app is a "Message from another app" (design 04 section 13b)
+ * and also offers Summarize and Draft a reply. Public: CaptureForm.
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, type ReactNode } from "react";
@@ -16,6 +17,7 @@ import { fetchProjects } from "@/features/projects/api";
 import { resultValue } from "@/features/shell/load-result";
 import { MAX_CAPTURE_LENGTH, type CaptureKind } from "./queue";
 import { saveCapture, type SaveOutcome } from "./sync";
+import { MessageAssistActions, MessageAssistPanel, useMessageAssist } from "./message-assist";
 
 const KIND_OPTIONS = [
   { value: "note", label: "Note" },
@@ -98,8 +100,32 @@ function useSubmit(onDone: () => void) {
   };
 }
 
+/** Summarize and Draft a reply beside Save, for text shared from another app. */
+function withMessageActions(input: {
+  assist: ReturnType<typeof useMessageAssist>;
+  text: string;
+  isPage: boolean;
+  saveButton: ReactNode;
+}): ReactNode {
+  const { assist, text, isPage, saveButton } = input;
+  const { state, run } = assist;
+  return (
+    <div className={isPage ? "flex flex-col gap-3" : "flex flex-wrap items-center gap-2"}>
+      <MessageAssistActions
+        state={state}
+        isDisabled={text === ""}
+        isWide={isPage}
+        onRun={(action) => void run(action, text)}
+      />
+      {saveButton}
+    </div>
+  );
+}
+
 type Props = {
   initialText?: string;
+  /** The text was shared from another app: label it so and offer Summarize and Draft a reply. */
+  isMessage?: boolean;
   /** `page` is the full-screen phone layout with a large field and a full-width Save. */
   layout: "dialog" | "page";
   onDone: () => void;
@@ -107,8 +133,11 @@ type Props = {
   renderActions?: (actions: ReactNode) => ReactNode;
 };
 
-export function CaptureForm({ initialText = "", layout, onDone, renderActions }: Props) {
+export function CaptureForm(props: Props) {
+  const { initialText = "", isMessage = false, layout, onDone, renderActions } = props;
   const [text, setText] = useState(initialText);
+  const assist = useMessageAssist();
+  const { state: assistState, clear: clearAssist } = assist;
   const [kind, setKind] = useState<CaptureKind>("note");
   const [project, setProject] = useState(NO_PROJECT);
   const [isSaving, setIsSaving] = useState(false);
@@ -129,7 +158,7 @@ export function CaptureForm({ initialText = "", layout, onDone, renderActions }:
     }
   };
 
-  const actions = (
+  const saveButton = (
     <Button
       variant="primary"
       size={isPage ? "lg" : "md"}
@@ -141,10 +170,13 @@ export function CaptureForm({ initialText = "", layout, onDone, renderActions }:
       {kind === "ask" ? "Ask" : "Save"}
     </Button>
   );
+  const actions = isMessage
+    ? withMessageActions({ assist, text: trimmed, isPage, saveButton })
+    : saveButton;
 
   return (
     <div className="flex flex-col gap-4">
-      <Field id={id} label="Capture">
+      <Field id={id} label={isMessage ? "Message from another app" : "Capture"}>
         <Textarea
           id={id}
           rows={isPage ? 8 : 4}
@@ -154,12 +186,14 @@ export function CaptureForm({ initialText = "", layout, onDone, renderActions }:
           className={isPage ? "text-md min-h-40! max-h-none!" : undefined}
           onChange={(event) => {
             setText(event.target.value);
+            clearAssist();
           }}
           onKeyDown={({ key, metaKey, ctrlKey }) => {
             if (key === "Enter" && (metaKey || ctrlKey)) void save();
           }}
         />
       </Field>
+      {isMessage ? <MessageAssistPanel state={assistState} /> : null}
       <div className="flex flex-wrap items-end gap-3">
         <SegmentedControl label="Type" options={KIND_OPTIONS} value={kind} onChange={setKind} />
         {kind === "ask" ? null : (

@@ -943,3 +943,25 @@ check and audit; GET keeps the share target working without a service-worker POS
 
 **Revisit** when shared WhatsApp exports arrive (4.5a: files need a POST share target), or if
 shared text should land as memory candidates rather than documents.
+
+## ADR-050: Shared messages: summarize and draft a reply, as sensitive data (Accepted 2026-11-30)
+
+**Context.** MSG-1 and MSG-3 ask Sage to summarize a message shared from another app (for example
+WhatsApp) or draft a reply that the owner sends themselves. The text is a third party's private
+conversation and untrusted content.
+
+**Decision.** Text that arrives through the share target makes the capture field "Message from
+another app" with `secondary` Summarize and Draft a reply beside Save (design 04 section 13b).
+Both call `POST /api/v1/messages/assist` (`summarize` or `reply`, up to 10,000 characters), which
+checks the origin, allows 30 calls per owner in 10 minutes, and sends one tool-less request with
+data class **sensitive**, so only providers allowed sensitive data can receive it and there is no
+fallback to any other. The text sits inside `<message>` tags with those tags and role tags
+neutralized. Nothing is stored: the answer is shown as plain text, a reply has Copy reply and the
+note "Sage can't send this for you", and editing the text drops the answer. No route, tool or
+integration can send a message (MSG-4).
+
+**Why.** A stateless call keeps the private conversation out of storage unless the owner saves it,
+and the sensitive data class reuses the router's existing provider rule instead of a new one.
+
+**Revisit** when the chat export import (4.5a) lands: imported chats will need the same data class
+on every model call that reads them.

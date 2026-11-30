@@ -44,6 +44,7 @@ function WaitingItem({ item }: { item: CaptureItem }) {
 
 export function CaptureScreen({ shared }: { shared: readonly (string | undefined)[] }) {
   const waiting = useQueuedCaptures();
+  const initialText = sharedText(shared);
   return (
     <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col gap-6">
       <header>
@@ -52,7 +53,8 @@ export function CaptureScreen({ shared }: { shared: readonly (string | undefined
       </header>
       <CaptureForm
         layout="page"
-        initialText={sharedText(shared)}
+        initialText={initialText}
+        isMessage={initialText !== ""}
         onDone={() => {
           // Drop what was shared from the address, so a reload does not fill the field again.
           // History only: a navigation would need the network, and saving works offline.

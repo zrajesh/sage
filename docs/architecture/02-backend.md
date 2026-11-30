@@ -55,6 +55,7 @@ Base path `/api/v1`. JSON. Session cookie authentication.
 | `/memories/candidates`                                      | List, accept, edit, reject                         |
 | `/knowledge/collections`, `/knowledge/documents`            | Create, list, upload, ingest URL, status, delete   |
 | `/knowledge/search`                                         | Hybrid search                                      |
+| `/messages/assist`                                          | Summarize a shared message, draft a reply to copy  |
 | `/projects`, `.../milestones`, `.../decisions`, `.../risks` | Manage, report                                     |
 | `/tasks`, `.../comments`, `.../dependencies`                | Manage, views                                      |
 | `/tools`                                                    | List, change permission                            |

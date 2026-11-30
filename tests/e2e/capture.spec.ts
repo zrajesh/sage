@@ -58,13 +58,63 @@ test("a share from another app fills the capture field", async ({ page }) => {
     url: "https://example.test/article",
   });
   await page.goto(`/capture?${query.toString()}`);
-  await expect(page.getByRole("textbox", { name: "Capture" })).toHaveValue(
+  await expect(page.getByRole("textbox", { name: "Message from another app" })).toHaveValue(
     "Shared article\nWorth reading later\nhttps://example.test/article",
   );
   const manifest: unknown = await (await page.request.get("/manifest.webmanifest")).json();
   expect(manifest).toMatchObject({
     share_target: { action: "/capture", method: "get", params: { text: "text", url: "url" } },
   });
+});
+
+test("a shared message is summarized and a reply is drafted to copy, never sent", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await signIn(page);
+  const message = "Asha: Are we still on for dinner on Friday at the synthetic cafe?";
+  await page.goto(`/capture?${new URLSearchParams({ text: message }).toString()}`);
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("textbox", { name: "Message from another app" })).toHaveValue(
+    message,
+  );
+
+  await page.getByRole("button", { name: "Summarize" }).click();
+  const summary = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Summary", exact: true }) });
+  await expect(summary).toContainText("dinner on Friday");
+
+  await page.getByRole("button", { name: "Draft a reply" }).click();
+  const reply = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Drafted reply", exact: true }) });
+  await expect(reply).toContainText("Sage can't send this for you.");
+  await expect(summary).toHaveCount(0);
+  await reply.getByRole("button", { name: "Copy reply" }).click();
+  await expect(page.getByText("Reply copied")).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain("dinner on Friday");
+  await expectCleanPage(page);
+
+  // Editing the message drops the answer about the old text.
+  await page.getByRole("textbox", { name: "Message from another app" }).fill("Something else");
+  await expect(reply).toHaveCount(0);
+});
+
+test("the assist route refuses another origin and empty messages", async ({ page }) => {
+  await signIn(page);
+  const crossSite = await page.request.post("/api/v1/messages/assist", {
+    headers: { origin: "https://evil.example" },
+    data: { action: "summarize", text: "hello" },
+  });
+  expect(crossSite.status()).toBe(403);
+  const empty = await page.request.post("/api/v1/messages/assist", {
+    headers: { origin: BASE },
+    data: { action: "reply", text: "   " },
+  });
+  expect(empty.status()).toBe(400);
 });
 
 test("offline captures wait on this device and sync when back online", async ({
