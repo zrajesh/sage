@@ -286,3 +286,9 @@ export async function ownerToday(tx: Tx): Promise<string> {
       (select time_zone from user_profiles limit 1), 'UTC'))::date::text as today`;
   return rows[0]?.today ?? new Date().toISOString().slice(0, 10);
 }
+
+export async function namesOf(tx: Tx, ids: string[]): Promise<{ id: string; name: string }[]> {
+  if (ids.length === 0) return [];
+  return await tx<{ id: string; name: string }[]>`
+    select id, name from projects where id = any(${ids})`;
+}

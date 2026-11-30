@@ -445,3 +445,33 @@ project does not rename its collection.
 report text sent by the browser.
 
 **Revisit** when collections can be renamed or several collections per project are needed.
+
+## ADR-031: Tasks: open statuses, timeframes, one level of subtasks, cycle check under a lock (Accepted 2026-11-30)
+
+**Context.** TSK-1 to TSK-5 ask for task states, scheduling, subtasks, dependencies with cycles
+rejected, comments, an event history and five views. The PRD acceptance asks a task made from
+"this weekend" to carry that timeframe, and a retried request to create no second task. The data
+model lists `tasks`, `task_dependencies`, `task_comments` and `task_events` without columns.
+
+**Decision.** A task has a `scheduled_on` (first day to work on it) and a `due_date`; together they
+are its timeframe ("this weekend" is Saturday to Sunday), and neither is ever filled in by guess
+(TSK-7). Inbox, planned, in progress and blocked are _open_; completed, cancelled and archived are
+not. Views list top-level tasks only: Inbox is status inbox; Today is open work due or scheduled
+on or before the owner's today (so overdue work stays in sight, TSK-8); Upcoming is open work
+whose dates are all after today; In progress and Completed follow the status. "Overdue" is open
+with a due date before today, in the owner's profile time zone. Completing sets `completed_at`
+and leaving "completed" clears it (a check constraint keeps the two in step). Subtasks are one
+level deep, always take their parent's project and are deleted with it. A dependency means "this
+task waits for that one"; adding one takes a per-owner transaction-scoped advisory lock, then a
+recursive query refuses any link that would close a loop (409 `dependency_cycle`), so two
+opposite links made at once cannot both pass. Adding an existing dependency is a no-op, so it needs
+no Idempotency-Key; creating a task or a comment does. Tasks carry a `version` like projects. Every
+change writes a task event in the same transaction, stamped with `clock_timestamp()` so events of
+one edit keep their order. A blocked task is not refused completion: open dependencies are counted
+and shown, and the owner decides. Deleting a project only unlinks its tasks.
+
+**Why.** It meets the views and acceptance rules with plain SQL and no model, keeps the cycle check
+correct under concurrency, and leaves room for deeper nesting later without a migration.
+
+**Revisit** if the owner wants nested subtasks, recurring tasks, or completion refused while
+dependencies are open.

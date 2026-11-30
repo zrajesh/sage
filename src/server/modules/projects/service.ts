@@ -2,7 +2,7 @@
  * Projects service (PRJ-1 to PRJ-3, PRJ-5). Responsibility: project records and their health, with
  * an activity row written in the same transaction as every change it describes. Public: validId,
  * createProject, listProjectItems, getProjectDetail, updateProjectFields, removeProject,
- * projectName, ensureProject. Functions take a transaction from withOwner(); milestones, decisions and risks live
+ * projectName, projectNames, ensureProject. Functions take a transaction from withOwner(); milestones, decisions and risks live
  * in items.ts.
  */
 import { z } from "zod";
@@ -329,4 +329,10 @@ export async function ensureProject(
 /** The project's name, or undefined when the owner has no such project. For other modules. */
 export async function projectName(tx: Tx, id: string): Promise<string | undefined> {
   return (await repository.findProject(tx, id))?.name;
+}
+
+/** Names of the owner's projects among `ids`; ids of other owners or deleted projects are absent. */
+export async function projectNames(tx: Tx, ids: string[]): Promise<Map<string, string>> {
+  const rows = await repository.namesOf(tx, [...new Set(ids)]);
+  return new Map(rows.map(({ id, name }) => [id, name]));
 }
