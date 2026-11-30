@@ -282,3 +282,22 @@ describe("tasks from conversation: projects, permissions and input", () => {
     expect(block.status).toBe("failed");
   });
 });
+
+describe("tasks from conversation: retry after a deletion", () => {
+  it("says the task was deleted, and adds nothing, when a retry follows a deletion", async () => {
+    const messageId = uuidv7();
+    const text = "Add a task to return the library books";
+    const args = { title: "Return the library books" };
+    const first = await ask({ text, args, messageId });
+    expect(first.block.status).toBe("succeeded");
+    await withOwner(sql, owner, (tx) => tx`delete from tasks where title = ${args.title}`);
+    const { block, text: reply } = await ask({ text, args, messageId });
+    expect(block).toMatchObject({ status: "succeeded", link: null, target: args.title });
+    expect(block.summary).toBe("Task added earlier, since deleted. Not added again.");
+    expect(reply).toBe(
+      'The task "Return the library books" was added for this message earlier and has since ' +
+        "been deleted, so I did not add it again. Ask in a new message if you want it back.",
+    );
+    expect(await tasksTitled(owner, args.title)).toHaveLength(0);
+  });
+});

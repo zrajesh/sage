@@ -61,7 +61,7 @@ export function asksForTask(ownerText: string, title?: unknown): boolean {
   return shared / titleWords.length >= OWN_TITLE_SHARE;
 }
 
-export const chatTaskResultSchema = z.object({
+const createdTaskSchema = z.object({
   taskId: z.uuid(),
   title: z.string(),
   projectName: z.string().nullable(),
@@ -75,9 +75,13 @@ export const chatTaskResultSchema = z.object({
   ]),
   isRepeat: z.boolean(),
 });
+export type CreatedChatTask = z.infer<typeof createdTaskSchema>;
+/** A retry of a call whose task the owner has deleted since: nothing is added again. */
+const deletedTaskSchema = z.object({ deletedSince: z.literal(true), title: z.string() });
+export const chatTaskResultSchema = z.union([createdTaskSchema, deletedTaskSchema]);
 export type ChatTaskResult = z.infer<typeof chatTaskResultSchema>;
 
-type Timeframe = ChatTaskResult["timeframe"];
+type Timeframe = CreatedChatTask["timeframe"];
 type Dates = { scheduledOn: string | null; dueDate: string | null };
 
 const normalized = (text: string) =>
@@ -121,9 +125,13 @@ async function namedProject(
   return wanted === "" ? undefined : await projectNamed(tx, wanted);
 }
 
-async function storedResult(tx: Tx, taskId: string, timeframe: Timeframe): Promise<ChatTaskResult> {
+async function storedResult(
+  tx: Tx,
+  taskId: string,
+  timeframe: Timeframe,
+): Promise<CreatedChatTask | undefined> {
   const row = await repository.findTask(tx, taskId);
-  if (row === undefined) throw new Error("chat_task_missing");
+  if (row === undefined) return undefined;
   const { title, project_id, scheduled_on, due_date } = row;
   const projectName =
     project_id === null ? undefined : (await projectNames(tx, [project_id])).get(project_id);
@@ -165,7 +173,8 @@ export async function createTaskFromChat(
   if (start.kind === "replay") {
     const { response } = start;
     const { id } = z.object({ id: z.uuid() }).parse(response);
-    return { ...(await storedResult(tx, id, timeframe)), isRepeat: true };
+    const stored = await storedResult(tx, id, timeframe);
+    return stored === undefined ? { deletedSince: true, title } : { ...stored, isRepeat: true };
   }
   const projectId = (await namedProject(tx, project))?.id ?? null;
   const taskId = await repository.insertTask(tx, {
@@ -194,7 +203,9 @@ export async function createTaskFromChat(
     statusCode: 201,
     response: { id: taskId },
   });
-  return await storedResult(tx, taskId, timeframe);
+  const created = await storedResult(tx, taskId, timeframe);
+  if (created === undefined) throw new Error("chat_task_missing");
+  return created;
 }
 
 export function chatTaskTool(

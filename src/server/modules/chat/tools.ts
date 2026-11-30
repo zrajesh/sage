@@ -16,6 +16,7 @@ import {
   chatTaskTool,
   createTaskFromChat,
   type ChatTaskResult,
+  type CreatedChatTask,
 } from "@/server/modules/tasks/service";
 import {
   createPostgresExecutor,
@@ -40,13 +41,19 @@ const dayName = (day: string) => dayFormat.format(new Date(`${day}T00:00:00Z`));
 /** Markdown characters in a title are shown as written, not as formatting or links. */
 const plain = (text: string) => text.replace(/[\\`*_[\]<>#|~]/g, (char) => `\\${char}`);
 
-function whenText({ scheduledOn, dueDate }: ChatTaskResult): string {
+function whenText({ scheduledOn, dueDate }: CreatedChatTask): string {
   if (dueDate === null) return "";
   if (scheduledOn === null || scheduledOn === dueDate) return `, due ${dayName(dueDate)}`;
   return `, for ${dayName(scheduledOn)} to ${dayName(dueDate)}`;
 }
 
 export function confirmationFor(result: ChatTaskResult): string {
+  if ("deletedSince" in result) {
+    return (
+      `The task "${plain(result.title)}" was added for this message earlier and has since been ` +
+      "deleted, so I did not add it again. Ask in a new message if you want it back."
+    );
+  }
   const { title, projectName, timeframe, isRepeat } = result;
   const project = projectName === null ? "" : ` in ${plain(projectName)}`;
   const lead = isRepeat ? "This task was already added" : "Added the task";
@@ -87,12 +94,16 @@ function blockFor(outcome: ToolOutcome, durationMs: number): ToolRun {
       text,
     };
   }
-  const { output } = outcome;
-  const result = chatTaskResultSchema.parse(output);
+  const result = chatTaskResultSchema.parse(outcome.output);
   const text = confirmationFor(result);
-  const { taskId, title, projectName } = result;
+  const { title } = result;
+  if ("deletedSince" in result) {
+    const summary = "Task added earlier, since deleted. Not added again.";
+    return { block: { ...base, status: "succeeded", target: title, summary, link: null }, text };
+  }
+  const { taskId, projectName, isRepeat } = result;
   const where = projectName === null ? " in the inbox" : ` in ${projectName}`;
-  const summary = `Task ${result.isRepeat ? "already existed" : "created"}${where}${whenText(result) || ", no date"}.`;
+  const summary = `Task ${isRepeat ? "already existed" : "created"}${where}${whenText(result) || ", no date"}.`;
   return {
     block: {
       ...base,
