@@ -134,6 +134,7 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
         </div>
       </LinkConfirmProvider>
       <Composer
+        draftFor={id}
         isStreaming={phase.kind === "streaming"}
         isDisabled={isArchived}
         onSend={(content) => void send(content)}

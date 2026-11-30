@@ -55,17 +55,20 @@ test("unknown sections are not found", async ({ page }) => {
   expect((await page.goto("/nope"))?.status()).toBe(404);
 });
 
-test("quick capture saves on this device", async ({ page }) => {
+test("quick capture opens from the top bar and saves a note", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones capture on the full-screen page (capture.spec)");
   await signIn(page);
   await page.goto("/");
+  await page.waitForLoadState("networkidle");
   await page
     .getByRole("button", { name: /^Capture$/ })
     .first()
     .click();
   const dialog = page.getByRole("dialog", { name: "Quick capture" });
-  await dialog.getByLabel("Note").fill("synthetic note");
+  await dialog.getByRole("textbox", { name: "Capture" }).fill(`synthetic note ${Date.now()}`);
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Saved on this device")).toBeVisible();
+  await expect(page.getByText("Note saved")).toBeVisible();
+  await expect(dialog).toBeHidden();
 });
 
 test("keyboard shortcuts open help and go-to navigation works", async ({ page, isMobile }) => {

@@ -53,7 +53,10 @@ export const SECTION_TITLES: Readonly<Record<string, string>> = Object.fromEntri
 );
 
 /** Screens reached from the top bar rather than the navigation. */
-const OTHER_TITLES: Readonly<Record<string, string>> = { notifications: "Notifications" };
+const OTHER_TITLES: Readonly<Record<string, string>> = {
+  notifications: "Notifications",
+  capture: "Quick capture",
+};
 
 export function titleFor(pathname: string): string {
   const first = pathname.split("/")[1] ?? "";

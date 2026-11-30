@@ -21,6 +21,12 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     background_color: SPLASH_LIGHT,
     theme_color: SPLASH_LIGHT,
+    // Another app's Share opens Quick capture with the shared text filled in (design 06).
+    share_target: {
+      action: "/capture",
+      method: "get",
+      params: { title: "title", text: "text", url: "url" },
+    },
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },

@@ -1,5 +1,6 @@
 /** Sign-out: ends the server session, clears what this device kept for the owner, and leaves. */
-export const CAPTURE_KEY = "sage-capture-queue";
+import { CAPTURE_KEY } from "@/features/capture/queue";
+import { clearChatDrafts } from "@/features/chat/api";
 
 export async function signOut(): Promise<void> {
   await fetch("/api/v1/auth/logout", { method: "POST" }).catch(() => undefined);
@@ -8,5 +9,6 @@ export async function signOut(): Promise<void> {
   } catch {
     // Storage can be blocked; the session is already ended on the server.
   }
+  clearChatDrafts();
   window.location.assign("/sign-in");
 }

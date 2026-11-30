@@ -1,24 +1,46 @@
 "use client";
 /** Composer pinned under the stream: Enter sends, Shift+Enter adds a line, Stop while streaming. */
-import { useState, type SyntheticEvent, type KeyboardEvent } from "react";
+import { useState, useSyncExternalStore, type SyntheticEvent, type KeyboardEvent } from "react";
 import { MAX_MESSAGE_LENGTH } from "@/contracts/chat";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/field";
+import { forgetChatDraft, peekChatDraft } from "./api";
 
-export function Composer(props: {
+type ComposerProps = {
+  /** The conversation whose kept draft (from Quick capture's Ask Sage) fills the field. */
+  draftFor: string;
   isStreaming: boolean;
   isDisabled: boolean;
   onSend: (content: string) => void;
   onStop: () => void;
-}) {
-  const { isStreaming, isDisabled, onSend, onStop } = props;
-  const [value, setValue] = useState("");
+};
+
+const NO_SUBSCRIPTION = () => () => undefined;
+
+export function Composer(props: ComposerProps) {
+  const { draftFor } = props;
+  // The draft lives in this tab's storage, which the server cannot see: the server renders an
+  // empty field, and the client remounts the field with the draft once hydrated.
+  const draft = useSyncExternalStore(
+    NO_SUBSCRIPTION,
+    () => peekChatDraft(draftFor),
+    () => null,
+  );
+  return (
+    <ComposerForm key={draft === null ? "server" : "client"} {...props} initial={draft ?? ""} />
+  );
+}
+
+function ComposerForm(props: ComposerProps & { initial: string }) {
+  const { draftFor, isStreaming, isDisabled, onSend, onStop, initial } = props;
+  const [value, setValue] = useState(initial);
   const trimmed = value.trim();
   const canSend = trimmed !== "" && !isStreaming && !isDisabled;
 
   const submit = () => {
     if (!canSend) return;
     onSend(trimmed);
+    forgetChatDraft(draftFor);
     setValue("");
   };
   const onSubmit = (event: SyntheticEvent) => {

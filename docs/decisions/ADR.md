@@ -908,11 +908,38 @@ device"; "Turn on" asks the browser's permission (never on page load), subscribe
 provider's application server key (part of the settings response; the simulator makes a real P-256
 key once per process) and registers the subscription; "Turn off" removes it. The worker shows a
 pushed title and opens its in-app path on click; a payload without a title, or with a link that is
-not a same-origin path, falls back to "Sage" and `/notifications`. The share target is added with the `/capture` page and the offline
-capture queue (next step of 4.5), so the manifest never points at a missing page.
+not a same-origin path, falls back to "Sage" and `/notifications`. The share target came with the `/capture` page and the offline capture queue
+(ADR-049).
 
 **Why.** Caching nothing private keeps sign-out and shared devices safe without cache clean-up, and
 hashed build assets can be cached forever without serving a stale app.
 
 **Revisit** if offline reading of recent items is wanted (it would need encrypted, per-owner storage
 cleared on sign-out).
+
+## ADR-049: Quick capture: share target, server storage and offline queue (Accepted 2026-11-30)
+
+**Context.** Task 4.5 finishes the installable app with the `/capture` page, the share target
+(MSG-1 entry, design 06) and offline capture "queued locally, sent later with an idempotency key,
+and cleared on sign-out" (architecture 05 section 9). Until now Quick capture only kept text on the
+device.
+
+**Decision.** One `CaptureForm` serves the overlay (desktop) and `/capture` (phones; the bottom bar
+opens the page when online and the overlay when offline, because the page itself needs the
+network). Types: **Note** becomes a plain-text document in Knowledge (filed in the project's
+collection when a project is chosen), named after its first line; the upload's content-hash
+duplicate check makes a resend answer "duplicate" instead of a second copy. **Task** goes through
+the tasks API with the capture's id as its Idempotency-Key; the first line is the title, the whole
+text the description. **Ask Sage** needs the network: it starts a chat and puts the text in the
+composer (tab storage, cleared on send and sign-out), so nothing reaches the model until the owner
+sends it. A capture that cannot be sent (offline, signed out, 408/409/429/5xx) is queued in
+`localStorage` with its id and synced oldest first when the shell loads and on the `online` event;
+a refused capture (other 4xx) stays with the reason until the owner discards it. The manifest's
+share target is a GET to `/capture` with `title`, `text` and `url`, which fill the field; nothing is
+saved until Save, and the address is cleared after saving.
+
+**Why.** Reusing the documents and tasks endpoints keeps one write path with its limits, origin
+check and audit; GET keeps the share target working without a service-worker POST handler.
+
+**Revisit** when shared WhatsApp exports arrive (4.5a: files need a POST share target), or if
+shared text should land as memory candidates rather than documents.

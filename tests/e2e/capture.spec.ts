@@ -1,0 +1,133 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+const BASE = "http://localhost:3201";
+test.use({ baseURL: BASE });
+
+async function signIn(page: Page) {
+  const response = await page.request.post("/api/v1/auth/test-sign-in", {
+    headers: { origin: BASE },
+  });
+  expect(response.status()).toBe(200);
+}
+
+async function expectCleanPage(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(scrollWidth).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+}
+
+async function documentTitles(page: Page): Promise<string> {
+  return await (await page.request.get("/api/v1/knowledge/documents")).text();
+}
+
+async function taskTitles(page: Page): Promise<string> {
+  return await (await page.request.get("/api/v1/tasks?view=inbox")).text();
+}
+
+const unique = (label: string, project: string) => `${label} ${project} ${Date.now()}`;
+
+test("quick capture saves a note to Knowledge and a task to the inbox", async ({
+  page,
+}, testInfo) => {
+  await signIn(page);
+  await page.goto("/capture");
+  await page.waitForLoadState("networkidle");
+  const note = unique("Synthetic captured note", testInfo.project.name);
+  await page.getByRole("textbox", { name: "Capture" }).fill(note);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Note saved")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Capture" })).toHaveValue("");
+  await expect.poll(() => documentTitles(page)).toContain(note);
+
+  const task = unique("Synthetic captured task", testInfo.project.name);
+  await page.getByRole("textbox", { name: "Capture" }).fill(`${task}\nwith a second line`);
+  await page.getByRole("radio", { name: "Task" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Task saved")).toBeVisible();
+  await expect.poll(() => taskTitles(page)).toContain(task);
+  await expectCleanPage(page);
+});
+
+test("a share from another app fills the capture field", async ({ page }) => {
+  await signIn(page);
+  const query = new URLSearchParams({
+    title: "Shared article",
+    text: "Worth reading later",
+    url: "https://example.test/article",
+  });
+  await page.goto(`/capture?${query.toString()}`);
+  await expect(page.getByRole("textbox", { name: "Capture" })).toHaveValue(
+    "Shared article\nWorth reading later\nhttps://example.test/article",
+  );
+  const manifest: unknown = await (await page.request.get("/manifest.webmanifest")).json();
+  expect(manifest).toMatchObject({
+    share_target: { action: "/capture", method: "get", params: { text: "text", url: "url" } },
+  });
+});
+
+test("offline captures wait on this device and sync when back online", async ({
+  page,
+  context,
+}, testInfo) => {
+  await signIn(page);
+  await page.goto("/capture");
+  await page.waitForLoadState("networkidle");
+  const note = unique("Synthetic offline note", testInfo.project.name);
+  await context.setOffline(true);
+  await page.getByRole("textbox", { name: "Capture" }).fill(note);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved on this device")).toBeVisible();
+  const waiting = page.getByRole("list", { name: "Captures on this device" });
+  await expect(waiting.getByText(note)).toBeVisible();
+  await expect(waiting.getByText("Will sync when online")).toBeVisible();
+  await expectCleanPage(page);
+  await context.setOffline(false);
+  await expect(waiting).toHaveCount(0);
+  await expect.poll(() => documentTitles(page)).toContain(note);
+});
+
+test("a capture the server refuses stays with the reason until discarded", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/");
+  await page.evaluate(() => {
+    const refused = {
+      id: crypto.randomUUID(),
+      kind: "task",
+      text: "Synthetic refused task",
+      projectId: null,
+      at: new Date().toISOString(),
+      failure: "That project does not exist.",
+    };
+    window.localStorage.setItem("sage-capture-queue", JSON.stringify([refused]));
+  });
+  await page.goto("/capture");
+  const waiting = page.getByRole("list", { name: "Captures on this device" });
+  await expect(waiting.getByText("That project does not exist.")).toBeVisible();
+  await expect(waiting.getByText("Not saved")).toBeVisible();
+  await waiting.getByRole("button", { name: "Discard" }).click();
+  await expect(waiting).toHaveCount(0);
+});
+
+test("Ask Sage opens a new chat with the text in the composer, not sent", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/capture");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("textbox", { name: "Capture" }).fill("Synthetic question to ask later");
+  await page.getByRole("radio", { name: "Ask Sage" }).click();
+  await expect(page.getByLabel("Project")).toHaveCount(0);
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
+  await expect(page.getByLabel("Message")).toHaveValue("Synthetic question to ask later");
+});
+
+test("the phone bottom bar opens the full-screen capture page", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "the bottom bar is a phone layout");
+  await signIn(page);
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Capture" }).click();
+  await expect(page).toHaveURL(`${BASE}/capture`);
+  await expect(page.getByRole("heading", { name: "Quick capture", level: 1 })).toBeVisible();
+});

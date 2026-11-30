@@ -15,6 +15,7 @@ import { Icon } from "./icon";
 import { MORE_NAV } from "./nav-config";
 import { OverlayProvider, type OverlayName } from "./overlay-context";
 import { CommandPalette } from "./palette";
+import { useCaptureSync } from "@/features/capture/sync";
 import { useHasUnread } from "@/features/notifications/use-unread";
 import { ApprovalsSheet, NotificationsSheet, QuickCapture, ShortcutHelp } from "./overlays";
 import { signOut } from "./sign-out";
@@ -141,6 +142,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const hasUnread = useHasUnread(open !== undefined);
   const isOnline = useIsOnline();
   useServiceWorker();
+  useCaptureSync();
+  // Phones capture full screen; offline the page cannot load, so the overlay is used instead.
+  const phoneCapture = isOnline
+    ? () => {
+        router.push("/capture");
+      }
+    : show("capture");
   const toggleSidebar = useCallback(() => {
     setCollapsed((value) => !value);
   }, []);
@@ -196,7 +204,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </main>
         </div>
       </div>
-      <BottomBar onCapture={show("capture")} onMore={show("more")} />
+      <BottomBar onCapture={phoneCapture} onMore={show("more")} />
       <ShellOverlays
         open={open}
         close={close}
