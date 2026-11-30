@@ -1,9 +1,172 @@
-import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import pg from "pg";
+import { z } from "zod";
+import { asUser } from "../helpers/db-actor";
+import { TEST_DATABASE_URL } from "../helpers/test-db";
 
 const BASE = "http://localhost:3201";
 test.use({ baseURL: BASE });
 
+const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+const created = z.object({ id: z.string() });
+
+async function signIn(page: Page) {
+  const response = await page.request.post("/api/v1/auth/test-sign-in", {
+    headers: { origin: BASE },
+  });
+  expect(response.status()).toBe(200);
+}
+
+async function post(page: Page, url: string, data: unknown): Promise<string> {
+  const response = await page.request.post(url, {
+    headers: { origin: BASE, "idempotency-key": crypto.randomUUID() },
+    data,
+  });
+  expect(response.ok()).toBe(true);
+  return created.parse(await response.json()).id;
+}
+
+/** A pending approval and an unfinished run for the test owner, written as that owner. */
+async function seedApprovalAndRun(target: string) {
+  const pool = new pg.Pool({ connectionString: TEST_DATABASE_URL });
+  try {
+    const client = await pool.connect();
+    let userId = "";
+    try {
+      await client.query("begin");
+      await client.query("select set_config('app.github_id', '1001', true)");
+      const { rows } = await client.query("select id from users where github_id = '1001'");
+      userId = z.object({ id: z.string() }).parse(rows[0]).id;
+      await client.query("commit");
+    } finally {
+      client.release();
+    }
+    await asUser(pool, userId, async (client) => {
+      const run = await client.query(
+        "insert into agent_runs (id, user_id, status) values (gen_random_uuid(), $1, 'running') returning id",
+        [userId],
+      );
+      const runId = created.parse(run.rows[0]).id;
+      await client.query(
+        // Created an hour ago so it lists first: Home shows the three oldest, and other tests running
+        // at the same time add their own requests for the same owner.
+        `insert into approval_requests (id, user_id, run_id, tool_id, target, input, action_hash, risk, expires_at, created_at)
+         values (gen_random_uuid(), $1, $2, 'email.send', $3, '{"subject":"Synthetic"}', '\\x01', 'medium', now() + interval '10 minutes', now() - interval '1 hour')`,
+        [userId, runId, target],
+      );
+    });
+  } finally {
+    await pool.end();
+  }
+}
+
+/** Today's date in the owner's time zone, as the tasks API reports it. */
+async function ownerToday(page: Page): Promise<string> {
+  const response = await page.request.get("/api/v1/tasks?view=today");
+  return z.object({ today: z.string() }).parse(await response.json()).today;
+}
+
 test("visitors without a session are sent to sign-in", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`Home shows approvals, today's tasks, running work and project health (${colorScheme})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await signIn(page);
+    const name = `Home ${unique()}`;
+    const today = await ownerToday(page);
+    const projectId = await post(page, "/api/v1/projects", { name, objective: "Ship" });
+    await post(page, `/api/v1/projects/${projectId}/milestones`, {
+      title: "Overdue step",
+      dueDate: "2020-01-02",
+    });
+    const taskTitle = `Due today ${unique()}`;
+    await post(page, "/api/v1/tasks", { title: taskTitle, status: "planned", dueDate: today });
+    const target = `home-${unique()}@example.test`;
+    await seedApprovalAndRun(target);
+
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)/ }),
+    ).toBeVisible();
+    const approvals = page.getByRole("region", { name: "Needs your approval" });
+    await expect(approvals.getByText(`Run email.send on ${target}`)).toBeVisible();
+    const tasks = page.getByRole("region", { name: "Today's tasks" });
+    await expect(tasks.getByText(taskTitle)).toBeVisible();
+    const running = page.getByRole("region", { name: "Running work" });
+    await expect(running.getByText("Running").first()).toBeVisible();
+    const health = page.getByRole("region", { name: "Project health" });
+    const projectRow = health.getByRole("listitem").filter({ hasText: name });
+    await expect(projectRow.getByText("Off track")).toBeVisible();
+    await expect(projectRow.getByText('Finish or reschedule "Overdue step"')).toBeVisible();
+    await expect(page.getByRole("region", { name: "Daily briefing" })).toBeVisible();
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations).toEqual([]);
+
+    await approvals
+      .getByRole("region", { name: `Approval needed: Run email.send on ${target}` })
+      .getByRole("button", { name: "Reject" })
+      .click();
+    await expect(approvals.getByText(`Run email.send on ${target}`)).toHaveCount(0);
+
+    await tasks.getByRole("checkbox", { name: `Complete: ${taskTitle}` }).check();
+    await expect(page.getByText(`Completed: ${taskTitle}`)).toBeVisible();
+  });
+}
+
+test("Add task on Home creates a task due today", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/");
+  const tasks = page.getByRole("region", { name: "Today's tasks" });
+  await tasks.getByRole("button", { name: "Add task" }).click();
+  const title = `Added from Home ${unique()}`;
+  const dialog = page.getByRole("dialog", { name: "New task" });
+  await dialog.getByLabel("Title").fill(title);
+  await dialog.getByRole("button", { name: "Create task" }).click();
+  await expect(tasks.getByText(title)).toBeVisible();
+});
+
+test("one failing section shows its own error and Retry while the others load", async ({
+  page,
+}) => {
+  await signIn(page);
+  let isFailing = true;
+  await page.route(/\/api\/v1\/projects\/overview/, async (route) => {
+    if (!isFailing) {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({
+      status: 500,
+      headers: { "content-type": "application/json", "x-request-id": "req_e2e_home" },
+      body: JSON.stringify({
+        error: { code: "internal", message: "x", requestId: "req_e2e_home", details: {} },
+      }),
+    });
+  });
+  await page.goto("/");
+  const health = page.getByRole("region", { name: "Project health" });
+  await expect(health.getByText("Could not load projects.")).toBeVisible();
+  await expect(health.getByText("req_e2e_home")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Today's tasks" }).getByRole("button", { name: "Add task" }),
+  ).toBeVisible();
+  isFailing = false;
+  await health.getByRole("button", { name: "Retry" }).click();
+  await expect(health.getByText("Could not load projects.")).toHaveCount(0);
+});
+
+test("View all opens the approvals sheet", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/");
+  await page
+    .getByRole("region", { name: "Needs your approval" })
+    .getByRole("button", { name: "View all" })
+    .click();
+  await expect(page.getByRole("dialog", { name: "Approvals" })).toBeVisible();
 });

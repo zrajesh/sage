@@ -587,3 +587,27 @@ exactly one listed project fits. The owner's project names reach the model as de
 for multi-step work (Phase 4).
 
 **Revisit** when chat needs multi-step tools or tools that require approval mid-reply.
+
+## ADR-037: Home loads each section on its own; later sections say plainly that nothing is there yet (Accepted 2026-11-30)
+
+**Context.** HOME-1 asks for briefing, approvals, tasks, running work, notifications, project health
+and suggestions, each with loading, empty, error and refresh states. Briefings (task 6.3),
+notifications (task 4.4) and suggestions (task 7.2) are built later. Project health needs the next
+action per project, which only the project detail computed.
+
+**Decision.** Home reads each live section from its own endpoint (approvals, the Today task view,
+`/activity?filter=running`, and a new `/projects/overview` with health and next action for active
+projects, worst health first, at most five plus a total), so one failing source never blanks the
+others. Pull to refresh reloads them all; the approvals reload when the approvals sheet closes
+(shell overlay context). The heading is rendered on the server from the owner's profile: "Good
+morning/afternoon/evening" by the owner's local hour (05, 12, 18) and the date in their time zone;
+"Add task" defaults to that date. The briefing, suggestions and notifications cards show a plain
+empty state with no action until their tasks land; "Generate now" and "Regenerate" come with 6.3.
+Until onboarding is finished, Home shows a "Set up Sage" prompt. On phones approvals scroll as a snap
+carousel and card headings stick under the top bar.
+
+**Why.** Independent sections match the data-state rules and keep the dashboard useful when one
+source fails; offering actions that cannot work yet would mislead the owner.
+
+**Revisit** when the briefing, notifications and suggestions exist (tasks 4.4, 6.3, 7.2), or if Home
+needs more than four requests on load.

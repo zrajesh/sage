@@ -18,8 +18,9 @@ test("onboarding without a session goes to sign-in", async ({ page }) => {
 
 test("the interview, an import and the confirmation step save memories", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
-  await page.getByRole("link", { name: "Set up Sage" }).click();
+  // Home offers "Set up Sage" only until onboarding is finished, and the desktop and mobile runs
+  // share one owner, so go to the interview directly.
+  await page.goto("/onboarding");
   await expect(page.getByRole("heading", { name: "Tell Sage about yourself" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
   await page.getByLabel("Your name").fill("Sam Onboard");

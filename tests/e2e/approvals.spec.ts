@@ -53,7 +53,10 @@ test("a pending approval can be reviewed and rejected from the sheet", async ({ 
   const target = `synthetic-${Date.now()}@example.test`;
   await seedApproval(target);
   await page.getByRole("button", { name: "Approvals" }).first().click();
-  const card = page.getByRole("region", { name: "Approval needed" }).filter({ hasText: target });
+  const card = page
+    .getByRole("dialog", { name: "Approvals" })
+    .getByRole("region", { name: "Approval needed" })
+    .filter({ hasText: target });
   await expect(card).toBeVisible();
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations).toEqual([]);

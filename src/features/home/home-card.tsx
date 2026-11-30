@@ -15,13 +15,17 @@ export function HomeCard<T>(props: {
   view?: LoadView<T>;
   actions?: ReactNode;
   isWide?: boolean;
+  /** A region name that differs from the title, where the title is already a landmark's name. */
+  regionLabel?: string;
   children: ReactNode;
 }) {
-  const { id, title, view, actions, isWide = false, children } = props;
+  const { id, title, view, actions, isWide = false, regionLabel, children } = props;
   const headingId = `home-${id}`;
   return (
     <section
-      aria-labelledby={headingId}
+      {...(regionLabel === undefined
+        ? { "aria-labelledby": headingId }
+        : { "aria-label": regionLabel })}
       className={`flex min-w-0 flex-col rounded-md border border-border bg-surface ${
         isWide ? "xl:col-span-2" : ""
       }`}

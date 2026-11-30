@@ -48,7 +48,8 @@ function useApprovals() {
   return { view, reload, decide, viewAll: show("approvals") };
 }
 
-export function HomeScreen() {
+/** `today` is the owner's local date, computed by the page in their time zone. */
+export function HomeScreen({ today }: { today: string }) {
   const { view: approvalsView, reload: reloadApprovals, decide, viewAll } = useApprovals();
   const { view: tasksView, actions: taskActions } = useTasks(TODAY);
   const running = useLoad(fetchRunningWork);
@@ -74,7 +75,7 @@ export function HomeScreen() {
           onDecide={(id, decision) => void decide(id, decision)}
           onViewAll={viewAll}
         />
-        <TodayTasksSection view={tasksView} actions={taskActions} />
+        <TodayTasksSection view={tasksView} actions={taskActions} today={today} />
         <RunningSection view={running.view} onRetry={() => void reloadRunning()} />
         <SuggestionsSection />
         <ProjectHealthSection view={projects.view} onRetry={() => void reloadProjects()} />

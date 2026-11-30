@@ -47,14 +47,18 @@ function TaskRows(props: { list: TaskList; actions: TaskActions; onOpen: (id: st
   );
 }
 
-export function TodayTasksSection(props: { view: LoadView<TaskList>; actions: TaskActions }) {
-  const { view, actions } = props;
+export function TodayTasksSection(props: {
+  view: LoadView<TaskList>;
+  actions: TaskActions;
+  /** The owner's local date from the page, so "Add task" is due today even before the list loads. */
+  today: string;
+}) {
+  const { view, actions, today } = props;
   const projects = useProjectOptions();
   const [openTaskId, setOpenTaskId] = useState<string | undefined>(undefined);
   const [isCreating, setCreating] = useState(false);
   const create = useCreateWithToast(actions.create, setOpenTaskId);
   const reload = useCallback(() => void actions.reload(), [actions]);
-  const today = loadedValue(view)?.today;
   return (
     <HomeCard
       id="tasks"
@@ -81,9 +85,7 @@ export function TodayTasksSection(props: { view: LoadView<TaskList>; actions: Ta
       <NewTaskDialog
         open={isCreating}
         projects={projects}
-        defaults={
-          today === undefined ? { status: "planned" } : { status: "planned", dueDate: today }
-        }
+        defaults={{ status: "planned", dueDate: loadedValue(view)?.today ?? today }}
         onClose={() => {
           setCreating(false);
         }}

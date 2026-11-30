@@ -33,7 +33,8 @@ export function SuggestionsSection() {
 
 export function NotificationsSection() {
   return (
-    <HomeCard id="notifications" title="Notifications">
+    // The toast area is already the "Notifications" landmark.
+    <HomeCard id="notifications" title="Notifications" regionLabel="Latest notifications">
       <CardEmpty>No notifications. You are all caught up.</CardEmpty>
     </HomeCard>
   );

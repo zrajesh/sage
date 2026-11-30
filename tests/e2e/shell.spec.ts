@@ -16,7 +16,9 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await signIn(page);
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/, level: 1 }),
+    ).toBeVisible();
     const { violations } = await new AxeBuilder({ page }).analyze();
     expect(violations).toEqual([]);
   });
@@ -128,6 +130,9 @@ test("an expired session sends the owner to sign-in on the next request", async 
 }) => {
   await signIn(page);
   await page.goto("/");
+  // Home's sections load after the page; let them finish so the expired session is met by the
+  // palette's request, not by a section load that is still running.
+  await page.waitForLoadState("networkidle");
   await context.clearCookies();
   await page.keyboard.press("Control+k");
   await page.getByRole("dialog").getByLabel("Search commands").fill("New chat");
