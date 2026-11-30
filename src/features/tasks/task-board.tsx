@@ -93,7 +93,10 @@ function Column(props: {
       aria-labelledby={headingId}
       onDragOver={accept}
       onDragEnter={accept}
-      onDragLeave={() => {
+      onDragLeave={(event) => {
+        // Moving onto a card inside the column also fires dragleave; only leaving the column counts.
+        const { currentTarget, relatedTarget } = event;
+        if (relatedTarget instanceof Node && currentTarget.contains(relatedTarget)) return;
         setOver(false);
       }}
       onDrop={(event) => {
