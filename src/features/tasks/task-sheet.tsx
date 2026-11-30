@@ -26,7 +26,6 @@ function LoadedSheet(props: {
           projects={projects}
           actions={actions}
           onGone={onClose}
-          onChanged={onChanged}
           fullPageHref={`/tasks/${encodeURIComponent(taskId)}`}
         />
       )}

@@ -65,6 +65,29 @@ test("the convert action is offered only for a task in a project", async ({ page
   await expect(page.getByRole("button", { name: "Convert to project milestone" })).toHaveCount(0);
 });
 
+test("Duplicate in the task sheet creates a copy in the same project", async ({ page }) => {
+  await signIn(page);
+  const suffix = unique();
+  const projectId = await post(page, "/api/v1/projects", { name: `Copies ${suffix}` });
+  const title = `Water the beds ${suffix}`;
+  await post(page, "/api/v1/tasks", { title, projectId });
+  await page.goto("/tasks");
+  await page.getByRole("button", { name: title, exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Task" })
+    .getByRole("button", { name: "Duplicate" })
+    .click();
+  await expect(page.getByText("Task duplicated")).toBeVisible();
+  const copies = await page.request.get(
+    `/api/v1/tasks?view=open&search=${encodeURIComponent(title)}`,
+  );
+  const titles = z
+    .object({ items: z.array(z.object({ title: z.string(), projectId: z.string().nullable() })) })
+    .parse(await copies.json())
+    .items.map(({ title: itemTitle, projectId: itemProject }) => [itemTitle, itemProject]);
+  expect(titles).toContainEqual([`${title} (copy)`, projectId]);
+});
+
 test("a task that does not exist shows a way back", async ({ page }) => {
   await signIn(page);
   await page.goto(`/tasks/${crypto.randomUUID()}`);

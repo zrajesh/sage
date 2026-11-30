@@ -8,7 +8,7 @@
  */
 import { useCallback, useState } from "react";
 import { useToast } from "@/components/ui/toast";
-import type { TaskItem, UpdateTaskBody } from "@/contracts/tasks";
+import type { CreateTaskBody, TaskDetail, TaskItem, UpdateTaskBody } from "@/contracts/tasks";
 import { loadedValue, useLoad } from "@/features/shell/use-load";
 import {
   addComment,
@@ -37,7 +37,16 @@ export type TaskSheetActions = {
   remove: () => Promise<boolean>;
   /** Turns the task into a milestone of its project and archives it (ADR-034). */
   convert: () => Promise<boolean>;
+  /** Creates a copy of the task ("… (copy)") in the same project and parent. */
+  duplicate: () => Promise<boolean>;
 };
+
+/** The new task a Duplicate creates: the same fields, the title marked as a copy. */
+function copyOf(task: TaskDetail["task"]): Partial<CreateTaskBody> {
+  const { title, description, priority, projectId, parentId, dueDate, scheduledOn } = task;
+  const copyTitle = `${title} (copy)`.slice(0, 300);
+  return { title: copyTitle, description, priority, projectId, parentId, dueDate, scheduledOn };
+}
 
 export function useTask(taskId: string, onChanged: () => void) {
   const toast = useToast();
@@ -106,6 +115,12 @@ export function useTask(taskId: string, onChanged: () => void) {
           return result.kind === "saved" ? { kind: "saved", id: taskId, version: null } : result;
         }),
       ),
+    duplicate: async () => {
+      const loaded = loadedValue(view);
+      if (loaded === undefined) return false;
+      const body = copyOf(loaded.task);
+      return saved(await run(() => createTask(body), { shouldReload: false }));
+    },
   };
   return { view, actions, reload };
 }

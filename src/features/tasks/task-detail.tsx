@@ -12,7 +12,6 @@ import { useToast } from "@/components/ui/toast";
 import type { ProjectItem } from "@/contracts/projects";
 import type { TaskDetail } from "@/contracts/tasks";
 import { Icon } from "@/features/shell/icon";
-import { createTask } from "./api";
 import { TaskFields } from "./task-fields";
 import { DependencyList, SubtaskList } from "./task-links";
 import { CommentList, EventHistory } from "./task-notes";
@@ -30,11 +29,10 @@ type Shared = {
   actions: TaskSheetActions;
   /** Called once the task is deleted or converted, so the caller can close or leave. */
   onGone: () => void;
-  onChanged: () => void;
 };
 
 /** Offered for a top-level task in a project that is not archived (ADR-034). */
-function ConvertAction({ detail, actions, onGone }: Omit<Shared, "onChanged">) {
+function ConvertAction({ detail, actions, onGone }: Shared) {
   const toast = useToast();
   const [isConfirming, setConfirming] = useState(false);
   const { task } = detail;
@@ -74,7 +72,7 @@ function ConvertAction({ detail, actions, onGone }: Omit<Shared, "onChanged">) {
   );
 }
 
-function DeleteAction({ detail, actions, onGone }: Omit<Shared, "onChanged">) {
+function DeleteAction({ detail, actions, onGone }: Shared) {
   const toast = useToast();
   const [isConfirming, setConfirming] = useState(false);
   const { subtasks } = detail;
@@ -116,22 +114,13 @@ function DeleteAction({ detail, actions, onGone }: Omit<Shared, "onChanged">) {
 }
 
 function DetailActions(props: Shared) {
-  const { detail, actions, onGone, onChanged } = props;
+  const { detail, actions, onGone } = props;
   const toast = useToast();
   const { task } = detail;
-  const { title, description, priority, projectId, parentId, dueDate, scheduledOn } = task;
   const duplicate = async () => {
-    const result = await createTask({
-      title: `${title} (copy)`.slice(0, 300),
-      ...{ description, priority, projectId, parentId, dueDate, scheduledOn },
-    });
-    onChanged();
-    if (result.kind === "saved") {
+    if (await actions.duplicate()) {
       toast({ tone: "success", title: "Task duplicated" });
-      return;
     }
-    const { message } = result;
-    toast({ tone: "danger", title: message });
   };
   return (
     <div className="flex flex-wrap gap-2">
@@ -156,7 +145,7 @@ export function TaskDetailBody(
     fullPageHref?: string;
   },
 ) {
-  const { detail, projects, actions, onGone, onChanged, fullPageHref } = props;
+  const { detail, projects, actions, onGone, fullPageHref } = props;
   const { task, subtasks, comments, events } = detail;
   return (
     <div className="flex flex-col gap-5">
@@ -180,7 +169,7 @@ export function TaskDetailBody(
       <DependencyList detail={detail} actions={actions} />
       <CommentList comments={comments} actions={actions} />
       <EventHistory events={events} />
-      <DetailActions detail={detail} actions={actions} onGone={onGone} onChanged={onChanged} />
+      <DetailActions detail={detail} actions={actions} onGone={onGone} />
     </div>
   );
 }

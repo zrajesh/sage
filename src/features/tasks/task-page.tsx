@@ -62,7 +62,6 @@ export function TaskPage({ taskId }: { taskId: string }) {
                 projects={projects}
                 actions={actions}
                 onGone={leave}
-                onChanged={noop}
               />
             )}
           </LoadView>
