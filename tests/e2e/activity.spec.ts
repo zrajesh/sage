@@ -98,3 +98,55 @@ test("an unknown run shows a not-found state", async ({ page }) => {
   );
   expect(cancel.status()).toBe(404);
 });
+
+test("a Load more page that answers after the filters changed is dropped", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Phones change filters in a sheet; the paging logic is the same");
+  await signIn(page);
+  const run = (id: string) => ({
+    id,
+    conversationId: null,
+    driver: "stream",
+    status: "completed",
+    errorCode: null,
+    createdAt: new Date().toISOString(),
+    inputTokens: 1,
+    outputTokens: 1,
+    stepCount: 1,
+  });
+  let releaseOldPage: () => void = () => undefined;
+  const oldPage = new Promise<void>((resolve) => {
+    releaseOldPage = resolve;
+  });
+  // Synthetic pages, so the timing is exact: the unfiltered second page answers late.
+  await page.route("**/api/v1/activity?*", async (route) => {
+    const url = new URL(route.request().url());
+    const { searchParams } = url;
+    if (searchParams.get("status") === "failed") {
+      await route.fulfill({ json: { items: [], nextCursor: null } });
+      return;
+    }
+    if (searchParams.has("cursor")) {
+      await oldPage;
+      await route.fulfill({
+        json: { items: [run("01900000-0000-7000-8000-000000000002")], nextCursor: null },
+      });
+      return;
+    }
+    await route.fulfill({
+      json: { items: [run("01900000-0000-7000-8000-000000000001")], nextCursor: "next" },
+    });
+  });
+  await page.goto("/activity");
+  await page.getByRole("button", { name: "Load more" }).click();
+  await page.getByRole("group", { name: "Filters" }).getByLabel("Status").selectOption("failed");
+  await expect(page.getByText("No matching runs")).toBeVisible();
+  releaseOldPage();
+  // Give the late page time to land if it were going to.
+  await page.waitForTimeout(500);
+  await expect(page.getByText("No matching runs")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+});

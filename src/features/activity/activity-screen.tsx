@@ -12,9 +12,8 @@ import { StatusPill } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/controls";
 import { EmptyState, ErrorBlock } from "@/components/ui/surface";
-import type { LoadFailure } from "@/features/shell/load-result";
 import { LoadView } from "@/features/shell/load-view";
-import { useLoad } from "@/features/shell/use-load";
+import { usePagedLoad } from "@/features/shell/use-paged-load";
 import { ActivityFilterBar, activeFilterCount } from "./activity-filters";
 import {
   NO_RUN_FILTERS,
@@ -101,26 +100,14 @@ function RunRow({ run }: { run: RunItem }) {
 }
 
 function RunList({ filter, filters }: { filter: RunTab; filters: RunFilters }) {
-  const load = useCallback(
-    async () => await fetchRuns({ filter, filters, cursor: null }),
+  const loadPage = useCallback(
+    async (cursor: string | null) => await fetchRuns({ filter, filters, cursor }),
     [filter, filters],
   );
-  const { view, reload, update } = useLoad<RunPage>(load);
-  const [moreFailure, setMoreFailure] = useState<LoadFailure | null>(null);
-  const [isLoadingMore, setLoadingMore] = useState(false);
-  const more = async (cursor: string) => {
-    setLoadingMore(true);
-    const result = await fetchRuns({ filter, filters, cursor });
-    setLoadingMore(false);
-    if (result.kind !== "loaded") {
-      setMoreFailure(result);
-      return;
-    }
-    setMoreFailure(null);
-    const { value } = result;
-    const { items: added, nextCursor } = value;
-    update(({ items }) => ({ items: [...items, ...added], nextCursor }));
-  };
+  const { view, reload, more, moreFailure, isLoadingMore } = usePagedLoad<
+    RunPage["items"][number],
+    RunPage
+  >(loadPage);
   const isFiltered = activeFilterCount(filters) > 0;
   const { title, description } = isFiltered
     ? { title: "No matching runs", description: "Change or clear the filters to see more." }

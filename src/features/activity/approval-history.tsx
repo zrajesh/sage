@@ -5,14 +5,12 @@
  * Public: ApprovalHistory.
  */
 import Link from "next/link";
-import { useCallback, useState } from "react";
 import type { ApprovalHistoryItem } from "@/contracts/approvals";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorBlock } from "@/components/ui/surface";
-import type { LoadFailure } from "@/features/shell/load-result";
 import { LoadView } from "@/features/shell/load-view";
-import { useLoad } from "@/features/shell/use-load";
+import { usePagedLoad } from "@/features/shell/use-paged-load";
 import { approvalStatusBadge, riskTone } from "./approval-badges";
 import { fetchApprovalHistory, type ApprovalHistoryPage } from "./api";
 
@@ -42,23 +40,10 @@ function HistoryRow({ item }: { item: ApprovalHistoryItem }) {
 }
 
 export function ApprovalHistory() {
-  const load = useCallback(async () => await fetchApprovalHistory(null), []);
-  const { view, reload, update } = useLoad<ApprovalHistoryPage>(load);
-  const [moreFailure, setMoreFailure] = useState<LoadFailure | null>(null);
-  const [isLoadingMore, setLoadingMore] = useState(false);
-  const more = async (cursor: string) => {
-    setLoadingMore(true);
-    const result = await fetchApprovalHistory(cursor);
-    setLoadingMore(false);
-    if (result.kind !== "loaded") {
-      setMoreFailure(result);
-      return;
-    }
-    setMoreFailure(null);
-    const { value } = result;
-    const { items: added, nextCursor } = value;
-    update(({ items }) => ({ items: [...items, ...added], nextCursor }));
-  };
+  const { view, reload, more, moreFailure, isLoadingMore } = usePagedLoad<
+    ApprovalHistoryItem,
+    ApprovalHistoryPage
+  >(fetchApprovalHistory);
   return (
     <LoadView view={view} what="approvals" onRetry={() => void reload()}>
       {({ items, nextCursor }) =>

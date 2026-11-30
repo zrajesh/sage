@@ -11,7 +11,7 @@ import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorBlock } from "@/components/ui/surface";
 import { LoadView } from "@/features/shell/load-view";
-import { useLoad } from "@/features/shell/use-load";
+import { usePagedLoad } from "@/features/shell/use-paged-load";
 import { approvalStatusBadge, riskTone } from "./approval-badges";
 import { fetchRunSteps, type RunStepPage } from "./api";
 import { formatDuration } from "./run-format";
@@ -109,24 +109,14 @@ function StepRow({ step }: { step: RunStep }) {
 }
 
 export function RunSteps({ runId, isFinished }: { runId: string; isFinished: boolean }) {
-  const load = useCallback(async () => await fetchRunSteps({ id: runId, cursor: null }), [runId]);
-  const { view, reload, update } = useLoad<RunStepPage>(load);
-  const [moreFailed, setMoreFailed] = useState<string | null | undefined>(undefined);
-  const [isLoadingMore, setLoadingMore] = useState(false);
-  const more = async (cursor: string) => {
-    setLoadingMore(true);
-    const result = await fetchRunSteps({ id: runId, cursor });
-    setLoadingMore(false);
-    if (result.kind !== "loaded") {
-      const { requestId } = result;
-      setMoreFailed(requestId);
-      return;
-    }
-    setMoreFailed(undefined);
-    const { value } = result;
-    const { items: added, nextCursor } = value;
-    update(({ items }) => ({ items: [...items, ...added], nextCursor }));
-  };
+  const loadPage = useCallback(
+    async (cursor: string | null) => await fetchRunSteps({ id: runId, cursor }),
+    [runId],
+  );
+  const { view, reload, more, moreFailure, isLoadingMore } = usePagedLoad<
+    RunStepPage["items"][number],
+    RunStepPage
+  >(loadPage);
   return (
     <section aria-labelledby="run-steps" className="flex flex-col gap-2">
       <h2 id="run-steps" className="text-lg font-semibold">
@@ -150,10 +140,10 @@ export function RunSteps({ runId, isFinished }: { runId: string; isFinished: boo
                   <StepRow key={step.id} step={step} />
                 ))}
               </ol>
-              {moreFailed === undefined ? null : (
+              {moreFailure === null ? null : (
                 <ErrorBlock
                   message="Could not load more steps."
-                  requestId={moreFailed}
+                  requestId={moreFailure.requestId}
                   onRetry={() => nextCursor !== null && void more(nextCursor)}
                 />
               )}
