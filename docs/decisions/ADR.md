@@ -539,3 +539,30 @@ meaningful, and one page component shared with the sheet avoids two copies of th
 
 **Revisit** if the owner wants the task deleted instead, subtasks turned into milestones too, or a
 link from the milestone back to the archived task.
+
+## ADR-035: Tasks from conversation: the model names the words, code sets the dates (Accepted 2026-11-30)
+
+**Context.** TSK-6 asks chat to create a task from a message, with title, project and timeframe;
+TSK-7 forbids inventing a deadline and asks Sage to ask instead. A model that fills in dates itself
+can invent one, and the acceptance case ("Review the onboarding flow this weekend") must give the
+weekend timeframe every time.
+
+**Decision.** Chat offers a `tasks.create` tool (risk `internal_write`, effect `none`) whose input
+holds the title, the project _name_ and the timeframe _as the owner's own words_, never dates. Code
+then: keeps the timeframe only if those words appear in the owner's latest message; resolves them
+with fixed rules in the owner's time zone (`resolveTimeframe`): today, tonight, tomorrow, this or next
+weekend (Saturday to Sunday, starting today when already in it), this or next week (Monday to Sunday,
+starting today), a weekday ("Friday", "by Friday": its next occurrence, today included), a calendar
+day ("14 December", ISO dates; the next one on or after today), end of the month, "in N days or
+weeks" up to ten years; a leading "by", "for" or "over" is ignored. Anything else, including "next
+Friday" (read two ways), "soon" and past or impossible dates, is _unclear_: the task is created
+without dates and the reply asks for the date. The project is linked only when the name matches one
+of the owner's existing projects; no project is created. The tool's idempotency key comes from the
+owner's message ID, so a retried request creates no second task. The confirmation is written from the
+stored task, not by the model.
+
+**Why.** Fixed rules make the timeframe testable and impossible to invent, and keeping the model to
+naming words is within what small free models do reliably.
+
+**Revisit** if the owner wants other phrases (quarters, "end of the sprint" with sprint dates), times
+of day, or weeks that start on Sunday.
