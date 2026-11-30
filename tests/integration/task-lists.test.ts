@@ -12,6 +12,7 @@ const { runMigrations } = await import("@/server/platform/db/migrate");
 const { withOwner } = await import("@/server/platform/db/with-owner");
 
 const { createTaskId, createProjectId, day, listIds, listRaw, patchTask, taskDetail } = api;
+const { openTaskCounts } = api;
 const sql = postgres(TEST_DATABASE_URL, { max: 4 });
 const owner = uuidv7();
 const stranger = uuidv7();
@@ -94,5 +95,21 @@ describe("searching titles", () => {
   it("never finds another owner's tasks", async () => {
     await createTaskId(owner, { title: "Private dentist visit" });
     expect(await listIds(stranger, "?view=open&search=dentist")).toEqual([]);
+  });
+});
+
+describe("open task counts on projects", () => {
+  it("counts open top-level tasks only, and zero for a project without tasks", async () => {
+    const projectId = await createProjectId(owner, "Counted");
+    const empty = await createProjectId(owner, "Nothing yet");
+    const parent = await createTaskId(owner, { title: "Counted one", projectId });
+    await createTaskId(owner, { title: "Counted two", projectId, status: "in_progress" });
+    await createTaskId(owner, { title: "Sub, not counted", parentId: parent });
+    const done = await createTaskId(owner, { title: "Done, not counted", projectId });
+    const { task } = await taskDetail(owner, done);
+    await patchTask(owner, done, { status: "completed", version: task.version });
+    const counts = await openTaskCounts(owner);
+    expect(counts.get(projectId)).toBe(2);
+    expect(counts.get(empty)).toBe(0);
   });
 });

@@ -1,7 +1,8 @@
 /**
  * Tasks service (TSK-1 to TSK-5, TSK-8). Responsibility: task records, their views and overdue
  * state, with an event row written in the same transaction as every change it describes.
- * Public: validId, createTask, listTaskItems, getTaskDetail, updateTaskFields, removeTask.
+ * Public: validId, createTask, listTaskItems, getTaskDetail, updateTaskFields, removeTask,
+ * openTaskCounts.
  * Functions take a transaction from withOwner(); dependencies and comments live in links.ts.
  * Decisions: ADR-031.
  */
@@ -305,4 +306,10 @@ export async function updateTaskFields(
 /** Deletes a task and, through its keys, its subtasks, dependencies, comments and events. */
 export async function removeTask(tx: Tx, id: string): Promise<void> {
   if (!(await repository.deleteTask(tx, id))) throw errors.notFound();
+}
+
+/** Open top-level tasks per project ID; projects without any are left out of the map. */
+export async function openTaskCounts(tx: Tx, projectIds: string[]): Promise<Map<string, number>> {
+  const rows = await repository.countOpenTasks(tx, projectIds);
+  return new Map(rows.map(({ project_id, count }) => [project_id, count]));
 }

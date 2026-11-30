@@ -51,8 +51,9 @@ export function TaskList(props: {
   onOpen: (id: string) => void;
   onComplete: (task: TaskItem, isCompleted: boolean) => Promise<boolean>;
   onCreate: (body: Partial<CreateTaskBody>) => Promise<string | undefined>;
+  isProjectShown?: boolean;
 }) {
-  const { groups, onOpen, onComplete, onCreate } = props;
+  const { groups, onOpen, onComplete, onCreate, isProjectShown = true } = props;
   return (
     <div className="flex flex-col gap-6">
       {groups.map((group) => {
@@ -70,7 +71,13 @@ export function TaskList(props: {
             {items.length === 0 ? null : (
               <ul aria-label={`${label} tasks`}>
                 {items.map((task) => (
-                  <TaskRow key={task.id} task={task} onOpen={onOpen} onComplete={onComplete} />
+                  <TaskRow
+                    key={task.id}
+                    task={task}
+                    onOpen={onOpen}
+                    onComplete={onComplete}
+                    isProjectShown={isProjectShown}
+                  />
                 ))}
               </ul>
             )}

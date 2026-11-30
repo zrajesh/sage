@@ -1,6 +1,6 @@
 /**
  * Project card (design 04, section 7): name, objective, health, milestone progress, next
- * milestone date and last activity. The whole card opens the project.
+ * milestone date, open task count and last activity. The whole card opens the project.
  */
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
@@ -35,7 +35,8 @@ function MilestoneLine({ milestones }: { milestones: ProjectItem["milestones"] }
 }
 
 export function ProjectCard({ project }: { project: ProjectItem }) {
-  const { id, name, objective, status, health, milestones, lastActivityAt } = project;
+  const { id, name, objective, status, health, milestones, openTaskCount, lastActivityAt } =
+    project;
   return (
     <li className="flex">
       <Link
@@ -50,6 +51,11 @@ export function ProjectCard({ project }: { project: ProjectItem }) {
           {objective === "" ? "No objective yet" : objective}
         </p>
         <MilestoneLine milestones={milestones} />
+        <p className="text-sm text-muted">
+          {openTaskCount === 0
+            ? "No open tasks"
+            : `${String(openTaskCount)} open ${openTaskCount === 1 ? "task" : "tasks"}`}
+        </p>
         <p className="mt-auto flex items-center gap-2 text-sm text-muted">
           {status === "active" ? null : <Badge>{statusLabel(status)}</Badge>}
           Last activity {formatAgo(lastActivityAt)}

@@ -129,3 +129,34 @@ test("a filter with no matches offers to clear it", async ({ page }) => {
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.getByLabel("Filter by priority")).toHaveValue("any");
 });
+
+test("a project lists its open tasks, counts them, and turns its recommendation into a task", async ({
+  page,
+}) => {
+  const name = `Shed build ${unique()}`;
+  await signIn(page);
+  const project = await page.request.post("/api/v1/projects", {
+    headers: { origin: BASE, "idempotency-key": crypto.randomUUID() },
+    data: { name },
+  });
+  const projectId = await idOf(project);
+  await page.goto(`/projects/${projectId}`);
+  await page.getByRole("button", { name: "Create task from recommendation" }).click();
+  const dialog = page.getByRole("dialog", { name: "New task" });
+  await expect(dialog.getByLabel("Title")).toHaveValue(/milestone/);
+  await expect(dialog.getByLabel("Due date")).toHaveValue("");
+  await dialog.getByRole("button", { name: "Create task" }).click();
+  await expect(page.getByText("Task created")).toBeVisible();
+
+  await page.getByRole("tab", { name: "Tasks" }).click();
+  const tab = page.getByRole("region", { name: "Tasks" });
+  await expect(tab.getByRole("button", { name: /milestone/ })).toBeVisible();
+  await tab.getByLabel("Add task to No due date").fill("Buy timber");
+  await tab.getByLabel("Add task to No due date").press("Enter");
+  await expect(tab.getByRole("button", { name: "Buy timber" })).toBeVisible();
+  await noAxeViolations(page);
+
+  await page.goto("/projects");
+  const card = page.getByRole("link").filter({ hasText: name });
+  await expect(card.getByText("2 open tasks")).toBeVisible();
+});

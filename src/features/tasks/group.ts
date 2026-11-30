@@ -3,7 +3,7 @@
  * project, in the order the server sent them, and each group says what a task added inline to it
  * gets (its due date or its project), so a new task lands in the group where it was typed.
  */
-import type { CreateTaskBody, TaskItem, TaskView } from "@/contracts/tasks";
+import type { CreateTaskBody, TaskItem, TaskListView } from "@/contracts/tasks";
 import { formatDay } from "@/features/projects/format";
 
 export type GroupBy = "due" | "project";
@@ -17,16 +17,17 @@ export type TaskGroup = {
 };
 
 /** The status a new task starts in for each view, so it shows up where it was added. */
-const VIEW_STATUS: Record<TaskView, CreateTaskBody["status"] | undefined> = {
+const VIEW_STATUS: Record<TaskListView, CreateTaskBody["status"] | undefined> = {
   inbox: "inbox",
   today: "planned",
   upcoming: "planned",
   in_progress: "in_progress",
   completed: undefined,
+  open: "planned",
 };
 
 /** Views that only show dated tasks: a task added without a date would vanish from them. */
-const DATED_VIEWS: ReadonlySet<TaskView> = new Set(["today", "upcoming"]);
+const DATED_VIEWS: ReadonlySet<TaskListView> = new Set(["today", "upcoming"]);
 
 function dueKey(task: TaskItem, today: string): string {
   const { dueDate, scheduledOn, isOverdue } = task;
@@ -59,7 +60,7 @@ function collect(items: readonly TaskItem[], keyOf: (task: TaskItem) => string) 
  */
 export function groupTasks(
   items: readonly TaskItem[],
-  options: { by: GroupBy; view: TaskView; today: string },
+  options: { by: GroupBy; view: TaskListView; today: string },
 ): TaskGroup[] {
   const { by, view, today } = options;
   const status = VIEW_STATUS[view];

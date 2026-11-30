@@ -294,3 +294,16 @@ export async function ownerToday(tx: Tx): Promise<string> {
       (select time_zone from user_profiles limit 1), 'UTC'))::date::text as today`;
   return rows[0]?.today ?? new Date().toISOString().slice(0, 10);
 }
+
+/** Open top-level tasks per project, for the projects' cards. */
+export async function countOpenTasks(
+  tx: Tx,
+  projectIds: string[],
+): Promise<{ project_id: string; count: number }[]> {
+  if (projectIds.length === 0) return [];
+  const open = [...OPEN_STATUSES];
+  return await tx<{ project_id: string; count: number }[]>`
+    select project_id, count(*)::int as count from tasks
+    where project_id = any(${projectIds}) and parent_id is null and status = any(${open})
+    group by project_id`;
+}

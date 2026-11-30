@@ -11,14 +11,14 @@ import { EmptyState } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
 import type { ProjectItem } from "@/contracts/projects";
 import type { CreateTaskBody, TaskItem, TaskView } from "@/contracts/tasks";
-import { fetchProjects } from "@/features/projects/api";
 import { LoadView, RefreshIndicator } from "@/features/shell/load-view";
-import { loadedValue, useLoad } from "@/features/shell/use-load";
+import { loadedValue } from "@/features/shell/use-load";
 import { groupTasks, type GroupBy } from "./group";
 import { NewTaskDialog } from "./new-task-dialog";
 import { TaskList } from "./task-list";
 import { TaskSheet } from "./task-sheet";
 import { useNewTaskKey } from "./use-new-task-key";
+import { useProjectOptions } from "./use-project-options";
 import { useTasks, type TaskActions } from "./use-tasks";
 
 const VIEWS: { value: TaskView; label: string }[] = [
@@ -48,14 +48,6 @@ const GROUPINGS: { value: GroupBy; label: string }[] = [
   { value: "due", label: "Group by due date" },
   { value: "project", label: "Group by project" },
 ];
-const NO_PROJECTS: readonly ProjectItem[] = [];
-
-function useProjectOptions() {
-  const load = useCallback(() => fetchProjects("all"), []);
-  const { view } = useLoad(load);
-  return loadedValue(view) ?? NO_PROJECTS;
-}
-
 function Toolbar(props: {
   projects: readonly ProjectItem[];
   filters: { projectId: string; priority: PriorityFilter; groupBy: GroupBy };

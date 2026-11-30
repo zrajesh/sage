@@ -34,6 +34,7 @@ function records(change: {
       targetDate: null,
       health: { level: "on_track", reasons: [] },
       milestones: { total: milestones.length, completed: 0, nextDueDate: null },
+      openTaskCount: 0,
       lastActivityAt,
       createdAt: "2026-11-01T12:00:00.000Z",
       version: 1,

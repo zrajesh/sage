@@ -54,8 +54,10 @@ export function TaskRow(props: {
   task: TaskItem;
   onOpen: (id: string) => void;
   onComplete: (task: TaskItem, isCompleted: boolean) => Promise<boolean>;
+  /** False inside a project, where every row's project is the same. */
+  isProjectShown: boolean;
 }) {
-  const { task, onOpen, onComplete } = props;
+  const { task, onOpen, onComplete, isProjectShown } = props;
   const { id, title, status, projectName, priority, subtasks, openDependencies } = task;
   // Ticks at once; the reload after the write confirms it, or puts it back if the write failed.
   const [shown, setShown] = useState<boolean | undefined>(undefined);
@@ -98,7 +100,7 @@ export function TaskRow(props: {
           </span>
         ) : null}
         {openDependencies > 0 ? <Badge tone="warning">Waiting</Badge> : null}
-        {projectName === null ? null : (
+        {projectName === null || !isProjectShown ? null : (
           <span className="hidden max-w-[160px] truncate md:inline">
             <Badge>{projectName}</Badge>
           </span>

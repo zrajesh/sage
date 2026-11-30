@@ -18,6 +18,7 @@ const empty: ProjectDetail = {
     targetDate: null,
     health: { level: "stale", reasons: ["No activity for 20 days."] },
     milestones: { total: 0, completed: 0, nextDueDate: null },
+    openTaskCount: 0,
     lastActivityAt: "2026-11-20T12:00:00.000Z",
     createdAt: "2026-11-01T12:00:00.000Z",
     version: 1,

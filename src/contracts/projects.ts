@@ -30,6 +30,8 @@ export const projectItemSchema = z.object({
     completed: z.number().int().nonnegative(),
     nextDueDate: isoDate.nullable(),
   }),
+  /** Top-level tasks of the project that still need work (inbox, planned, in progress, blocked). */
+  openTaskCount: z.number().int().nonnegative(),
   lastActivityAt: z.iso.datetime(),
   createdAt: z.iso.datetime(),
   /** Sent back with an edit; a stale version is refused with 409 (architecture 02, section 5). */

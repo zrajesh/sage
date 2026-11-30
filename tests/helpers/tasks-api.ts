@@ -97,3 +97,21 @@ export const day = (offset: number) =>
 
 export const listRaw = (userId: string, query: string) =>
   send({ query }, (request) => tasks.listTasksResponse({ request, userId }));
+
+const projectList = z.object({
+  items: z.array(z.object({ id: z.uuid(), openTaskCount: z.number() })),
+});
+
+/** Each project's open task count, over projects of every status. */
+export const openTaskCounts = async (userId: string) =>
+  new Map(
+    projectList
+      .parse(
+        (
+          await send({ query: "?status=all" }, (request) =>
+            projects.listProjectsResponse({ request, userId }),
+          )
+        ).json,
+      )
+      .items.map(({ id, openTaskCount }) => [id, openTaskCount]),
+  );

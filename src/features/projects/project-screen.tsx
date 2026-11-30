@@ -11,6 +11,7 @@ import { Tabs } from "@/components/ui/controls";
 import { EmptyState } from "@/components/ui/surface";
 import type { ProjectDetail } from "@/contracts/projects";
 import { LoadView } from "@/features/shell/load-view";
+import { ProjectTasksTab } from "@/features/tasks/project-tasks-tab";
 import { ActivityList } from "./activity-list";
 import { DecisionsTab } from "./decisions-tab";
 import { DocumentsTab } from "./documents-tab";
@@ -23,11 +24,13 @@ import { StatusReportSheet } from "./status-report-sheet";
 import { TabSection } from "./item-list";
 import { useProject, type ProjectActions } from "./use-project";
 
-type Tab = "overview" | "milestones" | "decisions" | "risks" | "documents" | "memory" | "activity";
+type Tab =
+  "overview" | "milestones" | "tasks" | "decisions" | "risks" | "documents" | "memory" | "activity";
 
 const TABS: { value: Tab; label: string }[] = [
   { value: "overview", label: "Overview" },
   { value: "milestones", label: "Milestones" },
+  { value: "tasks", label: "Tasks" },
   { value: "decisions", label: "Decisions" },
   { value: "risks", label: "Risks" },
   { value: "documents", label: "Documents" },
@@ -49,6 +52,8 @@ function TabPanel(props: {
       return <OverviewTab detail={detail} />;
     case "milestones":
       return <MilestonesTab milestones={milestones} actions={actions} />;
+    case "tasks":
+      return <ProjectTasksTab projectId={detail.project.id} />;
     case "decisions":
       return <DecisionsTab decisions={decisions} actions={actions} />;
     case "risks":

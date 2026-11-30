@@ -6,6 +6,7 @@
 import { Card } from "@/components/ui/surface";
 import { SourceChip } from "@/components/ui/source-chip";
 import type { ProjectDetail, ReportLine } from "@/contracts/projects";
+import { TaskFromRecommendation } from "@/features/tasks/task-from-recommendation";
 import { ActivityList } from "./activity-list";
 import { formatDay } from "./format";
 
@@ -59,7 +60,7 @@ function Recommendation(props: { projectId: string; line: ReportLine }) {
 
 export function OverviewTab({ detail }: { detail: ProjectDetail }) {
   const { project, milestones, risks, activity, recommendation } = detail;
-  const { objective, description, health } = project;
+  const { id: projectId, objective, description, health, status } = project;
   const { reasons } = health;
   const openRisks = risks.filter(({ status }) => status === "open");
   return (
@@ -85,7 +86,13 @@ export function OverviewTab({ detail }: { detail: ProjectDetail }) {
       </Card>
       <div className="lg:col-span-2">
         <Card title="Next recommended action">
-          <Recommendation projectId={project.id} line={recommendation} />
+          <div className="flex flex-col items-start gap-3">
+            <Recommendation projectId={projectId} line={recommendation} />
+            {/* A paused or finished project has nothing to turn into a task. */}
+            {status === "active" ? (
+              <TaskFromRecommendation projectId={projectId} text={recommendation.text} />
+            ) : null}
+          </div>
         </Card>
       </div>
       <Card title="Next milestone">

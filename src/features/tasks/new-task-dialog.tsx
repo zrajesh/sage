@@ -50,8 +50,8 @@ function NewTaskForm(props: {
   onCreate: (body: Partial<CreateTaskBody>) => Promise<string | undefined>;
 }) {
   const { projects, defaults, onCancel, onCreate } = props;
-  const { projectId: defaultProject, dueDate: defaultDue } = defaults;
-  const [title, setTitle] = useState("");
+  const { title: defaultTitle, projectId: defaultProject, dueDate: defaultDue } = defaults;
+  const [title, setTitle] = useState(defaultTitle ?? "");
   const [projectId, setProjectId] = useState(defaultProject ?? "");
   const [priority, setPriority] = useState<TaskItem["priority"]>("medium");
   const [dueDate, setDueDate] = useState(defaultDue ?? "");
