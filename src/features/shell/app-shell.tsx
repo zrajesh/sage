@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Sheet } from "@/components/ui/dialog";
+import { Banner } from "@/components/ui/surface";
 import { ToastProvider } from "@/components/ui/toast";
 import { BottomBar, Sidebar, TopBar } from "./chrome";
 import { Icon } from "./icon";
@@ -18,6 +19,7 @@ import { useHasUnread } from "@/features/notifications/use-unread";
 import { ApprovalsSheet, NotificationsSheet, QuickCapture, ShortcutHelp } from "./overlays";
 import { signOut } from "./sign-out";
 import { useShortcuts } from "./use-shortcuts";
+import { useIsOnline, useServiceWorker } from "./use-installable";
 import { useTheme } from "./use-theme";
 
 const THEME_LABEL = {
@@ -137,6 +139,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const { open, show, close } = useOverlayState();
   const hasUnread = useHasUnread(open !== undefined);
+  const isOnline = useIsOnline();
+  useServiceWorker();
   const toggleSidebar = useCallback(() => {
     setCollapsed((value) => !value);
   }, []);
@@ -185,6 +189,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             id="main"
             className="flex flex-1 flex-col gap-4 px-4 py-4 pb-24 sm:px-8 sm:py-8 sm:pb-8"
           >
+            {isOnline ? null : (
+              <Banner tone="warning">You're offline. Changes will sync when you reconnect.</Banner>
+            )}
             <OverlayProvider value={overlays}>{children}</OverlayProvider>
           </main>
         </div>

@@ -887,3 +887,27 @@ quiet hours hold a send without a second scheduler.
 
 **Revisit** when more producers arrive (approvals in background runs, briefings, research, price
 watch), or if the owner wants held deliveries batched into one digest when quiet hours end.
+
+## ADR-048: Installable app: shell-only service worker and offline page (Accepted 2026-11-30)
+
+**Context.** Task 4.5 asks for an installable app (architecture 05 section 9, design 06): manifest,
+service worker that caches the static shell only and **never** private API responses, share target
+and offline capture. Pages are rendered on the server for the signed-in owner, so a cached page would
+be a cached private response.
+
+**Decision.** `src/app/manifest.ts` serves the manifest (standalone, icons including a maskable one,
+splash and theme colour as hex conversions of the `--bg` token; the root layout sets `theme-color`
+per colour scheme). `public/sw.js` is plain JavaScript, linted without type information: it caches
+only same-origin GETs under `/_next/static/` (content-hashed) and `/icons/`, plus a self-contained
+`public/offline.html` with token values copied in. Navigations always go to the network; when that
+fails the offline page is shown. API calls are never intercepted. The cache name carries a version
+and old caches are deleted on activate; `sw.js` is served `no-cache`. Registration happens in the
+signed-in shell in production builds only. The shell shows the offline banner (design 04 section 23)
+from the browser's online state. The share target is added with the `/capture` page and the offline
+capture queue (next step of 4.5), so the manifest never points at a missing page.
+
+**Why.** Caching nothing private keeps sign-out and shared devices safe without cache clean-up, and
+hashed build assets can be cached forever without serving a stale app.
+
+**Revisit** if offline reading of recent items is wanted (it would need encrypted, per-owner storage
+cleared on sign-out).

@@ -183,6 +183,22 @@ export default tseslint.config(
     ]),
   })),
   {
+    // The service worker is plain JavaScript served as is, outside the TypeScript project.
+    files: ["public/sw.js"],
+    ...tseslint.configs.disableTypeChecked,
+    languageOptions: {
+      sourceType: "script",
+      parserOptions: { projectService: false },
+      globals: {
+        self: "readonly",
+        caches: "readonly",
+        fetch: "readonly",
+        Response: "readonly",
+        URL: "readonly",
+      },
+    },
+  },
+  {
     files: ["tests/**", "**/*.test.ts", "**/*.test.tsx"],
     rules: {
       // Tests may talk to the disposable database directly.

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Offline · Sage</title>
+    <style>
+      /* Values copied from tokens.css (bg, text, text-muted, accent, accent-fg); no network here. */
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(oklch(0.985 0.002 286), oklch(0.145 0.005 286));
+        --text: light-dark(oklch(0.21 0.006 286), oklch(0.965 0.003 286));
+        --text-muted: light-dark(oklch(0.47 0.012 286), oklch(0.72 0.012 286));
+        --accent: light-dark(oklch(0.53 0.2 285), oklch(0.68 0.17 285));
+        --accent-fg: light-dark(oklch(0.99 0 0), oklch(0.16 0.02 285));
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 28rem;
+        padding: 24px 16px;
+        text-align: center;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 0 8px;
+      }
+      p {
+        color: var(--text-muted);
+        margin: 0 0 24px;
+      }
+      a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 16px;
+        border-radius: 6px;
+        background: var(--accent);
+        color: var(--accent-fg);
+        font-weight: 600;
+        text-decoration: none;
+      }
+      a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>You're offline</h1>
+      <p>Sage needs a connection to show this page. Changes will sync when you reconnect.</p>
+      <a href="/">Try again</a>
+    </main>
+  </body>
+</html>
