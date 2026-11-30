@@ -739,3 +739,22 @@ unindexed, and the engine adapter later only replaces the dispatcher, not the kn
 
 **Revisit** when the hosted workflow engine adapter lands, or if indexing large documents needs to
 leave the request entirely (then the upload answers "processing" and the screen polls).
+
+## ADR-042: Time triggers are wall-clock times in the owner's zone, one run per local day (Accepted 2026-11-30)
+
+**Context.** Task 4.2 and the AUT acceptance ask that a daily automation runs once a day in the
+owner's time zone, including across a daylight-saving change. The editor (design 04 section 15)
+shows a readable preview and the next three runs.
+
+**Decision.** A time trigger is `{ frequency: daily | weekdays | weekly, time: "HH:MM", days? }`
+(`src/contracts/automations.ts`), read in the owner's profile time zone. `occurrencesBetween` gives
+exactly one instant per local day the schedule covers, computed with the platform's `Intl` time zone
+data (no date library). A wall time skipped by a spring-forward change runs the same amount later
+(02:30 becomes 03:30); a wall time shown twice in a fall-back change runs once, at the first showing.
+Weekdays are the owner's calendar days, not UTC days. Windows over 400 days are refused. Occurrences
+will be stored unique per automation and instant (architecture 03), so planning twice is harmless.
+
+**Why.** Exact instants per local day make "once per day" a property of the plan rather than of
+the timing of the cron, and the two change rules match what people expect from alarms and calendars.
+
+**Revisit** if the owner wants intervals shorter than a day, or "last day of the month" rules.
