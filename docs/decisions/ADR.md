@@ -475,3 +475,20 @@ correct under concurrency, and leaves room for deeper nesting later without a mi
 
 **Revisit** if the owner wants nested subtasks, recurring tasks, or completion refused while
 dependencies are open.
+
+## ADR-032: Undated planned tasks show in Upcoming; an "open" list and title search (Accepted 2026-11-30)
+
+**Context.** Under ADR-031 a task moved from the inbox to "planned" without a date appeared in
+none of the five views, so planning a task hid it. The project Tasks tab needs a project's open
+tasks whatever their dates, and the dependency picker in the task sheet needs to find any open
+task by its title.
+
+**Decision.** Upcoming also lists planned tasks with no start or due date, after the dated ones.
+The list endpoint accepts `view=open` (every open top-level task; not a tab on the Tasks screen)
+and an optional `search` of up to 100 characters, matched as literal words in the title ignoring
+case (like-pattern characters are escaped). Both keep the existing project and priority filters.
+
+**Why.** Nothing the owner planned can drop out of sight, and the screens get what they need from
+the one list endpoint without a second query shape.
+
+**Revisit** if the owner wants a separate "Anytime" view or full-text search over descriptions.

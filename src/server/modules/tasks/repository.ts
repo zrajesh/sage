@@ -1,5 +1,5 @@
 /** Task persistence. Only this file queries task tables. Takes a withOwner() transaction. */
-import type { TaskView } from "@/contracts/tasks";
+import type { TaskListView } from "@/contracts/tasks";
 import { uuidv7 } from "@/server/platform/db/ids";
 import type { Tx } from "@/server/platform/db/tx";
 
@@ -64,15 +64,17 @@ export async function lockTask(tx: Tx, id: string): Promise<TaskRow | undefined>
   return rows[0];
 }
 
-const VIEW_ORDER: Record<TaskView, string> = {
+const VIEW_ORDER: Record<TaskListView, string> = {
   inbox: "created_at desc, id desc",
   today: "due_date asc nulls last, created_at, id",
+  // Planned tasks without a date come last (ascending order puts nulls last).
   upcoming: "coalesce(scheduled_on, due_date), created_at, id",
   in_progress: "due_date asc nulls last, created_at, id",
   completed: "completed_at desc, id desc",
+  open: "due_date asc nulls last, created_at, id",
 };
 
-function viewFilter(tx: Tx, input: { view: TaskView; today: string }) {
+function viewFilter(tx: Tx, input: { view: TaskListView; today: string }) {
   const { view, today } = input;
   const open = [...OPEN_STATUSES];
   switch (view) {
@@ -81,13 +83,17 @@ function viewFilter(tx: Tx, input: { view: TaskView; today: string }) {
     case "today":
       return tx`status = any(${open}) and (due_date <= ${today} or scheduled_on <= ${today})`;
     case "upcoming":
+      // Planned but undated tasks are listed here too, so planning one never hides it (ADR-032).
       return tx`status = any(${open})
         and not coalesce(due_date <= ${today} or scheduled_on <= ${today}, false)
-        and (scheduled_on > ${today} or due_date > ${today})`;
+        and (scheduled_on > ${today} or due_date > ${today}
+          or (status = 'planned' and scheduled_on is null and due_date is null))`;
     case "in_progress":
       return tx`status = 'in_progress'`;
     case "completed":
       return tx`status = 'completed'`;
+    case "open":
+      return tx`status = any(${open})`;
     default: {
       const unknown: never = view;
       throw new Error(`Unknown task view: ${String(unknown)}`);
@@ -99,21 +105,25 @@ function viewFilter(tx: Tx, input: { view: TaskView; today: string }) {
 export async function listTasks(
   tx: Tx,
   input: {
-    view: TaskView;
+    view: TaskListView;
     today: string;
     projectId: string | undefined;
     priority: string | undefined;
+    search: string | undefined;
     limit: number;
   },
 ): Promise<TaskRow[]> {
-  const { view, today, projectId = null, priority = null, limit } = input;
+  const { view, today, projectId = null, priority = null, search, limit } = input;
   const where = viewFilter(tx, { view, today });
   const order = VIEW_ORDER[view];
+  // The words are matched literally: like-pattern characters in them are escaped.
+  const pattern = search === undefined ? null : `%${search.replace(/[\\%_]/g, "\\$&")}%`;
   return await tx<TaskRow[]>`
     select ${tx.unsafe(TASK_COLUMNS)} from tasks
     where parent_id is null and ${where}
       and (${projectId}::uuid is null or project_id = ${projectId})
       and (${priority}::text is null or priority = ${priority})
+      and (${pattern}::text is null or title ilike ${pattern})
     order by ${tx.unsafe(order)} limit ${limit}`;
 }
 

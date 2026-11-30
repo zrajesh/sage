@@ -1,0 +1,83 @@
+"use client";
+/**
+ * One task's sheet state. Responsibility: load the task with its subtasks, links, comments and
+ * history, and run its writes: each reloads the task, tells the list to refresh, and drives the
+ * "Saving… / Saved" indicator. A refused dependency comes back as a message for inline display.
+ * Public: useTask, type TaskSheetActions, type SaveState.
+ */
+import { useCallback, useState } from "react";
+import { useToast } from "@/components/ui/toast";
+import type { TaskItem, UpdateTaskBody } from "@/contracts/tasks";
+import { loadedValue, useLoad } from "@/features/shell/use-load";
+import {
+  addComment,
+  addDependency,
+  createTask,
+  deleteTask,
+  fetchTask,
+  removeDependency,
+  updateTask,
+  type TaskWrite,
+} from "./api";
+
+export type SaveState = "idle" | "saving" | "saved" | "failed";
+
+export type TaskSheetActions = {
+  saveState: SaveState;
+  edit: (fields: Omit<UpdateTaskBody, "version">) => Promise<boolean>;
+  addSubtask: (title: string) => Promise<boolean>;
+  setSubtaskDone: (subtask: TaskItem, isDone: boolean) => Promise<boolean>;
+  /** Resolves to undefined when added, or the reason it was refused (a loop, for example). */
+  waitFor: (dependsOnId: string) => Promise<string | undefined>;
+  stopWaitingFor: (dependsOnId: string) => Promise<boolean>;
+  comment: (body: string) => Promise<boolean>;
+  remove: () => Promise<boolean>;
+};
+
+export function useTask(taskId: string, onChanged: () => void) {
+  const toast = useToast();
+  const load = useCallback(() => fetchTask(taskId), [taskId]);
+  const { view, reload } = useLoad(load);
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const version = loadedValue(view)?.task.version ?? 0;
+  const run = async (
+    work: () => Promise<TaskWrite>,
+    options: { isQuiet?: boolean; shouldReload?: boolean } = {},
+  ): Promise<TaskWrite> => {
+    const { isQuiet = false, shouldReload = true } = options;
+    setSaveState("saving");
+    const result = await work();
+    setSaveState(result.kind === "saved" ? "saved" : "failed");
+    if (result.kind === "failed" && !isQuiet) {
+      const { message } = result;
+      toast({ tone: "danger", title: message });
+    }
+    if (shouldReload) await reload();
+    onChanged();
+    return result;
+  };
+  const saved = (result: TaskWrite) => result.kind === "saved";
+  const actions: TaskSheetActions = {
+    saveState,
+    edit: async (fields) => saved(await run(() => updateTask(taskId, { ...fields, version }))),
+    addSubtask: async (title) =>
+      saved(await run(() => createTask({ title, parentId: taskId, status: "planned" }))),
+    setSubtaskDone: async ({ id, version: subVersion }, isDone) =>
+      saved(
+        await run(() =>
+          updateTask(id, { status: isDone ? "completed" : "planned", version: subVersion }),
+        ),
+      ),
+    waitFor: async (dependsOnId) => {
+      const result = await run(() => addDependency(taskId, dependsOnId), { isQuiet: true });
+      if (result.kind === "saved") return undefined;
+      const { message } = result;
+      return message;
+    },
+    stopWaitingFor: async (dependsOnId) =>
+      saved(await run(() => removeDependency(taskId, dependsOnId))),
+    comment: async (body) => saved(await run(() => addComment(taskId, body))),
+    remove: async () => saved(await run(() => deleteTask(taskId), { shouldReload: false })),
+  };
+  return { view, actions, reload };
+}

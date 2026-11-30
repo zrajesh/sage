@@ -153,13 +153,14 @@ export async function listTaskItems(
   tx: Tx,
   query: TaskListQuery,
 ): Promise<{ items: TaskItem[]; today: string }> {
-  const { view, projectId, priority } = query;
+  const { view, projectId, priority, search } = query;
   const today = await repository.ownerToday(tx);
   const rows = await repository.listTasks(tx, {
     view,
     today,
     projectId,
     priority,
+    search,
     limit: LIST_LIMIT,
   });
   return { items: await itemsFor(tx, { rows, today }), today };

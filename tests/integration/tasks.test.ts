@@ -99,7 +99,7 @@ describe("creating tasks", () => {
 });
 
 describe("task views", () => {
-  it("puts due and overdue work in Today, future work in Upcoming, and flags overdue", async () => {
+  it("puts due and overdue work in Today, future and undated planned work in Upcoming", async () => {
     const projectId = await createProjectId(owner, "Views");
     const make = (title: string, extra: object) =>
       createTaskId(owner, { title, projectId, status: "planned", ...extra });
@@ -111,7 +111,8 @@ describe("task views", () => {
     const today = await listView(owner, `?view=today&projectId=${projectId}`);
     expect(today.items.map(({ id }) => id)).toEqual([overdue, dueToday, startedToday]);
     expect(today.items.map(({ isOverdue }) => isOverdue)).toEqual([true, false, false]);
-    expect(await listIds(owner, `?view=upcoming&projectId=${projectId}`)).toEqual([later]);
+    // Planned without a date: last in Upcoming, so planning a task never hides it (ADR-032).
+    expect(await listIds(owner, `?view=upcoming&projectId=${projectId}`)).toEqual([later, undated]);
     expect(await listIds(owner, `?view=inbox&projectId=${projectId}`)).not.toContain(undated);
   });
 

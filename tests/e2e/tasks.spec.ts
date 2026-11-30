@@ -1,0 +1,131 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type APIResponse, type Page } from "@playwright/test";
+import { z } from "zod";
+
+const BASE = "http://localhost:3201";
+test.use({ baseURL: BASE });
+
+async function signIn(page: Page) {
+  const response = await page.request.post("/api/v1/auth/test-sign-in", {
+    headers: { origin: BASE },
+  });
+  expect(response.status()).toBe(200);
+}
+
+const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+async function noAxeViolations(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+}
+
+async function createTask(page: Page, body: object): Promise<string> {
+  const response = await page.request.post("/api/v1/tasks", {
+    headers: { origin: BASE, "idempotency-key": crypto.randomUUID() },
+    data: body,
+  });
+  expect(response.status()).toBe(201);
+  return await idOf(response);
+}
+
+const created = z.object({ id: z.string() });
+const idOf = async (response: APIResponse) => created.parse(await response.json()).id;
+
+test("a task is added inline, completed with undo, and found in Completed", async ({ page }) => {
+  const title = `Renew passport ${unique()}`;
+  await signIn(page);
+  await page.goto("/tasks");
+  await expect(page.getByRole("heading", { name: "Tasks", level: 1 })).toBeVisible();
+  await page.getByRole("tab", { name: "Today" }).click();
+  await page.getByLabel("Add task to Today").fill(title);
+  await page.getByLabel("Add task to Today").press("Enter");
+  const row = page.getByRole("listitem").filter({ hasText: title });
+  await expect(row).toBeVisible();
+  await noAxeViolations(page);
+
+  await row.getByRole("checkbox", { name: `Complete: ${title}` }).check();
+  await expect(page.getByText(`Completed: ${title}`)).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(row.getByRole("checkbox", { name: `Complete: ${title}` })).not.toBeChecked();
+
+  await row.getByRole("checkbox", { name: `Complete: ${title}` }).check();
+  await expect(row).toBeHidden();
+  await page.getByRole("tab", { name: "Completed" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: title })).toBeVisible();
+});
+
+test("New task checks the title and creates the task in the inbox", async ({ page }) => {
+  const title = `Book dentist ${unique()}`;
+  await signIn(page);
+  await page.goto("/tasks");
+  await page.getByRole("heading", { name: "Tasks", level: 1 }).click();
+  await page.keyboard.press("c");
+  const dialog = page.getByRole("dialog", { name: "New task" });
+  await dialog.getByRole("button", { name: "Create task" }).click();
+  await expect(dialog.getByText("Give the task a title.")).toBeVisible();
+  await dialog.getByLabel("Title").fill(title);
+  await dialog.getByLabel("Priority").selectOption("high");
+  await noAxeViolations(page);
+  await dialog.getByRole("button", { name: "Create task" }).click();
+  await expect(dialog).toBeHidden();
+  const row = page.getByRole("listitem").filter({ hasText: title });
+  await expect(row).toBeVisible();
+  await expect(row.getByRole("img", { name: "High priority" })).toBeVisible();
+});
+
+test("the task sheet edits fields, subtasks, comments and refuses a dependency loop", async ({
+  page,
+}) => {
+  const suffix = unique();
+  await signIn(page);
+  await createTask(page, { title: `Pour foundation ${suffix}` });
+  await createTask(page, { title: `Build walls ${suffix}` });
+  const { keyboard } = page;
+  await page.goto("/tasks");
+  await page.getByRole("button", { name: `Build walls ${suffix}` }).click();
+  const sheet = page.getByRole("dialog", { name: "Task" });
+  await expect(sheet.getByLabel("Title")).toHaveValue(`Build walls ${suffix}`);
+
+  await sheet.getByLabel("Status").selectOption("planned");
+  await expect(sheet.getByText("Saved")).toBeVisible();
+  await sheet.getByLabel("New subtask").fill("Order bricks");
+  await sheet.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(sheet.getByRole("checkbox", { name: "Order bricks" })).toBeVisible();
+  await sheet.getByRole("checkbox", { name: "Order bricks" }).check();
+  await expect(sheet.getByText("1 of 1 done")).toBeVisible();
+
+  await sheet.getByLabel("Find a task this one waits for").fill(`Pour foundation ${suffix}`);
+  await sheet.getByRole("button", { name: `Wait for: Pour foundation ${suffix}` }).click();
+  await expect(sheet.getByRole("list", { name: "Waits for" })).toContainText("Pour foundation");
+
+  await sheet.getByLabel("New comment").fill("Check the weather first");
+  await sheet.getByRole("button", { name: "Comment" }).click();
+  await expect(sheet.getByRole("list", { name: "Comments" })).toContainText("Check the weather");
+  await expect(sheet.getByRole("list", { name: "History" })).toContainText("Comment added.");
+  await noAxeViolations(page);
+  await keyboard.press("Escape");
+
+  // The first task is still in the Inbox; the second, now planned without a date, in Upcoming.
+  await page.getByRole("tab", { name: "Upcoming" }).click();
+  await expect(page.getByRole("button", { name: `Build walls ${suffix}` })).toBeVisible();
+  await page.getByRole("tab", { name: "Inbox" }).click();
+  await page.getByRole("button", { name: `Pour foundation ${suffix}` }).click();
+  await sheet.getByLabel("Find a task this one waits for").fill(`Build walls ${suffix}`);
+  await sheet.getByRole("button", { name: `Wait for: Build walls ${suffix}` }).click();
+  await expect(sheet.getByRole("alert")).toContainText("wait for each other");
+});
+
+test("a filter with no matches offers to clear it", async ({ page }) => {
+  await signIn(page);
+  const project = await page.request.post("/api/v1/projects", {
+    headers: { origin: BASE, "idempotency-key": crypto.randomUUID() },
+    data: { name: `Empty project ${unique()}` },
+  });
+  const id = await idOf(project);
+  await page.goto("/tasks");
+  await page.getByLabel("Filter by project").selectOption(id);
+  await page.getByLabel("Filter by priority").selectOption("low");
+  await expect(page.getByText("No tasks match these filters")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByLabel("Filter by priority")).toHaveValue("any");
+});

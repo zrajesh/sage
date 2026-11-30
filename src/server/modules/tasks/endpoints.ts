@@ -83,6 +83,7 @@ export async function listTasksResponse(input: Owner): Promise<Response> {
     view: searchParams.get("view") ?? undefined,
     projectId: searchParams.get("projectId") ?? undefined,
     priority: searchParams.get("priority") ?? undefined,
+    search: searchParams.get("search") ?? undefined,
   });
   return Response.json(await withOwner(getDb(), userId, (tx) => listTaskItems(tx, query)));
 }

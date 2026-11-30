@@ -12,6 +12,8 @@ export const TASK_STATUS_VALUES = [
 ] as const;
 export const TASK_PRIORITY_VALUES = ["low", "medium", "high"] as const;
 export const TASK_VIEW_VALUES = ["inbox", "today", "upcoming", "in_progress", "completed"] as const;
+/** The five screen views plus "open": every task that still needs work (project tab, pickers). */
+export const TASK_LIST_VIEW_VALUES = [...TASK_VIEW_VALUES, "open"] as const;
 
 const isoDate = z.iso.date();
 
@@ -48,9 +50,11 @@ export const taskListSchema = z.object({
 });
 
 export const taskListQuerySchema = z.object({
-  view: z.enum(TASK_VIEW_VALUES).default("inbox"),
+  view: z.enum(TASK_LIST_VIEW_VALUES).default("inbox"),
   projectId: z.uuid().optional(),
   priority: z.enum(TASK_PRIORITY_VALUES).optional(),
+  /** Words the title contains, matched literally and ignoring case. */
+  search: z.string().trim().min(1).max(100).optional(),
 });
 
 const datesInOrder = (value: {
@@ -126,6 +130,7 @@ export const taskDetailSchema = z.object({
 export type TaskItem = z.infer<typeof taskItemSchema>;
 export type TaskDetail = z.infer<typeof taskDetailSchema>;
 export type TaskView = (typeof TASK_VIEW_VALUES)[number];
+export type TaskListView = (typeof TASK_LIST_VIEW_VALUES)[number];
 export type TaskListQuery = z.infer<typeof taskListQuerySchema>;
 export type CreateTaskBody = z.infer<typeof createTaskBodySchema>;
 export type UpdateTaskBody = z.infer<typeof updateTaskBodySchema>;
