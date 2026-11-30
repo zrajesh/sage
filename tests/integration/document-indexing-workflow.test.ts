@@ -72,6 +72,7 @@ const dispatch = () =>
   dispatchDue(sql, {
     handlers: {
       memory_extraction: () => Promise.resolve(),
+      automation_run: () => Promise.resolve(),
       document_indexing: async ({ input }) => {
         await indexDocument(owner, z.object({ documentId: z.string() }).parse(input).documentId);
       },

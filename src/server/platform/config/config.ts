@@ -20,6 +20,7 @@ const envSchema = z.object({
   AUTH_SECRET: optionalText,
   ENCRYPTION_KEY: optionalText,
   ALLOWED_GITHUB_ID: optionalText,
+  CRON_SECRET: optionalText,
   ENABLE_TEST_SIGN_IN: z.enum(["true", "false"]).default("false"),
   GITHUB_OAUTH_CLIENT_ID: optionalText,
   GITHUB_OAUTH_CLIENT_SECRET: optionalText,
@@ -64,6 +65,8 @@ export type Config = {
   authSecret: string | undefined;
   encryptionKey: string | undefined;
   allowedGithubId: string | undefined;
+  /** Bearer secret the platform cron sends to `/api/v1/cron/daily`; the route refuses all without it. */
+  cronSecret: string | undefined;
   /** Set only when real GitHub sign-in is configured (client ID and secret both present). */
   githubClientId: string | undefined;
   /** Directory of the simulated file store (development and tests only). */
@@ -122,12 +125,12 @@ function providerModes(env: Env): Record<ProviderName, ProviderMode> {
 const MIN_SECRET_LENGTH = 32;
 
 function missingProductionSecrets(env: Env): string[] {
-  const { DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY, ALLOWED_GITHUB_ID } = env;
-  const required = { DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY, ALLOWED_GITHUB_ID };
+  const { DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY, ALLOWED_GITHUB_ID, CRON_SECRET } = env;
+  const required = { DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY, ALLOWED_GITHUB_ID, CRON_SECRET };
   const missing = Object.entries(required)
     .filter(([, value]) => value === undefined)
     .map(([name]) => name);
-  const weak = [AUTH_SECRET, ENCRYPTION_KEY].some(
+  const weak = [AUTH_SECRET, ENCRYPTION_KEY, CRON_SECRET].some(
     (secret) => secret !== undefined && secret.length < MIN_SECRET_LENGTH,
   );
   return weak ? [...missing, `secrets shorter than ${MIN_SECRET_LENGTH} characters`] : missing;
@@ -168,6 +171,7 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
     authSecret: AUTH_SECRET,
     encryptionKey: ENCRYPTION_KEY,
     allowedGithubId: ALLOWED_GITHUB_ID,
+    cronSecret: env.CRON_SECRET,
     githubClientId: GITHUB_OAUTH_CLIENT_SECRET === undefined ? undefined : GITHUB_OAUTH_CLIENT_ID,
     fileStoreDir: FILE_STORE_DIR ?? ".data/files",
     isTestSignInEnabled: !isProduction && ENABLE_TEST_SIGN_IN === "true",

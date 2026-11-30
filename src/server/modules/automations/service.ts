@@ -1,0 +1,136 @@
+/**
+ * Automations service (AUT-1, AUT-4; architecture 07 section 2; ADR-042, ADR-043).
+ * Responsibility: plan scheduled runs and carry one run out. The daily reconciler plans every active
+ * automation's runs for the next day and a bit; each run is stored once per automation and instant and
+ * queued as background work that waits until its time. On waking, a run checks it is still wanted
+ * (the automation is active and its schedule still has this instant), then its action and the run's
+ * completion commit together, so a retried run never acts twice.
+ * Public: reconcileAll, planOwner, runOccurrence, type ActionRunner, PLANNING_HORIZON_HOURS.
+ */
+import {
+  automationActionSchema,
+  automationTriggerSchema,
+  type AutomationAction,
+} from "@/contracts/automations";
+import { ownerTimeZone } from "@/server/modules/access/service";
+import { enqueueWorkflow } from "@/server/modules/workflows/service";
+import type { Db, Tx } from "@/server/platform/db/tx";
+import { withOwner } from "@/server/platform/db/with-owner";
+import * as repository from "./repository";
+import { isTimeZone, occurrencesBetween } from "./schedule";
+
+/** A day plus the cron's hour of imprecision and a margin, so no occurrence falls between two plans. */
+export const PLANNING_HORIZON_HOURS = 26;
+const HOUR_MS = 3_600_000;
+const RUN_ATTEMPTS = 3;
+
+function zoneOrUtc(timeZone: string): string {
+  return isTimeZone(timeZone) ? timeZone : "UTC";
+}
+
+/**
+ * Plans the owner's active automations from `from` for the horizon. Repeating it plans nothing new.
+ * Returns how many runs were added.
+ */
+export async function planOwner(
+  tx: Tx,
+  plan: { userId: string; from: Date; hours?: number },
+): Promise<number> {
+  const { userId, from, hours = PLANNING_HORIZON_HOURS } = plan;
+  const timeZone = zoneOrUtc(await ownerTimeZone(tx));
+  const to = new Date(from.getTime() + hours * HOUR_MS);
+  let added = 0;
+  for (const { id: automationId, trigger } of await repository.listActive(tx)) {
+    const { success, data } = automationTriggerSchema.safeParse(trigger);
+    if (!success) {
+      continue;
+    }
+    for (const scheduledFor of occurrencesBetween(data.schedule, { timeZone, from, to })) {
+      const runId = await repository.insertRun(tx, { userId, automationId, scheduledFor });
+      if (runId === null) {
+        continue;
+      }
+      await enqueueWorkflow(tx, {
+        userId,
+        kind: "automation_run",
+        subjectId: runId,
+        input: { runId },
+        maxAttempts: RUN_ATTEMPTS,
+        delaySeconds: Math.max(0, Math.ceil((scheduledFor.getTime() - Date.now()) / 1000)),
+      });
+      added += 1;
+    }
+  }
+  return added;
+}
+
+/** The daily reconciler: plans every owner's runs. Safe to repeat and to run in several processes. */
+export async function reconcileAll(
+  db: Db,
+  options: { now?: Date; hours?: number } = {},
+): Promise<{ owners: number; planned: number }> {
+  const { now = new Date(), hours = PLANNING_HORIZON_HOURS } = options;
+  const owners = await repository.listPlanningOwners(db);
+  let planned = 0;
+  for (const userId of owners) {
+    planned += await withOwner(db, userId, (tx) => planOwner(tx, { userId, from: now, hours }));
+  }
+  return { owners: owners.length, planned };
+}
+
+/** Carries out an action in the run's transaction; returns the id of what it made, if anything. */
+export type ActionRunner = (
+  tx: Tx,
+  job: { userId: string; action: AutomationAction },
+) => Promise<string | null>;
+
+export type OccurrenceResult = "completed" | "skipped" | "already_finished" | "missing";
+
+/** Why a scheduled run is no longer wanted, or null when it still is. */
+async function staleReason(tx: Tx, run: repository.RunWithAutomation): Promise<string | null> {
+  const { automation_status: automationStatus, trigger, scheduled_for: at } = run;
+  if (automationStatus !== "active") {
+    return "automation_not_active";
+  }
+  const { success, data } = automationTriggerSchema.safeParse(trigger);
+  if (!success) {
+    return "schedule_changed";
+  }
+  const timeZone = zoneOrUtc(await ownerTimeZone(tx));
+  const stillPlanned = occurrencesBetween(data.schedule, {
+    timeZone,
+    from: at,
+    to: new Date(at.getTime() + 1),
+  });
+  return stillPlanned.length === 1 ? null : "schedule_changed";
+}
+
+/**
+ * Carries out one run in the owner's transaction. A run that is no longer wanted is skipped; a run
+ * already finished is left alone. Throws when the action fails, so the work is retried.
+ */
+export async function runOccurrence(
+  tx: Tx,
+  job: { userId: string; runId: string; runAction: ActionRunner },
+): Promise<OccurrenceResult> {
+  const { userId, runId, runAction } = job;
+  const run = await repository.lockRun(tx, runId);
+  if (run === undefined) {
+    return "missing";
+  }
+  const { status, reason, action, automation_id: automationId } = run;
+  if (status !== "scheduled") {
+    return "already_finished";
+  }
+  const staleCode = reason === "schedule" ? await staleReason(tx, run) : null;
+  const { success, data } = automationActionSchema.safeParse(action);
+  if (staleCode !== null || !success) {
+    const outcomeCode = staleCode ?? "invalid_action";
+    await repository.finishRun(tx, runId, { status: "skipped", outcomeCode, resultId: null });
+    return "skipped";
+  }
+  const resultId = await runAction(tx, { userId, action: data });
+  await repository.finishRun(tx, runId, { status: "completed", outcomeCode: null, resultId });
+  await repository.clearFailures(tx, automationId);
+  return "completed";
+}

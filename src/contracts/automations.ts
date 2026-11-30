@@ -23,3 +23,17 @@ export const scheduleSchema = z.discriminatedUnion("frequency", [
 ]);
 
 export type Schedule = z.infer<typeof scheduleSchema>;
+
+/** When an automation runs. Event and condition triggers join this union (AUT-1). */
+export const automationTriggerSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("schedule"), schedule: scheduleSchema }),
+]);
+
+export type AutomationTrigger = z.infer<typeof automationTriggerSchema>;
+
+/** What an automation does on each run. Agent, briefing and notify actions join this union. */
+export const automationActionSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("create_task"), title: z.string().trim().min(1).max(200) }),
+]);
+
+export type AutomationAction = z.infer<typeof automationActionSchema>;

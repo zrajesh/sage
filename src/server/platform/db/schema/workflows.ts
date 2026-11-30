@@ -19,7 +19,7 @@ import {
 import { users } from "./access";
 import { createdAt, oneOf, ownerId, primaryKey, updatedAt } from "./common";
 
-export const WORKFLOW_KINDS = ["memory_extraction", "document_indexing"] as const;
+export const WORKFLOW_KINDS = ["memory_extraction", "document_indexing", "automation_run"] as const;
 export const WORKFLOW_STATUSES = ["queued", "running", "succeeded", "dead", "cancelled"] as const;
 
 export const workflowRecords = pgTable(

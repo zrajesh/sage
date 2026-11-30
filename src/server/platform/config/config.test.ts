@@ -9,6 +9,7 @@ const production = {
   AUTH_SECRET: SECRET,
   ENCRYPTION_KEY: SECRET,
   ALLOWED_GITHUB_ID: "1",
+  CRON_SECRET: SECRET,
 };
 
 describe("loadConfig", () => {
@@ -63,5 +64,13 @@ describe("loadConfig", () => {
     expect(loadConfig({ ...production, ENABLE_TEST_SIGN_IN: "true" }).isTestSignInEnabled).toBe(
       false,
     );
+  });
+});
+
+describe("cron secret", () => {
+  it("is required and must be long in production", () => {
+    expect(() => loadConfig({ ...production, CRON_SECRET: undefined })).toThrow(/CRON_SECRET/);
+    expect(() => loadConfig({ ...production, CRON_SECRET: "short" })).toThrow(/shorter/);
+    expect(loadConfig(production).cronSecret).toBe(SECRET);
   });
 });

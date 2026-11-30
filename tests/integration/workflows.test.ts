@@ -57,7 +57,13 @@ async function makeDue(user: string): Promise<void> {
 }
 
 const run = (handler: WorkflowHandler) =>
-  dispatchDue(sql, { handlers: { memory_extraction: handler, document_indexing: handler } });
+  dispatchDue(sql, {
+    handlers: {
+      memory_extraction: handler,
+      document_indexing: handler,
+      automation_run: handler,
+    },
+  });
 
 beforeAll(async () => {
   await runMigrations(TEST_DATABASE_URL);

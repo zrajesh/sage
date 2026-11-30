@@ -758,3 +758,30 @@ will be stored unique per automation and instant (architecture 03), so planning 
 the timing of the cron, and the two change rules match what people expect from alarms and calendars.
 
 **Revisit** if the owner wants intervals shorter than a day, or "last day of the month" rules.
+
+## ADR-043: Automation runs are planned by a daily reconciler and act in the run's transaction (Accepted 2026-11-30)
+
+**Context.** Task 4.2 needs scheduled automations to run once per occurrence on a platform cron that
+fires once a day with about an hour of imprecision (architecture 07 section 2), and AUT acceptance
+asks that duplicates run once.
+
+**Decision.** `automation_definitions` holds the trigger and action as validated JSON
+(`automationTriggerSchema`, `automationActionSchema`); `automation_runs` holds one row per automation
+and scheduled instant (unique), with ids and codes only (migration 0022, owner row-level security).
+The reconciler (`reconcileAll`) reads active automations across owners through a read-only policy
+that shows nothing else (`app.reconciler`), then plans each owner's next 26 hours inside that owner's
+transaction: each new run is written with an `automation_run` workflow record that waits until the
+run's time. Repeating the plan adds nothing. It runs from `GET /api/v1/cron/daily` (Bearer
+`CRON_SECRET`, compared in constant time; the route refuses every call when no secret is set, and
+production refuses to start without one) and, in case the cron is missed, on a signed-in visit at
+most once an hour per process. On waking, a run locks its row, checks it is still wanted (automation
+active, schedule still has this instant in the owner's current zone) or ends as `skipped` with a
+code, and otherwise carries out its action and marks itself completed in the same transaction, so a
+retry after a crash never acts twice. The first action is "Create task"; agent, briefing and notify
+actions, the editor, test runs, failure counting and auto-pause follow in task 4.3.
+
+**Why.** Exactly-once comes from a unique row and one transaction rather than from cron timing, and
+the reconciler sees no more than it needs.
+
+**Revisit** when event and condition triggers arrive (task 4.3 and phase 5), or with the hosted
+workflow engine adapter (runs then sleep in the engine instead of a delayed record).

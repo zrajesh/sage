@@ -19,6 +19,7 @@ describe("createProviders", () => {
       AUTH_SECRET: "x".repeat(40),
       ENCRYPTION_KEY: "y".repeat(40),
       ALLOWED_GITHUB_ID: "1",
+      CRON_SECRET: "z".repeat(40),
     });
     expect(() => createProviders(config)).toThrow(ProviderNotConfiguredError);
   });
