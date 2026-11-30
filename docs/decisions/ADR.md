@@ -566,3 +566,24 @@ naming words is within what small free models do reliably.
 
 **Revisit** if the owner wants other phrases (quarters, "end of the sprint" with sprint dates), times
 of day, or weeks that start on Sunday.
+
+## ADR-036: Chat tool calls: one model call, confirmations from code, blocks stored with the reply (Accepted 2026-11-30)
+
+**Context.** Task 3.4 is the first tool chat offers. The agent loop (architecture 04) is built for
+multi-step runs; a chat request that creates a task needs one step, and ADR-035 requires the reply
+to come from the stored task, not the model.
+
+**Decision.** A chat reply makes one model call with the chat tools offered. When the model calls
+tools, at most three run through the tool executor (owner permission from `tool_permissions`; with
+no row, read and internal-write tools run, others ask; every outcome audited) and the reply text is
+the tools' confirmations; the model's own text is dropped. Each call becomes a tool block stored on
+the reply (`conversation_messages.tool_blocks`, migration 0019) and sent with the `done` event. A
+reply that read document passages still gets the tools, but runs them tainted: taint only adds
+approval to tools that can send data out (security 06), and chat tools change only Sage. The
+simulated model answers task-like messages with a `tasks.create` call and names a project only when
+exactly one listed project fits. The owner's project names reach the model as delimited data.
+
+**Why.** Keeps the reply honest and testable without a second model call, and leaves the agent loop
+for multi-step work (Phase 4).
+
+**Revisit** when chat needs multi-step tools or tools that require approval mid-reply.

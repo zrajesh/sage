@@ -83,13 +83,15 @@ function blockFor(outcome: ToolOutcome, durationMs: number): ToolRun {
   const { output } = outcome;
   const result = chatTaskResultSchema.parse(output);
   const text = confirmationFor(result);
-  const { taskId, title } = result;
+  const { taskId, title, projectName } = result;
+  const where = projectName === null ? " in the inbox" : ` in ${projectName}`;
+  const summary = `Task ${result.isRepeat ? "already existed" : "created"}${where}${whenText(result) || ", no date"}.`;
   return {
     block: {
       ...base,
       status: "succeeded",
       target: title,
-      summary: text,
+      summary,
       link: { kind: "task", id: taskId },
     },
     text,
@@ -114,7 +116,10 @@ export function chatTools(input: {
   runId: string;
   messageId: string;
   ownerText: string;
-}): { definitions: ToolDefinition[]; run: (call: ToolCall) => Promise<ToolRun> } {
+}): {
+  definitions: ToolDefinition[];
+  run: (call: ToolCall, isTainted?: boolean) => Promise<ToolRun>;
+} {
   const { db, userId, runId, messageId, ownerText } = input;
   const tool = chatTaskTool((args) =>
     withOwner(db, userId, (tx) => createTaskFromChat(tx, { userId, messageId, ownerText, args })),
@@ -141,7 +146,7 @@ export function chatTools(input: {
   ];
   return {
     definitions,
-    run: async ({ name, arguments: rawInput }) => {
+    run: async ({ name, arguments: rawInput }, isTainted = false) => {
       const started = Date.now();
       const outcome = await executor.execute({
         userId,
@@ -149,7 +154,7 @@ export function chatTools(input: {
         toolId: name,
         rawInput,
         idempotencyKey: `chat-task:${messageId}`,
-        isTainted: false,
+        isTainted,
         explicitRequest: true,
       });
       return blockFor(outcome, Date.now() - started);

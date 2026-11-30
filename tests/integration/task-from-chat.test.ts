@@ -131,7 +131,7 @@ describe("tasks from conversation", () => {
     });
     const [row] = await tasksTitled(owner, "Call the bank");
     expect(row?.due_date).toBeNull();
-    expect(text).toContain('"next friday" does not name one clear day. When should it be done?');
+    expect(text).toContain('"next Friday" does not name one clear day. When should it be done?');
   });
 
   it("creates one task per owner message, however often it is asked", async () => {

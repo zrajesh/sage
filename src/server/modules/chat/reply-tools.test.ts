@@ -33,6 +33,7 @@ function toolOutcome(calls: ToolCall[]): RouteOutcome {
 function setup(outcome: RouteOutcome, sources = 0) {
   const saved: { text: string; tools: ToolBlock[] }[] = [];
   const ran: ToolCall[] = [];
+  const taints: boolean[] = [];
   const requests: ModelRequest[] = [];
   const source: KnowledgeSource = {
     label: "S1",
@@ -59,8 +60,9 @@ function setup(outcome: RouteOutcome, sources = 0) {
       }),
     tools: () => ({
       definitions: [definition],
-      run: (next) => {
+      run: (next, isTainted) => {
         ran.push(next);
+        taints.push(isTainted);
         return Promise.resolve({ block, text: block.summary });
       },
     }),
@@ -72,7 +74,7 @@ function setup(outcome: RouteOutcome, sources = 0) {
     isStopped: () => false,
     pause: () => Promise.resolve(),
   };
-  return { ports, saved, ran, requests };
+  return { ports, saved, ran, taints, requests };
 }
 
 async function collect(events: AsyncGenerator<ChatEvent, void>): Promise<ChatEvent[]> {
@@ -95,10 +97,13 @@ describe("chat reply with tools", () => {
     expect(events.at(-1)).toMatchObject({ type: "done", tools: [block, block, block] });
   });
 
-  it("offers no tools to a reply that reads document passages", async () => {
-    const { ports, requests } = setup(toolOutcome([]), 1);
+  it("runs tools as tainted when the reply read document passages", async () => {
+    const { ports: cleanPorts, taints: cleanTaints } = setup(toolOutcome([call]));
+    await collect(replyEvents("Review this weekend", cleanPorts));
+    const { ports, taints } = setup(toolOutcome([call]), 1);
     await collect(replyEvents("Review this weekend", ports));
-    expect(requests[0]?.tools).toBeUndefined();
+    expect(cleanTaints).toEqual([false]);
+    expect(taints).toEqual([true]);
   });
 
   it("lists the owner's projects as delimited data in the system prompt", () => {

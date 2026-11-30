@@ -4,8 +4,8 @@
  * dropped connection, and the owner's message is always kept. A stopped reply keeps its partial text.
  * Knowledge passages found for the message are supplied as labelled data; the reply's citations are
  * checked against them before anything is streamed or saved (KB-6). The passages never enter the
- * system prompt. Without passages the call offers the chat tools (chat/tools.ts); when the model
- * calls them, the reply is the tools' own confirmations, never the model's text (ADR-035).
+ * system prompt. The call offers the chat tools (chat/tools.ts), tainted when passages were read;
+ * when the model calls them, the reply is the tools' own confirmations, never its text (ADR-035).
  * Public: replyEvents(input) yields ChatEvent values; modelMessages; toEventStream(events, onCancel).
  */
 import type { Citation, ToolBlock } from "@/contracts/chat";
@@ -44,7 +44,10 @@ export type ReplyPorts = {
     projects: string[];
   }>;
   /** The tools offered to the model, and how one call runs (prepared after `prepare`). */
-  tools: () => { definitions: ToolDefinition[]; run: (call: ToolCall) => Promise<ToolRun> };
+  tools: () => {
+    definitions: ToolDefinition[];
+    run: (call: ToolCall, isTainted: boolean) => Promise<ToolRun>;
+  };
   saveReply: (text: string, citations: Citation[], tools: ToolBlock[]) => Promise<string>;
   /** Records the finished reply as a run for the activity list. Must not throw into the reply. */
   recordRun: (summary: RunOutcome) => Promise<void>;
@@ -154,8 +157,10 @@ export async function* replyEvents(
   }
   const messages = modelMessages({ memory, sources, history, projects });
   const { definitions, run } = ports.tools();
-  // Document passages are untrusted: a reply that reads them is offered no tools (security rule 4).
-  const tools = sources.length === 0 && definitions.length > 0 ? { tools: definitions } : {};
+  const tools = definitions.length > 0 ? { tools: definitions } : {};
+  // Document passages are untrusted: a reply that reads them is tainted, so tools that can send
+  // data out would need approval (security 06, taint rules). Chat tools only change Sage itself.
+  const isTainted = sources.length > 0;
   const started = Date.now();
   const outcome = await ports.model.generate(
     { tier: "standard", dataClass: "personal", messages, ...tools, maxOutputTokens: 1500 },
@@ -170,7 +175,7 @@ export async function* replyEvents(
       const model = { routeKey, tier: "standard", inputTokens, outputTokens };
       const reply =
         toolCalls.length > 0
-          ? await toolReply(toolCalls, run)
+          ? await toolReply(toolCalls, (call) => run(call, isTainted))
           : { ...resolveCitations(text, sources), tools: [] };
       yield* streamText(reply, ports, async (status) => {
         await ports.recordRun({ status, errorCode: null, model, latencyMs: Date.now() - started });

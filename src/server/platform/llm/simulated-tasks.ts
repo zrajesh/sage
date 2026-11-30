@@ -40,15 +40,16 @@ function listedProjects(request: ModelRequest): string[] {
     .filter((name) => name !== "");
 }
 
+/** A listed project named in full, else the only one whose first word appears (ambiguous: none). */
 function projectIn(text: string, names: readonly string[]): string | undefined {
   const lower = ` ${text.toLowerCase()} `;
-  return (
-    names.find((name) => lower.includes(` ${name.toLowerCase()} `)) ??
-    names.find((name) => {
-      const [first = ""] = name.toLowerCase().split(/\s+/);
-      return first.length >= 4 && lower.includes(` ${first} `);
-    })
-  );
+  const named = names.find((name) => lower.includes(` ${name.toLowerCase()} `));
+  if (named !== undefined) return named;
+  const byFirstWord = names.filter((name) => {
+    const [first = ""] = name.toLowerCase().split(/\s+/);
+    return first.length >= 4 && lower.includes(` ${first} `);
+  });
+  return byFirstWord.length === 1 ? byFirstWord[0] : undefined;
 }
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

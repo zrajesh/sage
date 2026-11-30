@@ -30,6 +30,16 @@ describe("simulated task calls", () => {
     });
   });
 
+  it("names no project when two listed projects fit equally", () => {
+    const call = simulatedTaskCall(
+      request("Review the onboarding flow this weekend", ["Onboarding web", "Onboarding app"]),
+    );
+    expect(call?.arguments).toEqual({
+      title: "Review the onboarding flow",
+      timeframe: "this weekend",
+    });
+  });
+
   it("handles explicit requests, with and without a timeframe", () => {
     expect(simulatedTaskCall(request("Add a task to call the plumber"))?.arguments).toEqual({
       title: "Call the plumber",

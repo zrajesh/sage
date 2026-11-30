@@ -62,13 +62,18 @@ function ownWords(phrase: string | null | undefined, ownerText: string): string 
   return ` ${normalized(ownerText)} `.includes(` ${words} `) ? words : undefined;
 }
 
-function timeframeFor(words: string | undefined, today: string): { timeframe: Timeframe } & Dates {
+function timeframeFor(
+  words: string | undefined,
+  today: string,
+  original: string | null | undefined,
+): { timeframe: Timeframe } & Dates {
   const resolved = words === undefined ? undefined : resolveTimeframe(words, today);
   if (resolved === undefined) {
     return { timeframe: { kind: "none" }, scheduledOn: null, dueDate: null };
   }
   if (resolved.kind === "unclear") {
-    const { phrase } = resolved;
+    // Quoted back as the owner wrote it, not lower-cased.
+    const phrase = (original ?? "").trim();
     return { timeframe: { kind: "unclear", phrase }, scheduledOn: null, dueDate: null };
   }
   const { scheduledOn, dueDate } = resolved;
@@ -119,7 +124,11 @@ export async function createTaskFromChat(
   // One task per owner message, whatever the model says when asked again.
   const requestHash = hashRequest([CHAT_TASK_TOOL_ID]);
   const today = await repository.ownerToday(tx);
-  const { timeframe, scheduledOn, dueDate } = timeframeFor(ownWords(phrase, ownerText), today);
+  const { timeframe, scheduledOn, dueDate } = timeframeFor(
+    ownWords(phrase, ownerText),
+    today,
+    phrase,
+  );
   const start = await beginIdempotent(tx, { userId, key, requestHash });
   if (start.kind === "replay") {
     const { response } = start;
