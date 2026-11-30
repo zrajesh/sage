@@ -1,25 +1,52 @@
 "use client";
-/** Activity screen (design 04, section 17, first slice): the owner's runs, newest first, grouped by day. */
+/**
+ * Activity screen (design 04, section 17): the owner's runs, newest first, grouped by day, with
+ * tabs for agent runs, tool calls, workflows and errors. Each row opens its run detail.
+ * Public: ActivityScreen.
+ */
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import type { RunItem } from "@/contracts/activity";
 import { StatusPill } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/controls";
-import { EmptyState, Skeleton } from "@/components/ui/surface";
-import { fetchRuns } from "./api";
+import { EmptyState, ErrorBlock } from "@/components/ui/surface";
+import type { LoadFailure } from "@/features/shell/load-result";
+import { LoadView } from "@/features/shell/load-view";
+import { useLoad } from "@/features/shell/use-load";
+import { fetchRuns, type ActivityFilter, type RunPage } from "./api";
+import { runError, runTitle } from "./run-format";
 import { runPill } from "./run-status";
 
-type Filter = "all" | "errors";
 const FILTERS = [
   { value: "all", label: "All" },
+  { value: "agent", label: "Agent runs" },
+  { value: "tools", label: "Tool calls" },
+  { value: "workflows", label: "Workflows" },
   { value: "errors", label: "Errors" },
 ] as const;
+
+const EMPTY: Record<ActivityFilter, { title: string; description: string }> = {
+  all: {
+    title: "Nothing has run yet",
+    description: "Replies and background work appear here as they happen.",
+  },
+  agent: { title: "No agent runs yet", description: "Every chat reply is recorded as a run." },
+  tools: {
+    title: "No tool calls yet",
+    description: "Runs that used a tool, such as creating a task, appear here.",
+  },
+  workflows: {
+    title: "No background work yet",
+    description: "Scheduled and automated work appears here once it runs.",
+  },
+  errors: { title: "No errors", description: "Failed runs appear here." },
+};
 
 const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "full" });
 const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
 
-function dayGroups(items: RunItem[]): [string, RunItem[]][] {
+function dayGroups(items: readonly RunItem[]): [string, RunItem[]][] {
   const groups = new Map<string, RunItem[]>();
   for (const item of items) {
     const day = dayFormat.format(new Date(item.createdAt));
@@ -29,17 +56,25 @@ function dayGroups(items: RunItem[]): [string, RunItem[]][] {
 }
 
 function RunRow({ run }: { run: RunItem }) {
-  const { conversationId, status, errorCode, createdAt, inputTokens, outputTokens } = run;
+  const { id, driver, conversationId, status, errorCode, createdAt } = run;
+  const { inputTokens, outputTokens, stepCount } = run;
   const tokens = inputTokens + outputTokens;
+  const meta = [
+    timeFormat.format(new Date(createdAt)),
+    stepCount === 1 ? "1 step" : `${stepCount} steps`,
+    tokens > 0 ? `${tokens.toLocaleString()} tokens` : null,
+    errorCode === null ? null : runError(errorCode).category + " error",
+  ].filter((part) => part !== null);
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-3 last:border-b-0">
       <div className="min-w-0">
-        <p className="font-medium">Chat reply</p>
-        <p className="text-sm text-muted">
-          {timeFormat.format(new Date(createdAt))}
-          {tokens > 0 ? ` · ${tokens.toLocaleString()} tokens` : ""}
-          {errorCode === null ? "" : ` · ${errorCode.replaceAll("_", " ")}`}
-        </p>
+        <Link
+          href={`/activity/runs/${id}`}
+          className="font-medium hover:underline [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:items-center"
+        >
+          {runTitle(driver)}
+        </Link>
+        <p className="text-sm text-muted">{meta.join(" · ")}</p>
       </div>
       <div className="flex items-center gap-3">
         <StatusPill status={runPill(status)} />
@@ -53,78 +88,73 @@ function RunRow({ run }: { run: RunItem }) {
   );
 }
 
-export function ActivityScreen() {
-  const [filter, setFilter] = useState<Filter>("all");
-  const [items, setItems] = useState<RunItem[] | undefined | "loading">("loading");
-  const [next, setNext] = useState<string | null>(null);
-
-  useEffect(() => {
-    let isCurrent = true;
-    void fetchRuns({ isErrorsOnly: filter === "errors", cursor: null }).then((page) => {
-      if (!isCurrent) return;
-      const { items: firstItems, nextCursor } = page ?? { items: undefined, nextCursor: null };
-      setItems(firstItems);
-      setNext(nextCursor);
-    });
-    return () => {
-      isCurrent = false;
-    };
-  }, [filter]);
-
-  const more = async () => {
-    const page = await fetchRuns({ isErrorsOnly: filter === "errors", cursor: next });
-    if (page === undefined || items === "loading" || items === undefined) return;
-    const { items: added, nextCursor } = page;
-    setItems([...items, ...added]);
-    setNext(nextCursor);
+function RunList({ filter }: { filter: ActivityFilter }) {
+  const load = useCallback(async () => await fetchRuns({ filter, cursor: null }), [filter]);
+  const { view, reload, update } = useLoad<RunPage>(load);
+  const [moreFailure, setMoreFailure] = useState<LoadFailure | null>(null);
+  const [isLoadingMore, setLoadingMore] = useState(false);
+  const more = async (cursor: string) => {
+    setLoadingMore(true);
+    const result = await fetchRuns({ filter, cursor });
+    setLoadingMore(false);
+    if (result.kind !== "loaded") {
+      setMoreFailure(result);
+      return;
+    }
+    setMoreFailure(null);
+    const { value } = result;
+    const { items: added, nextCursor } = value;
+    update(({ items }) => ({ items: [...items, ...added], nextCursor }));
   };
+  const { title, description } = EMPTY[filter];
+  return (
+    <LoadView view={view} what="activity" onRetry={() => void reload()}>
+      {({ items, nextCursor }) =>
+        items.length === 0 ? (
+          <EmptyState title={title} description={description} />
+        ) : (
+          <>
+            {dayGroups(items).map(([day, runs]) => (
+              <section key={day} aria-label={day}>
+                <h2 className="mb-1 text-sm font-medium text-muted">{day}</h2>
+                <ul>
+                  {runs.map((run) => (
+                    <RunRow key={run.id} run={run} />
+                  ))}
+                </ul>
+              </section>
+            ))}
+            {moreFailure !== null && nextCursor !== null ? (
+              <ErrorBlock
+                message="Could not load more activity."
+                requestId={moreFailure.requestId}
+                onRetry={() => void more(nextCursor)}
+              />
+            ) : null}
+            {nextCursor === null ? null : (
+              <Button
+                variant="secondary"
+                loading={isLoadingMore}
+                onClick={() => void more(nextCursor)}
+              >
+                Load more
+              </Button>
+            )}
+          </>
+        )
+      }
+    </LoadView>
+  );
+}
 
+export function ActivityScreen() {
+  const [filter, setFilter] = useState<ActivityFilter>("all");
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-6">
       <h1 className="text-2xl font-semibold">Activity</h1>
-      <Tabs
-        label="Activity filter"
-        options={FILTERS}
-        value={filter}
-        onChange={(value) => {
-          setItems("loading");
-          setFilter(value);
-        }}
-      />
-      {items === "loading" ? (
-        <Skeleton className="h-16 w-full" />
-      ) : items === undefined ? (
-        <p role="alert" className="text-danger">
-          Could not load activity.
-        </p>
-      ) : items.length === 0 ? (
-        <EmptyState
-          title={filter === "errors" ? "No errors" : "Nothing has run yet"}
-          description={
-            filter === "errors"
-              ? "Failed runs appear here."
-              : "Replies and background work appear here as they happen."
-          }
-        />
-      ) : (
-        <>
-          {dayGroups(items).map(([day, runs]) => (
-            <section key={day} aria-label={day}>
-              <h2 className="mb-1 text-sm font-medium text-muted">{day}</h2>
-              <ul>
-                {runs.map((run) => (
-                  <RunRow key={run.id} run={run} />
-                ))}
-              </ul>
-            </section>
-          ))}
-          {next === null ? null : (
-            <Button variant="secondary" onClick={() => void more()}>
-              Load more
-            </Button>
-          )}
-        </>
-      )}
+      <Tabs label="Activity filter" options={FILTERS} value={filter} onChange={setFilter} />
+      {/* A new list per tab, so paging and load state never leak between tabs. */}
+      <RunList key={filter} filter={filter} />
     </div>
   );
 }

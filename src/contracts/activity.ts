@@ -4,6 +4,8 @@ import { z } from "zod";
 export const runItemSchema = z.object({
   id: z.uuid(),
   conversationId: z.uuid().nullable(),
+  /** `stream` for chat replies, `workflow` for background work. */
+  driver: z.string(),
   status: z.string(),
   errorCode: z.string().nullable(),
   createdAt: z.iso.datetime(),
@@ -19,3 +21,60 @@ export const runPageSchema = z.object({
 });
 
 export type RunItem = z.infer<typeof runItemSchema>;
+
+/** One approval asked for during a run (shown inline in run detail). */
+export const runApprovalSchema = z.object({
+  id: z.uuid(),
+  toolId: z.string(),
+  /** What the action would touch; personal, so the screen hides it until "Show". */
+  target: z.string(),
+  risk: z.string(),
+  status: z.string(),
+  createdAt: z.iso.datetime(),
+  decidedAt: z.iso.datetime().nullable(),
+});
+
+/** Run detail header (design 04, section 18). */
+export const runDetailSchema = z.object({
+  id: z.uuid(),
+  conversationId: z.uuid().nullable(),
+  status: z.string(),
+  /** `stream` for chat replies, `workflow` for background work. */
+  driver: z.string(),
+  errorCode: z.string().nullable(),
+  isTainted: z.boolean(),
+  isCancelRequested: z.boolean(),
+  startedAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  /** Null while the run has not finished. */
+  durationMs: z.number().int().nonnegative().nullable(),
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  models: z.array(z.string()),
+  approvals: z.array(runApprovalSchema),
+});
+
+/** One step of a run: ids, counts and outcome only (no personal content is stored in steps). */
+export const runStepSchema = z.object({
+  id: z.uuid(),
+  sequence: z.number().int(),
+  kind: z.string(),
+  status: z.string(),
+  /** Model route for model steps. */
+  provider: z.string().nullable(),
+  /** Tool id and outcome for tool steps. */
+  toolId: z.string().nullable(),
+  outcome: z.string().nullable(),
+  latencyMs: z.number().int().nonnegative().nullable(),
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+});
+
+export const runStepPageSchema = z.object({
+  items: z.array(runStepSchema),
+  nextCursor: z.string().nullable(),
+});
+
+export type RunDetail = z.infer<typeof runDetailSchema>;
+export type RunStep = z.infer<typeof runStepSchema>;
+export type RunApproval = z.infer<typeof runApprovalSchema>;

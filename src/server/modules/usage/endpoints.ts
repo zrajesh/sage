@@ -1,14 +1,29 @@
 /**
- * Activity endpoint: the owner's runs, newest first; `filter` is `errors` (failed runs) or
- * `running` (unfinished runs, for Home). Public: listRunsResponse.
+ * Activity endpoints: the owner's runs, newest first (`filter` narrows them: `errors`, `running`
+ * for Home, `agent`, `workflows`, `tools`); one run's detail with its approvals; its steps a page
+ * at a time; and a cancel request for an unfinished run.
+ * Public: listRunsResponse, getRunResponse, listRunStepsResponse, cancelRunResponse.
  */
+import { listRunApprovals } from "@/server/modules/approvals/service";
+import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
+import { errors } from "@/server/platform/http/api-error";
+import { assertSameOrigin } from "@/server/platform/http/origin";
 import { parsePage } from "@/server/platform/http/pagination";
-import { listRuns, type RunFilter } from "./service";
+import { getRunHeader, requestRunCancel } from "./run-detail";
+import { RUN_FILTERS, listRunSteps, listRuns, type RunFilter } from "./service";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function runFilter(value: string | null): RunFilter {
-  return value === "errors" || value === "running" ? value : "all";
+  return RUN_FILTERS.find((filter) => filter === value) ?? "all";
+}
+
+/** A malformed id can never name a run, so it is a 404 like a foreign one. */
+function runIdOf(id: string): string {
+  if (!UUID.test(id)) throw errors.notFound();
+  return id;
 }
 
 export async function listRunsResponse(input: {
@@ -21,4 +36,42 @@ export async function listRunsResponse(input: {
   const filter = runFilter(searchParams.get("filter"));
   const page = await withOwner(getDb(), userId, (tx) => listRuns(tx, { limit, position, filter }));
   return Response.json(page);
+}
+
+export async function getRunResponse(input: { userId: string; id: string }): Promise<Response> {
+  const { userId, id } = input;
+  const runId = runIdOf(id);
+  const detail = await withOwner(getDb(), userId, async (tx) => {
+    const header = await getRunHeader(tx, runId);
+    const approvals = await listRunApprovals(tx, { runId, now: new Date() });
+    return { ...header, approvals };
+  });
+  return Response.json(detail);
+}
+
+export async function listRunStepsResponse(input: {
+  request: Request;
+  userId: string;
+  id: string;
+}): Promise<Response> {
+  const { request, userId, id } = input;
+  const runId = runIdOf(id);
+  const { limit, position } = parsePage(new URL(request.url).searchParams);
+  const page = await withOwner(getDb(), userId, async (tx) => {
+    await getRunHeader(tx, runId);
+    return await listRunSteps(tx, { runId, limit, position });
+  });
+  return Response.json(page);
+}
+
+export async function cancelRunResponse(input: {
+  request: Request;
+  userId: string;
+  id: string;
+}): Promise<Response> {
+  const { request, userId, id } = input;
+  assertSameOrigin(request, getConfig().appUrl);
+  const runId = runIdOf(id);
+  await withOwner(getDb(), userId, (tx) => requestRunCancel(tx, runId));
+  return new Response(null, { status: 204 });
 }

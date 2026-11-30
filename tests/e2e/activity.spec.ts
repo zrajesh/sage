@@ -21,6 +21,8 @@ test("a chat reply shows up as a completed run in the activity list", async ({ p
   await expect(
     page.getByRole("list", { name: "Messages" }).getByText("Simulated reply to: activity probe"),
   ).toBeVisible();
+  // Leaving mid-stream would stop the reply and record it as cancelled.
+  await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
 
   await page.goto("/activity");
   await expect(page.getByRole("heading", { name: "Activity" })).toBeVisible();
@@ -36,4 +38,62 @@ test("a chat reply shows up as a completed run in the activity list", async ({ p
 
 test("activity needs a signed-in owner", async ({ request }) => {
   expect((await request.get("/api/v1/activity")).status()).toBe(401);
+});
+
+test("a run with a tool call opens its detail with steps, tool tab and copyable ID", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await signIn(page);
+  await page.goto("/chat");
+  await page.getByRole("button", { name: "New chat" }).first().click();
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
+  const title = `water the plants ${Date.now()}`;
+  await page.getByLabel("Message", { exact: true }).fill(`Add a task to ${title}`);
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(
+    page
+      .getByRole("list", { name: "Messages" })
+      .getByText(/Added the task/)
+      .last(),
+  ).toBeVisible();
+  // Leaving mid-stream would stop the reply and record it as cancelled.
+  await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
+
+  await page.goto("/activity");
+  await page.getByRole("tab", { name: "Tool calls" }).click();
+  await expect(page.getByRole("tab", { name: "Tool calls", selected: true })).toBeVisible();
+  await page.getByRole("link", { name: "Chat reply" }).first().click();
+  await expect(page).toHaveURL(/\/activity\/runs\/[0-9a-f-]{36}$/);
+  const runId = page.url().split("/").pop() ?? "";
+
+  await expect(page.getByRole("heading", { name: "Chat reply", level: 1 })).toBeVisible();
+  await expect(page.getByText("Completed").first()).toBeVisible();
+  await expect(page.getByText("You, in chat")).toBeVisible();
+  const steps = page.getByRole("list", { name: "Steps" });
+  await expect(steps.getByText(/Model call/)).toBeVisible();
+  await expect(steps.getByText("tasks.create")).toBeVisible();
+  await steps.getByText("Details").last().click();
+  await expect(steps.getByText("The tool ran and succeeded.")).toBeVisible();
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+
+  await page.getByRole("button", { name: "Copy run ID" }).click();
+  await expect(page.getByText("Run ID copied")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(runId);
+  // A finished run offers no Cancel.
+  await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+});
+
+test("an unknown run shows a not-found state", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/activity/runs/00000000-0000-4000-8000-000000000000");
+  await expect(page.getByText("This run does not exist")).toBeVisible();
+  expect((await page.request.get("/api/v1/activity/runs/not-a-uuid")).status()).toBe(404);
+  const cancel = await page.request.post(
+    "/api/v1/activity/runs/00000000-0000-4000-8000-000000000000/cancel",
+    { headers: { origin: BASE } },
+  );
+  expect(cancel.status()).toBe(404);
 });

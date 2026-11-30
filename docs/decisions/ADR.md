@@ -611,3 +611,25 @@ source fails; offering actions that cannot work yet would mislead the owner.
 
 **Revisit** when the briefing, notifications and suggestions exist (tasks 4.4, 6.3, 7.2), or if Home
 needs more than four requests on load.
+
+## ADR-038: Run detail reads recorded steps; chat runs retry in their chat (Accepted 2026-11-30)
+
+**Context.** Task 3.6 adds run detail (design 04, section 18). Chat replies are recorded as runs when
+the reply ends (ADR-016, task 1.12), and their tool calls were written only to the audit log. Step
+rows hold ids and counts, never personal content (usage service header). Workflows and the outbox
+arrive in phase 4.
+
+**Decision.** A reply's tool calls are recorded as `tool` steps after its model step, with the tool
+id and outcome in the step's `content` (no input or output), and the run keeps the taint flag. The
+run row is backdated by the reply's duration so `updated_at - created_at` is the run's duration.
+Run detail shows the header, approvals the run asked for (target hidden until Show), and the step
+timeline a page at a time; a step's Details shows its counts and outcome, since no content is kept to
+blur. Cancel sets `cancel_requested` on an unfinished run (409 once finished); the phase 4 driver
+honours it at its next step. Retry for a failed chat run opens its chat, where Retry already exists.
+The activity tabs All, Agent runs, Tool calls, Workflows and Errors filter runs on the server.
+
+**Open in 3.6.** The Approvals tab (needs an approval history endpoint in the approvals module, so
+activity never reads its table) and the status, source and date-range filters.
+
+**Revisit** when workflows record their own steps (phase 4) or when step content is needed for
+debugging, which would need the blurred input and output view and a retention rule.

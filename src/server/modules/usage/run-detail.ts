@@ -1,0 +1,103 @@
+/**
+ * Run detail. Responsibility: read one run's header (status, timing, tokens, models, taint) and
+ * mark an unfinished run for cancellation. Public: getRunHeader, requestRunCancel.
+ * Takes a transaction from withOwner(), so another owner's run is simply not found.
+ */
+import type { Tx } from "@/server/platform/db/tx";
+import { errors } from "@/server/platform/http/api-error";
+import { UNFINISHED_RUN_STATUSES } from "./service";
+
+export type RunHeader = {
+  id: string;
+  conversationId: string | null;
+  status: string;
+  driver: string;
+  errorCode: string | null;
+  isTainted: boolean;
+  isCancelRequested: boolean;
+  startedAt: Date;
+  updatedAt: Date;
+  durationMs: number | null;
+  inputTokens: number;
+  outputTokens: number;
+  models: string[];
+};
+
+type HeaderRow = {
+  id: string;
+  conversation_id: string | null;
+  status: string;
+  driver: string;
+  error_code: string | null;
+  is_tainted: boolean;
+  cancel_requested: boolean;
+  created_at: Date;
+  updated_at: Date;
+  input_tokens: number;
+  output_tokens: number;
+  models: string[];
+};
+
+function isUnfinished(status: string): boolean {
+  return UNFINISHED_RUN_STATUSES.some((unfinished) => unfinished === status);
+}
+
+/** One run's header. Throws not found for a missing or foreign run. */
+export async function getRunHeader(tx: Tx, runId: string): Promise<RunHeader> {
+  const [row] = await tx<HeaderRow[]>`
+    select r.id, r.conversation_id, r.status, r.driver, r.error_code, r.is_tainted,
+      r.cancel_requested, r.created_at, r.updated_at,
+      coalesce((select sum(input_tokens) from agent_steps s where s.run_id = r.id), 0)::int as input_tokens,
+      coalesce((select sum(output_tokens) from agent_steps s where s.run_id = r.id), 0)::int as output_tokens,
+      coalesce((select array_agg(distinct provider order by provider) from agent_steps s
+        where s.run_id = r.id and s.kind = 'model' and s.provider is not null), '{}') as models
+    from agent_runs r where r.id = ${runId}`;
+  if (row === undefined) throw errors.notFound();
+  const {
+    id,
+    conversation_id: conversationId,
+    status,
+    driver,
+    error_code: errorCode,
+    is_tainted: isTainted,
+    cancel_requested: isCancelRequested,
+    created_at: startedAt,
+    updated_at: updatedAt,
+    input_tokens: inputTokens,
+    output_tokens: outputTokens,
+    models,
+  } = row;
+  const durationMs = isUnfinished(status)
+    ? null
+    : Math.max(0, updatedAt.getTime() - startedAt.getTime());
+  return {
+    id,
+    conversationId,
+    status,
+    driver,
+    errorCode,
+    isTainted,
+    isCancelRequested,
+    startedAt,
+    updatedAt,
+    durationMs,
+    inputTokens,
+    outputTokens,
+    models,
+  };
+}
+
+/**
+ * Asks an unfinished run to stop. The run's driver checks the flag between steps (architecture
+ * 04, cancellation), so the run ends as cancelled at its next checkpoint. Repeating the request is
+ * harmless. Throws not found for a missing or foreign run and conflict for a finished one.
+ */
+export async function requestRunCancel(tx: Tx, runId: string): Promise<void> {
+  const unfinished: string[] = [...UNFINISHED_RUN_STATUSES];
+  const updated = await tx`
+    update agent_runs set cancel_requested = true, updated_at = now(), version = version + 1
+    where id = ${runId} and status = any(${unfinished}::text[]) returning id`;
+  if (updated.length === 1) return;
+  await getRunHeader(tx, runId);
+  throw errors.conflict("run_finished", "This run has already finished.");
+}

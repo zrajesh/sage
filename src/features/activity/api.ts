@@ -1,27 +1,60 @@
-/** Activity API calls from the browser, with validated responses. */
-import { runPageSchema } from "@/contracts/activity";
+/**
+ * Activity API calls from the browser, with validated responses.
+ * Public: fetchRuns, fetchRunningWork, fetchRun, fetchRunSteps, requestCancel.
+ */
+import {
+  runDetailSchema,
+  runPageSchema,
+  runStepPageSchema,
+  type RunDetail,
+} from "@/contracts/activity";
 import { apiFetch } from "@/features/shell/api-fetch";
 import { loadJson, type LoadResult } from "@/features/shell/load-result";
 
 export type RunPage = ReturnType<typeof runPageSchema.parse>;
 
+/** Tabs of the activity list; each narrows the runs the server returns. */
+export type ActivityFilter = "all" | "agent" | "tools" | "workflows" | "errors";
+
 export async function fetchRuns(input: {
-  isErrorsOnly: boolean;
+  filter: ActivityFilter;
   cursor: string | null;
-}): Promise<RunPage | undefined> {
-  const { isErrorsOnly, cursor } = input;
+}): Promise<LoadResult<RunPage>> {
+  const { filter, cursor } = input;
   const params = new URLSearchParams({ limit: "25" });
-  if (isErrorsOnly) params.set("filter", "errors");
+  if (filter !== "all") params.set("filter", filter);
   if (cursor !== null) params.set("cursor", cursor);
-  const response = await apiFetch(`/api/v1/activity?${params.toString()}`, {
-    cache: "no-store",
-  }).catch(() => undefined);
-  if (response?.ok !== true) return undefined;
-  const { success, data } = runPageSchema.safeParse(await response.json().catch(() => undefined));
-  return success ? data : undefined;
+  return await loadJson(`/api/v1/activity?${params.toString()}`, runPageSchema);
 }
 
 /** Unfinished runs for Home's Running work card, newest first. */
 export async function fetchRunningWork(): Promise<LoadResult<RunPage>> {
   return await loadJson("/api/v1/activity?filter=running&limit=5", runPageSchema);
+}
+
+export type RunStepPage = ReturnType<typeof runStepPageSchema.parse>;
+
+/** One run's header and approvals; a 404 failure means it is gone or not the owner's. */
+export async function fetchRun(id: string): Promise<LoadResult<RunDetail>> {
+  return await loadJson(`/api/v1/activity/runs/${encodeURIComponent(id)}`, runDetailSchema);
+}
+
+/** One page of a run's steps, in order. */
+export async function fetchRunSteps(input: {
+  id: string;
+  cursor: string | null;
+}): Promise<LoadResult<RunStepPage>> {
+  const { id, cursor } = input;
+  const params = new URLSearchParams({ limit: "50" });
+  if (cursor !== null) params.set("cursor", cursor);
+  const path = `/api/v1/activity/runs/${encodeURIComponent(id)}/steps?${params.toString()}`;
+  return await loadJson(path, runStepPageSchema);
+}
+
+/** Asks an unfinished run to stop; false when it already finished or could not be reached. */
+export async function requestCancel(id: string): Promise<boolean> {
+  const response = await apiFetch(`/api/v1/activity/runs/${encodeURIComponent(id)}/cancel`, {
+    method: "POST",
+  }).catch(() => undefined);
+  return response?.ok === true;
 }

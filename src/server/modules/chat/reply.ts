@@ -60,6 +60,9 @@ export type RunOutcome = {
   errorCode: string | null;
   model: { routeKey: string; tier: string; inputTokens: number; outputTokens: number } | null;
   latencyMs: number;
+  /** The reply's tool calls, ids and outcomes only, for the run's tool steps. */
+  tools?: { toolId: string; outcome: ToolBlock["status"]; durationMs: number }[];
+  isTainted?: boolean;
 };
 
 const CHUNK_CHARS = 12;
@@ -178,7 +181,18 @@ export async function* replyEvents(
           ? await toolReply(toolCalls, (call) => run(call, isTainted))
           : { ...resolveCitations(text, sources), tools: [] };
       yield* streamText(reply, ports, async (status) => {
-        await ports.recordRun({ status, errorCode: null, model, latencyMs: Date.now() - started });
+        await ports.recordRun({
+          status,
+          errorCode: null,
+          model,
+          latencyMs: Date.now() - started,
+          tools: reply.tools.map(({ toolId, status: outcome, durationMs }) => ({
+            toolId,
+            outcome,
+            durationMs,
+          })),
+          isTainted,
+        });
       });
       return;
     }

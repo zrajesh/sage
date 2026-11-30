@@ -84,3 +84,21 @@ export async function expireOverdue(tx: Tx, now: Date): Promise<number> {
     where status in ('pending', 'approved') and expires_at <= ${now} returning id`;
   return rows.length;
 }
+
+export type RunApprovalRow = {
+  id: string;
+  tool_id: string;
+  target: string;
+  risk: string;
+  status: string;
+  expires_at: Date;
+  created_at: Date;
+  decided_at: Date | null;
+};
+
+/** Every approval request of one run, oldest first (at most a run's tool-call limit). */
+export async function listForRun(tx: Tx, runId: string): Promise<RunApprovalRow[]> {
+  return await tx<RunApprovalRow[]>`
+    select id, tool_id, target, risk, status, expires_at, created_at, decided_at
+    from approval_requests where run_id = ${runId} order by created_at, id limit 100`;
+}

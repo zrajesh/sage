@@ -1,7 +1,8 @@
 /**
  * Approvals service (TOOL-4, TOOL-5). An approval is valid once, only for the exact action, and
  * only until it expires; anything else executes nothing.
- * Public: requestApproval, listPendingApprovals, decideApproval, consumeApproval, expireApprovals.
+ * Public: requestApproval, listPendingApprovals, listRunApprovals, decideApproval, consumeApproval,
+ * expireApprovals.
  * Every function takes a transaction from withOwner(), so the owner comes from row-level security.
  */
 import type { Tx } from "@/server/platform/db/tx";
@@ -75,4 +76,46 @@ export async function consumeApproval(
 
 export async function expireApprovals(tx: Tx, now: Date): Promise<number> {
   return await repository.expireOverdue(tx, now);
+}
+
+export type RunApprovalView = {
+  id: string;
+  toolId: string;
+  target: string;
+  risk: string;
+  status: string;
+  createdAt: Date;
+  decidedAt: Date | null;
+};
+
+/**
+ * The approvals one run asked for, for run detail. A pending request past its expiry shows as
+ * expired even before the sweep marks it, so the screen never offers a dead approval as waiting.
+ */
+export async function listRunApprovals(
+  tx: Tx,
+  input: { runId: string; now: Date },
+): Promise<RunApprovalView[]> {
+  const { runId, now } = input;
+  const rows = await repository.listForRun(tx, runId);
+  return rows.map(
+    ({
+      id,
+      tool_id: toolId,
+      target,
+      risk,
+      status,
+      expires_at: expiresAt,
+      created_at: createdAt,
+      decided_at: decidedAt,
+    }) => ({
+      id,
+      toolId,
+      target,
+      risk,
+      status: status === "pending" && expiresAt <= now ? "expired" : status,
+      createdAt,
+      decidedAt,
+    }),
+  );
 }
