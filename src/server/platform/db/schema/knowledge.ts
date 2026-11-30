@@ -40,14 +40,16 @@ export const knowledgeCollections = pgTable(
   {
     id: primaryKey(),
     userId: ownerId().references(() => users.id, { onDelete: "cascade" }),
-    // Becomes a foreign key when projects exist (phase 3).
+    // Foreign key to (projects.id, user_id) with ON DELETE SET NULL (project_id), written by hand in
+    // migration 0017 because the schema builder cannot name the column list for SET NULL.
     projectId: uuid("project_id"),
     name: text("name").notNull(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  ({ userId, name }) => [
+  ({ userId, name, projectId }) => [
     uniqueIndex("knowledge_collections_name").on(userId, sql`lower(${name})`),
+    index("knowledge_collections_project").on(userId, projectId),
     check("knowledge_collections_name_check", sql`length(name) between 1 and 80`),
   ],
 );

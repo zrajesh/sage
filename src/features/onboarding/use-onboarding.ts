@@ -68,7 +68,11 @@ export function useOnboarding() {
     setBusy(true);
     const memories = drafts
       .filter(({ selected, content }) => selected && content.trim() !== "")
-      .map(({ content, memoryType }) => ({ content: content.trim(), memoryType }));
+      .map(({ content, memoryType, project }) => ({
+        content: content.trim(),
+        memoryType,
+        project,
+      }));
     const ok = await finishSetup({
       displayName: name.trim(),
       timeZone: timeZone.trim(),

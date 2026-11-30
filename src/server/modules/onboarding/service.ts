@@ -3,9 +3,10 @@
  * Imported notes are outside content: the model sees them as delimited data, its output is only a
  * proposal, and nothing is saved until the owner confirms it in the review step.
  */
-import { MAX_PROPOSALS, type Proposal } from "@/contracts/onboarding";
+import { MAX_PROPOSALS, type ProjectSeed, type Proposal } from "@/contracts/onboarding";
 import type { ChatModel } from "@/server/platform/llm/chat-model";
 import { isSecret, proposeMemory, requestExtraction } from "@/server/modules/memory/service";
+import { ensureProject } from "@/server/modules/projects/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 
@@ -49,14 +50,32 @@ export async function isOnboarded(tx: Tx): Promise<boolean> {
   return rows[0]?.done === true;
 }
 
-/** Saves what the owner confirmed as owner-stated memories and marks setup complete. */
+/** An idea is kept as a paused project, so it shows in the list without counting as work. */
+const SEED_STATUS = { Active: "active", Paused: "paused", Idea: "paused" } as const;
+
+async function projectFor(
+  tx: Tx,
+  input: { userId: string; project: ProjectSeed | undefined },
+): Promise<string | undefined> {
+  const { userId, project } = input;
+  if (project === undefined) {
+    return undefined;
+  }
+  const { name, goal, status } = project;
+  return await ensureProject(tx, { userId, name, objective: goal, status: SEED_STATUS[status] });
+}
+
+/**
+ * Saves what the owner confirmed as owner-stated memories and marks setup complete. A confirmed
+ * interview project also becomes a project record, linked from its memory (ADR-017).
+ */
 export async function finishOnboarding(
   tx: Tx,
   input: {
     userId: string;
     displayName: string;
     timeZone: string;
-    memories: Pick<Proposal, "content" | "memoryType">[];
+    memories: Pick<Proposal, "content" | "memoryType" | "project">[];
   },
 ): Promise<{ saved: number }> {
   const { userId, displayName, timeZone, memories } = input;
@@ -75,11 +94,13 @@ export async function finishOnboarding(
     on conflict (user_id) do update
       set settings = user_settings.settings || '{"onboarded": true}'::jsonb, updated_at = now()`;
   let saved = 0;
-  for (const { content, memoryType } of memories) {
+  for (const { content, memoryType, project } of memories) {
+    const projectId = await projectFor(tx, { userId, project });
     const { outcome } = await proposeMemory(tx, {
       userId,
       content,
       memoryType,
+      projectId,
       trust: "owner_stated",
       source: { kind: "onboarding" },
     });

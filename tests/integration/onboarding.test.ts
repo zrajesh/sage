@@ -165,3 +165,49 @@ describe("reading note files", () => {
     );
   });
 });
+
+describe("onboarding projects", () => {
+  it("turns a confirmed interview project into a project record linked from its memory, once", async () => {
+    const proposals = answersToProposals(answers).filter(
+      ({ memoryType }) => memoryType === "project",
+    );
+    const finish = () =>
+      as((tx) =>
+        finishOnboarding(tx, {
+          userId: owner,
+          displayName: "Sam",
+          timeZone: "Europe/Berlin",
+          memories: proposals,
+        }),
+      );
+    await finish();
+    await finish();
+    const projects = await as(
+      (tx) =>
+        tx<{ id: string; name: string; status: string }[]>`select id, name, status from projects`,
+    );
+    expect(projects.map(({ name, status }) => ({ name, status }))).toEqual([
+      { name: "Garden app", status: "active" },
+    ]);
+    const linked = await as(
+      (tx) => tx<{ project_id: string | null }[]>`
+        select project_id from memories where memory_type = 'project' and status = 'active'`,
+    );
+    expect(linked.map(({ project_id }) => project_id)).toEqual(projects.map(({ id }) => id));
+    const activity = await as((tx) => tx<{ kind: string }[]>`select kind from project_activities`);
+    expect(activity.map(({ kind }) => kind)).toEqual(["project_created"]);
+  });
+
+  it("creates no project for an unchecked project or an imported note", async () => {
+    const before = await as((tx) => tx`select count(*)::int as count from projects`);
+    await as((tx) =>
+      finishOnboarding(tx, {
+        userId: owner,
+        displayName: "Sam",
+        timeZone: "Europe/Berlin",
+        memories: [{ content: 'Project "Imported" from a note.', memoryType: "project" }],
+      }),
+    );
+    expect(await as((tx) => tx`select count(*)::int as count from projects`)).toEqual(before);
+  });
+});

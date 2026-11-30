@@ -143,6 +143,13 @@ as outside content: the model only proposes, and nothing is saved before the own
 
 **Consequence.** PDF text is read with `unpdf` on the server (also used by knowledge ingestion in 2.6).
 
+**Update (2026-11-30, task 3.1).** A confirmed interview project now also becomes a project record
+(Active as active, Paused and Idea as paused), and its memory links to it through `project_id`. The
+record takes the name typed in step 3, even if the owner reworded the memory in review. An existing
+project with that name is reused, never changed. Proposals from imported notes carry no project, so
+outside content cannot create one. Memories and collections link to projects through (project,
+owner) keys that clear only `project_id` when the project is deleted (migration 0017).
+
 ## ADR-018: Knowledge ingestion runs inside the request until background workflows exist (Accepted 2026-11-29)
 
 **Context.** KB-1 to KB-3 need extraction, storage, chunking and indexing. Background workflows (4.1)

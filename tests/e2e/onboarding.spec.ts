@@ -64,6 +64,11 @@ test("the interview, an import and the confirmation step save memories", async (
   await expect(page.getByText("The owner's name is Sam Onboard.")).toBeVisible();
   await expect(page.getByText("The owner works as gardener.")).toHaveCount(0);
   await expect(page.getByText(/Greenhouse/)).toBeVisible();
+  // The confirmed interview project is also a project record (ADR-017).
+  const projects = await page.request.get("/api/v1/projects");
+  expect(await projects.json()).toMatchObject({
+    items: [{ name: "Greenhouse", objective: "Grow tomatoes year round", status: "active" }],
+  });
 });
 
 test("phones show a progress bar and keep Back and Continue in a bar at the bottom", async ({

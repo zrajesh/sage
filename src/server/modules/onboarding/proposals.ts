@@ -53,6 +53,7 @@ export function answersToProposals(answers: OnboardingAnswers): Proposal[] {
       content: `Project "${plain(projectName)}" (${status.toLowerCase()}).${goalText}`,
       memoryType: "project",
       source: SOURCE,
+      project: { name: plain(projectName), goal: plain(goal), status },
     });
   }
   return items;

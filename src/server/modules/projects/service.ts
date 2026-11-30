@@ -2,7 +2,7 @@
  * Projects service (PRJ-1 to PRJ-3, PRJ-5). Responsibility: project records and their health, with
  * an activity row written in the same transaction as every change it describes. Public: validId,
  * createProject, listProjectItems, getProjectDetail, updateProjectFields, removeProject,
- * projectName. Functions take a transaction from withOwner(); milestones, decisions and risks live
+ * projectName, ensureProject. Functions take a transaction from withOwner(); milestones, decisions and risks live
  * in items.ts.
  */
 import { z } from "zod";
@@ -289,6 +289,38 @@ export async function removeProject(tx: Tx, id: string): Promise<void> {
   if (!(await repository.deleteProject(tx, id))) {
     throw errors.notFound();
   }
+}
+
+/**
+ * The id of the owner's project with this name (any letter case), created when there is none.
+ * For onboarding (ADR-017): an existing project is never changed.
+ */
+export async function ensureProject(
+  tx: Tx,
+  input: { userId: string; name: string; objective: string; status: "active" | "paused" },
+): Promise<string> {
+  const { userId, name, objective, status } = input;
+  const existing = await repository.findByName(tx, name);
+  if (existing !== undefined) {
+    return existing;
+  }
+  const id = await repository.insertProject(tx, {
+    userId,
+    status,
+    name,
+    description: "",
+    objective,
+    priority: "medium",
+    startDate: null,
+    targetDate: null,
+  });
+  await repository.insertActivity(tx, {
+    userId,
+    projectId: id,
+    kind: "project_created",
+    summary: `Project "${name}" created during setup.`,
+  });
+  return id;
 }
 
 /** The project's name, or undefined when the owner has no such project. For other modules. */

@@ -36,7 +36,8 @@ export const memories = pgTable(
   {
     id: primaryKey(),
     userId: ownerId().references(() => users.id, { onDelete: "cascade" }),
-    // Becomes a foreign key when projects exist (phase 3).
+    // Foreign key to (projects.id, user_id) with ON DELETE SET NULL (project_id), written by hand in
+    // migration 0017 because the schema builder cannot name the column list for SET NULL.
     projectId: uuid("project_id"),
     supersedesId: uuid("supersedes_id").references((): AnyPgColumn => memories.id, {
       onDelete: "set null",
@@ -53,8 +54,11 @@ export const memories = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  ({ id, userId, status, memoryType, search }) => [
+  ({ id, userId, status, memoryType, search, projectId }) => [
     uniqueIndex("memories_id_owner").on(id, userId),
+    index("memories_user_project")
+      .on(userId, projectId)
+      .where(sql`status = 'active'`),
     index("memories_user_status_type").on(userId, status, memoryType),
     index("memories_search").using("gin", search),
     check("memories_type_check", oneOf("memory_type", MEMORY_TYPES)),

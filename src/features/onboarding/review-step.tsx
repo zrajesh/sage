@@ -11,6 +11,7 @@ export type Draft = {
   key: string;
   content: string;
   memoryType: Proposal["memoryType"];
+  project?: Proposal["project"];
   source: string;
   selected: boolean;
 };

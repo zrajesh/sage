@@ -52,6 +52,7 @@ const RISK_COLUMNS = "id, project_id, title, likelihood, impact, mitigation, sta
 
 export type NewProject = {
   userId: string;
+  status?: string | undefined;
   name: string;
   description: string;
   objective: string;
@@ -59,6 +60,13 @@ export type NewProject = {
   startDate: string | null;
   targetDate: string | null;
 };
+
+export async function findByName(tx: Tx, name: string): Promise<string | undefined> {
+  const rows = await tx<
+    { id: string }[]
+  >`select id from projects where lower(name) = lower(${name})`;
+  return rows[0]?.id;
+}
 
 export async function nameTaken(
   tx: Tx,
@@ -73,11 +81,13 @@ export async function nameTaken(
 
 export async function insertProject(tx: Tx, input: NewProject): Promise<string> {
   const { userId, name, description, objective, priority, startDate, targetDate } = input;
+  const { status = "active" } = input;
   const id = uuidv7();
   await tx`
-    insert into projects (id, user_id, name, description, objective, priority, start_date, target_date)
-    values (${id}, ${userId}, ${name}, ${description}, ${objective}, ${priority}, ${startDate},
-      ${targetDate})`;
+    insert into projects (id, user_id, name, description, objective, status, priority, start_date,
+      target_date)
+    values (${id}, ${userId}, ${name}, ${description}, ${objective}, ${status}, ${priority},
+      ${startDate}, ${targetDate})`;
   return id;
 }
 

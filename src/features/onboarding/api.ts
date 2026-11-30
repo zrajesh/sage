@@ -39,7 +39,7 @@ export async function importNote(file: File): Promise<NoteOutcome> {
 export async function finishSetup(input: {
   displayName: string;
   timeZone: string;
-  memories: Pick<Proposal, "content" | "memoryType">[];
+  memories: Pick<Proposal, "content" | "memoryType" | "project">[];
 }): Promise<boolean> {
   const response = await apiFetch("/api/v1/onboarding/finish", {
     method: "POST",

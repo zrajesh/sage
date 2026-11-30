@@ -47,17 +47,18 @@ export type NewMemory = {
   supersedesId: string | undefined;
   validFrom: Date | undefined;
   validUntil: Date | undefined;
+  projectId?: string | undefined;
 };
 
 export async function insertFull(tx: Tx, input: NewMemory): Promise<string> {
   const { userId, content, memoryType, trust, sensitivity, status, version } = input;
-  const { supersedesId = null, validFrom = null, validUntil = null } = input;
+  const { supersedesId = null, validFrom = null, validUntil = null, projectId = null } = input;
   const id = uuidv7();
   await tx`
     insert into memories (id, user_id, content, memory_type, trust, sensitivity, status, version,
-      supersedes_id, valid_from, valid_until)
+      supersedes_id, valid_from, valid_until, project_id)
     values (${id}, ${userId}, ${content}, ${memoryType}, ${trust}, ${sensitivity}, ${status},
-      ${version}, ${supersedesId}, ${validFrom}, ${validUntil})`;
+      ${version}, ${supersedesId}, ${validFrom}, ${validUntil}, ${projectId})`;
   return id;
 }
 
