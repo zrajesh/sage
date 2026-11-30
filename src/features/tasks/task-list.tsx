@@ -3,10 +3,11 @@
  * Task list (design 04, section 6): rows grouped by due date or project, with an "Add task…" input
  * at the top of each group that takes the group's date or project.
  */
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { CreateTaskBody, TaskItem } from "@/contracts/tasks";
 import type { TaskGroup } from "./group";
 import { TaskRow } from "./task-row";
+import { TaskActionSheet } from "./task-row-actions";
 
 /** Present while selecting for the bulk bar. */
 export type ListSelection = {
@@ -65,8 +66,22 @@ export function TaskList(props: {
   onCreate: (body: Partial<CreateTaskBody>) => Promise<string | undefined>;
   isProjectShown?: boolean;
   selection?: ListSelection | undefined;
+  /** Enables the row actions sheet (More, swipe left, long press) with Delete. */
+  onRemove?: ((task: TaskItem) => Promise<boolean>) | undefined;
 }) {
-  const { groups, onOpen, onComplete, onCreate, isProjectShown = true, selection } = props;
+  const {
+    groups,
+    onOpen,
+    onComplete,
+    onCreate,
+    isProjectShown = true,
+    selection,
+    onRemove,
+  } = props;
+  const [moreTask, setMoreTask] = useState<TaskItem | undefined>(undefined);
+  const closeMore = useCallback(() => {
+    setMoreTask(undefined);
+  }, []);
   return (
     <div className="flex flex-col gap-6">
       {groups.map((group) => {
@@ -91,6 +106,7 @@ export function TaskList(props: {
                     onComplete={onComplete}
                     isProjectShown={isProjectShown}
                     selection={rowSelection(selection, task.id)}
+                    onMore={onRemove === undefined ? undefined : setMoreTask}
                   />
                 ))}
               </ul>
@@ -98,6 +114,15 @@ export function TaskList(props: {
           </section>
         );
       })}
+      {onRemove === undefined ? null : (
+        <TaskActionSheet
+          task={moreTask}
+          onClose={closeMore}
+          onOpen={onOpen}
+          onComplete={onComplete}
+          onRemove={onRemove}
+        />
+      )}
     </div>
   );
 }

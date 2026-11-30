@@ -71,7 +71,7 @@ function TaskResults(props: {
 }) {
   const { items, today, options, isFiltered, onClearFilters, onOpen, actions, selection } = props;
   const { view, groupBy, filterDefaults } = options;
-  const { setCompleted, create } = actions;
+  const { setCompleted, create, remove } = actions;
   if (items.length === 0 && isFiltered) {
     return (
       <EmptyState
@@ -103,6 +103,7 @@ function TaskResults(props: {
         onComplete={setCompleted}
         onCreate={create}
         selection={selection}
+        onRemove={remove}
       />
     </>
   );

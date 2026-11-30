@@ -37,7 +37,7 @@ function projectGroups(
 export function ProjectTasksTab({ projectId }: { projectId: string }) {
   const projects = useProjectOptions();
   const { view, actions } = useTasks({ view: "open", projectId });
-  const { create, setCompleted, reload } = actions;
+  const { create, setCompleted, remove, reload } = actions;
   const [openTaskId, setOpenTaskId] = useState<string | undefined>(undefined);
   const [isCreating, setCreating] = useState(false);
   const closeSheet = useCallback(() => {
@@ -71,6 +71,7 @@ export function ProjectTasksTab({ projectId }: { projectId: string }) {
               onComplete={setCompleted}
               onCreate={create}
               isProjectShown={false}
+              onRemove={remove}
             />
           </>
         )}

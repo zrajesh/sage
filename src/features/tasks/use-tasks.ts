@@ -1,19 +1,21 @@
 "use client";
 /**
  * Task list state. Responsibility: load one view with its filters and run task writes, reloading
- * after each and telling the owner in a toast when one fails. Completing offers Undo (design 05,
+ * after each and telling the owner in a toast when one fails. Delete is confirmed by the caller. Completing offers Undo (design 05,
  * reversible internal change). Public: useTasks, type TaskActions.
  */
 import { useCallback, useMemo, useState } from "react";
 import { useToast } from "@/components/ui/toast";
 import type { CreateTaskBody, TaskItem, TaskListQuery } from "@/contracts/tasks";
 import { useLoad } from "@/features/shell/use-load";
-import { createTask, fetchTasks, updateTask, type TaskWrite } from "./api";
+import { createTask, deleteTask, fetchTasks, updateTask, type TaskWrite } from "./api";
 
 export type TaskActions = {
   /** Creates a task; resolves to its ID, or undefined when it failed (already told in a toast). */
   create: (body: Partial<CreateTaskBody>) => Promise<string | undefined>;
   setCompleted: (task: TaskItem, isCompleted: boolean) => Promise<boolean>;
+  /** Deletes a task after the owner confirmed it; resolves to true when it was deleted. */
+  remove: (task: TaskItem) => Promise<boolean>;
   reload: () => Promise<void>;
 };
 
@@ -68,9 +70,18 @@ export function useTasks(query: TaskListQuery) {
     },
     [run],
   );
+  const remove = useCallback(
+    async (task: TaskItem) => {
+      const { id, title } = task;
+      const result = await run(() => deleteTask(id));
+      if (result.kind === "saved") toast({ tone: "success", title: `Deleted: ${title}` });
+      return result.kind === "saved";
+    },
+    [run, toast],
+  );
   const actions: TaskActions = useMemo(
-    () => ({ create, setCompleted, reload }),
-    [create, setCompleted, reload],
+    () => ({ create, setCompleted, remove, reload }),
+    [create, setCompleted, remove, reload],
   );
   return { view, actions, isBusy };
 }

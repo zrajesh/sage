@@ -9,6 +9,8 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import type { TaskItem } from "@/contracts/tasks";
 import { formatDay } from "@/features/projects/format";
+import { Icon } from "@/features/shell/icon";
+import { useRowGestures } from "./use-row-gestures";
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
@@ -123,6 +125,45 @@ function CompleteControl(props: {
   );
 }
 
+function RowMeta({ task, isProjectShown }: { task: TaskItem; isProjectShown: boolean }) {
+  const { projectName, priority, subtasks, openDependencies } = task;
+  const { total, completed } = subtasks;
+  return (
+    <span className="flex shrink-0 items-center gap-2">
+      {total > 0 ? (
+        <span className="hidden text-sm text-muted sm:inline">
+          {completed}/{total}
+        </span>
+      ) : null}
+      {openDependencies > 0 ? <Badge tone="warning">Waiting</Badge> : null}
+      {projectName === null || !isProjectShown ? null : (
+        <span className="hidden max-w-[160px] truncate md:inline">
+          <Badge>{projectName}</Badge>
+        </span>
+      )}
+      <DueDate task={task} />
+      <PriorityIcon priority={priority} />
+    </span>
+  );
+}
+
+/** What shows behind the row while a finger drags it: Complete to the left, More to the right. */
+function SwipeHint({ offset, isDone }: { offset: number; isDone: boolean }) {
+  if (offset === 0) return null;
+  const isRight = offset > 0;
+  return (
+    <span
+      aria-hidden="true"
+      style={{ width: Math.abs(offset) }}
+      className={`absolute inset-y-0 flex items-center overflow-hidden px-3 text-sm font-medium whitespace-nowrap ${
+        isRight ? "left-0 bg-success-soft text-success-soft-fg" : "right-0 justify-end bg-surface-3"
+      }`}
+    >
+      {isRight ? (isDone ? "Not done" : "Complete") : "More"}
+    </span>
+  );
+}
+
 export function TaskRow(props: {
   task: TaskItem;
   onOpen: (id: string) => void;
@@ -130,37 +171,49 @@ export function TaskRow(props: {
   /** False inside a project, where every row's project is the same. */
   isProjectShown: boolean;
   selection?: RowSelection | undefined;
+  /** Opens the row actions; touch screens reach it by More, swipe left or long press. */
+  onMore?: ((task: TaskItem) => void) | undefined;
 }) {
-  const { task, onOpen, onComplete, isProjectShown, selection } = props;
-  const { projectName, priority, subtasks, openDependencies } = task;
-  const { total, completed } = subtasks;
+  const { task, onOpen, onComplete, isProjectShown, selection, onMore } = props;
+  const { title, status } = task;
+  const isDone = status === "completed";
   const isSelected = selection?.isSelected === true;
+  const hasGestures = onMore !== undefined && selection === undefined;
+  const { offset, bind } = useRowGestures({
+    onComplete: () => void onComplete(task, !isDone),
+    onMore: () => onMore?.(task),
+  });
   return (
     <li
-      className={`flex min-h-[44px] items-center gap-3 border-b border-l-2 border-b-border px-1 py-1.5 last:border-b-0 ${
-        isSelected ? "border-l-accent bg-surface-3" : "border-l-transparent"
-      }`}
+      {...(hasGestures ? bind : {})}
+      className="relative touch-pan-y overflow-hidden border-b border-border last:border-b-0"
     >
-      {selection === undefined ? (
-        <CompleteControl task={task} onOpen={onOpen} onComplete={onComplete} />
-      ) : (
-        <SelectControl task={task} selection={selection} />
-      )}
-      <span className="flex shrink-0 items-center gap-2">
-        {total > 0 ? (
-          <span className="hidden text-sm text-muted sm:inline">
-            {completed}/{total}
-          </span>
-        ) : null}
-        {openDependencies > 0 ? <Badge tone="warning">Waiting</Badge> : null}
-        {projectName === null || !isProjectShown ? null : (
-          <span className="hidden max-w-[160px] truncate md:inline">
-            <Badge>{projectName}</Badge>
-          </span>
+      <SwipeHint offset={offset} isDone={isDone} />
+      <div
+        style={offset === 0 ? undefined : { transform: `translateX(${offset}px)` }}
+        className={`relative flex min-h-[44px] items-center gap-3 border-l-2 px-1 py-1.5 ${
+          isSelected ? "border-l-accent bg-surface-3" : "border-l-transparent bg-bg"
+        }`}
+      >
+        {selection === undefined ? (
+          <CompleteControl task={task} onOpen={onOpen} onComplete={onComplete} />
+        ) : (
+          <SelectControl task={task} selection={selection} />
         )}
-        <DueDate task={task} />
-        <PriorityIcon priority={priority} />
-      </span>
+        <RowMeta task={task} isProjectShown={isProjectShown} />
+        {hasGestures ? (
+          <button
+            type="button"
+            aria-label={`More actions: ${title}`}
+            onClick={() => {
+              onMore(task);
+            }}
+            className={`-my-1.5 hidden size-[44px] shrink-0 items-center justify-center rounded-md text-muted [@media(pointer:coarse)]:flex ${FOCUS}`}
+          >
+            <Icon name="more" size={20} />
+          </button>
+        ) : null}
+      </div>
     </li>
   );
 }

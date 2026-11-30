@@ -82,7 +82,7 @@ test("the task sheet edits fields, subtasks, comments and refuses a dependency l
   await createTask(page, { title: `Build walls ${suffix}` });
   const { keyboard } = page;
   await page.goto("/tasks");
-  await page.getByRole("button", { name: `Build walls ${suffix}` }).click();
+  await page.getByRole("button", { name: `Build walls ${suffix}`, exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Task" });
   await expect(sheet.getByLabel("Title")).toHaveValue(`Build walls ${suffix}`);
 
@@ -107,9 +107,11 @@ test("the task sheet edits fields, subtasks, comments and refuses a dependency l
 
   // The first task is still in the Inbox; the second, now planned without a date, in Upcoming.
   await page.getByRole("tab", { name: "Upcoming" }).click();
-  await expect(page.getByRole("button", { name: `Build walls ${suffix}` })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: `Build walls ${suffix}`, exact: true }),
+  ).toBeVisible();
   await page.getByRole("tab", { name: "Inbox" }).click();
-  await page.getByRole("button", { name: `Pour foundation ${suffix}` }).click();
+  await page.getByRole("button", { name: `Pour foundation ${suffix}`, exact: true }).click();
   await sheet.getByLabel("Find a task this one waits for").fill(`Build walls ${suffix}`);
   await sheet.getByRole("button", { name: `Wait for: Build walls ${suffix}` }).click();
   await expect(sheet.getByRole("alert")).toContainText("wait for each other");
@@ -182,10 +184,10 @@ test("a project lists its open tasks, counts them, and turns its recommendation 
 
   await page.getByRole("tab", { name: "Tasks" }).click();
   const tab = page.getByRole("region", { name: "Tasks" });
-  await expect(tab.getByRole("button", { name: /milestone/ })).toBeVisible();
+  await expect(tab.getByRole("button", { name: /^(?!More actions:).*milestone/ })).toBeVisible();
   await tab.getByLabel("Add task to No due date").fill("Buy timber");
   await tab.getByLabel("Add task to No due date").press("Enter");
-  await expect(tab.getByRole("button", { name: "Buy timber" })).toBeVisible();
+  await expect(tab.getByRole("button", { name: "Buy timber", exact: true })).toBeVisible();
   await noAxeViolations(page);
 
   await page.goto("/projects");
