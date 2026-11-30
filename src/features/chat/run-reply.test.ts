@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyEvent, reconnect } from "./run-reply";
+import { applyEvent, reconnect, runReply, type Phase } from "./run-reply";
 
 describe("applyEvent", () => {
   it("accumulates streamed text", () => {
@@ -70,5 +70,26 @@ describe("reconnect", () => {
     }, 0);
     expect(isBack).toBe(false);
     expect(calls).toBe(3);
+  });
+});
+
+describe("runReply", () => {
+  it("shows Stopped when the owner stops before the reply begins", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const phases: Phase[] = [];
+    const ignore = () => undefined;
+    await runReply({
+      id: "0190a000-0000-7000-8000-000000000001",
+      body: { content: "Hello" },
+      signal: controller.signal,
+      handlers: {
+        onPhase: (phase) => phases.push(phase),
+        onUser: ignore,
+        onReply: ignore,
+        onReload: async () => await Promise.resolve(true),
+      },
+    });
+    expect(phases.at(-1)).toEqual({ kind: "stopped" });
   });
 });

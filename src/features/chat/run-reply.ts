@@ -94,7 +94,8 @@ export async function runReply(input: {
   onPhase({ kind: "streaming", text: "" });
   const response = await postMessage({ id, body, signal });
   if (response === undefined) {
-    onPhase(signal.aborted ? { kind: "idle" } : { kind: "failed", message: NO_REPLY });
+    // Stopped before the reply began: still say so, as for a stop mid-reply.
+    onPhase(signal.aborted ? { kind: "stopped" } : { kind: "failed", message: NO_REPLY });
     return;
   }
   let text = "";
