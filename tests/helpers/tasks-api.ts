@@ -3,6 +3,7 @@
  * arrive as HTTP responses. Import after the environment is stubbed.
  */
 import { z } from "zod";
+import { projectDetailSchema } from "@/contracts/projects";
 import { taskDetailSchema, taskListSchema } from "@/contracts/tasks";
 
 export const APP_URL = "http://localhost:3000";
@@ -119,4 +120,14 @@ export const openTaskCounts = async (userId: string) =>
 export const bulkTasks = (userId: string, body: unknown) =>
   send({ method: "POST", body, key: null }, (request) =>
     tasks.bulkTasksResponse({ request, userId }),
+  );
+
+export const convertTask = (userId: string, id: string, body: unknown) =>
+  send({ method: "POST", body, key: null }, (request) =>
+    tasks.convertTaskResponse({ request, userId, id }),
+  );
+
+export const projectDetail = async (userId: string, id: string) =>
+  projectDetailSchema.parse(
+    (await send({}, () => projects.getProjectResponse({ userId, id }))).json,
   );

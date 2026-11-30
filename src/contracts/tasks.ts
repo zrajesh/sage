@@ -152,6 +152,11 @@ export const taskDetailSchema = z.object({
   events: z.array(taskEventSchema),
 });
 
+/** Turns a task into a milestone of its project; the version guards against a repeated request. */
+export const convertTaskBodySchema = z.object({ version: z.number().int().positive() });
+
+export const convertTaskResultSchema = z.object({ projectId: z.uuid(), milestoneId: z.uuid() });
+
 export type TaskItem = z.infer<typeof taskItemSchema>;
 export type TaskDetail = z.infer<typeof taskDetailSchema>;
 export type TaskView = (typeof TASK_VIEW_VALUES)[number];
@@ -161,3 +166,5 @@ export type CreateTaskBody = z.infer<typeof createTaskBodySchema>;
 export type UpdateTaskBody = z.infer<typeof updateTaskBodySchema>;
 export type BulkTaskChange = z.infer<typeof bulkTaskChangeSchema>;
 export type BulkTaskBody = z.infer<typeof bulkTaskBodySchema>;
+export type ConvertTaskBody = z.infer<typeof convertTaskBodySchema>;
+export type ConvertTaskResult = z.infer<typeof convertTaskResultSchema>;

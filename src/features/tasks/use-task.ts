@@ -12,6 +12,7 @@ import { loadedValue, useLoad } from "@/features/shell/use-load";
 import {
   addComment,
   addDependency,
+  convertToMilestone,
   createTask,
   deleteTask,
   fetchTask,
@@ -32,6 +33,8 @@ export type TaskSheetActions = {
   stopWaitingFor: (dependsOnId: string) => Promise<boolean>;
   comment: (body: string) => Promise<boolean>;
   remove: () => Promise<boolean>;
+  /** Turns the task into a milestone of its project and archives it (ADR-034). */
+  convert: () => Promise<boolean>;
 };
 
 export function useTask(taskId: string, onChanged: () => void) {
@@ -78,6 +81,13 @@ export function useTask(taskId: string, onChanged: () => void) {
       saved(await run(() => removeDependency(taskId, dependsOnId))),
     comment: async (body) => saved(await run(() => addComment(taskId, body))),
     remove: async () => saved(await run(() => deleteTask(taskId), { shouldReload: false })),
+    convert: async () =>
+      saved(
+        await run(async () => {
+          const result = await convertToMilestone(taskId, version);
+          return result.kind === "saved" ? { kind: "saved", id: taskId } : result;
+        }),
+      ),
   };
   return { view, actions, reload };
 }

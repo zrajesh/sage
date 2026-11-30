@@ -1,6 +1,7 @@
 /** Task API calls from the browser, with validated responses (design 04, section 6). */
 import {
   bulkTaskResultSchema,
+  convertTaskResultSchema,
   taskDetailSchema,
   taskListSchema,
   type BulkTaskBody,
@@ -114,4 +115,18 @@ export async function bulkChangeTasks(body: BulkTaskBody): Promise<BulkWrite> {
   return data === undefined
     ? { kind: "failed", message: "Could not save. Try again." }
     : { kind: "saved", count: data.count };
+}
+
+/** The outcome of converting a task: the project that gained the milestone, or why it failed. */
+export type ConvertWrite = { kind: "saved"; projectId: string } | Failed;
+
+export async function convertToMilestone(id: string, version: number): Promise<ConvertWrite> {
+  const url = `${taskUrl(id)}/convert-to-milestone`;
+  const sent = await request(url, { method: "POST", body: { version } });
+  if (sent.kind === "failed") return sent;
+  const { json } = sent;
+  const { data } = convertTaskResultSchema.safeParse(json);
+  return data === undefined
+    ? { kind: "failed", message: "Could not save. Try again." }
+    : { kind: "saved", projectId: data.projectId };
 }

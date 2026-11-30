@@ -515,3 +515,27 @@ copying them, and the selection mode keeps completing a task one tap away outsid
 
 **Revisit** if the owner wants partial success (apply to the tasks that accept the change), bulk
 priority changes, or selection by long press on phones.
+
+## ADR-034: Converting a task to a milestone archives the task; full task page at `/tasks/[id]` (Accepted 2026-11-30)
+
+**Context.** The task sheet menu offers "Convert to project milestone" and "Open in full page"
+(design 04, section 6), but the documents do not say what conversion does to the task, which tasks
+can be converted, or where the full page lives.
+
+**Decision.** `POST /api/v1/tasks/{id}/convert-to-milestone` with the task's `version` adds a
+milestone to the task's project with the task's title (cut to the milestone limit of 200 characters)
+and due date, completed when the task was completed, and archives the task in the same transaction,
+so its comments and history stay. The project gets the usual "milestone added" activity and the task
+gets a history entry naming the milestone. It is refused (409 `not_convertible`, with the reason) for
+a subtask, a task without a project, an archived task, a task with open subtasks, and a task other
+open tasks wait for, because an archived task would block them for good. A stale version is a 409
+`version_conflict`, so a repeated request never adds a second milestone and needs no
+Idempotency-Key. The sheet shows the action only where it can succeed and asks first. "Open in full
+page" is an icon link at the top of the sheet to `/tasks/{id}`, which shows the same detail on its
+own page; deleting or converting there returns to Tasks.
+
+**Why.** Archiving keeps the record and is reversible, the refusals keep dependencies and subtasks
+meaningful, and one page component shared with the sheet avoids two copies of the task detail.
+
+**Revisit** if the owner wants the task deleted instead, subtasks turned into milestones too, or a
+link from the milestone back to the archived task.

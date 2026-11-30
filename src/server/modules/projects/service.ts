@@ -2,12 +2,13 @@
  * Projects service (PRJ-1 to PRJ-3, PRJ-5). Responsibility: project records and their health, with
  * an activity row written in the same transaction as every change it describes. Public: validId,
  * createProject, listProjectItems, getProjectDetail, updateProjectFields, removeProject,
- * projectName, projectNames, ensureProject. Functions take a transaction from withOwner();
+ * projectName, projectNames, ensureProject, addProjectMilestone. Functions take a transaction from withOwner();
  * milestones, decisions and risks live in items.ts, and list cards are built in cards.ts.
  */
 import { z } from "zod";
 import type {
   CreateProjectBody,
+  MilestoneBody,
   ProjectDetail,
   ProjectItem,
   UpdateProjectBody,
@@ -15,6 +16,7 @@ import type {
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import { itemsFor } from "./cards";
+import { addMilestone, changeMilestone } from "./items";
 import { nextAction } from "./recommend";
 import * as repository from "./repository";
 
@@ -263,4 +265,21 @@ export async function projectName(tx: Tx, id: string): Promise<string | undefine
 export async function projectNames(tx: Tx, ids: string[]): Promise<Map<string, string>> {
   const rows = await repository.namesOf(tx, [...new Set(ids)]);
   return new Map(rows.map(({ id, name }) => [id, name]));
+}
+
+/**
+ * Adds a milestone for another module (a task converted to a milestone, ADR-034), completed at
+ * `now` when `isDone`. Throws 404 when the owner has no such project. Returns the milestone id.
+ */
+export async function addProjectMilestone(
+  tx: Tx,
+  input: { userId: string; projectId: string; body: MilestoneBody; doneAt: Date | null },
+): Promise<string> {
+  const { userId, projectId, body, doneAt } = input;
+  const milestoneId = await addMilestone(tx, { userId, projectId, body });
+  if (doneAt !== null) {
+    const done = { isCompleted: true };
+    await changeMilestone(tx, { userId, projectId, milestoneId, body: done, now: doneAt });
+  }
+  return milestoneId;
 }

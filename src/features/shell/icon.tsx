@@ -20,6 +20,7 @@ const PATHS: Readonly<Record<IconName, string>> = {
   sidebar: "M4 5h16v14H4zM9 5v14",
   signout: "M10 4H4v16h6M16 8l4 4-4 4M20 12H9",
   sun: "M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2m0 16v2M2 12h2m16 0h2",
+  expand: "M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7",
 };
 
 export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {

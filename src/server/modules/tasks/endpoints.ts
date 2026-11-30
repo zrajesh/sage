@@ -3,12 +3,14 @@
  * already resolved the owner. Creating a task or comment needs an Idempotency-Key, so a retried
  * request returns the first result instead of a second record (TSK acceptance). Public:
  * listTasksResponse, createTaskResponse, getTaskResponse, updateTaskResponse, deleteTaskResponse,
- * bulkTasksResponse, addDependencyResponse, removeDependencyResponse, addCommentResponse.
+ * bulkTasksResponse, convertTaskResponse, addDependencyResponse, removeDependencyResponse,
+ * addCommentResponse.
  */
 import type { z } from "zod";
 import {
   bulkTaskBodySchema,
   commentBodySchema,
+  convertTaskBodySchema,
   createTaskBodySchema,
   dependencyBodySchema,
   taskListQuerySchema,
@@ -27,6 +29,7 @@ import {
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { applyBulkChange } from "./bulk";
+import { convertToMilestone } from "./convert";
 import { addComment, addDependency, removeDependency } from "./links";
 import {
   createTask,
@@ -129,6 +132,18 @@ export async function bulkTasksResponse(input: Owner): Promise<Response> {
   const body = bulkTaskBodySchema.parse(await jsonBody(request));
   const count = await withOwner(getDb(), userId, (tx) => applyBulkChange(tx, { userId, body }));
   return Response.json({ count });
+}
+
+/** The task's version makes a repeated request a 409 instead of a second milestone (ADR-034). */
+export async function convertTaskResponse(input: OnTask): Promise<Response> {
+  const { request, userId, id } = input;
+  await guardWrite(request, userId);
+  const body = convertTaskBodySchema.parse(await jsonBody(request));
+  const now = new Date();
+  const result = await withOwner(getDb(), userId, (tx) =>
+    convertToMilestone(tx, { userId, id: validId(id), body, now }),
+  );
+  return Response.json(result, { status: 201 });
 }
 
 /** Repeating it changes nothing, so it needs no Idempotency-Key. */
