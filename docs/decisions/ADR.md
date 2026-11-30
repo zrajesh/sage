@@ -417,6 +417,13 @@ over these lines and keeping each source; "Save to documents" follows with the k
 
 **Why.** It meets the acceptance rule by construction, costs no model quota, and is testable.
 
+**Update (2026-11-30, task 3.2).** The next recommended action (PRJ-4) is also chosen by code, in
+a fixed order: a paused, completed or archived project; the earliest overdue milestone; an open
+high-impact risk with no mitigation; no milestones yet; 14 days without activity; no objective;
+the next open milestone; all milestones done. It comes with the project detail as one report line
+with its source, shows on the Overview, and closes the status report. "Create task from
+recommendation" follows with tasks (3.3).
+
 ## ADR-030: A project's documents live in one collection made on first use (Accepted 2026-11-30)
 
 **Context.** Design 04 section 8 gives each project a Documents tab ("project knowledge
@@ -438,10 +445,3 @@ project does not rename its collection.
 report text sent by the browser.
 
 **Revisit** when collections can be renamed or several collections per project are needed.
-
-**Update (2026-11-30, task 3.2).** The next recommended action (PRJ-4) is also chosen by code, in
-a fixed order: a paused, completed or archived project; the earliest overdue milestone; an open
-high-impact risk with no mitigation; no milestones yet; 14 days without activity; no objective;
-the next open milestone; all milestones done. It comes with the project detail as one report line
-with its source, shows on the Overview, and closes the status report. "Create task from
-recommendation" follows with tasks (3.3).
