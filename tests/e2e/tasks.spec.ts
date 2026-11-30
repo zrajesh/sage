@@ -160,3 +160,31 @@ test("a project lists its open tasks, counts them, and turns its recommendation 
   const card = page.getByRole("link").filter({ hasText: name });
   await expect(card.getByText("2 open tasks")).toBeVisible();
 });
+
+test("the board moves a task by its menu and by dragging, and phones keep the list", async ({
+  page,
+  isMobile,
+}) => {
+  const title = `Paint fence ${unique()}`;
+  await signIn(page);
+  await createTask(page, { title, status: "planned" });
+  await page.goto("/tasks");
+  if (isMobile) {
+    await expect(page.getByRole("radiogroup", { name: "Layout" })).toBeHidden();
+    return;
+  }
+  await page.getByRole("radio", { name: "Board" }).click();
+  const column = (name: string) => page.getByRole("list", { name: `${name} tasks` });
+  await expect(column("Planned").getByRole("button", { name: title })).toBeVisible();
+  await noAxeViolations(page);
+
+  await page.getByLabel(`Move: ${title}`).selectOption("in_progress");
+  await expect(column("In progress").getByRole("button", { name: title })).toBeVisible();
+
+  const card = column("In progress").getByRole("listitem").filter({ hasText: title });
+  await card.dragTo(page.getByRole("region", { name: "Completed" }));
+  await expect(column("Completed").getByRole("button", { name: title })).toBeVisible();
+  await page.reload();
+  await page.getByRole("tab", { name: "Completed" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: title })).toBeVisible();
+});
