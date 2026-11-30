@@ -2,11 +2,13 @@
 import {
   projectDetailSchema,
   projectListSchema,
+  statusReportSchema,
   type CreateProjectBody,
   type DecisionBody,
   type MilestoneBody,
   type ProjectDetail,
   type RiskBody,
+  type StatusReport,
   type UpdateMilestoneBody,
   type UpdateProjectBody,
   type UpdateRiskBody,
@@ -105,4 +107,8 @@ export async function changeItem(
 ): Promise<WriteResult> {
   const { projectId, kind, itemId } = target;
   return await sendChange(`${projectUrl(projectId)}/${kind}/${encodeURIComponent(itemId)}`, change);
+}
+
+export async function fetchStatusReport(id: string): Promise<LoadResult<StatusReport>> {
+  return await loadJson(`${projectUrl(id)}/report`, statusReportSchema);
 }

@@ -1,7 +1,7 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { projectDetailSchema, projectListSchema } from "@/contracts/projects";
+import { projectDetailSchema, projectListSchema, statusReportSchema } from "@/contracts/projects";
 import type { Tx } from "@/server/platform/db/tx";
 import { TEST_DATABASE_URL } from "../helpers/test-db";
 
@@ -292,5 +292,32 @@ describe("isolation", () => {
           values (${uuidv7()}, ${stranger}, ${id}, 'Forged')`,
     );
     await expect(forged).rejects.toThrow();
+  });
+
+  it("reports only the owner's stored records, each with its source, and none for a stranger", async () => {
+    const id = await createId(owner, { name: "Report" });
+    const empty = statusReportSchema.parse(
+      (await send({}, () => endpoints.statusReportResponse({ userId: owner, id }))).json,
+    );
+    const lineTexts = empty.sections.flatMap(({ lines }) => lines.map(({ text }) => text));
+    expect(lineTexts).toContain("No milestones are set.");
+    expect(lineTexts).not.toContain("There was no activity in the last 7 days.");
+
+    await addMilestone(owner, id, { title: "Draft" });
+    const report = statusReportSchema.parse(
+      (await send({}, () => endpoints.statusReportResponse({ userId: owner, id }))).json,
+    );
+    const lines = report.sections.flatMap(({ lines: sectionLines }) => sectionLines);
+    const { milestones, activity } = await detail(owner, id);
+    const known = new Set([
+      id,
+      ...milestones.map(({ id: itemId }) => itemId),
+      ...activity.map(({ id: itemId }) => itemId),
+    ]);
+    expect(lines.every(({ source }) => known.has(source.id))).toBe(true);
+    expect(lines.map(({ text }) => text)).toContain("Open: Draft.");
+
+    const foreign = await send({}, () => endpoints.statusReportResponse({ userId: stranger, id }));
+    expect(foreign.status).toBe(404);
   });
 });

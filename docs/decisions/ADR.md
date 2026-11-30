@@ -400,3 +400,19 @@ updates without burdening single-field toggles.
 
 **Consequence.** Health reflects tasks only after task 3.3 adds them (blocked tasks then join the
 at-risk rule). `project_members` arrives only if sharing is ever added.
+
+## ADR-029: Project status reports are written by code from stored records (Accepted 2026-11-30)
+
+**Context.** PRJ-4 asks for a status report, and its acceptance requires every statement to map
+to a stored record and an empty period to say there was none. Design 04 shows each report line with
+a source chip.
+
+**Decision.** `GET /api/v1/projects/{id}/report` builds the report in code from the project
+detail: status and health with its reasons, every milestone (done or open), activity and decisions
+from the last 7 days, and open risks. Each line carries `{ kind, id }` of the record it states;
+health lines name the project record, whose health is itself computed from records (ADR-028). A
+section with nothing to report says so. The project screen keeps its tab in the address
+(`?tab=`), so a source chip opens the record's tab. A model may later rephrase the report, but only
+over these lines and keeping each source; "Save to documents" follows with the knowledge save path.
+
+**Why.** It meets the acceptance rule by construction, costs no model quota, and is testable.

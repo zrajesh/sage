@@ -4,7 +4,7 @@
  * request returns the first result instead of a second record. Public: listProjectsResponse,
  * createProjectResponse, getProjectResponse, updateProjectResponse, deleteProjectResponse,
  * addMilestoneResponse, updateMilestoneResponse, deleteMilestoneResponse, addDecisionResponse,
- * addRiskResponse, updateRiskResponse.
+ * addRiskResponse, updateRiskResponse, statusReportResponse.
  */
 import {
   createProjectBodySchema,
@@ -37,6 +37,7 @@ import {
   recordDecision,
   removeMilestone,
 } from "./items";
+import { buildStatusReport } from "./report";
 import {
   createProject,
   getProjectDetail,
@@ -108,6 +109,16 @@ export async function getProjectResponse(input: { userId: string; id: string }):
   const { userId, id } = input;
   const detail = await withOwner(getDb(), userId, (tx) => getProjectDetail(tx, validId(id)));
   return Response.json(detail);
+}
+
+/** The status report for one project, written from its stored records (PRJ-4). */
+export async function statusReportResponse(input: {
+  userId: string;
+  id: string;
+}): Promise<Response> {
+  const { userId, id } = input;
+  const detail = await withOwner(getDb(), userId, (tx) => getProjectDetail(tx, validId(id)));
+  return Response.json(buildStatusReport(detail, new Date()));
 }
 
 export async function updateProjectResponse(input: Owner & { id: string }): Promise<Response> {

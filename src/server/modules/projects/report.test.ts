@@ -1,0 +1,141 @@
+import { describe, expect, it } from "vitest";
+import type { ProjectDetail } from "@/contracts/projects";
+import { buildStatusReport } from "./report";
+
+const now = new Date("2026-12-10T12:00:00Z");
+const PROJECT_ID = "00000000-0000-4000-8000-000000000001";
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+const empty: ProjectDetail = {
+  project: {
+    id: PROJECT_ID,
+    name: "Website",
+    description: "",
+    objective: "",
+    status: "active",
+    priority: "medium",
+    startDate: null,
+    targetDate: null,
+    health: { level: "stale", reasons: ["No activity for 20 days."] },
+    milestones: { total: 0, completed: 0, nextDueDate: null },
+    lastActivityAt: "2026-11-20T12:00:00.000Z",
+    createdAt: "2026-11-01T12:00:00.000Z",
+    version: 1,
+  },
+  milestones: [],
+  decisions: [],
+  risks: [],
+  activity: [
+    {
+      id: id(9),
+      kind: "project_created",
+      summary: "Created.",
+      createdAt: "2026-11-01T12:00:00.000Z",
+    },
+  ],
+};
+
+const allLines = (detail: ProjectDetail) =>
+  buildStatusReport(detail, now).sections.flatMap(({ lines }) => lines);
+
+const busy: ProjectDetail = {
+  ...empty,
+  milestones: [
+    { id: id(1), title: "Beta", dueDate: "2026-12-20", completedAt: null },
+    { id: id(2), title: "Alpha", dueDate: null, completedAt: "2026-12-01T09:00:00.000Z" },
+  ],
+  decisions: [
+    {
+      id: id(3),
+      decidedOn: "2026-12-08",
+      decision: "Use Postgres",
+      reason: "",
+      alternatives: "",
+    },
+    {
+      id: id(4),
+      decidedOn: "2026-11-01",
+      decision: "Old choice",
+      reason: "",
+      alternatives: "",
+    },
+  ],
+  risks: [
+    {
+      id: id(5),
+      title: "Late copy",
+      likelihood: "high",
+      impact: "low",
+      mitigation: "",
+      status: "open",
+    },
+    {
+      id: id(6),
+      title: "Gone",
+      likelihood: "low",
+      impact: "low",
+      mitigation: "",
+      status: "closed",
+    },
+  ],
+  activity: [
+    {
+      id: id(7),
+      kind: "decision_recorded",
+      summary: "Decision recorded.",
+      createdAt: "2026-12-08T10:00:00.000Z",
+    },
+    ...empty.activity,
+  ],
+};
+
+describe("status report", () => {
+  it("says there was no activity when nothing happened in the period", () => {
+    const report = buildStatusReport(empty, now);
+    const activity = report.sections.find(({ title }) => title === "Recent activity");
+    expect(activity?.lines).toEqual([
+      {
+        text: "There was no activity in the last 7 days.",
+        source: { kind: "project", id: PROJECT_ID },
+      },
+    ]);
+    expect(allLines(empty).map(({ text }) => text)).toContain("No milestones are set.");
+  });
+
+  it("states each record once, with that record as its source", () => {
+    const lines = allLines(busy);
+    expect(lines).toContainEqual({
+      text: "Open: Beta, due 2026-12-20.",
+      source: { kind: "milestone", id: id(1) },
+    });
+    expect(lines).toContainEqual({
+      text: "Done: Alpha (completed 2026-12-01).",
+      source: { kind: "milestone", id: id(2) },
+    });
+    expect(lines).toContainEqual({
+      text: "2026-12-08: Use Postgres",
+      source: { kind: "decision", id: id(3) },
+    });
+    expect(lines).toContainEqual({
+      text: "2026-12-08: Decision recorded.",
+      source: { kind: "activity", id: id(7) },
+    });
+    expect(lines).toContainEqual({
+      text: "Late copy (likelihood high, impact low).",
+      source: { kind: "risk", id: id(5) },
+    });
+    const sourced = new Set(lines.map(({ source }) => source.id));
+    // Outside the period or closed: not reported.
+    expect(sourced.has(id(4))).toBe(false);
+    expect(sourced.has(id(6))).toBe(false);
+    expect(sourced.has(id(9))).toBe(false);
+  });
+
+  it("reports status, health and its reasons from the project record", () => {
+    const [status] = buildStatusReport(empty, now).sections;
+    expect(status?.lines.map(({ text }) => text)).toEqual([
+      "The project is active and stale.",
+      "No activity for 20 days.",
+    ]);
+  });
+});

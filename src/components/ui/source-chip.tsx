@@ -6,7 +6,18 @@
  */
 import Link from "next/link";
 
-export type SourceKind = "memory" | "document" | "email" | "page" | "repository" | "calendar";
+export type SourceKind =
+  | "memory"
+  | "document"
+  | "email"
+  | "page"
+  | "repository"
+  | "calendar"
+  | "project"
+  | "milestone"
+  | "decision"
+  | "risk"
+  | "activity";
 
 const PATHS: Readonly<Record<SourceKind, string>> = {
   memory: "M12 3a6 6 0 00-3 11v3h6v-3a6 6 0 00-3-11zM9 21h6",
@@ -15,6 +26,11 @@ const PATHS: Readonly<Record<SourceKind, string>> = {
   page: "M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18",
   repository: "M6 3v18M6 7h9a3 3 0 010 6H6",
   calendar: "M4 6h16v14H4zM4 10h16M8 3v4m8-4v4",
+  project: "M3 6h6l2 2h10v11H3z",
+  milestone: "M5 21V4h11l-2 4 2 4H5",
+  decision: "M5 12l5 5 9-10",
+  risk: "M12 3l10 18H2zM12 10v4M12 17v.5",
+  activity: "M3 12h4l3-8 4 16 3-8h4",
 };
 
 const KIND_LABEL: Readonly<Record<SourceKind, string>> = {
@@ -24,6 +40,11 @@ const KIND_LABEL: Readonly<Record<SourceKind, string>> = {
   page: "Web page",
   repository: "Repository",
   calendar: "Calendar",
+  project: "Project",
+  milestone: "Milestone",
+  decision: "Decision",
+  risk: "Risk",
+  activity: "Activity",
 };
 
 export function SourceChip(props: {

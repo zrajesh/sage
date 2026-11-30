@@ -1,0 +1,109 @@
+/**
+ * Project status report (PRJ-4, design 04 section 8). Responsibility: turn one project's stored
+ * records into report lines, each naming the record it states, so nothing in the report is
+ * invented. Written by code, not a model (ADR-029). Public: buildStatusReport, REPORT_PERIOD_DAYS.
+ * With no activity in the period the report says so.
+ */
+import type { ProjectDetail, ReportLine, StatusReport } from "@/contracts/projects";
+
+export const REPORT_PERIOD_DAYS = 7;
+const DAY_MS = 86_400_000;
+
+const HEALTH_WORDS: Record<ProjectDetail["project"]["health"]["level"], string> = {
+  on_track: "on track",
+  at_risk: "at risk",
+  off_track: "off track",
+  stale: "stale",
+  inactive: "inactive",
+};
+
+type Section = StatusReport["sections"][number];
+
+function statusSection(detail: ProjectDetail): Section {
+  const { project } = detail;
+  const { id, status, objective, health } = project;
+  const { level, reasons } = health;
+  const source = { kind: "project", id } as const;
+  const lines: ReportLine[] = [
+    { text: `The project is ${status} and ${HEALTH_WORDS[level]}.`, source },
+    ...reasons.map((reason) => ({ text: reason, source })),
+  ];
+  if (objective !== "") lines.unshift({ text: `Objective: ${objective}`, source });
+  return { title: "Status", lines };
+}
+
+function milestoneSection(detail: ProjectDetail): Section {
+  const { milestones, project } = detail;
+  const { id: projectId } = project;
+  if (milestones.length === 0) {
+    return {
+      title: "Milestones",
+      lines: [{ text: "No milestones are set.", source: { kind: "project", id: projectId } }],
+    };
+  }
+  const lines = milestones.map(({ id, title, dueDate, completedAt }): ReportLine => {
+    const source = { kind: "milestone", id } as const;
+    if (completedAt !== null) {
+      return { text: `Done: ${title} (completed ${completedAt.slice(0, 10)}).`, source };
+    }
+    return { text: `Open: ${title}${dueDate === null ? "" : `, due ${dueDate}`}.`, source };
+  });
+  return { title: "Milestones", lines };
+}
+
+function recentSections(detail: ProjectDetail, now: Date): Section[] {
+  const { decisions, risks, activity, project } = detail;
+  const { id: projectId } = project;
+  const since = new Date(now.getTime() - REPORT_PERIOD_DAYS * DAY_MS).toISOString();
+  const sinceDay = since.slice(0, 10);
+  const recentDecisions = decisions
+    .filter(({ decidedOn }) => decidedOn >= sinceDay)
+    .map(({ id, decidedOn, decision }) => ({
+      text: `${decidedOn}: ${decision}`,
+      source: { kind: "decision", id } as const,
+    }));
+  const openRisks = risks
+    .filter(({ status }) => status === "open")
+    .map(({ id, title, likelihood, impact }) => ({
+      text: `${title} (likelihood ${likelihood}, impact ${impact}).`,
+      source: { kind: "risk", id } as const,
+    }));
+  const recentActivity = activity
+    .filter(({ createdAt }) => createdAt >= since)
+    .map(({ id, summary, createdAt }) => ({
+      text: `${createdAt.slice(0, 10)}: ${summary}`,
+      source: { kind: "activity", id } as const,
+    }));
+  const none = (text: string) => [{ text, source: { kind: "project", id: projectId } as const }];
+  const period = `the last ${REPORT_PERIOD_DAYS} days`;
+  return [
+    {
+      title: "Recent activity",
+      lines:
+        recentActivity.length > 0 ? recentActivity : none(`There was no activity in ${period}.`),
+    },
+    {
+      title: "Decisions",
+      lines:
+        recentDecisions.length > 0
+          ? recentDecisions
+          : none(`No decisions were recorded in ${period}.`),
+    },
+    {
+      title: "Open risks",
+      lines: openRisks.length > 0 ? openRisks : none("There are no open risks."),
+    },
+  ];
+}
+
+export function buildStatusReport(detail: ProjectDetail, now: Date): StatusReport {
+  const { project } = detail;
+  const { id, name } = project;
+  return {
+    projectId: id,
+    projectName: name,
+    generatedAt: now.toISOString(),
+    periodDays: REPORT_PERIOD_DAYS,
+    sections: [statusSection(detail), milestoneSection(detail), ...recentSections(detail, now)],
+  };
+}

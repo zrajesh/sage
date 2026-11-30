@@ -4,8 +4,9 @@
  * Activity tabs over one loaded project.
  */
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/controls";
 import { EmptyState } from "@/components/ui/surface";
 import type { ProjectDetail } from "@/contracts/projects";
@@ -16,6 +17,7 @@ import { MilestonesTab } from "./milestones-tab";
 import { OverviewTab } from "./overview-tab";
 import { ProjectHeader } from "./project-header";
 import { RisksTab } from "./risks-tab";
+import { StatusReportSheet } from "./status-report-sheet";
 import { TabSection } from "./item-list";
 import { useProject, type ProjectActions } from "./use-project";
 
@@ -78,7 +80,19 @@ function isMissing(view: ReturnType<typeof useProject>["view"]): boolean {
 export function ProjectScreen({ projectId }: { projectId: string }) {
   const router = useRouter();
   const { view, reload, actions } = useProject(projectId);
-  const [tab, setTab] = useState<Tab>("overview");
+  const searchParams = useSearchParams();
+  const tab = TABS.find(({ value }) => value === searchParams.get("tab"))?.value ?? "overview";
+  // The tab lives in the address, so a report's source chip can open the record's tab.
+  const setTab = (next: Tab) => {
+    router.replace(`/projects/${projectId}?tab=${next}`, { scroll: false });
+  };
+  const [isReporting, setReporting] = useState(false);
+  // Following a source chip changes the tab; the report then gives way to the record.
+  const [shownTab, setShownTab] = useState(tab);
+  if (tab !== shownTab) {
+    setShownTab(tab);
+    setReporting(false);
+  }
   if (isMissing(view)) return <NotFound />;
   return (
     <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-6">
@@ -94,6 +108,17 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
               onDeleted={() => {
                 router.push("/projects");
               }}
+              extra={
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setReporting(true);
+                  }}
+                >
+                  Status report
+                </Button>
+              }
             />
             <Tabs label="Project sections" options={TABS} value={tab} onChange={setTab} />
             <div role="tabpanel" aria-label={TABS.find(({ value }) => value === tab)?.label}>
@@ -102,6 +127,13 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
           </>
         )}
       </LoadView>
+      <StatusReportSheet
+        projectId={projectId}
+        open={isReporting}
+        onClose={() => {
+          setReporting(false);
+        }}
+      />
     </div>
   );
 }

@@ -148,6 +148,31 @@ export const projectDetailSchema = z.object({
   activity: z.array(activitySchema),
 });
 
+export const REPORT_SOURCE_KINDS = [
+  "project",
+  "milestone",
+  "decision",
+  "risk",
+  "activity",
+] as const;
+
+/** One statement of a status report and the stored record it comes from (PRJ-4). */
+export const reportLineSchema = z.object({
+  text: z.string(),
+  source: z.object({ kind: z.enum(REPORT_SOURCE_KINDS), id: z.uuid() }),
+});
+
+export const statusReportSchema = z.object({
+  projectId: z.uuid(),
+  projectName: z.string(),
+  generatedAt: z.iso.datetime(),
+  /** Activity and decisions are reported for this many days before `generatedAt`. */
+  periodDays: z.number().int().positive(),
+  sections: z.array(z.object({ title: z.string(), lines: z.array(reportLineSchema) })),
+});
+
+export type ReportLine = z.infer<typeof reportLineSchema>;
+export type StatusReport = z.infer<typeof statusReportSchema>;
 export type Health = z.infer<typeof healthSchema>;
 export type ProjectItem = z.infer<typeof projectItemSchema>;
 export type ProjectDetail = z.infer<typeof projectDetailSchema>;

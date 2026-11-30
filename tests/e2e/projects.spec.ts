@@ -129,3 +129,40 @@ test("an unknown project says so", async ({ page }) => {
   await page.goto("/projects/00000000-0000-4000-8000-000000000000");
   await expect(page.getByText("This project does not exist")).toBeVisible();
 });
+
+test("the status report states stored records and its source chips open them", async ({ page }) => {
+  const name = `Kitchen ${unique()}`;
+  await signIn(page);
+  await page.goto("/projects");
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill(name);
+  await page.getByRole("dialog").getByRole("button", { name: "Create project" }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await page.getByRole("tab", { name: "Milestones" }).click();
+  await expect(page).toHaveURL(/tab=milestones/);
+  await page.getByRole("button", { name: "Add milestone" }).click();
+  await page.getByLabel("Milestone", { exact: true }).fill("Pick tiles");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(
+    page.getByRole("list", { name: "Milestones" }).getByText("Pick tiles"),
+  ).toBeVisible();
+
+  await page.getByRole("tab", { name: "Overview" }).click();
+  await page.getByRole("button", { name: "Status report" }).click();
+  const sheet = page.getByRole("dialog", { name: "Status report" });
+  await expect(sheet.getByText("Open: Pick tiles.")).toBeVisible();
+  await expect(sheet.getByText("No decisions were recorded in the last 7 days.")).toBeVisible();
+  await expect(sheet.getByText("There are no open risks.")).toBeVisible();
+  await noAxeViolations(page);
+  await sheet
+    .getByRole("listitem")
+    .filter({ hasText: "Open: Pick tiles." })
+    .getByRole("link", { name: /Milestone/ })
+    .click();
+  await expect(sheet).toBeHidden();
+  await expect(page).toHaveURL(/tab=milestones/);
+  await expect(page.getByRole("tab", { name: "Milestones" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+});
