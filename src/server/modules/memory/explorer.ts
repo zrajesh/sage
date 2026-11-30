@@ -21,6 +21,8 @@ export type ExploreFilter = {
   memoryType?: string;
   trust?: string;
   text?: string;
+  /** Only memories linked to this project. */
+  projectId?: string;
 };
 
 function toDetail(row: repository.FullMemoryRow): MemoryDetail {

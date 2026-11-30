@@ -30,6 +30,8 @@ function memoryFilter(url: URL): Parameters<typeof exploreMemories>[1] {
   if (MEMORY_TYPE_VALUES.some((value) => value === type) && type !== null) filter.memoryType = type;
   if (TRUSTS.some((value) => value === trust) && trust !== null) filter.trust = trust;
   if (text !== undefined && text !== "") filter.text = text;
+  const { success, data: projectId } = z.uuid().safeParse(searchParams.get("project"));
+  if (success) filter.projectId = projectId;
   return filter;
 }
 

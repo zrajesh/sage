@@ -15,6 +15,7 @@ import {
   type ProjectItem,
   type PROJECT_STATUS_VALUES,
 } from "@/contracts/projects";
+import { memoryListSchema, type MemoryDetail } from "@/contracts/memory";
 import { apiFetch } from "@/features/shell/api-fetch";
 import { loadJson, type LoadResult } from "@/features/shell/load-result";
 
@@ -111,4 +112,11 @@ export async function changeItem(
 
 export async function fetchStatusReport(id: string): Promise<LoadResult<StatusReport>> {
   return await loadJson(`${projectUrl(id)}/report`, statusReportSchema);
+}
+
+const memoryItems = memoryListSchema.transform(({ items }) => items);
+
+/** Memories linked to the project (design 04, section 8, Memory tab). */
+export async function fetchProjectMemories(id: string): Promise<LoadResult<MemoryDetail[]>> {
+  return await loadJson(`/api/v1/memories?project=${encodeURIComponent(id)}`, memoryItems);
 }

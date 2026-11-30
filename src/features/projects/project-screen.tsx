@@ -1,7 +1,7 @@
 "use client";
 /**
- * Project detail (design 04, section 8): header and the Overview, Milestones, Decisions, Risks and
- * Activity tabs over one loaded project.
+ * Project detail (design 04, section 8): header and the Overview, Milestones, Decisions, Risks,
+ * Memory and Activity tabs over one loaded project. The open tab is kept in the address.
  */
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -13,6 +13,7 @@ import type { ProjectDetail } from "@/contracts/projects";
 import { LoadView } from "@/features/shell/load-view";
 import { ActivityList } from "./activity-list";
 import { DecisionsTab } from "./decisions-tab";
+import { MemoryTab } from "./memory-tab";
 import { MilestonesTab } from "./milestones-tab";
 import { OverviewTab } from "./overview-tab";
 import { ProjectHeader } from "./project-header";
@@ -21,13 +22,14 @@ import { StatusReportSheet } from "./status-report-sheet";
 import { TabSection } from "./item-list";
 import { useProject, type ProjectActions } from "./use-project";
 
-type Tab = "overview" | "milestones" | "decisions" | "risks" | "activity";
+type Tab = "overview" | "milestones" | "decisions" | "risks" | "memory" | "activity";
 
 const TABS: { value: Tab; label: string }[] = [
   { value: "overview", label: "Overview" },
   { value: "milestones", label: "Milestones" },
   { value: "decisions", label: "Decisions" },
   { value: "risks", label: "Risks" },
+  { value: "memory", label: "Memory" },
   { value: "activity", label: "Activity" },
 ];
 
@@ -43,6 +45,8 @@ function TabPanel(props: { tab: Tab; detail: ProjectDetail; actions: ProjectActi
       return <DecisionsTab decisions={decisions} actions={actions} />;
     case "risks":
       return <RisksTab risks={risks} actions={actions} />;
+    case "memory":
+      return <MemoryTab projectId={detail.project.id} />;
     case "activity":
       return (
         <TabSection title="Activity" action={null}>

@@ -76,6 +76,13 @@ test("the interview, an import and the confirmation step save memories", async (
       }),
     ]),
   });
+  // Its memory shows on the project's Memory tab.
+  await page.goto("/projects");
+  await page.getByRole("link").filter({ hasText: "Greenhouse" }).first().click();
+  await page.getByRole("tab", { name: "Memory" }).click();
+  await expect(
+    page.getByRole("list", { name: "Project memories" }).getByText(/Greenhouse/),
+  ).toBeVisible();
 });
 
 test("phones show a progress bar and keep Back and Continue in a bar at the bottom", async ({

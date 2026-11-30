@@ -1,5 +1,6 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { exploreMemories } from "@/server/modules/memory/explorer";
 import { createProject, removeProject } from "@/server/modules/projects/service";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { runMigrations } from "@/server/platform/db/migrate";
@@ -76,5 +77,21 @@ describe("project links on memories and collections", () => {
         values (${uuidv7()}, ${stranger}, ${id}, 'Forged', 'project', 'owner_stated')`,
     );
     await expect(forged).rejects.toThrow();
+  });
+
+  it("lists only the memories linked to a project when asked for that project", async () => {
+    const id = await createId(owner, { name: "Filtered" });
+    await withOwner(sql, owner, async (tx) => {
+      await tx`insert into memories (id, user_id, project_id, content, memory_type, trust)
+        values (${uuidv7()}, ${owner}, ${id}, 'In the project', 'project', 'owner_stated')`;
+      await tx`insert into memories (id, user_id, content, memory_type, trust)
+        values (${uuidv7()}, ${owner}, 'Not in it', 'semantic', 'owner_stated')`;
+    });
+    const linked = await withOwner(sql, owner, (tx) => exploreMemories(tx, { projectId: id }));
+    expect(linked.map(({ content }) => content)).toEqual(["In the project"]);
+    const strangers = await withOwner(sql, stranger, (tx) =>
+      exploreMemories(tx, { projectId: id }),
+    );
+    expect(strangers).toEqual([]);
   });
 });

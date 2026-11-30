@@ -161,7 +161,6 @@ export async function deleteMemory(tx: Tx, id: string): Promise<boolean> {
   return rows.length >= 1;
 }
 
-/** The owner's own view: every active memory, sensitive ones included, with simple filters. */
 /** Memories in the explorer: active ones by default, or the expired ones when asked. */
 export async function searchListed(
   tx: Tx,
@@ -170,10 +169,18 @@ export async function searchListed(
     memoryType?: string | undefined;
     trust?: string | undefined;
     text?: string | undefined;
+    projectId?: string | undefined;
     limit: number;
   },
 ): Promise<FullMemoryRow[]> {
-  const { status = "active", memoryType = null, trust = null, text = null, limit } = input;
+  const {
+    status = "active",
+    memoryType = null,
+    trust = null,
+    text = null,
+    projectId = null,
+    limit,
+  } = input;
   const pattern = text === null ? null : `%${text.replace(/[\\%_]/g, "\\$&")}%`;
   return await tx<FullMemoryRow[]>`
     select ${tx.unsafe(FULL_COLUMNS)} from memories
@@ -181,6 +188,7 @@ export async function searchListed(
       and (${memoryType}::text is null or memory_type = ${memoryType})
       and (${trust}::text is null or trust = ${trust})
       and (${pattern}::text is null or content ilike ${pattern})
+      and (${projectId}::uuid is null or project_id = ${projectId})
     order by created_at desc, id desc limit ${limit}`;
 }
 
