@@ -64,7 +64,7 @@ function SelectControl(props: { task: TaskItem; selection: RowSelection }) {
   return (
     <label
       htmlFor={inputId}
-      className="flex min-h-[32px] min-w-0 flex-1 cursor-pointer items-center gap-3"
+      className="flex min-h-[32px] min-w-0 flex-1 cursor-pointer items-center gap-3 [@media(pointer:coarse)]:min-h-[44px]"
     >
       <input
         id={inputId}
@@ -74,7 +74,7 @@ function SelectControl(props: { task: TaskItem; selection: RowSelection }) {
         onChange={(event) => {
           onToggle(id, event.target.checked);
         }}
-        className={`size-4 shrink-0 rounded-sm accent-[var(--accent)] [@media(pointer:coarse)]:size-5 ${FOCUS}`}
+        className={`size-4 shrink-0 rounded-sm accent-[var(--accent)] [@media(pointer:coarse)]:size-[20px] ${FOCUS}`}
       />
       <span className="truncate">{title}</span>
     </label>
@@ -93,19 +93,27 @@ function CompleteControl(props: {
   const isDone = shown ?? status === "completed";
   return (
     <>
-      <input
-        type="checkbox"
-        aria-label={`Complete: ${title}`}
-        checked={isDone}
-        onChange={(event) => {
-          const { checked } = event.target;
-          setShown(checked);
-          void onComplete(task, checked).then(() => {
-            setShown(undefined);
-          });
-        }}
-        className={`size-4 shrink-0 rounded-sm accent-[var(--accent)] [@media(pointer:coarse)]:size-5 ${FOCUS}`}
-      />
+      {/* The label's invisible margin gives the box a 44 px target on touch (design 06). */}
+      <label
+        htmlFor={`complete-task-${id}`}
+        className="relative flex shrink-0 cursor-pointer items-center"
+      >
+        <span aria-hidden="true" className="absolute -inset-[12px]" />
+        <input
+          id={`complete-task-${id}`}
+          type="checkbox"
+          aria-label={`Complete: ${title}`}
+          checked={isDone}
+          onChange={(event) => {
+            const { checked } = event.target;
+            setShown(checked);
+            void onComplete(task, checked).then(() => {
+              setShown(undefined);
+            });
+          }}
+          className={`relative size-4 shrink-0 rounded-sm accent-[var(--accent)] [@media(pointer:coarse)]:size-[20px] ${FOCUS}`}
+        />
+      </label>
       <button
         type="button"
         onClick={() => {

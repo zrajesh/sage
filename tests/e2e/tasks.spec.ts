@@ -236,3 +236,49 @@ test("the board moves a task by its menu and by dragging, and phones keep the li
   await page.getByRole("tab", { name: "Completed" }).click();
   await expect(page.getByRole("listitem").filter({ hasText: title })).toBeVisible();
 });
+
+test("New task on the board starts planned and shows on the board at once", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Phones keep the list layout");
+  const title = `Sand the door ${unique()}`;
+  await signIn(page);
+  const project = await page.request.post("/api/v1/projects", {
+    headers: { origin: BASE, "idempotency-key": crypto.randomUUID() },
+    data: { name: `Door ${unique()}` },
+  });
+  const projectId = await idOf(project);
+  await page.goto("/tasks");
+  await page.getByRole("radio", { name: "Board" }).click();
+  await page.getByLabel("Filter by project").selectOption(projectId);
+  await page.getByRole("button", { name: "New task" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New task" });
+  await dialog.getByLabel("Title").fill(title);
+  await dialog.getByRole("button", { name: "Create task" }).click();
+  await expect(dialog).toBeHidden();
+  const planned = page.getByRole("list", { name: "Planned tasks" });
+  await expect(planned.getByRole("button", { name: title })).toBeVisible();
+});
+
+test("a task row's complete box has a 44 px target on touch", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Touch only");
+  const title = `Water plants ${unique()}`;
+  await signIn(page);
+  await createTask(page, { title });
+  await page.goto("/tasks");
+  const box = page.getByRole("checkbox", { name: `Complete: ${title}` });
+  await expect(box).toBeVisible();
+  const target = await box.evaluate((input) => {
+    const { width, height } = input.parentElement
+      ?.querySelector("span")
+      ?.getBoundingClientRect() ?? {
+      width: 0,
+      height: 0,
+    };
+    return { width, height };
+  });
+  const { width, height } = target;
+  expect(width).toBeGreaterThanOrEqual(44);
+  expect(height).toBeGreaterThanOrEqual(44);
+});

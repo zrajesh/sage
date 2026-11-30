@@ -20,14 +20,15 @@ export type TaskActions = {
   reload: () => Promise<void>;
 };
 
-export function useTasks(query: TaskListQuery) {
+/** `isHidden` while the board shows instead of the list: the list then loads nothing. */
+export function useTasks(query: TaskListQuery & { isHidden?: boolean }) {
   const toast = useToast();
-  const { view: taskView, projectId, priority } = query;
+  const { view: taskView, projectId, priority, isHidden = false } = query;
   const load = useCallback(
     () => fetchTasks({ view: taskView, projectId, priority }),
     [taskView, projectId, priority],
   );
-  const { view, reload } = useLoad(load);
+  const { view, reload } = useLoad(load, 0, !isHidden);
   const [isBusy, setBusy] = useState(false);
   const { enqueue, versionOf, noteWrite } = useWriteQueue();
   const run = useCallback(

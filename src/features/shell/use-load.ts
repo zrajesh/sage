@@ -5,7 +5,8 @@
  * over loaded data), ignoring answers that arrive after a newer request.
  * Public: useLoad, loadedValue, settleView, type LoadView.
  * The loader must be a stable reference (useCallback): a new loader means new filters, which
- * reloads after `delayMs` (debounce for typing).
+ * reloads after `delayMs` (debounce for typing). A loader that is not `isEnabled` (its surface is
+ * hidden) never runs; it loads when enabled again.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LoadFailure, LoadResult } from "./load-result";
@@ -27,10 +28,11 @@ export function settleView<T>(previous: LoadView<T>, result: LoadResult<T>): Loa
     : { kind: "failed", failure: result };
 }
 
-export function useLoad<T>(load: () => Promise<LoadResult<T>>, delayMs = 0) {
+export function useLoad<T>(load: () => Promise<LoadResult<T>>, delayMs = 0, isEnabled = true) {
   const [view, setView] = useState<LoadView<T>>({ kind: "loading" });
   const latest = useRef(0);
   const reload = useCallback(async () => {
+    if (!isEnabled) return;
     latest.current += 1;
     const ticket = latest.current;
     setView((previous) =>
@@ -40,7 +42,7 @@ export function useLoad<T>(load: () => Promise<LoadResult<T>>, delayMs = 0) {
     if (ticket === latest.current) {
       setView((previous) => settleView(previous, result));
     }
-  }, [load]);
+  }, [load, isEnabled]);
   useEffect(() => {
     const timer = setTimeout(() => void reload(), delayMs);
     return () => {

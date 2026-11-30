@@ -154,6 +154,12 @@ function BottomAction(props: {
   );
 }
 
+/** The board has no Inbox column, so a task made there starts planned and shows on it. */
+function startOnBoard(defaults: Partial<CreateTaskBody>): Partial<CreateTaskBody> {
+  const { status } = defaults;
+  return status === undefined || status === "inbox" ? { ...defaults, status: "planned" } : defaults;
+}
+
 /** The open task sheet, and a count of changes made in it so the board reloads too. */
 function useOpenTask(reloadList: () => void) {
   const [openTaskId, setOpenTaskId] = useState<string | undefined>(undefined);
@@ -161,11 +167,31 @@ function useOpenTask(reloadList: () => void) {
   const closeSheet = useCallback(() => {
     setOpenTaskId(undefined);
   }, []);
+  const reloadBoard = useCallback(() => {
+    setChangeCount((count) => count + 1);
+  }, []);
   const onTaskChanged = useCallback(() => {
     reloadList();
-    setChangeCount((count) => count + 1);
-  }, [reloadList]);
-  return { openTaskId, setOpenTaskId, changeCount, closeSheet, onTaskChanged };
+    reloadBoard();
+  }, [reloadList, reloadBoard]);
+  return { openTaskId, setOpenTaskId, changeCount, closeSheet, onTaskChanged, reloadBoard };
+}
+
+/** Creates with a toast, and reloads the board too so a task made there shows at once. */
+function useCreateEverywhere(
+  create: TaskActions["create"],
+  reloadBoard: () => void,
+  onView: (id: string) => void,
+): TaskActions["create"] {
+  const createAndShow = useCallback(
+    async (body: Partial<CreateTaskBody>) => {
+      const id = await create(body);
+      if (id !== undefined) reloadBoard();
+      return id;
+    },
+    [create, reloadBoard],
+  );
+  return useCreateWithToast(createAndShow, onView);
 }
 
 export function TasksScreen() {
@@ -174,18 +200,19 @@ export function TasksScreen() {
   const { state, set, filters, clearFilters } = useTaskFilters();
   const { projectId, priority, groupBy, layout } = state;
   const { setProjectId, setPriority, setGroupBy, setLayout } = set;
-  const { view, actions } = useTasks({ view: taskView, ...filters });
+  const isBoard = layout === "board";
+  const { view, actions } = useTasks({ ...filters, view: taskView, isHidden: isBoard });
   const reloadList = useCallback(() => void actions.reload(), [actions]);
-  const { openTaskId, setOpenTaskId, changeCount, closeSheet, onTaskChanged } =
+  const { openTaskId, setOpenTaskId, changeCount, closeSheet, onTaskChanged, reloadBoard } =
     useOpenTask(reloadList);
   const pulled = usePullToRefresh(onTaskChanged);
   const { isCreating, openNewTask, closeNewTask } = useNewTaskDialog();
-  const createWithToast = useCreateWithToast(actions.create, setOpenTaskId);
+  const createWithToast = useCreateEverywhere(actions.create, reloadBoard, setOpenTaskId);
   const filterDefaults: Partial<CreateTaskBody> = projectId === "" ? {} : { projectId };
+  const viewDefaults = { ...filterDefaults, ...defaultsFor(taskView, loadedValue(view)?.today) };
   const bulk = useBulkSelection({ items: loadedValue(view)?.items, onChanged: reloadList });
   const { isSelecting, chosenIds, toggle, setMany, start, stop } = bulk;
-  const selection =
-    isSelecting && layout === "list" ? { chosenIds, onToggle: toggle, setMany } : undefined;
+  const selection = isSelecting && !isBoard ? { chosenIds, onToggle: toggle, setMany } : undefined;
   return (
     <div className="mx-auto flex w-full max-w-[960px] flex-col gap-5">
       <PullIndicator height={pulled} />
@@ -234,7 +261,7 @@ export function TasksScreen() {
       <NewTaskDialog
         open={isCreating}
         projects={projects}
-        defaults={{ ...filterDefaults, ...defaultsFor(taskView, loadedValue(view)?.today) }}
+        defaults={isBoard ? startOnBoard(viewDefaults) : viewDefaults}
         onClose={closeNewTask}
         onCreate={createWithToast}
       />
