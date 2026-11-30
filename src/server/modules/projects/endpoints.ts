@@ -2,6 +2,7 @@
  * Project endpoints (architecture 02, section 4: `/projects`, milestones, decisions, risks). The
  * caller has already resolved the owner. Creating writes need an Idempotency-Key, so a retried
  * request returns the first result instead of a second record. Public: listProjectsResponse,
+ * projectOverviewResponse,
  * createProjectResponse, getProjectResponse, updateProjectResponse, deleteProjectResponse,
  * addMilestoneResponse, updateMilestoneResponse, deleteMilestoneResponse, addDecisionResponse,
  * addRiskResponse, updateRiskResponse, statusReportResponse, projectDocumentsResponse,
@@ -50,6 +51,7 @@ import {
   getProjectDetail,
   listProjectItems,
   projectName,
+  projectOverview,
   removeProject,
   updateProjectFields,
   validId,
@@ -102,6 +104,12 @@ export async function listProjectsResponse(input: Owner): Promise<Response> {
   const status = PROJECT_STATUS_VALUES.find((value) => value === requested);
   const items = await withOwner(getDb(), userId, (tx) => listProjectItems(tx, { status }));
   return Response.json({ items });
+}
+
+/** Home's Project health card: active projects with health and next action. */
+export async function projectOverviewResponse(input: Owner): Promise<Response> {
+  const { userId } = input;
+  return Response.json(await withOwner(getDb(), userId, (tx) => projectOverview(tx)));
 }
 
 export async function createProjectResponse(input: Owner): Promise<Response> {

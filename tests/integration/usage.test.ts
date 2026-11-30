@@ -121,20 +121,20 @@ describe("run list", () => {
       });
     });
     const first = await withOwner(sql, owner, (tx) =>
-      listRuns(tx, { limit: 2, position: undefined, errorsOnly: false }),
+      listRuns(tx, { limit: 2, position: undefined, filter: "all" }),
     );
     const { items: firstItems, nextCursor } = first;
     expect(firstItems).toHaveLength(2);
     expect(firstItems[0]?.status).toBe("failed");
     expect(nextCursor).not.toBeNull();
     const errorsOnly = await withOwner(sql, owner, (tx) =>
-      listRuns(tx, { limit: 10, position: undefined, errorsOnly: true }),
+      listRuns(tx, { limit: 10, position: undefined, filter: "errors" }),
     );
     expect(errorsOnly.items.every(({ status }) => status === "failed")).toBe(true);
     const completed = firstItems.concat(
       (
         await withOwner(sql, owner, (tx) =>
-          listRuns(tx, { limit: 10, position: undefined, errorsOnly: false }),
+          listRuns(tx, { limit: 10, position: undefined, filter: "all" }),
         )
       ).items,
     );
@@ -142,7 +142,42 @@ describe("run list", () => {
       completed.some(({ inputTokens, outputTokens }) => inputTokens + outputTokens === 12),
     ).toBe(true);
     const other = await withOwner(sql, stranger, (tx) =>
-      listRuns(tx, { limit: 10, position: undefined, errorsOnly: false }),
+      listRuns(tx, { limit: 10, position: undefined, filter: "all" }),
+    );
+    expect(other.items).toHaveLength(0);
+  });
+});
+
+describe("running work", () => {
+  it("lists only unfinished runs, with their step counts, for Home", async () => {
+    const { listRuns, recordModelStep } = await import("@/server/modules/usage/service");
+    const running = uuidv7();
+    const waiting = uuidv7();
+    await withOwner(sql, owner, async (tx) => {
+      await tx`insert into agent_runs (id, user_id, status) values
+        (${running}, ${owner}, 'running'), (${waiting}, ${owner}, 'awaiting_quota')`;
+      await recordModelStep(tx, {
+        userId: owner,
+        runId: running,
+        sequence: 1,
+        routeKey: "groq-large",
+        tier: "standard",
+        inputTokens: 3,
+        outputTokens: 4,
+        latencyMs: 5,
+        status: "ok",
+      });
+    });
+    const { items } = await withOwner(sql, owner, (tx) =>
+      listRuns(tx, { limit: 10, position: undefined, filter: "running" }),
+    );
+    // The run made in setup was never finished, so it is still queued.
+    expect(items.map(({ id }) => id).sort()).toEqual([runId, running, waiting].sort());
+    expect(items.find(({ id }) => id === runId)?.stepCount).toBe(5);
+    expect(items.find(({ id }) => id === running)?.stepCount).toBe(1);
+    expect(items.find(({ id }) => id === waiting)?.stepCount).toBe(0);
+    const other = await withOwner(sql, stranger, (tx) =>
+      listRuns(tx, { limit: 10, position: undefined, filter: "running" }),
     );
     expect(other.items).toHaveLength(0);
   });

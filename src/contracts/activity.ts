@@ -9,6 +9,8 @@ export const runItemSchema = z.object({
   createdAt: z.iso.datetime(),
   inputTokens: z.number(),
   outputTokens: z.number(),
+  /** Steps recorded so far (model calls and tool calls). */
+  stepCount: z.number().int().nonnegative(),
 });
 
 export const runPageSchema = z.object({

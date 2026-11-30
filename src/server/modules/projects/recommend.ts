@@ -8,7 +8,8 @@
 import type { ProjectDetail, ReportLine } from "@/contracts/projects";
 import { STALE_DAYS } from "./health";
 
-type Records = Omit<ProjectDetail, "recommendation">;
+/** Only what the rule reads, so the detail screen and the Home overview can both call it. */
+type Records = Pick<ProjectDetail, "project" | "milestones" | "risks">;
 type Milestone = Records["milestones"][number];
 
 const DAY_MS = 86_400_000;

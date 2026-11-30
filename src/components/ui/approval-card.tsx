@@ -17,13 +17,15 @@ export type ApprovalCardProps = {
   onApprove: () => void;
   onReject: () => void;
   onEdit?: () => void;
+  /** Home shows a short preview of the input (design 04, section 3: compact cards). */
+  isCompact?: boolean;
 };
 
 const RISK_TONE = { low: "info", medium: "warning", high: "danger" } as const;
 
 export function ApprovalCard(props: ApprovalCardProps) {
   const { untrustedSources, isExpired, risk, actionSentence, input, expiresAt } = props;
-  const { onApprove, onReject, onEdit } = props;
+  const { onApprove, onReject, onEdit, isCompact = false } = props;
   const sources = untrustedSources ?? [];
   return (
     <section
@@ -40,7 +42,11 @@ export function ApprovalCard(props: ApprovalCardProps) {
       </header>
       <div className="flex flex-col gap-3 p-4">
         <p className="font-medium">{actionSentence}</p>
-        <pre className="overflow-x-auto rounded-md bg-surface-2 p-3 font-mono text-sm whitespace-pre-wrap">
+        <pre
+          className={`overflow-x-auto rounded-md bg-surface-2 p-3 font-mono text-sm whitespace-pre-wrap ${
+            isCompact ? "line-clamp-3" : ""
+          }`}
+        >
           {input}
         </pre>
         {sources.length === 0 ? null : (

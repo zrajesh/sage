@@ -3,27 +3,18 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { RunItem } from "@/contracts/activity";
-import { StatusPill, type RunStatus } from "@/components/ui/badge";
+import { StatusPill } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/controls";
 import { EmptyState, Skeleton } from "@/components/ui/surface";
 import { fetchRuns } from "./api";
+import { runPill } from "./run-status";
 
 type Filter = "all" | "errors";
 const FILTERS = [
   { value: "all", label: "All" },
   { value: "errors", label: "Errors" },
 ] as const;
-
-const PILL: Record<string, RunStatus> = {
-  queued: "running",
-  running: "running",
-  awaiting_approval: "waiting_approval",
-  awaiting_quota: "waiting_quota",
-  completed: "completed",
-  failed: "failed",
-  cancelled: "cancelled",
-};
 
 const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "full" });
 const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
@@ -51,7 +42,7 @@ function RunRow({ run }: { run: RunItem }) {
         </p>
       </div>
       <div className="flex items-center gap-3">
-        <StatusPill status={PILL[status] ?? "failed"} />
+        <StatusPill status={runPill(status)} />
         {conversationId === null ? null : (
           <Link className="text-sm text-accent underline" href={`/chat/${conversationId}`}>
             Open chat

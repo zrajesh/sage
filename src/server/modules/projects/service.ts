@@ -1,7 +1,7 @@
 /**
  * Projects service (PRJ-1 to PRJ-3, PRJ-5). Responsibility: project records and their health, with
  * an activity row written in the same transaction as every change it describes. Public: validId,
- * createProject, listProjectItems, openProjectNames, getProjectDetail, updateProjectFields, removeProject,
+ * createProject, listProjectItems, projectOverview, openProjectNames, getProjectDetail, updateProjectFields, removeProject,
  * projectName, projectNames, ensureProject, addProjectMilestone. Functions take a transaction from withOwner();
  * milestones, decisions and risks live in items.ts, and list cards are built in cards.ts.
  */
@@ -11,11 +11,12 @@ import type {
   MilestoneBody,
   ProjectDetail,
   ProjectItem,
+  ProjectOverviewList,
   UpdateProjectBody,
 } from "@/contracts/projects";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
-import { itemsFor } from "./cards";
+import { itemsFor, overviewFor, toMilestone, toRisk } from "./cards";
 import { addMilestone, changeMilestone } from "./items";
 import { nextAction } from "./recommend";
 import * as repository from "./repository";
@@ -88,6 +89,16 @@ export async function listProjectItems(
   return await itemsFor(tx, await repository.listProjects(tx, { status, limit: LIST_LIMIT }));
 }
 
+/** How many projects Home shows in Project health. */
+const OVERVIEW_LIMIT = 5;
+
+/** Active projects for Home, worst health first (HOME-1), with how many there are in all. */
+export async function projectOverview(tx: Tx): Promise<ProjectOverviewList> {
+  const rows = await repository.listProjects(tx, { status: "active", limit: LIST_LIMIT });
+  const items = await overviewFor(tx, rows);
+  return { items: items.slice(0, OVERVIEW_LIMIT), total: items.length };
+}
+
 /** Names of the owner's projects that are not archived, for the chat prompt (TSK-6). */
 export async function openProjectNames(tx: Tx): Promise<string[]> {
   const rows = await tx<{ name: string }[]>`
@@ -112,12 +123,7 @@ export async function getProjectDetail(tx: Tx, id: string): Promise<ProjectDetai
   }
   const records: Omit<ProjectDetail, "recommendation"> = {
     project,
-    milestones: milestones.map(({ id: milestoneId, title, due_date, completed_at }) => ({
-      id: milestoneId,
-      title,
-      dueDate: due_date,
-      completedAt: completed_at?.toISOString() ?? null,
-    })),
+    milestones: milestones.map(toMilestone),
     decisions: decisions.map(({ id: decisionId, decided_on, decision, reason, alternatives }) => ({
       id: decisionId,
       decidedOn: decided_on,
@@ -125,14 +131,7 @@ export async function getProjectDetail(tx: Tx, id: string): Promise<ProjectDetai
       reason,
       alternatives,
     })),
-    risks: risks.map(({ id: riskId, title, likelihood, impact, mitigation, status }) => ({
-      id: riskId,
-      title,
-      likelihood: z.enum(["low", "medium", "high"]).parse(likelihood),
-      impact: z.enum(["low", "medium", "high"]).parse(impact),
-      mitigation,
-      status: status === "closed" ? "closed" : "open",
-    })),
+    risks: risks.map(toRisk),
     activity: activity.map(({ id: activityId, kind, summary, created_at }) => ({
       id: activityId,
       kind,

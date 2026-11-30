@@ -2,6 +2,7 @@
 import {
   projectDetailSchema,
   projectListSchema,
+  projectOverviewListSchema,
   statusReportSchema,
   type CreateProjectBody,
   type DecisionBody,
@@ -13,6 +14,7 @@ import {
   type UpdateProjectBody,
   type UpdateRiskBody,
   type ProjectItem,
+  type ProjectOverviewList,
   type PROJECT_STATUS_VALUES,
 } from "@/contracts/projects";
 import {
@@ -179,4 +181,9 @@ function errorMessage(body: unknown): string {
     }
   }
   return "Something went wrong. Try again.";
+}
+
+/** Active projects with health and next action, for Home (HOME-1). */
+export async function fetchProjectOverview(): Promise<LoadResult<ProjectOverviewList>> {
+  return await loadJson("/api/v1/projects/overview", projectOverviewListSchema);
 }

@@ -144,7 +144,19 @@ export type RunView = {
   createdAt: string;
   inputTokens: number;
   outputTokens: number;
+  stepCount: number;
 };
+
+/** Which runs a list shows: all, failed only, or work that has not finished (Home, Running work). */
+export type RunFilter = "all" | "errors" | "running";
+
+/** Statuses of a run that has not finished yet (architecture 04, run states). */
+export const UNFINISHED_RUN_STATUSES = [
+  "queued",
+  "running",
+  "awaiting_approval",
+  "awaiting_quota",
+] as const;
 
 type RunRow = {
   id: string;
@@ -154,24 +166,29 @@ type RunRow = {
   created_at: Date;
   input_tokens: number;
   output_tokens: number;
+  step_count: number;
 };
 
 /** Runs newest first, a page at a time; the cursor is the last (created_at, id) seen. */
 export async function listRuns(
   tx: Tx,
-  input: { limit: number; position: CursorPosition | undefined; errorsOnly: boolean },
+  input: { limit: number; position: CursorPosition | undefined; filter: RunFilter },
 ): Promise<Page<RunView>> {
-  const { limit, position, errorsOnly } = input;
+  const { limit, position, filter } = input;
+  const unfinished: string[] = [...UNFINISHED_RUN_STATUSES];
   const { at: cursorAt, id: cursorId } = position ?? {};
   const at = new Date(cursorTimestamp(cursorAt) ?? "9999-12-31T00:00:00.000Z");
   const lastId = cursorUuid(cursorId) ?? "ffffffff-ffff-ffff-ffff-ffffffffffff";
   const rows = await tx<RunRow[]>`
     select r.id, r.conversation_id, r.status, r.error_code, r.created_at,
       coalesce((select sum(input_tokens) from agent_steps s where s.run_id = r.id), 0)::int as input_tokens,
-      coalesce((select sum(output_tokens) from agent_steps s where s.run_id = r.id), 0)::int as output_tokens
+      coalesce((select sum(output_tokens) from agent_steps s where s.run_id = r.id), 0)::int as output_tokens,
+      (select count(*) from agent_steps s where s.run_id = r.id)::int as step_count
     from agent_runs r
     where (date_trunc('milliseconds', r.created_at), r.id) < (${at}, ${lastId}::uuid)
-      and (${!errorsOnly} or r.status = 'failed')
+      and (${filter} = 'all'
+        or (${filter} = 'errors' and r.status = 'failed')
+        or (${filter} = 'running' and r.status = any(${unfinished}::text[])))
     order by date_trunc('milliseconds', r.created_at) desc, r.id desc limit ${limit + 1}`;
   const views = rows.map(
     ({
@@ -182,6 +199,7 @@ export async function listRuns(
       created_at: createdAt,
       input_tokens: inputTokens,
       output_tokens: outputTokens,
+      step_count: stepCount,
     }) => ({
       id,
       conversationId,
@@ -190,6 +208,7 @@ export async function listRuns(
       createdAt: createdAt.toISOString(),
       inputTokens,
       outputTokens,
+      stepCount,
     }),
   );
   return pageOf(views, limit, ({ createdAt, id }) => ({ at: createdAt, id }));

@@ -2,47 +2,37 @@
 /**
  * Approvals list for the approvals sheet: loads pending requests, shows each as an approval card
  * and records the decision. The server only lists unexpired requests; a decision on one that has
- * expired meanwhile is refused and the list reloads. Public: ApprovalsList.
+ * expired meanwhile is refused and the list reloads. Public: ApprovalsList, ApprovalRow.
  */
 import { useCallback, useEffect, useState } from "react";
-import { approvalListSchema, type ApprovalItem } from "@/contracts/approvals";
+import type { ApprovalItem } from "@/contracts/approvals";
 import { ApprovalCard } from "@/components/ui/approval-card";
 import { Banner, EmptyState, Skeleton } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
-import { apiFetch } from "@/features/shell/api-fetch";
+import { fetchPendingApprovals, sendDecision, type Decision } from "./api";
 
-type Decision = "approved" | "rejected";
 type LoadState =
   { kind: "loading" } | { kind: "failed" } | { kind: "ready"; items: ApprovalItem[] };
 
 async function fetchApprovals(): Promise<LoadState> {
-  const response = await apiFetch("/api/v1/approvals", { cache: "no-store" }).catch(
-    () => undefined,
-  );
-  if (response?.ok !== true) {
-    return { kind: "failed" };
-  }
-  const { success, data } = approvalListSchema.safeParse(
-    await response.json().catch(() => undefined),
-  );
-  return success ? { kind: "ready", items: data.items } : { kind: "failed" };
+  const result = await fetchPendingApprovals();
+  if (result.kind !== "loaded") return { kind: "failed" };
+  const { value } = result;
+  return { kind: "ready", items: value };
 }
 
-async function sendDecision(id: string, decision: Decision): Promise<boolean> {
-  const response = await apiFetch(`/api/v1/approvals/${id}/decision`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ decision }),
-  }).catch(() => undefined);
-  return response?.ok === true;
-}
+type RowProps = {
+  item: ApprovalItem;
+  onDecide: (id: string, decision: Decision) => void;
+  isCompact?: boolean;
+};
 
-type RowProps = { item: ApprovalItem; onDecide: (id: string, decision: Decision) => void };
-
-function ApprovalRow({ item, onDecide }: RowProps) {
+/** One pending request as an approval card; compact on Home (design 04, section 3). */
+export function ApprovalRow({ item, onDecide, isCompact = false }: RowProps) {
   const { id, toolId, target, risk, input, expiresAt } = item;
   return (
     <ApprovalCard
+      isCompact={isCompact}
       actionSentence={`Run ${toolId} on ${target}`}
       risk={risk}
       input={input}

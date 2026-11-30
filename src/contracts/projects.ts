@@ -175,7 +175,26 @@ export const statusReportSchema = z.object({
   sections: z.array(z.object({ title: z.string(), lines: z.array(reportLineSchema) })),
 });
 
+/** One project on Home (HOME-1): its health and the next recommended action, worst health first. */
+export const projectOverviewSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  health: healthSchema,
+  nextAction: reportLineSchema,
+  lastActivityAt: z.iso.datetime(),
+});
+
+export const projectOverviewListSchema = z.object({
+  items: z.array(projectOverviewSchema),
+  /** Active projects in all; `items` holds the first few. */
+  total: z.number().int().nonnegative(),
+});
+
 export type ReportLine = z.infer<typeof reportLineSchema>;
+export type ProjectOverview = z.infer<typeof projectOverviewSchema>;
+export type ProjectOverviewList = z.infer<typeof projectOverviewListSchema>;
+export type Milestone = z.infer<typeof milestoneSchema>;
+export type Risk = z.infer<typeof riskSchema>;
 export type StatusReport = z.infer<typeof statusReportSchema>;
 export type Health = z.infer<typeof healthSchema>;
 export type ProjectItem = z.infer<typeof projectItemSchema>;

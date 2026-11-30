@@ -12,13 +12,12 @@ import { ToastProvider } from "@/components/ui/toast";
 import { BottomBar, Sidebar, TopBar } from "./chrome";
 import { Icon } from "./icon";
 import { MORE_NAV } from "./nav-config";
+import { OverlayProvider, type OverlayName } from "./overlay-context";
 import { CommandPalette } from "./palette";
 import { ApprovalsSheet, NotificationsSheet, QuickCapture, ShortcutHelp } from "./overlays";
 import { signOut } from "./sign-out";
 import { useShortcuts } from "./use-shortcuts";
 import { useTheme } from "./use-theme";
-
-export type OverlayName = "palette" | "capture" | "help" | "approvals" | "notifications" | "more";
 
 const THEME_LABEL = {
   system: "Theme: system",
@@ -149,6 +148,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     [show, toggleSidebar],
   );
   useShortcuts(actions);
+  const overlays = useMemo(() => ({ open, show }), [open, show]);
   const newChat = () => {
     void createConversation().then((id) => {
       router.push(id === undefined ? "/chat" : `/chat/${id}`);
@@ -182,7 +182,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             id="main"
             className="flex flex-1 flex-col gap-4 px-4 py-4 pb-24 sm:px-8 sm:py-8 sm:pb-8"
           >
-            {children}
+            <OverlayProvider value={overlays}>{children}</OverlayProvider>
           </main>
         </div>
       </div>

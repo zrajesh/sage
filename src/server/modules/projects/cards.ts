@@ -1,12 +1,15 @@
 /**
  * Project list cards. Responsibility: turn project rows into ProjectItem records with health,
- * milestone progress and open task counts. Public: itemsFor. Takes a withOwner() transaction.
+ * milestone progress and open task counts, and into the Home overview (health plus the next
+ * recommended action, worst health first). Public: itemsFor, overviewFor, toMilestone, toRisk.
+ * Takes a withOwner() transaction.
  */
 import { z } from "zod";
-import type { ProjectItem } from "@/contracts/projects";
+import type { Health, Milestone, ProjectItem, ProjectOverview, Risk } from "@/contracts/projects";
 import { openTaskCounts } from "@/server/modules/tasks/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { projectHealth } from "./health";
+import { nextAction } from "./recommend";
 import * as repository from "./repository";
 
 function toItem(
@@ -67,7 +70,28 @@ function groupBy<T extends { project_id: string }>(rows: T[]): Map<string, T[]> 
   return groups;
 }
 
-export async function itemsFor(tx: Tx, rows: repository.ProjectRow[]): Promise<ProjectItem[]> {
+export function toMilestone(row: repository.MilestoneRow): Milestone {
+  const { id, title, due_date, completed_at } = row;
+  return { id, title, dueDate: due_date, completedAt: completed_at?.toISOString() ?? null };
+}
+
+const level = z.enum(["low", "medium", "high"]);
+
+export function toRisk(row: repository.RiskRow): Risk {
+  const { id, title, likelihood, impact, mitigation, status } = row;
+  return {
+    id,
+    title,
+    likelihood: level.parse(likelihood),
+    impact: level.parse(impact),
+    mitigation,
+    status: status === "closed" ? "closed" : "open",
+  };
+}
+
+type Related = Awaited<ReturnType<typeof loadRelated>>;
+
+async function loadRelated(tx: Tx, rows: repository.ProjectRow[]) {
   const ids = rows.map(({ id }) => id);
   const [milestones, risks, today, taskCounts] = await Promise.all([
     repository.milestonesOf(tx, ids),
@@ -75,18 +99,57 @@ export async function itemsFor(tx: Tx, rows: repository.ProjectRow[]): Promise<P
     repository.ownerToday(tx),
     openTaskCounts(tx, ids),
   ]);
-  const milestonesBy = groupBy(milestones);
-  const risksBy = groupBy(risks);
-  const clock = { today, now: new Date() };
-  return rows.map((row) =>
-    toItem(
-      row,
-      {
-        milestones: milestonesBy.get(row.id) ?? [],
-        risks: risksBy.get(row.id) ?? [],
-        openTaskCount: taskCounts.get(row.id) ?? 0,
-      },
-      clock,
-    ),
-  );
+  return {
+    milestonesBy: groupBy(milestones),
+    risksBy: groupBy(risks),
+    taskCounts,
+    clock: { today, now: new Date() },
+  };
+}
+
+function relatedOf(related: Related, id: string) {
+  const { milestonesBy, risksBy, taskCounts } = related;
+  return {
+    milestones: milestonesBy.get(id) ?? [],
+    risks: risksBy.get(id) ?? [],
+    openTaskCount: taskCounts.get(id) ?? 0,
+  };
+}
+
+export async function itemsFor(tx: Tx, rows: repository.ProjectRow[]): Promise<ProjectItem[]> {
+  const related = await loadRelated(tx, rows);
+  const { clock } = related;
+  return rows.map((row) => toItem(row, relatedOf(related, row.id), clock));
+}
+
+/** Worst first, so the project that needs attention is at the top of Home. */
+const HEALTH_ORDER: Record<Health["level"], number> = {
+  off_track: 0,
+  at_risk: 1,
+  stale: 2,
+  on_track: 3,
+  inactive: 4,
+};
+
+/** Health and next action of each project, worst health first, then most recently active. */
+export async function overviewFor(
+  tx: Tx,
+  rows: repository.ProjectRow[],
+): Promise<ProjectOverview[]> {
+  const related = await loadRelated(tx, rows);
+  const { clock } = related;
+  const overviews = rows.map((row) => {
+    const { milestones, risks, openTaskCount } = relatedOf(related, row.id);
+    const project = toItem(row, { milestones, risks, openTaskCount }, clock);
+    const { id, name, health, lastActivityAt } = project;
+    const records = { project, milestones: milestones.map(toMilestone), risks: risks.map(toRisk) };
+    return { id, name, health, nextAction: nextAction(records, clock), lastActivityAt };
+  });
+  return overviews.sort((a, b) => {
+    const { health: healthA, lastActivityAt: activeA } = a;
+    const { health: healthB, lastActivityAt: activeB } = b;
+    return (
+      HEALTH_ORDER[healthA.level] - HEALTH_ORDER[healthB.level] || activeB.localeCompare(activeA)
+    );
+  });
 }
