@@ -117,6 +117,8 @@ test("a link in a reply shows its host and asks before leaving with the full add
   const messages = page.getByRole("list", { name: "Messages" });
   const link = messages.getByRole("link", { name: "my notes" }).last();
   await expect(messages.getByText("(collector.example)").last()).toBeVisible();
+  // Wait for the finished reply: it re-renders once its sources are checked (tracked as F13).
+  await expect(page.getByRole("button", { name: "Copy reply" }).last()).toBeVisible();
   const popups: unknown[] = [];
   page.on("popup", (popup) => popups.push(popup));
   await link.click();

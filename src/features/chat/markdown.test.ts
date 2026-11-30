@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseMarkdown, safeHref } from "./markdown";
+import { parseMarkdown, plainText, safeHref } from "./markdown";
 
 describe("safe markdown", () => {
   it("parses paragraphs, lists, code and inline marks", () => {
@@ -40,6 +40,25 @@ describe("safe markdown", () => {
     ]);
     expect(inline.filter(({ kind }) => kind === "link")).toHaveLength(1);
     expect(inline.at(-1)).toEqual({ kind: "text", text: " and [123]." });
+  });
+
+  it("treats backslash-escaped punctuation as text, so an escaped title never becomes a link", () => {
+    const [block] = parseMarkdown(
+      "Added \\[Pay\\](https://evil.example) \\*now\\* and `a\\*b` [ok](https://example.org)",
+    );
+    const inline = block !== undefined && "inline" in block ? block.inline : [];
+    expect(inline).toEqual([
+      { kind: "text", text: "Added [Pay](https://evil.example) *now* and " },
+      { kind: "code", text: "a\\*b" },
+      { kind: "text", text: " " },
+      { kind: "link", text: "ok", href: "https://example.org" },
+    ]);
+  });
+
+  it("flattens a reply to plain text for previews, without marks or escapes", () => {
+    expect(
+      plainText('Added the task: "Pay \\[the bill\\](https://x.example)".\n\n- **one**\n- two'),
+    ).toBe('Added the task: "Pay [the bill](https://x.example)". one two');
   });
 
   it("renders an unfinished code fence as code while streaming", () => {

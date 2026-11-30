@@ -8,6 +8,7 @@ import { SegmentedControl } from "@/components/ui/controls";
 import { TextInput } from "@/components/ui/field";
 import { EmptyState, Skeleton } from "@/components/ui/surface";
 import { fetchConversations } from "./api";
+import { plainText } from "./markdown";
 
 const SEARCH_DELAY_MS = 250;
 
@@ -27,7 +28,7 @@ function Row({ item, isActive }: { item: ConversationSummary; isActive: boolean 
           </time>
         </span>
         <span className="truncate text-sm text-muted">
-          {preview === "" ? "No messages yet" : preview}
+          {preview === "" ? "No messages yet" : plainText(preview)}
         </span>
       </Link>
     </li>

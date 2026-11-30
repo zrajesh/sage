@@ -1,8 +1,10 @@
 /**
  * Safe Markdown for assistant replies. Responsibility: turn text into a small typed tree (never
  * HTML), so rendering cannot inject markup. Supports paragraphs, headings, bullet and numbered lists,
- * fenced code, inline code, bold, italic, http(s) links and citation markers ([1]). Unfinished input (a reply still
- * streaming) renders as what it is so far. Public: parseMarkdown(text), safeHref(url).
+ * fenced code, inline code, bold, italic, http(s) links and citation markers ([1]). A backslash before
+ * punctuation makes it literal (CommonMark), so text the server escaped, such as a task title,
+ * can never become a link or a mark. Unfinished input (a reply still
+ * streaming) renders as what it is so far. Public: parseMarkdown(text), plainText(text), safeHref(url).
  */
 export type Inline =
   | { kind: "text"; text: string }
@@ -29,17 +31,29 @@ export function safeHref(candidate: string): string | undefined {
   }
 }
 
+/** The escape comes first, so an escaped "[" or "*" is consumed before it can open anything. */
 const INLINE =
-  /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|\[([^\]\n]+)\]\(([^)\s]+)\)|\[(\d{1,2})\]/g;
+  /\\([!-/:-@[-`{-~])|`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|\[([^\]\n]+)\]\(([^)\s]+)\)|\[(\d{1,2})\]/g;
+
+/** Adds plain text, joined to the text before it so escapes do not split words into pieces. */
+function pushText(parts: Inline[], text: string): void {
+  const previous = parts.at(-1);
+  if (previous?.kind === "text") {
+    previous.text += text;
+    return;
+  }
+  parts.push({ kind: "text", text });
+}
 
 function parseInline(text: string): Inline[] {
   const parts: Inline[] = [];
   let last = 0;
   for (const match of text.matchAll(INLINE)) {
-    const [whole, code, bold, italic, label, url, cited] = match;
-    if (match.index > last) parts.push({ kind: "text", text: text.slice(last, match.index) });
+    const [whole, escaped, code, bold, italic, label, url, cited] = match;
+    if (match.index > last) pushText(parts, text.slice(last, match.index));
     last = match.index + whole.length;
-    if (code !== undefined) parts.push({ kind: "code", text: code });
+    if (escaped !== undefined) pushText(parts, escaped);
+    else if (code !== undefined) parts.push({ kind: "code", text: code });
     else if (bold !== undefined) parts.push({ kind: "bold", text: bold });
     else if (italic !== undefined) parts.push({ kind: "italic", text: italic });
     else if (cited !== undefined)
@@ -51,7 +65,7 @@ function parseInline(text: string): Inline[] {
       );
     }
   }
-  if (last < text.length) parts.push({ kind: "text", text: text.slice(last) });
+  if (last < text.length) pushText(parts, text.slice(last));
   return parts;
 }
 
@@ -123,4 +137,35 @@ export function parseMarkdown(text: string): Block[] {
     index = next;
   }
   return blocks;
+}
+
+const inlineText = (inline: Inline[]): string => inline.map(({ text }) => text).join("");
+
+type Of<K extends Block["kind"]> = Extract<Block, { kind: K }>;
+
+const codeRuns = ({ text }: Of<"code">): Inline[][] => [[{ kind: "text", text }]];
+const listRuns = ({ items }: Of<"list">): Inline[][] => items;
+const textRuns = ({ inline }: Of<"paragraph" | "heading">): Inline[][] => [inline];
+
+/** Each block as the inline runs it shows; a code block is one plain run. */
+function runsOf(block: Block): Inline[][] {
+  switch (block.kind) {
+    case "code":
+      return codeRuns(block);
+    case "list":
+      return listRuns(block);
+    case "paragraph":
+    case "heading":
+      return textRuns(block);
+    default: {
+      const unknown: never = block;
+      return unknown;
+    }
+  }
+}
+
+/** The reply as one line of plain text (marks, escapes and link targets dropped), for previews. */
+export function plainText(text: string): string {
+  const runs = parseMarkdown(text).flatMap(runsOf);
+  return runs.map(inlineText).join(" ").replace(/\s+/g, " ").trim();
 }
