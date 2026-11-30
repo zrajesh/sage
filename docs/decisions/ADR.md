@@ -713,3 +713,25 @@ that does not depend on new work arriving (the daily reconciler and signed-in re
 the engine adapter with the restart check, and the dead-letter items under Activity, Errors.
 
 **Revisit** when the engine adapter lands, or if dispatch load needs `SKIP LOCKED` batching.
+
+## ADR-041: Document indexing is queued with the version and run by the request first (Accepted 2026-11-30)
+
+**Context.** Task 4.1 asks for document ingestion as durable background work (WF-3). Until now an
+upload saved the version and then built its search index in the same request; a process that stopped
+in between left the document "processing" until the owner pressed Retry after ten minutes. The upload
+screen and many tests rely on the request answering with a ready document.
+
+**Decision.** Saving a version also writes a `document_indexing` record (subject: the version, input:
+document and version ids, three attempts) in the same transaction, queued five minutes ahead.
+The request then runs it at once through `runWorkflowNow`, which claims the record by subject under the
+same lease, fencing and outcome rules as the dispatcher. The dispatcher only takes the record over when
+the request never claimed it (the five minutes pass) or stopped while holding it (the lease lapses).
+An embedding failure still shows on the document as "failed" with Retry (KB-3), and the record ends as
+succeeded: the owner's Retry, not a silent back-off, decides the next attempt. Owner-started Retry and
+re-index keep running in the request.
+
+**Why.** Uploads stay as fast and predictable as before, nothing that was saved can be left
+unindexed, and the engine adapter later only replaces the dispatcher, not the knowledge code.
+
+**Revisit** when the hosted workflow engine adapter lands, or if indexing large documents needs to
+leave the request entirely (then the upload answers "processing" and the screen polls).

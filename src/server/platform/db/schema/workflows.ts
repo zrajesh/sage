@@ -2,7 +2,7 @@
  * Background work records (WF-1 to WF-6, architecture 07 sections 1, 4 and 5). One row per piece of
  * background work: it is the outbox row (written in the same transaction as the change that causes
  * it), the dispatcher's lease, and the history that outlives the platform's own run data. A row holds
- * ids only, never personal content. Decisions: ADR-040.
+ * ids only, never personal content. Decisions: ADR-040, ADR-041.
  */
 import { sql } from "drizzle-orm";
 import {
@@ -19,7 +19,7 @@ import {
 import { users } from "./access";
 import { createdAt, oneOf, ownerId, primaryKey, updatedAt } from "./common";
 
-export const WORKFLOW_KINDS = ["memory_extraction"] as const;
+export const WORKFLOW_KINDS = ["memory_extraction", "document_indexing"] as const;
 export const WORKFLOW_STATUSES = ["queued", "running", "succeeded", "dead", "cancelled"] as const;
 
 export const workflowRecords = pgTable(

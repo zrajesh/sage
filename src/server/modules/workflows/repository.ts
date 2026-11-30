@@ -14,14 +14,17 @@ export type NewRecord = {
   subjectId: string;
   input: Record<string, string>;
   maxAttempts: number;
+  /** Seconds before the dispatcher may take it; the caller runs it itself first (`claimSubject`). */
+  delaySeconds: number;
 };
 
 /** Inserts the record unless one exists for the same kind and subject. Returns whether it was new. */
 export async function insertRecord(tx: Tx, record: NewRecord): Promise<boolean> {
-  const { userId, kind, subjectId, input, maxAttempts } = record;
+  const { userId, kind, subjectId, input, maxAttempts, delaySeconds } = record;
   const rows = await tx`
-    insert into workflow_records (id, user_id, kind, subject_id, input, max_attempts)
-    values (${uuidv7()}, ${userId}, ${kind}, ${subjectId}, ${tx.json(input)}, ${maxAttempts})
+    insert into workflow_records (id, user_id, kind, subject_id, input, max_attempts, next_attempt_at)
+    values (${uuidv7()}, ${userId}, ${kind}, ${subjectId}, ${tx.json(input)}, ${maxAttempts},
+            now() + make_interval(secs => ${delaySeconds}))
     on conflict (user_id, kind, subject_id) do nothing
     returning id`;
   return rows.length === 1;
@@ -63,6 +66,26 @@ export async function claim(tx: Tx, id: string, leaseSeconds: number): Promise<C
       and ((status = 'queued' and next_attempt_at <= now())
         or (status = 'running' and lease_until < now()))
     returning kind, input, attempts, max_attempts`;
+  return rows[0] ?? null;
+}
+
+/**
+ * Takes the lease on a queued record by its subject before it is due: the request that queued the
+ * work runs it at once, and the dispatcher only gets it if that never happened.
+ */
+export async function claimSubject(
+  tx: Tx,
+  subject: { kind: WorkflowKind; subjectId: string },
+  leaseSeconds: number,
+): Promise<(ClaimedRow & { id: string }) | null> {
+  const { kind, subjectId } = subject;
+  const rows = await tx<(ClaimedRow & { id: string })[]>`
+    update workflow_records
+    set status = 'running', attempts = attempts + 1,
+        lease_until = now() + make_interval(secs => ${leaseSeconds}), updated_at = now()
+    where kind = ${kind} and subject_id = ${subjectId}
+      and status = 'queued' and attempts < max_attempts
+    returning id, kind, input, attempts, max_attempts`;
   return rows[0] ?? null;
 }
 

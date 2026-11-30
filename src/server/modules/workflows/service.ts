@@ -4,7 +4,10 @@
  * one transaction (`enqueueWorkflow`); the dispatcher (`dispatchDue`) claims due work with a lease,
  * runs its handler outside any transaction, and records the outcome. Retryable failures back off;
  * permanent ones and exhausted retries land in the dead-letter list, which the owner can retry.
- * Public: enqueueWorkflow, dispatchDue, listDeadLetters, retryDeadLetter, backoffSeconds.
+ * Work that the queuing request runs itself (`runWorkflowNow`) is queued with a delay, so the
+ * dispatcher only takes it over when that request stopped before finishing.
+ * Public: enqueueWorkflow, runWorkflowNow, dispatchDue, listDeadLetters, retryDeadLetter,
+ * backoffSeconds.
  */
 import type { Db, Tx } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -13,6 +16,7 @@ import { log } from "@/server/platform/http/logger";
 import * as repository from "./repository";
 import {
   PermanentWorkflowError,
+  type WorkflowHandler,
   type WorkflowHandlers,
   type WorkflowKind,
   type WorkflowStatus,
@@ -25,6 +29,7 @@ const DEFAULT_MAX_ATTEMPTS = 5;
 const BASE_DELAY_SECONDS = 30;
 const MAX_DELAY_SECONDS = 3600;
 const DEAD_LETTER_LIMIT = 100;
+const DEFAULT_LEASE_SECONDS = 300;
 const ERROR_CODE = /^[a-z_]{1,60}$/;
 
 /** Queues work in the caller's transaction. Repeating it for the same subject adds nothing. */
@@ -36,12 +41,12 @@ export async function enqueueWorkflow(
     subjectId: string;
     input: Record<string, string>;
     maxAttempts?: number;
+    /** Set when the caller runs the work itself with `runWorkflowNow`; the dispatcher waits this long. */
+    delaySeconds?: number;
   },
 ): Promise<boolean> {
-  return await repository.insertRecord(tx, {
-    ...work,
-    maxAttempts: work.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
-  });
+  const { maxAttempts = DEFAULT_MAX_ATTEMPTS, delaySeconds = 0, ...record } = work;
+  return await repository.insertRecord(tx, { ...record, maxAttempts, delaySeconds });
 }
 
 /** Delay before attempt `attempt + 1`: 30 s doubling, at most an hour. */
@@ -72,24 +77,18 @@ function outcomeOf(
   return { status: "queued", errorCode: code, delaySeconds: backoffSeconds(attempts) };
 }
 
-type RunResult = "succeeded" | "retrying" | "dead" | "skipped";
+export type RunResult = "succeeded" | "retrying" | "dead" | "skipped";
 
-async function runOne(
+/** Runs a claimed attempt outside any transaction and records its outcome, fenced by the attempt. */
+async function runClaimed(
   db: Db,
-  due: repository.DueRow,
-  options: { handlers: WorkflowHandlers; leaseSeconds: number },
+  job: { id: string; userId: string; claimed: repository.ClaimedRow; handler: WorkflowHandler },
 ): Promise<RunResult> {
-  const { id, user_id: userId } = due;
-  const { handlers, leaseSeconds } = options;
-  const claimed = await withOwner(db, userId, (tx) => repository.claim(tx, id, leaseSeconds));
-  if (claimed === null) {
-    const isBuried = await withOwner(db, userId, (tx) => repository.buryLapsed(tx, id));
-    return isBuried ? "dead" : "skipped";
-  }
+  const { id, userId, claimed, handler } = job;
   const { kind, input, attempts } = claimed;
   let outcome: repository.Outcome = { status: "succeeded", errorCode: null, delaySeconds: 0 };
   try {
-    await handlers[kind]({ userId, input });
+    await handler({ userId, input });
   } catch (error: unknown) {
     outcome = outcomeOf(error, claimed);
     log("warn", "workflow.attempt_failed", {
@@ -110,6 +109,39 @@ async function runOne(
   return status === "queued" ? "retrying" : status;
 }
 
+async function runOne(
+  db: Db,
+  due: repository.DueRow,
+  options: { handlers: WorkflowHandlers; leaseSeconds: number },
+): Promise<RunResult> {
+  const { id, user_id: userId } = due;
+  const { handlers, leaseSeconds } = options;
+  const claimed = await withOwner(db, userId, (tx) => repository.claim(tx, id, leaseSeconds));
+  if (claimed === null) {
+    const isBuried = await withOwner(db, userId, (tx) => repository.buryLapsed(tx, id));
+    return isBuried ? "dead" : "skipped";
+  }
+  return await runClaimed(db, { id, userId, claimed, handler: handlers[claimed.kind] });
+}
+
+/**
+ * Runs queued work at once in this request, with the caller's handler, under the same lease and
+ * outcome rules as the dispatcher. "skipped" when it is not queued (already taken or finished).
+ */
+export async function runWorkflowNow(
+  db: Db,
+  work: { userId: string; kind: WorkflowKind; subjectId: string; handler: WorkflowHandler },
+): Promise<RunResult> {
+  const { userId, kind, subjectId, handler } = work;
+  const claimed = await withOwner(db, userId, (tx) =>
+    repository.claimSubject(tx, { kind, subjectId }, DEFAULT_LEASE_SECONDS),
+  );
+  if (claimed === null) {
+    return "skipped";
+  }
+  return await runClaimed(db, { id: claimed.id, userId, claimed, handler });
+}
+
 export type DispatchSummary = Record<RunResult, number>;
 
 /**
@@ -125,7 +157,8 @@ export async function dispatchDue(
     leaseSeconds?: number;
   },
 ): Promise<DispatchSummary> {
-  const { handlers, batchSize = 10, maxBatches = 10, leaseSeconds = 300 } = options;
+  const { handlers, batchSize = 10, maxBatches = 10 } = options;
+  const { leaseSeconds = DEFAULT_LEASE_SECONDS } = options;
   const summary: DispatchSummary = { succeeded: 0, retrying: 0, dead: 0, skipped: 0 };
   for (let batch = 0; batch < maxBatches; batch += 1) {
     const due = await repository.listDue(db, batchSize);

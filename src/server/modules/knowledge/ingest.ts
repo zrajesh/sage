@@ -6,6 +6,8 @@
  * Document text is untrusted data: it is stored and indexed, never followed as instructions, and
  * never creates memories. Indexing runs after the document is saved, so an embedding failure
  * leaves a visible "failed" document with Retry instead of losing the upload.
+ * Indexing is durable background work (ADR-041): a `document_indexing` record is written with the
+ * version, the request runs it at once, and the dispatcher finishes it if the request stopped.
  */
 import { createHash } from "node:crypto";
 import { MAX_DOCUMENT_BYTES, type IngestResult } from "@/contracts/knowledge";
@@ -16,6 +18,7 @@ import type { EmbeddingProvider } from "@/server/platform/embeddings/types";
 import type { FileStore } from "@/server/platform/files/types";
 import { errors } from "@/server/platform/http/api-error";
 import { log } from "@/server/platform/http/logger";
+import { enqueueWorkflow, runWorkflowNow } from "@/server/modules/workflows/service";
 import type { PageFetcher } from "@/server/platform/net/guarded-fetch";
 import { chunkDocument, MAX_CHUNKS } from "./chunk";
 import { extractDocument, type Extraction } from "./extract";
@@ -32,6 +35,9 @@ const INDEX_FAILED = "The search index could not be built. Try again.";
 const TRUNCATED = `Very long document: only the first ${MAX_CHUNKS} passages can be searched.`;
 export const MAX_TITLE = 200;
 const UNIQUE_VIOLATION = "23505";
+/** The dispatcher waits this long before taking over indexing the uploading request did not run. */
+const INDEXING_TAKEOVER_SECONDS = 300;
+const INDEXING_ATTEMPTS = 3;
 
 export type Owner = { deps: KnowledgeDeps; userId: string };
 
@@ -132,7 +138,7 @@ async function saveVersion(
     extraction: Extract<Extraction, { kind: "extracted" }>;
     existingId: string | undefined;
   },
-): Promise<{ documentId: string; isNew: boolean } | { duplicateOf: string }> {
+): Promise<{ documentId: string; versionId: string; isNew: boolean } | { duplicateOf: string }> {
   const { deps, userId } = owner;
   const { incoming, extraction, existingId } = input;
   const { fileName, bytes, source, sourceUrl, collectionId } = incoming;
@@ -151,7 +157,7 @@ async function saveVersion(
           sourceUrl,
           collectionId,
         }));
-      await repository.insertVersion(tx, {
+      const versionId = await repository.insertVersion(tx, {
         version: {
           userId,
           documentId,
@@ -166,7 +172,15 @@ async function saveVersion(
         chunks: chunkDocument(pages),
       });
       await repository.setStatus(tx, { id: documentId, status: "processing", reason: null });
-      return { documentId, isNew: existingId === undefined };
+      await enqueueWorkflow(tx, {
+        userId,
+        kind: "document_indexing",
+        subjectId: versionId,
+        input: { documentId, versionId },
+        maxAttempts: INDEXING_ATTEMPTS,
+        delaySeconds: INDEXING_TAKEOVER_SECONDS,
+      });
+      return { documentId, versionId, isNew: existingId === undefined };
     });
   } catch (error) {
     await files.remove(storageKey);
@@ -249,8 +263,13 @@ export async function ingest(
   if ("duplicateOf" in saved) {
     return await existingResult(owner, saved.duplicateOf);
   }
-  const { documentId, isNew } = saved;
-  await indexDocument(owner, documentId);
+  const { documentId, versionId, isNew } = saved;
+  await runWorkflowNow(deps.db, {
+    userId,
+    kind: "document_indexing",
+    subjectId: versionId,
+    handler: () => indexDocument(owner, documentId),
+  });
   const document = await withOwner(deps.db, userId, (tx) =>
     repository.findDocument(tx, documentId),
   );

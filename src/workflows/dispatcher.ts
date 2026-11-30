@@ -8,9 +8,13 @@
 import { dispatchDue, type WorkflowHandlers } from "@/server/modules/workflows/service";
 import { getDb } from "@/server/platform/db/client";
 import { log } from "@/server/platform/http/logger";
+import { indexDocumentVersion } from "./document-indexing";
 import { extractMemories } from "./memory-extraction";
 
-export const WORKFLOW_HANDLERS: WorkflowHandlers = { memory_extraction: extractMemories };
+export const WORKFLOW_HANDLERS: WorkflowHandlers = {
+  memory_extraction: extractMemories,
+  document_indexing: indexDocumentVersion,
+};
 
 let isDispatching = false;
 let kicks = 0;
