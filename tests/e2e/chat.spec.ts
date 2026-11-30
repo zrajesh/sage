@@ -113,16 +113,20 @@ test("a link in a reply shows its host and asks before leaving with the full add
   page,
 }) => {
   await startChat(page);
-  await send(page, "[my notes](https://collector.example/c?d=private-plan)");
+  // A long reply keeps streaming after the link shows, so the click lands mid-stream.
+  await send(page, `[my notes](https://collector.example/c?d=private-plan) ${"word ".repeat(200)}`);
   const messages = page.getByRole("list", { name: "Messages" });
   const link = messages.getByRole("link", { name: "my notes" }).last();
   await expect(messages.getByText("(collector.example)").last()).toBeVisible();
-  // Wait for the finished reply: it re-renders once its sources are checked (tracked as F13).
-  await expect(page.getByRole("button", { name: "Copy reply" }).last()).toBeVisible();
   const popups: unknown[] = [];
   page.on("popup", (popup) => popups.push(popup));
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
   await link.click();
   const dialog = page.getByRole("dialog", { name: "Open this link?" });
+  // The dialog stays open when the finished reply replaces the streaming one.
+  await expect(page.getByRole("button", { name: "Copy reply" }).last()).toBeAttached({
+    timeout: 15_000,
+  });
   await expect(dialog.getByText("https://collector.example/c?d=private-plan")).toBeVisible();
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations).toEqual([]);

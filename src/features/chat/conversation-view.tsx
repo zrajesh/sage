@@ -11,6 +11,7 @@ import { Composer } from "./composer";
 import { SourceChip } from "@/components/ui/source-chip";
 import { ConversationHeader } from "./conversation-header";
 import { MessageStream } from "./message-stream";
+import { LinkConfirmProvider } from "./reply-link";
 import { useConversation } from "./use-conversation";
 
 type Scope = ConversationDetail["document"];
@@ -117,19 +118,21 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
         onDelete={() => void onDelete()}
       />
       <ScopeLine scope={scope} />
-      <div className="flex-1">
-        {messages.length === 0 && phase.kind === "idle" ? (
-          <EmptyChat scope={scope} />
-        ) : (
-          <MessageStream
-            messages={messages}
-            phase={phase}
-            onRetry={() => void retry()}
-            onEdit={(messageId, content) => void edit(messageId, content)}
-          />
-        )}
-        <div ref={endRef} />
-      </div>
+      <LinkConfirmProvider>
+        <div className="flex-1">
+          {messages.length === 0 && phase.kind === "idle" ? (
+            <EmptyChat scope={scope} />
+          ) : (
+            <MessageStream
+              messages={messages}
+              phase={phase}
+              onRetry={() => void retry()}
+              onEdit={(messageId, content) => void edit(messageId, content)}
+            />
+          )}
+          <div ref={endRef} />
+        </div>
+      </LinkConfirmProvider>
       <Composer
         isStreaming={phase.kind === "streaming"}
         isDisabled={isArchived}
