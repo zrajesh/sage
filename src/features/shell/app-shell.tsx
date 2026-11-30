@@ -14,6 +14,7 @@ import { Icon } from "./icon";
 import { MORE_NAV } from "./nav-config";
 import { OverlayProvider, type OverlayName } from "./overlay-context";
 import { CommandPalette } from "./palette";
+import { useHasUnread } from "@/features/notifications/use-unread";
 import { ApprovalsSheet, NotificationsSheet, QuickCapture, ShortcutHelp } from "./overlays";
 import { signOut } from "./sign-out";
 import { useShortcuts } from "./use-shortcuts";
@@ -135,6 +136,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { theme, cycle } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const { open, show, close } = useOverlayState();
+  const hasUnread = useHasUnread(open !== undefined);
   const toggleSidebar = useCallback(() => {
     setCollapsed((value) => !value);
   }, []);
@@ -177,6 +179,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             onCapture={show("capture")}
             onApprovals={show("approvals")}
             onNotifications={show("notifications")}
+            hasUnread={hasUnread}
           />
           <main
             id="main"

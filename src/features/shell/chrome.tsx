@@ -93,9 +93,11 @@ type TopBarProps = {
   onCapture: () => void;
   onApprovals: () => void;
   onNotifications: () => void;
+  hasUnread: boolean;
 };
 
-export function TopBar({ onSearch, onCapture, onApprovals, onNotifications }: TopBarProps) {
+export function TopBar(props: TopBarProps) {
+  const { onSearch, onCapture, onApprovals, onNotifications, hasUnread } = props;
   const title = titleFor(usePathname());
   return (
     <header className="sticky top-0 z-10 flex h-topbar items-center gap-2 border-b border-border bg-bg/90 px-4 backdrop-blur sm:h-12 sm:px-6">
@@ -125,11 +127,17 @@ export function TopBar({ onSearch, onCapture, onApprovals, onNotifications }: To
       <Button
         variant="ghost"
         size="icon"
-        aria-label="Notifications"
-        className="max-sm:hidden"
+        aria-label={hasUnread ? "Notifications, unread" : "Notifications"}
+        className="relative"
         onClick={onNotifications}
       >
         <Icon name="bell" />
+        {hasUnread ? (
+          <span
+            aria-hidden="true"
+            className="absolute top-1.5 right-1.5 size-2 rounded-full border border-bg bg-danger"
+          />
+        ) : null}
       </Button>
       <Button size="sm" className="max-sm:hidden" onClick={onCapture}>
         <Icon name="plus" size={14} />

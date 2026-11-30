@@ -8,7 +8,7 @@ import { z } from "zod";
 import { asUser } from "./db-actor";
 import { TEST_DATABASE_URL } from "./test-db";
 
-async function withTestOwner<T>(work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+export async function withTestOwner<T>(work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
   const pool = new pg.Pool({ connectionString: TEST_DATABASE_URL });
   try {
     const client = await pool.connect();

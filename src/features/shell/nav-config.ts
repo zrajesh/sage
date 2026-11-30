@@ -52,9 +52,12 @@ export const SECTION_TITLES: Readonly<Record<string, string>> = Object.fromEntri
   [...PRIMARY_NAV, ...FOOTER_NAV].map(({ href, label }) => [href.slice(1), label]),
 );
 
+/** Screens reached from the top bar rather than the navigation. */
+const OTHER_TITLES: Readonly<Record<string, string>> = { notifications: "Notifications" };
+
 export function titleFor(pathname: string): string {
   const first = pathname.split("/")[1] ?? "";
-  return first === "" ? "Home" : (SECTION_TITLES[first] ?? "Sage");
+  return first === "" ? "Home" : (SECTION_TITLES[first] ?? OTHER_TITLES[first] ?? "Sage");
 }
 
 export function isActive(pathname: string, href: string): boolean {

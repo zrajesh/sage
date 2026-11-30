@@ -14,7 +14,8 @@ import { useOverlays } from "@/features/shell/overlay-context";
 import { useLoad } from "@/features/shell/use-load";
 import { PullIndicator, usePullToRefresh } from "@/features/shell/use-pull-to-refresh";
 import { useTasks } from "@/features/tasks/use-tasks";
-import { BriefingSection, NotificationsSection, SuggestionsSection } from "./later-sections";
+import { BriefingSection, SuggestionsSection } from "./later-sections";
+import { fetchLatestNotifications, NotificationsSection } from "./notifications-section";
 import { ApprovalsSection, ProjectHealthSection, RunningSection } from "./sections";
 import { TodayTasksSection } from "./tasks-section";
 
@@ -54,7 +55,9 @@ export function HomeScreen({ today }: { today: string }) {
   const { view: tasksView, actions: taskActions } = useTasks(TODAY);
   const running = useLoad(fetchRunningWork);
   const projects = useLoad(fetchProjectOverview);
+  const notifications = useLoad(fetchLatestNotifications);
   const { reload: reloadTasks } = taskActions;
+  const { reload: reloadNotifications } = notifications;
   const { reload: reloadRunning } = running;
   const { reload: reloadProjects } = projects;
   const refreshAll = useCallback(() => {
@@ -62,7 +65,8 @@ export function HomeScreen({ today }: { today: string }) {
     void reloadTasks();
     void reloadRunning();
     void reloadProjects();
-  }, [reloadApprovals, reloadTasks, reloadRunning, reloadProjects]);
+    void reloadNotifications();
+  }, [reloadApprovals, reloadTasks, reloadRunning, reloadProjects, reloadNotifications]);
   const pulled = usePullToRefresh(refreshAll);
   return (
     <>
@@ -79,7 +83,10 @@ export function HomeScreen({ today }: { today: string }) {
         <RunningSection view={running.view} onRetry={() => void reloadRunning()} />
         <SuggestionsSection />
         <ProjectHealthSection view={projects.view} onRetry={() => void reloadProjects()} />
-        <NotificationsSection />
+        <NotificationsSection
+          view={notifications.view}
+          onRetry={() => void reloadNotifications()}
+        />
       </div>
     </>
   );

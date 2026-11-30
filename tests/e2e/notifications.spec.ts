@@ -1,0 +1,104 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { seedNotification } from "../helpers/seed-notification";
+
+const BASE = "http://localhost:3201";
+test.use({ baseURL: BASE });
+
+async function signIn(page: Page) {
+  const response = await page.request.post("/api/v1/auth/test-sign-in", {
+    headers: { origin: BASE },
+  });
+  expect(response.status()).toBe(200);
+}
+
+const testCard = (page: Page) =>
+  page.locator("section").filter({ has: page.getByRole("heading", { name: "Test notification" }) });
+
+async function expectCleanPage(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(scrollWidth).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+}
+
+test("the bell shows unread notifications; the sheet opens, dismisses and marks read", async ({
+  page,
+}, testInfo) => {
+  await signIn(page);
+  const title = `Synthetic paused plan ${testInfo.project.name} ${Date.now()}`;
+  await seedNotification(title);
+  await page.goto("/");
+  const home = page.getByRole("region", { name: "Latest notifications" });
+  await expect(home.getByRole("link", { name: title })).toBeVisible();
+  await page.getByRole("button", { name: "Notifications, unread" }).click();
+  const sheet = page.getByRole("dialog", { name: "Notifications" });
+  const item = sheet.getByRole("listitem").filter({ hasText: title });
+  await expect(item.getByText("It failed 3 times in a row.")).toBeVisible();
+  await expect(item.getByText("High priority")).toBeAttached();
+  await expectCleanPage(page);
+
+  await sheet.getByRole("tab", { name: "Unread" }).click();
+  await expect(item).toBeVisible();
+  await item.getByRole("button", { name: "Dismiss" }).click();
+  await expect(item).toHaveCount(0);
+  await sheet.getByRole("tab", { name: "All" }).click();
+  await expect(sheet.getByRole("listitem").filter({ hasText: title })).toHaveCount(0);
+});
+
+test("the inbox page filters by priority and Open goes to the item", async ({ page }, testInfo) => {
+  await signIn(page);
+  const title = `Synthetic open plan ${testInfo.project.name} ${Date.now()}`;
+  await seedNotification(title);
+  await page.goto("/notifications");
+  await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
+  const item = page.getByRole("listitem").filter({ hasText: title });
+  await expect(item).toBeVisible();
+  await page.getByLabel("Priority").selectOption("low");
+  await expect(item).toHaveCount(0);
+  await page.getByLabel("Priority").selectOption("high");
+  await expect(item).toBeVisible();
+  await expectCleanPage(page);
+  await item.getByRole("link", { name: "Open" }).click();
+  await expect(page).toHaveURL(/\/automations$/);
+});
+
+test("rules save at once and a test notification can be sent", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/notifications/rules");
+  await expect(page.getByRole("heading", { name: "Notification rules" })).toBeVisible();
+  const card = testCard(page);
+  const push = card.getByRole("switch", { name: "Push" });
+  const wasOn = (await push.getAttribute("aria-checked")) === "true";
+  await push.click();
+  await expect(page.getByText("Saved").first()).toBeVisible();
+  await page.reload();
+  await expect(testCard(page).getByRole("switch", { name: "Push" })).toHaveAttribute(
+    "aria-checked",
+    String(!wasOn),
+  );
+  await expectCleanPage(page);
+  await page.getByRole("button", { name: "Send test notification" }).click();
+  // Desktop and phone share one owner, so the other run may have sent one in the last minute.
+  await expect(page.getByText(/Test notification sent|A test was just sent/).first()).toBeVisible();
+});
+
+test("notification writes need the same origin and a signed-in owner", async ({ request }) => {
+  expect((await request.get("/api/v1/notifications")).status()).toBe(401);
+  const signIn = await request.post("/api/v1/auth/test-sign-in", { headers: { origin: BASE } });
+  expect(signIn.status()).toBe(200);
+  const foreign = await request.post("/api/v1/notifications/test", {
+    headers: { origin: "https://elsewhere.example" },
+  });
+  expect(foreign.status()).toBe(403);
+  const unknownType = await request.patch("/api/v1/notifications/rules/not_a_type", {
+    headers: { origin: BASE },
+    data: { push: false },
+  });
+  expect(unknownType.status()).toBe(404);
+  const badEndpoint = await request.post("/api/v1/notifications/push-subscriptions", {
+    headers: { origin: BASE },
+    data: { endpoint: "http://insecure.example/x", keys: { p256dh: "k", auth: "a" } },
+  });
+  expect(badEndpoint.status()).toBe(400);
+});
