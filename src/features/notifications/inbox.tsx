@@ -17,6 +17,7 @@ import {
 } from "@/contracts/notifications";
 import { LoadView } from "@/features/shell/load-view";
 import { useLoad } from "@/features/shell/use-load";
+import { PullIndicator, usePullToRefresh } from "@/features/shell/use-pull-to-refresh";
 import { actOn, fetchNotifications, markAllRead, saveRule, type InboxFilter } from "./api";
 import { NotificationRow } from "./notification-item";
 
@@ -30,7 +31,13 @@ type Props = {
   filter?: Omit<InboxFilter, "isUnreadOnly">;
   /** Called after Open, so the sheet can close as it navigates. */
   onNavigate?: () => void;
+  /** On the full page, pulling down at the top refreshes (design 06); never inside the sheet. */
+  hasPullToRefresh?: boolean;
 };
+
+function PullToRefresh({ onRefresh }: { onRefresh: () => void }) {
+  return <PullIndicator height={usePullToRefresh(onRefresh)} />;
+}
 
 function withoutItem(id: string) {
   return (list: NotificationList): NotificationList => {
@@ -43,7 +50,7 @@ function withoutItem(id: string) {
   };
 }
 
-export function NotificationInbox({ filter, onNavigate }: Props) {
+export function NotificationInbox({ filter, onNavigate, hasPullToRefresh = false }: Props) {
   const [tab, setTab] = useState<Tab>("all");
   const { type, priority } = filter ?? {};
   const load = useCallback(
@@ -80,6 +87,7 @@ export function NotificationInbox({ filter, onNavigate }: Props) {
 
   return (
     <div className="flex flex-col gap-3">
+      {hasPullToRefresh ? <PullToRefresh onRefresh={() => void reload()} /> : null}
       <div className="flex items-end justify-between gap-3">
         <Tabs label="Show" options={TABS} value={tab} onChange={setTab} />
         <Button variant="ghost" size="sm" onClick={() => void readAll()}>

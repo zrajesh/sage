@@ -102,3 +102,29 @@ test("notification writes need the same origin and a signed-in owner", async ({ 
   });
   expect(badEndpoint.status()).toBe(400);
 });
+
+test("phones pull the inbox down to refresh it", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "pull to refresh is a phone pattern (design 06)");
+  await signIn(page);
+  await page.goto("/notifications");
+  await expect(page.getByRole("tab", { name: "Unread" })).toBeVisible();
+  let loads = 0;
+  page.on("request", (request) => {
+    if (request.method() === "GET" && request.url().includes("/api/v1/notifications?")) loads += 1;
+  });
+  const client = await page.context().newCDPSession(page);
+  const x = 180;
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y: 200 }],
+  });
+  for (let step = 1; step <= 6; step += 1) {
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x, y: 200 + step * 30 }],
+    });
+  }
+  await expect(page.getByText("Release to refresh")).toBeVisible();
+  await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(() => loads).toBeGreaterThan(0);
+});

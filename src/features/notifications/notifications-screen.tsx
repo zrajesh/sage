@@ -68,6 +68,7 @@ export function NotificationsScreen() {
         </Field>
       </div>
       <NotificationInbox
+        hasPullToRefresh
         filter={{
           type: type === "any" ? undefined : type,
           priority: priority === "any" ? undefined : priority,
