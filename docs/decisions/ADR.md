@@ -649,3 +649,21 @@ instants, and a malformed filter is a 400.
 
 **Revisit** when workflows record their own steps (phase 4) or when step content is needed for
 debugging, which would need the blurred input and output view and a retention rule.
+
+## ADR-039: Projects read tasks through a port; concurrent-write database errors are 503 or 409 (Accepted 2026-11-30)
+
+**Context.** The phase 3 audit found the projects and tasks services importing each other: tasks
+needs project names, lookups and milestone creation; project cards need open task counts and task
+signals for health. Separately, races between concurrent writes (a deadlock between convert and
+project delete, a dependency added to a task being deleted) surfaced as a generic 500.
+
+**Decision.** Tasks depends on projects, never the reverse. The projects service defines a
+`ProjectTaskReader` port (open task counts and task signals per project); the tasks module provides
+`projectTaskReader`, and the project route files, as the composition root, pass it to the projects
+endpoints. A lint rule (`NEVER_IMPORTS` in the ESLint config) forbids projects from importing tasks.
+The shared error mapper answers Postgres deadlocks and serialization failures (`40P01`, `40001`) with
+503 and `Retry-After: 1`, and a foreign key violation from a vanished row (`23503`) with 409
+`changed_concurrently`; other database errors stay a generic 500 with no details.
+
+**Revisit** if a third module needs project task data (consider a small coordinator module), or if a
+foreign key violation turns out to signal a programming error somewhere rather than a race.
