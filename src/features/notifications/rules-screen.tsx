@@ -17,6 +17,7 @@ import { LoadView } from "@/features/shell/load-view";
 import { useLoad } from "@/features/shell/use-load";
 import { fetchSettings, savePreferences, saveRule, sendTest } from "./api";
 import { DeliveryCard } from "./delivery-card";
+import { PushDeviceCard } from "./push-device-card";
 import { RuleCard } from "./rule-card";
 
 const TEST_MESSAGES = {
@@ -76,8 +77,9 @@ export function NotificationRulesScreen() {
         <h1 className="text-2xl font-semibold">Notification rules</h1>
       </div>
       <LoadView view={view} what="notification settings" onRetry={() => void reload()}>
-        {({ rules, preferences, pushDevices }) => (
+        {({ rules, preferences, pushDevices, pushPublicKey }) => (
           <>
+            <PushDeviceCard publicKey={pushPublicKey} onChanged={() => void reload()} />
             <DeliveryCard
               preferences={preferences}
               pushDevices={pushDevices}

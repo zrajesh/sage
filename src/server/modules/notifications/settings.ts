@@ -101,7 +101,9 @@ export async function notificationPreferences(tx: Tx): Promise<NotificationPrefe
   };
 }
 
-export async function getNotificationSettings(tx: Tx): Promise<NotificationSettings> {
+export async function getNotificationSettings(
+  tx: Tx,
+): Promise<Omit<NotificationSettings, "pushPublicKey">> {
   return {
     rules: await allRules(tx),
     preferences: await notificationPreferences(tx),

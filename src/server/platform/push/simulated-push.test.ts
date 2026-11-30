@@ -28,4 +28,12 @@ describe("simulated push", () => {
     expect(result).toBe("gone");
     expect(push.sent).toHaveLength(0);
   });
+
+  it("offers one stable P-256 public key a browser can subscribe with", () => {
+    const { publicKey } = createSimulatedPush();
+    const point = Buffer.from(publicKey, "base64url");
+    expect(point).toHaveLength(65);
+    expect(point[0]).toBe(4);
+    expect(createSimulatedPush().publicKey).toBe(publicKey);
+  });
 });

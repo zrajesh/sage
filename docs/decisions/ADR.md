@@ -903,7 +903,12 @@ only same-origin GETs under `/_next/static/` (content-hashed) and `/icons/`, plu
 fails the offline page is shown. API calls are never intercepted. The cache name carries a version
 and old caches are deleted on activate; `sw.js` is served `no-cache`. Registration happens in the
 signed-in shell in production builds only. The shell shows the offline banner (design 04 section 23)
-from the browser's online state. The share target is added with the `/capture` page and the offline
+from the browser's online state. Push on a device: the rules page shows "Get notified on this
+device"; "Turn on" asks the browser's permission (never on page load), subscribes with the push
+provider's application server key (part of the settings response; the simulator makes a real P-256
+key once per process) and registers the subscription; "Turn off" removes it. The worker shows a
+pushed title and opens its in-app path on click; a payload without a title, or with a link that is
+not a same-origin path, falls back to "Sage" and `/notifications`. The share target is added with the `/capture` page and the offline
 capture queue (next step of 4.5), so the manifest never points at a missing page.
 
 **Why.** Caching nothing private keeps sign-out and shared devices safe without cache clean-up, and

@@ -173,7 +173,7 @@ export function DeliveryCard({ preferences, pushDevices, onChange, onTest, isTes
         <EmailField emailAddress={emailAddress} onChange={onChange} />
         <p className="text-sm text-muted">
           {pushDevices === 0
-            ? "No device receives push yet. Turning it on for this device comes with the installable app."
+            ? "No device receives push yet."
             : `Push goes to ${pushDevices} ${pushDevices === 1 ? "device" : "devices"}.`}
         </p>
         <Button size="sm" className="self-start" onClick={onTest} loading={isTesting}>

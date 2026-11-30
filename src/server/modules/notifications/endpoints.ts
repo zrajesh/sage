@@ -13,6 +13,7 @@ import {
   updateNotificationRuleBodySchema,
 } from "@/contracts/notifications";
 import { getConfig } from "@/server/platform/config/config";
+import { createProviders } from "@/server/platform/providers";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
@@ -81,7 +82,9 @@ export async function getNotificationSettingsResponse(input: {
   userId: string;
 }): Promise<Response> {
   const { userId } = input;
-  return Response.json(await withOwner(getDb(), userId, (tx) => getNotificationSettings(tx)));
+  const settings = await withOwner(getDb(), userId, (tx) => getNotificationSettings(tx));
+  const { publicKey } = createProviders(getConfig()).push;
+  return Response.json({ ...settings, pushPublicKey: publicKey });
 }
 
 export async function updatePreferencesResponse(input: Owner): Promise<Response> {

@@ -70,3 +70,107 @@ test("the service worker caches the shell only and shows the offline page withou
   ).toBeVisible();
   await expect(page.getByText("You're offline.")).toHaveCount(0);
 });
+
+/**
+ * Headless Chromium has no push service, so the browser's subscribe call is replaced by one that
+ * returns a synthetic subscription and the permission prompt is simulated; everything after it
+ * (server, settings, worker, the shown notification) is real.
+ */
+async function fakePushService(page: Page) {
+  await page.addInitScript(() => {
+    const endpoint = `https://push.example.test/send/${crypto.randomUUID()}`;
+    let current: object | null = null;
+    const fake = {
+      endpoint,
+      toJSON: () => ({ endpoint, keys: { p256dh: "BSyntheticKey", auth: "SyntheticAuth" } }),
+      unsubscribe: () => {
+        current = null;
+        return Promise.resolve(true);
+      },
+    };
+    // Headless Chromium answers "denied" without asking; this stands in for the real prompt and
+    // counts how often it was shown.
+    let permission: NotificationPermission = "default";
+    Object.assign(window, { permissionPrompts: 0 });
+    Object.defineProperty(Notification, "permission", { get: () => permission });
+    Notification.requestPermission = () => {
+      Object.assign(window, { permissionPrompts: 1 });
+      permission = "granted";
+      return Promise.resolve(permission);
+    };
+    Object.assign(PushManager.prototype, {
+      subscribe: () => {
+        current = fake;
+        return Promise.resolve(fake);
+      },
+      getSubscription: () => Promise.resolve(current),
+    });
+  });
+}
+
+test("push is turned on for this device only from Turn on, and a pushed message shows its title", async ({
+  page,
+  context,
+}) => {
+  await fakePushService(page);
+  await signIn(page);
+  await page.goto("/notifications/rules");
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.reload();
+  const card = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Get notified on this device" }) });
+  await expect(card.getByRole("button", { name: "Turn on" })).toBeVisible();
+  // Never asked on page load.
+  const prompts = () => page.evaluate(() => Reflect.get(window, "permissionPrompts") as unknown);
+  expect(await prompts()).toBe(0);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+
+  await context.grantPermissions(["notifications"], { origin: BASE });
+  await card.getByRole("button", { name: "Turn on" }).click();
+  expect(await prompts()).toBe(1);
+  await expect(card.getByText("This device gets push notifications.")).toBeVisible();
+  await expect(page.getByText(/Push goes to \d+ devices?\./)).toBeVisible();
+
+  // Headless Chromium keeps no list of shown notifications, so the worker's call is recorded.
+  const [worker] = context.serviceWorkers();
+  if (worker === undefined) throw new Error("no service worker");
+  await worker.evaluate(() => {
+    const shown: unknown[] = [];
+    Object.assign(self, { shownNotifications: shown });
+    const record = (...args: unknown[]) => {
+      shown.push(args);
+      return Promise.resolve();
+    };
+    // In the worker, `self.registration` is the worker's own registration.
+    Object.assign(ServiceWorkerRegistration.prototype, { showNotification: record });
+  });
+  const client = await context.newCDPSession(page);
+  const registered = new Promise<string>((resolve) => {
+    client.on("ServiceWorker.workerRegistrationUpdated", ({ registrations }) => {
+      const [first] = registrations;
+      if (first !== undefined) resolve(first.registrationId);
+    });
+  });
+  await client.send("ServiceWorker.enable");
+  const registrationId = await registered;
+  const push = async (message: unknown) => {
+    const data = JSON.stringify(message);
+    await client.send("ServiceWorker.deliverPushMessage", { origin: BASE, registrationId, data });
+  };
+  await push({ title: "Synthetic plan paused", url: "/automations" });
+  // A link off the app is never opened from a notification.
+  await push({ title: "Synthetic hostile link", url: "//evil.example/steal" });
+  await expect
+    .poll(() => worker.evaluate(() => Reflect.get(self, "shownNotifications") as unknown))
+    .toEqual([
+      ["Synthetic plan paused", { icon: "/icons/icon-192.png", data: { url: "/automations" } }],
+      ["Synthetic hostile link", { icon: "/icons/icon-192.png", data: { url: "/notifications" } }],
+    ]);
+
+  await card.getByRole("button", { name: "Turn off" }).click();
+  await expect(card.getByRole("button", { name: "Turn on" })).toBeVisible();
+});

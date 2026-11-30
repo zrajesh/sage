@@ -1,7 +1,7 @@
 /**
  * Notification API calls from the browser, with validated responses (design 04 section 20).
  * Public: fetchNotifications, actOn, markAllRead, fetchSettings, saveRule, savePreferences,
- * sendTest, type InboxFilter.
+ * sendTest, savePushDevice, removePushDevice, type InboxFilter.
  */
 import {
   notificationListSchema,
@@ -13,6 +13,7 @@ import {
   type NotificationPriority,
   type NotificationSettings,
   type NotificationType,
+  type PushSubscriptionBody,
   type UpdateNotificationPreferencesBody,
   type UpdateNotificationRuleBody,
 } from "@/contracts/notifications";
@@ -89,4 +90,22 @@ export async function sendTest(): Promise<"sent" | "cooldown" | "failed"> {
   const { ok, status } = response;
   if (!ok) return "failed";
   return status === 201 ? "sent" : "cooldown";
+}
+
+/** Registers this browser's push subscription for the owner. False when it failed. */
+export async function savePushDevice(subscription: PushSubscriptionBody): Promise<boolean> {
+  const response = await write(`${BASE}/push-subscriptions`, {
+    method: "POST",
+    body: subscription,
+  });
+  return response?.ok === true;
+}
+
+export async function removePushDevice(endpoint: string): Promise<boolean> {
+  const response = await apiFetch(`${BASE}/push-subscriptions`, {
+    method: "DELETE",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ endpoint }),
+  }).catch(() => undefined);
+  return response?.ok === true;
 }

@@ -3,6 +3,7 @@
  * under /_next/static (content-hashed, so never stale), the app icons and the offline page.
  * Private data never enters the cache: API calls and pages always go to the network, and a page
  * that cannot load while offline shows the offline page instead. Bump VERSION to drop old caches.
+ * Push shows the title a notification carries and a click opens its in-app path.
  */
 const VERSION = "sage-shell-v1";
 const OFFLINE_PAGE = "/offline.html";
@@ -67,4 +68,44 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (isShellAsset(url)) event.respondWith(fromCacheOrNetwork(request));
+});
+
+/** A push carries a short public title and an in-app path only (NTF-5); anything else is dropped. */
+function pushMessage(data) {
+  try {
+    const { title, url } = data.json();
+    const isPath = typeof url === "string" && url.startsWith("/") && !url.startsWith("//");
+    if (typeof title !== "string" || title === "") return null;
+    return { title: title.slice(0, 120), url: isPath ? url : "/notifications" };
+  } catch {
+    return null;
+  }
+}
+
+self.addEventListener("push", (event) => {
+  const { data } = event;
+  const message = data === null ? null : pushMessage(data);
+  const { title, url } = message ?? { title: "Sage", url: "/notifications" };
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      icon: "/icons/icon-192.png",
+      data: { url },
+    }),
+  );
+});
+
+async function openPath(path) {
+  const target = new URL(path, home.origin).href;
+  const windows = await clients.matchAll({ type: "window", includeUncontrolled: true });
+  const [existing] = windows;
+  if (existing === undefined) return clients.openWindow(target);
+  await existing.focus();
+  return existing.navigate(target);
+}
+
+self.addEventListener("notificationclick", (event) => {
+  const { notification } = event;
+  notification.close();
+  const { url } = notification.data ?? {};
+  event.waitUntil(openPath(typeof url === "string" ? url : "/notifications"));
 });

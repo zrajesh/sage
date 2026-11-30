@@ -175,5 +175,7 @@ export const notificationSettingsSchema = z.object({
   preferences: notificationPreferencesSchema,
   /** Devices that can receive push. */
   pushDevices: z.number().int(),
+  /** The key a browser subscribes to push with (application server key, base64url). */
+  pushPublicKey: z.string(),
 });
 export type NotificationSettings = z.infer<typeof notificationSettingsSchema>;
