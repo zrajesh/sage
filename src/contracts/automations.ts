@@ -72,44 +72,61 @@ export type UpdateAutomationBody = z.infer<typeof updateAutomationBodySchema>;
 export const automationStatusBodySchema = z.object({ status: z.enum(["active", "paused"]) });
 
 /** Expected cost of an automation before it is activated (AUT-6). */
-export type AutomationEstimate = {
-  runsPerMonth: number;
+export const automationEstimateSchema = z.object({
+  runsPerMonth: z.number().int(),
   /** Background work events a month: each run is one step of three events (architecture 07). */
-  workflowEventsPerMonth: number;
-  modelTokensPerRun: number;
-};
+  workflowEventsPerMonth: z.number().int(),
+  modelTokensPerRun: z.number().int(),
+});
 
-export type AutomationSummary = {
-  id: string;
-  name: string;
-  status: AutomationStatus;
-  pausedReason: string | null;
-  schedulePreview: string;
-  actionPreview: string;
-  nextRunAt: string | null;
-  lastRun: { status: AutomationRunStatus; at: string } | null;
-};
+export type AutomationEstimate = z.infer<typeof automationEstimateSchema>;
 
-export type AutomationDetail = AutomationSummary & {
-  trigger: AutomationTrigger;
-  action: AutomationAction;
-  nextRuns: string[];
-  consecutiveFailures: number;
-  estimate: AutomationEstimate;
-  createdAt: string;
-  updatedAt: string;
-};
+const statusSchema = z.enum(AUTOMATION_STATUS_VALUES);
+const runStatusSchema = z.enum(AUTOMATION_RUN_STATUS_VALUES);
 
-export type AutomationRunItem = {
-  id: string;
-  reason: "schedule" | "test";
-  status: AutomationRunStatus;
-  outcomeCode: string | null;
-  scheduledFor: string;
-  finishedAt: string | null;
+export const automationSummarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  status: statusSchema,
+  pausedReason: z.string().nullable(),
+  schedulePreview: z.string(),
+  actionPreview: z.string(),
+  nextRunAt: z.string().nullable(),
+  lastRun: z.object({ status: runStatusSchema, at: z.string() }).nullable(),
+});
+
+export type AutomationSummary = z.infer<typeof automationSummarySchema>;
+
+export const automationListSchema = z.object({ items: z.array(automationSummarySchema) });
+
+export const automationDetailSchema = automationSummarySchema.extend({
+  trigger: automationTriggerSchema,
+  action: automationActionSchema,
+  nextRuns: z.array(z.string()),
+  consecutiveFailures: z.number().int(),
+  estimate: automationEstimateSchema,
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export type AutomationDetail = z.infer<typeof automationDetailSchema>;
+
+export const automationRunItemSchema = z.object({
+  id: z.string(),
+  reason: z.enum(["schedule", "test"]),
+  status: runStatusSchema,
+  outcomeCode: z.string().nullable(),
+  scheduledFor: z.string(),
+  finishedAt: z.string().nullable(),
   /** The task an action made, when it made one. */
-  resultId: string | null;
-};
+  resultId: z.string().nullable(),
+});
+
+export type AutomationRunItem = z.infer<typeof automationRunItemSchema>;
+
+export const automationRunListSchema = z.object({ items: z.array(automationRunItemSchema) });
+
+export const testRunResultSchema = z.object({ runId: z.string(), preview: z.string() });
 
 /** What an action does, in the owner's words ("Creates the task “Weekly review”."). */
 export function describeAction(action: AutomationAction): string {

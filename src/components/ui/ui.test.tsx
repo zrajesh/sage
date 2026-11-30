@@ -117,6 +117,13 @@ describe("choice controls", () => {
     expect(html).toContain('aria-checked="true"');
     expect(html).toContain('aria-label="Daily briefing"');
   });
+  it("a switch with a hidden label keeps its name but shows no text", () => {
+    const html = renderToStaticMarkup(
+      <Switch label="Daily briefing on" checked={false} isLabelHidden onChange={noop} />,
+    );
+    expect(html).toContain('aria-label="Daily briefing on"');
+    expect(html).not.toContain(">Daily briefing on<");
+  });
   it("only the selected tab is a tab stop", () => {
     const html = renderToStaticMarkup(
       <Tabs

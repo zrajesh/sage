@@ -51,14 +51,16 @@ type SwitchProps = {
   label: string;
   checked: boolean;
   disabled?: boolean;
+  /** Keeps the label for assistive technology only, for a table cell whose column names it. */
+  isLabelHidden?: boolean;
   onChange: (on: boolean) => void;
 };
 
-/** Takes effect immediately; the label sits on the left. */
-export function Switch({ label, checked, disabled, onChange }: SwitchProps) {
+/** Takes effect immediately; the label sits on the left unless hidden. */
+export function Switch({ label, checked, disabled, isLabelHidden = false, onChange }: SwitchProps) {
   return (
     <div className="flex min-h-[44px] items-center justify-between gap-3 sm:min-h-6">
-      <span className="text-sm">{label}</span>
+      {isLabelHidden ? null : <span className="text-sm">{label}</span>}
       <button
         type="button"
         role="switch"
