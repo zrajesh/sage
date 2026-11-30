@@ -16,11 +16,13 @@ import { log } from "@/server/platform/http/logger";
 import { runAutomation } from "./automation-run";
 import { indexDocumentVersion } from "./document-indexing";
 import { extractMemories } from "./memory-extraction";
+import { deliverNotificationWork } from "./notification-delivery";
 
 export const WORKFLOW_HANDLERS: WorkflowHandlers = {
   memory_extraction: extractMemories,
   document_indexing: indexDocumentVersion,
   automation_run: runAutomation,
+  notification_delivery: deliverNotificationWork,
 };
 
 const NUDGE_INTERVAL_MS = 60_000;

@@ -19,7 +19,12 @@ const as = <T>(user: string, work: Parameters<typeof withOwner<T>>[2]) =>
 const idle: WorkflowHandler = () => Promise.resolve();
 const dispatch = () =>
   dispatchDue(sql, {
-    handlers: { memory_extraction: idle, document_indexing: idle, automation_run: runAutomation },
+    handlers: {
+      memory_extraction: idle,
+      document_indexing: idle,
+      automation_run: runAutomation,
+      notification_delivery: idle,
+    },
   });
 
 /** "HH:MM" in UTC, `minutes` from now. At 150 the next 26 hours hold exactly one daily run. */

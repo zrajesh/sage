@@ -21,6 +21,8 @@ import { createSimulatedFileStore } from "./files/simulated-file-store";
 import type { FileStore } from "./files/types";
 import { createGuardedFetcher, type PageFetcher } from "./net/guarded-fetch";
 import { createSimulatedWeb } from "./net/simulated-web";
+import { createSimulatedPush } from "./push/simulated-push";
+import type { PushProvider } from "./push/types";
 import { createSimulatedSearch } from "./search/simulated-search";
 import type { SearchProvider } from "./search/types";
 
@@ -29,6 +31,7 @@ export type Providers = {
   embeddings: EmbeddingProvider;
   search: SearchProvider;
   email: EmailProvider;
+  push: PushProvider;
   github: GithubProvider;
   google: GoogleProvider;
   files: FileStore;
@@ -52,7 +55,7 @@ export function createProviders(
   config: Pick<Config, "providers" | "environment" | "fileStoreDir">,
 ): Providers {
   const { providers, fileStoreDir } = config;
-  const { groq, cloudflare, search, email, github, google, files, web } = providers;
+  const { groq, cloudflare, search, email, push, github, google, files, web } = providers;
   // The model and embedding routes run on whichever of Groq or Cloudflare is configured.
   const modelMode = groq === "real" || cloudflare === "real" ? "real" : "simulated";
   return {
@@ -60,6 +63,7 @@ export function createProviders(
     embeddings: pick(config, { mode: cloudflare, name: "embeddings" }, createSimulatedEmbeddings),
     search: pick(config, { mode: search, name: "search" }, () => createSimulatedSearch()),
     email: pick(config, { mode: email, name: "email" }, createSimulatedEmail),
+    push: pick(config, { mode: push, name: "push" }, createSimulatedPush),
     github: pick(config, { mode: github, name: "github" }, createSimulatedGithub),
     google: pick(config, { mode: google, name: "google" }, createSimulatedGoogle),
     files: pick(config, { mode: files, name: "files" }, () =>

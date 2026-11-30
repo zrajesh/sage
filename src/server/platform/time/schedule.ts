@@ -4,7 +4,8 @@
  * including across daylight-saving changes, and describe a schedule in words for the editor.
  * Rules: a wall time skipped by a spring-forward change runs the same amount later (02:30 becomes
  * 03:30); a wall time that happens twice in a fall-back change runs once, at the first. Pure: no
- * clock, no database. Public: occurrencesBetween, nextOccurrences, isTimeZone. The readable text is
+ * clock, no database. Public: occurrencesBetween, nextOccurrences, isTimeZone (also used for quiet
+ * hours, ADR-047). The readable text is
  * `describeSchedule` in the contracts, shared with the editor.
  */
 import { scheduleDays, type Schedule } from "@/contracts/automations";

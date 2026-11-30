@@ -848,3 +848,42 @@ failure. Retry is Run now from a failed run; the failed run stays in the history
 
 **Why.** The owner sees the result at once, and a stopped request still leaves the work to finish
 exactly once under the existing lease rules (ADR-040, ADR-041).
+
+## ADR-047: Notifications: rules, cooldown, quiet hours and deliveries as background work (Accepted 2026-11-30)
+
+**Context.** Task 4.4 asks for an in-app inbox, browser push and email with priorities,
+deduplication, cooldowns, a daily limit, quiet hours and rules per type and channel (NTF-1 to
+NTF-5). Acceptance: during quiet hours only urgent items are delivered, and the same condition does
+not notify twice within its cooldown. The data model names `notifications`, `notification_rules`,
+`notification_deliveries` and `push_subscriptions`. Real Web Push and Resend need keys (label deploy).
+
+**Decision.** Migration 0024 adds the four tables with owner row-level security. A module calls
+`notify` inside its own transaction with a type, priority (low, normal, high, urgent), in-app title,
+why-sent line, in-app link and a dedupe key for the condition. The type's rule (stored row, else the
+defaults in `src/contracts/notifications.ts`) decides: muted records nothing; otherwise, under a
+transaction advisory lock on owner and key, a notification with the same key inside the cooldown
+means nothing new is recorded (concurrent calls record one). The notification is always stored
+(`in_app` false hides it from the inbox when the owner turned the inbox off for the type) and each
+of push and email that is on and whose threshold the priority meets gets a delivery row and a
+`notification_delivery` workflow record. Non-urgent deliveries wait until the owner's quiet hours
+end (wall times in the profile time zone through the shared schedule arithmetic, moved to
+`src/server/platform/time/schedule.ts`, so daylight-saving changes behave like automation runs);
+urgent ones go at once. When a delivery wakes it checks again: rule still on, not quiet (else
+skipped `quiet_hours`), under the daily limit of push and email per local day with urgent ones not
+counted (else `daily_limit`), an email address set (`no_address`) or a device present
+(`no_device`); devices the push service reports gone are removed. Push and email carry only the
+type's public title and an in-app path (NTF-5), never the in-app title. Delivery is at least once:
+a crash after sending and before commit sends again. Preferences (quiet hours, daily limit, email
+address) live under `notifications` in `user_settings.settings`, read field by field with defaults.
+Types exist only with a producer: `automation_paused` (the third failure in a row, high priority,
+once a day per automation) and `test` (Send test notification, one-minute cooldown); more join with
+their features. The device card ("Get notified on this device") needs the service worker and joins
+with task 4.5; the push subscription API is ready for it. Real Web Push (VAPID) and Resend adapters
+are built with deployment; until then the simulators are used and production refuses to start.
+
+**Why.** Recording the notification in the producer's transaction makes "notified exactly when it
+happened" hold; making deliveries background work reuses the outbox's retry and lease rules and lets
+quiet hours hold a send without a second scheduler.
+
+**Revisit** when more producers arrive (approvals in background runs, briefings, research, price
+watch), or if the owner wants held deliveries batched into one digest when quiet hours end.

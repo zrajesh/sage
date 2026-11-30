@@ -62,6 +62,7 @@ const run = (handler: WorkflowHandler) =>
       memory_extraction: handler,
       document_indexing: handler,
       automation_run: handler,
+      notification_delivery: handler,
     },
   });
 

@@ -28,7 +28,7 @@ import { ownerTimeZone } from "@/server/modules/access/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import * as repository from "./repository";
-import { isTimeZone, nextOccurrences, occurrencesBetween } from "./schedule";
+import { isTimeZone, nextOccurrences, occurrencesBetween } from "@/server/platform/time/schedule";
 import { planOwner, queueManualRun } from "./service";
 
 const LIST_LIMIT = 200;

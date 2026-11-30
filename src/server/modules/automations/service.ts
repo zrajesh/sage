@@ -15,12 +15,13 @@ import {
   type AutomationAction,
 } from "@/contracts/automations";
 import { ownerTimeZone } from "@/server/modules/access/service";
+import { notify } from "@/server/modules/notifications/service";
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import type { Db, Tx } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { log } from "@/server/platform/http/logger";
 import * as repository from "./repository";
-import { isTimeZone, occurrencesBetween } from "./schedule";
+import { isTimeZone, occurrencesBetween } from "@/server/platform/time/schedule";
 
 /** A day plus the cron's hour of imprecision and a margin, so no occurrence falls between two plans. */
 export const PLANNING_HORIZON_HOURS = 26;
@@ -130,6 +131,24 @@ async function staleReason(tx: Tx, run: repository.RunWithAutomation): Promise<s
   return stillPlanned.length === 1 ? null : "schedule_changed";
 }
 
+/** Tells the owner Sage paused an automation (AUT-5, NTF-4); the same pause notifies once a day. */
+async function notifyPaused(
+  tx: Tx,
+  input: { userId: string; automationId: string },
+): Promise<void> {
+  const { userId, automationId } = input;
+  const name = (await repository.findDefinition(tx, automationId))?.name ?? "An automation";
+  await notify(tx, {
+    userId,
+    type: "automation_paused",
+    priority: "high",
+    title: `"${name}" was paused`,
+    reason: `It failed ${AUTO_PAUSE_FAILURES} times in a row. Open it to see why, then resume it.`,
+    link: `/automations/${automationId}`,
+    dedupeKey: `automation_paused:${automationId}`,
+  });
+}
+
 /**
  * Carries out one run in the owner's transaction. A run that is no longer wanted is skipped; a run
  * already finished is left alone. Throws when the action fails, so the work is retried.
@@ -173,6 +192,9 @@ export async function runOccurrence(
       isPaused,
       causeName: error instanceof Error ? error.name : typeof error,
     });
+    if (isPaused) {
+      await notifyPaused(tx, { userId, automationId });
+    }
     return "failed";
   }
   await repository.finishRun(tx, runId, { status: "completed", outcomeCode: null, resultId });
