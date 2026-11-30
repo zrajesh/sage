@@ -33,6 +33,10 @@ const empty: ProjectDetail = {
       createdAt: "2026-11-01T12:00:00.000Z",
     },
   ],
+  recommendation: {
+    text: "Add a first milestone so progress can be tracked.",
+    source: { kind: "project", id: PROJECT_ID },
+  },
 };
 
 const allLines = (detail: ProjectDetail) =>

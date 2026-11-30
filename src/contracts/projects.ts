@@ -140,14 +140,6 @@ export const activitySchema = z.object({
   createdAt: z.iso.datetime(),
 });
 
-export const projectDetailSchema = z.object({
-  project: projectItemSchema,
-  milestones: z.array(milestoneSchema),
-  decisions: z.array(decisionSchema),
-  risks: z.array(riskSchema),
-  activity: z.array(activitySchema),
-});
-
 export const REPORT_SOURCE_KINDS = [
   "project",
   "milestone",
@@ -160,6 +152,16 @@ export const REPORT_SOURCE_KINDS = [
 export const reportLineSchema = z.object({
   text: z.string(),
   source: z.object({ kind: z.enum(REPORT_SOURCE_KINDS), id: z.uuid() }),
+});
+
+export const projectDetailSchema = z.object({
+  project: projectItemSchema,
+  milestones: z.array(milestoneSchema),
+  decisions: z.array(decisionSchema),
+  risks: z.array(riskSchema),
+  activity: z.array(activitySchema),
+  /** The next recommended action, from stored records, with the record it comes from. */
+  recommendation: reportLineSchema,
 });
 
 export const statusReportSchema = z.object({

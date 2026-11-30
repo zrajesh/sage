@@ -148,6 +148,13 @@ test("the status report states stored records and its source chips open them", a
   ).toBeVisible();
 
   await page.getByRole("tab", { name: "Overview" }).click();
+  const recommended = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Next recommended action" }) });
+  // No objective was written, so that comes before working on the milestone.
+  await expect(
+    recommended.getByText("Write the objective, so progress can be judged against it."),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Status report" }).click();
   const sheet = page.getByRole("dialog", { name: "Status report" });
   await expect(sheet.getByText("Open: Pick tiles.")).toBeVisible();

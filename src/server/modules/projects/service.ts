@@ -15,6 +15,7 @@ import type {
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import { projectHealth } from "./health";
+import { nextAction } from "./recommend";
 import * as repository from "./repository";
 
 const UNIQUE_VIOLATION = "23505";
@@ -172,7 +173,7 @@ export async function getProjectDetail(tx: Tx, id: string): Promise<ProjectDetai
   if (project === undefined) {
     throw errors.notFound();
   }
-  return {
+  const records: Omit<ProjectDetail, "recommendation"> = {
     project,
     milestones: milestones.map(({ id: milestoneId, title, due_date, completed_at }) => ({
       id: milestoneId,
@@ -202,6 +203,8 @@ export async function getProjectDetail(tx: Tx, id: string): Promise<ProjectDetai
       createdAt: created_at.toISOString(),
     })),
   };
+  const clock = { today: await repository.ownerToday(tx), now: new Date() };
+  return { ...records, recommendation: nextAction(records, clock) };
 }
 
 const EDITABLE_COLUMNS = [

@@ -1,9 +1,11 @@
 /**
- * Overview tab (design 04, section 8): objective, what the health is based on, the next open
- * milestone, open risks and recent activity, each read from stored records.
+ * Overview tab (design 04, section 8): objective, what the health is based on, the next
+ * recommended action with its source, the next open milestone, open risks and recent activity,
+ * each read from stored records.
  */
 import { Card } from "@/components/ui/surface";
-import type { ProjectDetail } from "@/contracts/projects";
+import { SourceChip } from "@/components/ui/source-chip";
+import type { ProjectDetail, ReportLine } from "@/contracts/projects";
 import { ActivityList } from "./activity-list";
 import { formatDay } from "./format";
 
@@ -21,8 +23,42 @@ function nextMilestone(milestones: ProjectDetail["milestones"]): string {
   return dueDate === null ? title : `${title}, due ${formatDay(dueDate)}`;
 }
 
+const SOURCE_TAB: Record<ReportLine["source"]["kind"], string> = {
+  project: "overview",
+  milestone: "milestones",
+  decision: "decisions",
+  risk: "risks",
+  activity: "activity",
+};
+
+const SOURCE_TITLE: Record<ReportLine["source"]["kind"], string> = {
+  project: "Project",
+  milestone: "Milestone",
+  decision: "Decision",
+  risk: "Risk",
+  activity: "Activity",
+};
+
+function Recommendation(props: { projectId: string; line: ReportLine }) {
+  const { projectId, line } = props;
+  const { text, source } = line;
+  const { kind } = source;
+  return (
+    <p className="flex flex-wrap items-center gap-x-2">
+      <span className="break-words">{text}</span>
+      {kind === "project" ? null : (
+        <SourceChip
+          kind={kind}
+          title={SOURCE_TITLE[kind]}
+          href={`/projects/${projectId}?tab=${SOURCE_TAB[kind]}`}
+        />
+      )}
+    </p>
+  );
+}
+
 export function OverviewTab({ detail }: { detail: ProjectDetail }) {
-  const { project, milestones, risks, activity } = detail;
+  const { project, milestones, risks, activity, recommendation } = detail;
   const { objective, description, health } = project;
   const { reasons } = health;
   const openRisks = risks.filter(({ status }) => status === "open");
@@ -47,6 +83,11 @@ export function OverviewTab({ detail }: { detail: ProjectDetail }) {
           </ul>
         )}
       </Card>
+      <div className="lg:col-span-2">
+        <Card title="Next recommended action">
+          <Recommendation projectId={project.id} line={recommendation} />
+        </Card>
+      </div>
       <Card title="Next milestone">
         <p>{nextMilestone(milestones)}</p>
       </Card>

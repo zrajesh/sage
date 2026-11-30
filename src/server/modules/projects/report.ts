@@ -94,6 +94,7 @@ function recentSections(detail: ProjectDetail, now: Date): Section[] {
       title: "Open risks",
       lines: openRisks.length > 0 ? openRisks : none("There are no open risks."),
     },
+    { title: "Next recommended action", lines: [detail.recommendation] },
   ];
 }
 

@@ -438,3 +438,10 @@ project does not rename its collection.
 report text sent by the browser.
 
 **Revisit** when collections can be renamed or several collections per project are needed.
+
+**Update (2026-11-30, task 3.2).** The next recommended action (PRJ-4) is also chosen by code, in
+a fixed order: a paused, completed or archived project; the earliest overdue milestone; an open
+high-impact risk with no mitigation; no milestones yet; 14 days without activity; no objective;
+the next open milestone; all milestones done. It comes with the project detail as one report line
+with its source, shows on the Overview, and closes the status report. "Create task from
+recommendation" follows with tasks (3.3).
