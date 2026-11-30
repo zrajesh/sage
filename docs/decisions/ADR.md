@@ -429,6 +429,11 @@ the next open milestone; all milestones done. It comes with the project detail a
 with its source, shows on the Overview, and closes the status report. "Create task from
 recommendation" follows with tasks (3.3).
 
+**Update (2026-11-30, task 3.7 B7).** Report dates (its day, file name, activity and completion
+dates) are the owner's, in their profile time zone (UTC when none is set); the report carries that
+`day`. The report reads the period's activity on its own, up to 200 rows, instead of the 50 latest
+rows the project screen shows, and a longer period ends with a line counting the changes left out.
+
 ## ADR-030: A project's documents live in one collection made on first use (Accepted 2026-11-30)
 
 **Context.** Design 04 section 8 gives each project a Documents tab ("project knowledge
