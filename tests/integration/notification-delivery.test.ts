@@ -141,6 +141,34 @@ describe("inbox actions", () => {
     expect(after.items).toEqual([]);
   });
 
+  it("restores a dismissed notification as it was: unread stays unread, read stays read", async () => {
+    const unreadOne = created(await as(owner, (tx) => notify(tx, input())));
+    const readOne = created(await as(owner, (tx) => notify(tx, input({ priority: "low" }))));
+    const act = (id: string, action: "read" | "dismiss" | "restore") =>
+      as(owner, (tx) => actOnNotification(tx, { id, action }));
+    await act(readOne.id, "read");
+    await act(unreadOne.id, "dismiss");
+    await act(readOne.id, "dismiss");
+    expect((await as(owner, (tx) => listNotifications(tx, { isUnreadOnly: false }))).items).toEqual(
+      [],
+    );
+    await act(unreadOne.id, "restore");
+    await act(readOne.id, "restore");
+    const { items, unreadCount } = await as(owner, (tx) =>
+      listNotifications(tx, { isUnreadOnly: false }),
+    );
+    const statusOf = (id: string) => items.find((item) => item.id === id)?.status;
+    expect(statusOf(unreadOne.id)).toBe("unread");
+    expect(statusOf(readOne.id)).toBe("read");
+    expect(unreadCount).toBe(1);
+    // Restore never changes an item that is not dismissed, and Read never revives a dismissed one.
+    await act(readOne.id, "restore");
+    await act(unreadOne.id, "dismiss");
+    await act(unreadOne.id, "read");
+    const after = await as(owner, (tx) => listNotifications(tx, { isUnreadOnly: false }));
+    expect(after.items.map(({ id, status }) => [id, status])).toEqual([[readOne.id, "read"]]);
+  });
+
   it("holds back a second test within a minute by its cooldown", async () => {
     const send = () => as(owner, (tx) => sendTestNotification(tx, { userId: owner }));
     expect((await send()).status).toBe("created");

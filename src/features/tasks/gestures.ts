@@ -4,9 +4,9 @@
  * opens the row actions, and a press held still opens them too. Public: swipeOutcome,
  * isLongPressCancelled, SWIPE_DISTANCE, LONG_PRESS_MS.
  */
+import { SWIPE_DISTANCE, swipeDirection } from "@/features/shell/swipe";
 
-/** How far a finger travels sideways before a swipe counts. */
-export const SWIPE_DISTANCE = 72;
+export { SWIPE_DISTANCE };
 /** How long a still press lasts before it opens the row actions. */
 export const LONG_PRESS_MS = 500;
 /** Movement that turns a press into a scroll or swipe instead of a long press. */
@@ -14,13 +14,11 @@ const PRESS_SLOP = 10;
 
 export type Swipe = "complete" | "more" | "none";
 
-/**
- * A swipe counts only when it is long enough and clearly sideways (twice as far across as down),
- * so scrolling the list never completes a task by accident.
- */
+const OUTCOME = { right: "complete", left: "more", none: "none" } as const;
+
+/** Scrolling the list never completes a task by accident (see swipeDirection). */
 export function swipeOutcome(dx: number, dy: number): Swipe {
-  if (Math.abs(dx) < SWIPE_DISTANCE || Math.abs(dx) < Math.abs(dy) * 2) return "none";
-  return dx > 0 ? "complete" : "more";
+  return OUTCOME[swipeDirection(dx, dy)];
 }
 
 export function isLongPressCancelled(dx: number, dy: number): boolean {

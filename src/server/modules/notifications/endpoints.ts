@@ -59,7 +59,7 @@ export async function listNotificationsResponse(input: Owner): Promise<Response>
   return Response.json(list);
 }
 
-/** Open marks read; Dismiss hides it from the inbox. */
+/** Open marks read; Dismiss hides it from the inbox; Restore undoes a dismiss. */
 export async function actOnNotificationResponse(input: Owner & { id: string }): Promise<Response> {
   const { request, userId, id } = input;
   await guardWrite(request, userId);
@@ -67,7 +67,7 @@ export async function actOnNotificationResponse(input: Owner & { id: string }): 
   await withOwner(getDb(), userId, (tx) =>
     actOnNotification(tx, { id: validNotificationId(id), action }),
   );
-  return Response.json({ status: action === "read" ? "read" : "dismissed" });
+  return Response.json({ action });
 }
 
 export async function markAllReadResponse(input: Owner): Promise<Response> {

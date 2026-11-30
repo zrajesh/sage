@@ -152,9 +152,10 @@ export const notificationListQuerySchema = z.object({
   priority: notificationPrioritySchema.optional(),
 });
 
-export const notificationActionBodySchema = z.object({
-  action: z.enum(["read", "dismiss"]),
-});
+/** Open marks read, Dismiss hides, Restore undoes a dismiss. */
+export const notificationActionSchema = z.enum(["read", "dismiss", "restore"]);
+export type NotificationAction = z.infer<typeof notificationActionSchema>;
+export const notificationActionBodySchema = z.object({ action: notificationActionSchema });
 
 /** A browser push subscription as the Push API gives it (only https endpoints are accepted). */
 export const pushSubscriptionBodySchema = z.object({

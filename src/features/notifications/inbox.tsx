@@ -1,8 +1,8 @@
 "use client";
 /**
  * Notification inbox for the sheet and the full page (design 03 section 5, design 04 section 20):
- * tabs All / Unread, "Mark all as read", and the items. Open marks the item read, Dismiss hides it
- * and "Mute this type" stops new ones of its type (rules can undo it). The page adds filters.
+ * tabs All / Unread, "Mark all as read", and the items. Open marks the item read, Dismiss (or a swipe
+ * on phones) hides it with Undo in the toast, and "Mute this type" stops new ones of its type (rules can undo it). The page adds filters.
  * Public: NotificationInbox.
  */
 import { useCallback, useState } from "react";
@@ -64,12 +64,23 @@ export function NotificationInbox({ filter, onNavigate, hasPullToRefresh = false
     void actOn(item.id, "read");
     onNavigate?.();
   };
+  const restore = async (item: NotificationItem) => {
+    if (!(await actOn(item.id, "restore"))) {
+      toast({ tone: "danger", title: "Could not bring it back. Try again." });
+    }
+    await reload();
+  };
   const dismiss = async (item: NotificationItem) => {
     update(withoutItem(item.id));
     if (!(await actOn(item.id, "dismiss"))) {
       toast({ tone: "danger", title: "Could not dismiss. Try again." });
       await reload();
+      return;
     }
+    toast({
+      title: "Notification dismissed",
+      action: { label: "Undo", run: () => void restore(item) },
+    });
   };
   const mute = async (item: NotificationItem) => {
     const { label } = NOTIFICATION_TYPES[item.type];

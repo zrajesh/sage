@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { seedNotification } from "../helpers/seed-notification";
 
 const BASE = "http://localhost:3201";
@@ -44,6 +44,52 @@ test("the bell shows unread notifications; the sheet opens, dismisses and marks 
   await expect(item).toHaveCount(0);
   await sheet.getByRole("tab", { name: "All" }).click();
   await expect(sheet.getByRole("listitem").filter({ hasText: title })).toHaveCount(0);
+});
+
+/** Real touch input through the browser, so the row sees pointer events of type "touch". */
+async function swipe(page: Page, row: Locator, dx: number) {
+  await row.scrollIntoViewIfNeeded();
+  const box = await row.boundingBox();
+  if (box === null) throw new Error("row is not on screen");
+  const { x: left, y: top, width, height } = box;
+  const [x, y] = [left + width / 2, top + height / 2];
+  const client = await page.context().newCDPSession(page);
+  await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  for (let step = 1; step <= 5; step += 1) {
+    const point = { x: x + (dx * step) / 5, y };
+    await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [point] });
+  }
+  await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+
+test("phones dismiss a notification by swiping it away, and Undo brings it back unread", async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  test.skip(!isMobile, "swipe to dismiss is a phone pattern (design 06)");
+  await signIn(page);
+  const title = `Synthetic swiped plan ${testInfo.project.name} ${Date.now()}`;
+  await seedNotification(title);
+  await page.goto("/notifications");
+  const item = page.getByRole("listitem").filter({ hasText: title });
+  await expect(item).toBeVisible();
+
+  await swipe(page, item, 30);
+  await expect(item).toBeVisible();
+  await swipe(page, item, -140);
+  await expect(item).toHaveCount(0);
+  await expect(page.getByText("Notification dismissed")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(item).toBeVisible();
+  await expect(item.getByText("Unread:")).toBeAttached();
+  await page.reload();
+  await expect(page.getByRole("listitem").filter({ hasText: title })).toBeVisible();
+
+  await swipe(page, page.getByRole("listitem").filter({ hasText: title }), 140);
+  await expect(page.getByRole("listitem").filter({ hasText: title })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: title })).toHaveCount(0);
 });
 
 test("the inbox page filters by priority and Open goes to the item", async ({ page }, testInfo) => {

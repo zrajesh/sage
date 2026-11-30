@@ -92,17 +92,35 @@ export async function countUnread(tx: Tx): Promise<number> {
 }
 
 /** Marks one notification read or dismissed. Returns whether it exists. */
+/**
+ * Read keeps a dismissed item dismissed. Dismiss leaves `read_at` alone, so Restore (the undo of a
+ * dismiss) can bring the item back as it was: unread when it was never read.
+ */
 export async function setStatus(
   tx: Tx,
-  input: { id: string; status: "read" | "dismissed" },
+  input: { id: string; action: "read" | "dismiss" | "restore" },
 ): Promise<boolean> {
-  const { id, status } = input;
-  const rows = await tx`
-    update notifications
-    set status = case when status = 'dismissed' then status else ${status} end,
-        read_at = coalesce(read_at, now()), updated_at = now()
-    where id = ${id}
-    returning id`;
+  const { id, action } = input;
+  const rows =
+    action === "read"
+      ? await tx`
+          update notifications
+          set status = case when status = 'dismissed' then status else 'read' end,
+              read_at = coalesce(read_at, now()), updated_at = now()
+          where id = ${id} returning id`
+      : action === "dismiss"
+        ? await tx`
+            update notifications set status = 'dismissed', updated_at = now()
+            where id = ${id} returning id`
+        : await tx`
+            update notifications
+            set status = case
+                  when status <> 'dismissed' then status
+                  when read_at is null then 'unread'
+                  else 'read'
+                end,
+                updated_at = now()
+            where id = ${id} returning id`;
   return rows.length > 0;
 }
 

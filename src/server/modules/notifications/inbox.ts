@@ -9,6 +9,7 @@ import {
   NOTIFICATION_PRIORITY_VALUES,
   NOTIFICATION_STATUS_VALUES,
   NOTIFICATION_TYPE_VALUES,
+  type NotificationAction,
   type NotificationItem,
   type NotificationList,
   type NotificationPriority,
@@ -64,11 +65,9 @@ export async function listNotifications(
 
 export async function actOnNotification(
   tx: Tx,
-  input: { id: string; action: "read" | "dismiss" },
+  input: { id: string; action: NotificationAction },
 ): Promise<void> {
-  const { id, action } = input;
-  const status = action === "read" ? "read" : "dismissed";
-  if (!(await repository.setStatus(tx, { id, status }))) {
+  if (!(await repository.setStatus(tx, input))) {
     throw errors.notFound();
   }
 }

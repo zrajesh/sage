@@ -7,6 +7,7 @@ import {
   notificationListSchema,
   notificationPreferencesSchema,
   notificationSettingsSchema,
+  type NotificationAction,
   type NotificationList,
   type NotificationPreferences,
   type NotificationPriority,
@@ -45,8 +46,8 @@ async function write(url: string, init: { method: "POST" | "PATCH"; body?: unkno
   }).catch(() => undefined);
 }
 
-/** Open marks read; Dismiss hides it. False when it failed. */
-export async function actOn(id: string, action: "read" | "dismiss"): Promise<boolean> {
+/** Open marks read; Dismiss hides it; Restore undoes a dismiss. False when it failed. */
+export async function actOn(id: string, action: NotificationAction): Promise<boolean> {
   const response = await write(`${BASE}/${encodeURIComponent(id)}`, {
     method: "PATCH",
     body: { action },
