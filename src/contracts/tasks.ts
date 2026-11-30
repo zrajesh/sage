@@ -98,6 +98,31 @@ export const dependencyBodySchema = z.object({ dependsOnId: z.uuid() });
 
 export const commentBodySchema = z.object({ body: z.string().trim().min(1).max(4000) });
 
+/** Most tasks one bulk change takes; a view lists at most 200. */
+export const BULK_TASK_LIMIT = 200;
+
+/** One change applied to every selected task in one transaction (design 04 section 6 bulk bar). */
+export const bulkTaskChangeSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("status"), status: z.enum(TASK_STATUS_VALUES) }),
+  z.object({ kind: z.literal("due_date"), dueDate: isoDate.nullable() }),
+  z.object({ kind: z.literal("project"), projectId: z.uuid().nullable() }),
+  z.object({ kind: z.literal("delete") }),
+]);
+
+export const bulkTaskBodySchema = z.object({
+  ids: z
+    .array(z.uuid())
+    .min(1)
+    .max(BULK_TASK_LIMIT)
+    .refine((ids) => new Set(ids).size === ids.length, { error: "Each task once." }),
+  change: bulkTaskChangeSchema,
+});
+
+export const bulkTaskResultSchema = z.object({
+  /** Tasks changed or deleted; a delete skips tasks that are already gone. */
+  count: z.number().int().nonnegative(),
+});
+
 export const taskLinkSchema = z.object({
   id: z.uuid(),
   title: z.string(),
@@ -134,3 +159,5 @@ export type TaskListView = (typeof TASK_LIST_VIEW_VALUES)[number];
 export type TaskListQuery = z.infer<typeof taskListQuerySchema>;
 export type CreateTaskBody = z.infer<typeof createTaskBodySchema>;
 export type UpdateTaskBody = z.infer<typeof updateTaskBodySchema>;
+export type BulkTaskChange = z.infer<typeof bulkTaskChangeSchema>;
+export type BulkTaskBody = z.infer<typeof bulkTaskBodySchema>;

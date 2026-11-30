@@ -3,10 +3,11 @@
  * already resolved the owner. Creating a task or comment needs an Idempotency-Key, so a retried
  * request returns the first result instead of a second record (TSK acceptance). Public:
  * listTasksResponse, createTaskResponse, getTaskResponse, updateTaskResponse, deleteTaskResponse,
- * addDependencyResponse, removeDependencyResponse, addCommentResponse.
+ * bulkTasksResponse, addDependencyResponse, removeDependencyResponse, addCommentResponse.
  */
 import type { z } from "zod";
 import {
+  bulkTaskBodySchema,
   commentBodySchema,
   createTaskBodySchema,
   dependencyBodySchema,
@@ -25,6 +26,7 @@ import {
 } from "@/server/platform/http/idempotency";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
+import { applyBulkChange } from "./bulk";
 import { addComment, addDependency, removeDependency } from "./links";
 import {
   createTask,
@@ -115,6 +117,18 @@ export async function deleteTaskResponse(input: OnTask): Promise<Response> {
   await guardWrite(request, userId);
   await withOwner(getDb(), userId, (tx) => removeTask(tx, validId(id)));
   return Response.json({ status: "deleted" });
+}
+
+/**
+ * One change to many tasks, all or nothing. Setting a value twice gives the same result and a
+ * repeated delete skips tasks already gone, so it needs no Idempotency-Key (ADR-033).
+ */
+export async function bulkTasksResponse(input: Owner): Promise<Response> {
+  const { request, userId } = input;
+  await guardWrite(request, userId);
+  const body = bulkTaskBodySchema.parse(await jsonBody(request));
+  const count = await withOwner(getDb(), userId, (tx) => applyBulkChange(tx, { userId, body }));
+  return Response.json({ count });
 }
 
 /** Repeating it changes nothing, so it needs no Idempotency-Key. */

@@ -115,3 +115,8 @@ export const openTaskCounts = async (userId: string) =>
       )
       .items.map(({ id, openTaskCount }) => [id, openTaskCount]),
   );
+
+export const bulkTasks = (userId: string, body: unknown) =>
+  send({ method: "POST", body, key: null }, (request) =>
+    tasks.bulkTasksResponse({ request, userId }),
+  );

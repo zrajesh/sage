@@ -2,6 +2,13 @@
 @import "./tokens.css";
 
 /* Expose tokens to Tailwind utilities (bg-surface, text-muted, rounded-md, ...). */
+@keyframes slide-up {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -37,6 +44,8 @@
   --shadow-1: var(--shadow-1);
   --shadow-2: var(--shadow-2);
   --shadow-3: var(--shadow-3);
+  /* Selection bars slide up into place (design 02, bulk selection). */
+  --animate-slide-up: slide-up var(--motion-slow) var(--ease-in);
   --text-xs: 12px;
   --text-xs--line-height: 16px;
   --text-sm: 13px;

@@ -2,7 +2,8 @@
 /**
  * Task row (design 02, section 7): checkbox that completes with a strike and an undo toast, title
  * that opens the task sheet, project chip, due date (danger when overdue), priority icon, and the
- * subtask and waiting counts when there are any.
+ * subtask and waiting counts when there are any. While selecting (bulk bar), the checkbox and the
+ * title select the row instead, and a selected row shows the selected style from design 02.
  */
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -50,21 +51,46 @@ function DueDate({ task }: { task: TaskItem }) {
   );
 }
 
-export function TaskRow(props: {
+/** Selection mode: the row's checkbox and title select it for the bulk bar. */
+export type RowSelection = { isSelected: boolean; onToggle: (id: string, isOn: boolean) => void };
+
+function SelectControl(props: { task: TaskItem; selection: RowSelection }) {
+  const { task, selection } = props;
+  const { id, title } = task;
+  const { isSelected, onToggle } = selection;
+  const inputId = `select-task-${id}`;
+  return (
+    <label
+      htmlFor={inputId}
+      className="flex min-h-[32px] min-w-0 flex-1 cursor-pointer items-center gap-3"
+    >
+      <input
+        id={inputId}
+        type="checkbox"
+        aria-label={`Select: ${title}`}
+        checked={isSelected}
+        onChange={(event) => {
+          onToggle(id, event.target.checked);
+        }}
+        className={`size-4 shrink-0 rounded-sm accent-[var(--accent)] [@media(pointer:coarse)]:size-5 ${FOCUS}`}
+      />
+      <span className="truncate">{title}</span>
+    </label>
+  );
+}
+
+function CompleteControl(props: {
   task: TaskItem;
   onOpen: (id: string) => void;
   onComplete: (task: TaskItem, isCompleted: boolean) => Promise<boolean>;
-  /** False inside a project, where every row's project is the same. */
-  isProjectShown: boolean;
 }) {
-  const { task, onOpen, onComplete, isProjectShown } = props;
-  const { id, title, status, projectName, priority, subtasks, openDependencies } = task;
+  const { task, onOpen, onComplete } = props;
+  const { id, title, status } = task;
   // Ticks at once; the reload after the write confirms it, or puts it back if the write failed.
   const [shown, setShown] = useState<boolean | undefined>(undefined);
   const isDone = shown ?? status === "completed";
-  const { total, completed } = subtasks;
   return (
-    <li className="flex min-h-[44px] items-center gap-3 border-b border-border px-1 py-1.5 last:border-b-0">
+    <>
       <input
         type="checkbox"
         aria-label={`Complete: ${title}`}
@@ -93,6 +119,33 @@ export function TaskRow(props: {
           {title}
         </span>
       </button>
+    </>
+  );
+}
+
+export function TaskRow(props: {
+  task: TaskItem;
+  onOpen: (id: string) => void;
+  onComplete: (task: TaskItem, isCompleted: boolean) => Promise<boolean>;
+  /** False inside a project, where every row's project is the same. */
+  isProjectShown: boolean;
+  selection?: RowSelection | undefined;
+}) {
+  const { task, onOpen, onComplete, isProjectShown, selection } = props;
+  const { projectName, priority, subtasks, openDependencies } = task;
+  const { total, completed } = subtasks;
+  const isSelected = selection?.isSelected === true;
+  return (
+    <li
+      className={`flex min-h-[44px] items-center gap-3 border-b border-l-2 border-b-border px-1 py-1.5 last:border-b-0 ${
+        isSelected ? "border-l-accent bg-surface-3" : "border-l-transparent"
+      }`}
+    >
+      {selection === undefined ? (
+        <CompleteControl task={task} onOpen={onOpen} onComplete={onComplete} />
+      ) : (
+        <SelectControl task={task} selection={selection} />
+      )}
       <span className="flex shrink-0 items-center gap-2">
         {total > 0 ? (
           <span className="hidden text-sm text-muted sm:inline">

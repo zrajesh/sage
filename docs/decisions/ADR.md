@@ -492,3 +492,26 @@ case (like-pattern characters are escaped). Both keep the existing project and p
 the one list endpoint without a second query shape.
 
 **Revisit** if the owner wants a separate "Anytime" view or full-text search over descriptions.
+
+## ADR-033: Bulk task changes are one all-or-nothing request; selection is a mode (Accepted 2026-11-30)
+
+**Context.** The Tasks screen needs a bulk bar (design 04, section 6): set status, set due date, move
+to project and delete for many tasks at once. The task row's checkbox already completes the task, and
+hover-only controls are not allowed on touch screens.
+
+**Decision.** `POST /api/v1/tasks/bulk` takes up to 200 distinct task IDs and one change (`status`,
+`due_date`, `project` or `delete`) and applies it in one transaction: tasks are locked in ID order (so
+two bulk changes cannot deadlock), every task goes through the same checks and writes the same events
+as a single edit, and if one task refuses the change (a subtask moved on its own, a due date before
+its start date, a task that does not exist) nothing is written. Setting a value twice gives the same
+result and a delete skips tasks already gone, so the request needs no Idempotency-Key. On screen, a
+`ghost sm` "Select" button in the list toolbar turns on selection mode: row checkboxes and titles then
+select instead of completing or opening, "Select all" covers the visible list, and the bar sticks to
+the bottom of the content (above the phone bottom bar). Delete asks first; the other changes offer
+Undo, which puts each task back to its own earlier value (one bulk change per earlier value).
+
+**Why.** One request keeps the change atomic and fast, reuses the single-task rules instead of
+copying them, and the selection mode keeps completing a task one tap away outside of it.
+
+**Revisit** if the owner wants partial success (apply to the tasks that accept the change), bulk
+priority changes, or selection by long press on phones.

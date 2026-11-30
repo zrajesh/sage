@@ -8,6 +8,18 @@ import type { CreateTaskBody, TaskItem } from "@/contracts/tasks";
 import type { TaskGroup } from "./group";
 import { TaskRow } from "./task-row";
 
+/** Present while selecting for the bulk bar. */
+export type ListSelection = {
+  chosenIds: ReadonlySet<string>;
+  onToggle: (id: string, isOn: boolean) => void;
+};
+
+function rowSelection(selection: ListSelection | undefined, id: string) {
+  if (selection === undefined) return undefined;
+  const { chosenIds, onToggle } = selection;
+  return { isSelected: chosenIds.has(id), onToggle };
+}
+
 function AddRow(props: {
   group: TaskGroup;
   defaults: Partial<CreateTaskBody>;
@@ -52,8 +64,9 @@ export function TaskList(props: {
   onComplete: (task: TaskItem, isCompleted: boolean) => Promise<boolean>;
   onCreate: (body: Partial<CreateTaskBody>) => Promise<string | undefined>;
   isProjectShown?: boolean;
+  selection?: ListSelection | undefined;
 }) {
-  const { groups, onOpen, onComplete, onCreate, isProjectShown = true } = props;
+  const { groups, onOpen, onComplete, onCreate, isProjectShown = true, selection } = props;
   return (
     <div className="flex flex-col gap-6">
       {groups.map((group) => {
@@ -65,7 +78,7 @@ export function TaskList(props: {
               {label}
               <span className="font-normal text-muted">{items.length}</span>
             </h2>
-            {addDefaults === undefined ? null : (
+            {addDefaults === undefined || selection !== undefined ? null : (
               <AddRow group={group} defaults={addDefaults} onCreate={onCreate} />
             )}
             {items.length === 0 ? null : (
@@ -77,6 +90,7 @@ export function TaskList(props: {
                     onOpen={onOpen}
                     onComplete={onComplete}
                     isProjectShown={isProjectShown}
+                    selection={rowSelection(selection, task.id)}
                   />
                 ))}
               </ul>

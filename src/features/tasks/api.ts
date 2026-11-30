@@ -1,7 +1,9 @@
 /** Task API calls from the browser, with validated responses (design 04, section 6). */
 import {
+  bulkTaskResultSchema,
   taskDetailSchema,
   taskListSchema,
+  type BulkTaskBody,
   type CreateTaskBody,
   type TaskDetail,
   type TaskListQuery,
@@ -28,9 +30,10 @@ export async function fetchTask(id: string): Promise<LoadResult<TaskDetail>> {
 }
 
 /** The outcome of a write: the new record's ID, or the reason it failed in plain words. */
-export type TaskWrite = { kind: "saved"; id: string } | { kind: "failed"; message: string };
+type Failed = { kind: "failed"; message: string };
+export type TaskWrite = { kind: "saved"; id: string } | Failed;
 
-const UNREACHABLE: TaskWrite = { kind: "failed", message: "Sage could not be reached. Try again." };
+const UNREACHABLE: Failed = { kind: "failed", message: "Sage could not be reached. Try again." };
 const STALE = "This task changed somewhere else. Reload to see the latest.";
 
 /** The server's safe message (for example a refused dependency loop), or a general one. */
@@ -46,10 +49,10 @@ function failureMessage(body: unknown, status: number): string {
   return "Could not save. Try again.";
 }
 
-async function send(
-  url: string,
-  init: { method: "POST" | "PATCH" | "DELETE"; body?: unknown; isCreate?: boolean },
-): Promise<TaskWrite> {
+type SendInit = { method: "POST" | "PATCH" | "DELETE"; body?: unknown; isCreate?: boolean };
+type Sent = { kind: "sent"; json: unknown } | Failed;
+
+async function request(url: string, init: SendInit): Promise<Sent> {
   const { method, body, isCreate = false } = init;
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["content-type"] = "application/json";
@@ -64,6 +67,13 @@ async function send(
   const { ok, status } = response;
   const json: unknown = await response.json().catch(() => undefined);
   if (!ok) return { kind: "failed", message: failureMessage(json, status) };
+  return { kind: "sent", json };
+}
+
+async function send(url: string, init: SendInit): Promise<TaskWrite> {
+  const sent = await request(url, init);
+  if (sent.kind === "failed") return sent;
+  const { json } = sent;
   const id = typeof json === "object" && json !== null && "id" in json ? json.id : "";
   return { kind: "saved", id: typeof id === "string" ? id : "" };
 }
@@ -91,4 +101,17 @@ export async function removeDependency(id: string, dependsOnId: string): Promise
 
 export async function addComment(id: string, body: string): Promise<TaskWrite> {
   return await send(`${taskUrl(id)}/comments`, { method: "POST", body: { body }, isCreate: true });
+}
+
+/** The outcome of a bulk change: how many tasks it changed, or why it failed. */
+export type BulkWrite = { kind: "saved"; count: number } | Failed;
+
+export async function bulkChangeTasks(body: BulkTaskBody): Promise<BulkWrite> {
+  const sent = await request("/api/v1/tasks/bulk", { method: "POST", body });
+  if (sent.kind === "failed") return sent;
+  const { json } = sent;
+  const { data } = bulkTaskResultSchema.safeParse(json);
+  return data === undefined
+    ? { kind: "failed", message: "Could not save. Try again." }
+    : { kind: "saved", count: data.count };
 }

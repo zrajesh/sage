@@ -1,23 +1,25 @@
 "use client";
 /**
  * Tasks (design 04, section 6): view tabs, filters by project and priority, grouping by due date
- * or project, the grouped list with inline add, the New task dialog (`C`), and the task sheet.
+ * or project, the grouped list with inline add, bulk selection with the bulk bar, the New task
+ * dialog (`C`), and the task sheet.
  */
 import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { SegmentedControl, Tabs } from "@/components/ui/controls";
-import { Select } from "@/components/ui/field";
+import { Checkbox, Tabs } from "@/components/ui/controls";
 import { EmptyState } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
-import type { ProjectItem } from "@/contracts/projects";
 import type { CreateTaskBody, TaskItem, TaskView } from "@/contracts/tasks";
 import { LoadView, RefreshIndicator } from "@/features/shell/load-view";
 import { loadedValue } from "@/features/shell/use-load";
 import { BoardPanel } from "./board-panel";
+import { BulkBar } from "./bulk-bar";
 import { groupTasks, type GroupBy } from "./group";
 import { NewTaskDialog } from "./new-task-dialog";
-import { TaskList } from "./task-list";
+import { TaskList, type ListSelection } from "./task-list";
 import { TaskSheet } from "./task-sheet";
+import { Toolbar, type Layout, type PriorityFilter } from "./tasks-toolbar";
+import { useBulkSelection } from "./use-bulk-selection";
 import { useNewTaskKey } from "./use-new-task-key";
 import { useProjectOptions } from "./use-project-options";
 import { useTasks, type TaskActions } from "./use-tasks";
@@ -37,71 +39,6 @@ const EMPTY: Record<TaskView, { title: string; description: string }> = {
   in_progress: { title: "Nothing in progress", description: "Tasks you have started show here." },
   completed: { title: "Completed tasks appear here", description: "Tick a task to complete it." },
 };
-
-type PriorityFilter = TaskItem["priority"] | "any";
-const PRIORITY_FILTERS: { value: PriorityFilter; label: string }[] = [
-  { value: "any", label: "Any priority" },
-  { value: "high", label: "High" },
-  { value: "medium", label: "Medium" },
-  { value: "low", label: "Low" },
-];
-const GROUPINGS: { value: GroupBy; label: string }[] = [
-  { value: "due", label: "Group by due date" },
-  { value: "project", label: "Group by project" },
-];
-type Layout = "list" | "board";
-const LAYOUTS: { value: Layout; label: string }[] = [
-  { value: "list", label: "List" },
-  { value: "board", label: "Board" },
-];
-
-function Toolbar(props: {
-  projects: readonly ProjectItem[];
-  filters: { projectId: string; priority: PriorityFilter; groupBy: GroupBy; layout: Layout };
-  onProject: (id: string) => void;
-  onPriority: (priority: PriorityFilter) => void;
-  onGroupBy: (groupBy: GroupBy) => void;
-  onLayout: (layout: Layout) => void;
-}) {
-  const { projects, filters, onProject, onPriority, onGroupBy, onLayout } = props;
-  const { projectId, priority, groupBy, layout } = filters;
-  const projectOptions = [
-    { value: "", label: "All projects" },
-    ...projects.map(({ id, name }) => ({ value: id, label: name })),
-  ];
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Select
-        id="task-project-filter"
-        aria-label="Filter by project"
-        className="max-w-[220px]"
-        value={projectId}
-        options={projectOptions}
-        onChange={onProject}
-      />
-      <Select
-        id="task-priority-filter"
-        aria-label="Filter by priority"
-        value={priority}
-        options={PRIORITY_FILTERS}
-        onChange={onPriority}
-      />
-      {layout === "list" ? (
-        <Select
-          id="task-grouping"
-          aria-label="Group tasks"
-          value={groupBy}
-          options={GROUPINGS}
-          onChange={onGroupBy}
-        />
-      ) : null}
-      {/* Phones keep the list: the view tabs already split tasks by status (design 06). */}
-      <div className="ml-auto hidden md:block">
-        <SegmentedControl label="Layout" options={LAYOUTS} value={layout} onChange={onLayout} />
-      </div>
-    </div>
-  );
-}
 
 /** Where a task made with New task starts, so it shows in the view the owner is on. */
 function defaultsFor(view: TaskView, today: string | undefined): Partial<CreateTaskBody> {
@@ -131,8 +68,9 @@ function TaskResults(props: {
   onClearFilters: () => void;
   onOpen: (id: string) => void;
   actions: TaskActions;
+  selection: (ListSelection & { setMany: (ids: string[], isOn: boolean) => void }) | undefined;
 }) {
-  const { items, today, options, isFiltered, onClearFilters, onOpen, actions } = props;
+  const { items, today, options, isFiltered, onClearFilters, onOpen, actions, selection } = props;
   const { view, groupBy, filterDefaults } = options;
   const { setCompleted, create } = actions;
   if (items.length === 0 && isFiltered) {
@@ -157,8 +95,40 @@ function TaskResults(props: {
   return (
     <>
       {items.length === 0 ? <EmptyState {...EMPTY[view]} /> : null}
-      <TaskList groups={groups} onOpen={onOpen} onComplete={setCompleted} onCreate={create} />
+      {selection === undefined || items.length === 0 ? null : (
+        <SelectAll items={items} selection={selection} />
+      )}
+      <TaskList
+        groups={groups}
+        onOpen={onOpen}
+        onComplete={setCompleted}
+        onCreate={create}
+        selection={selection}
+      />
     </>
+  );
+}
+
+function SelectAll(props: {
+  items: readonly TaskItem[];
+  selection: ListSelection & { setMany: (ids: string[], isOn: boolean) => void };
+}) {
+  const { items, selection } = props;
+  const { chosenIds, setMany } = selection;
+  const chosen = items.filter(({ id }) => chosenIds.has(id)).length;
+  return (
+    <Checkbox
+      id="select-all-tasks"
+      label="Select all"
+      checked={chosen === items.length}
+      indeterminate={chosen > 0 && chosen < items.length}
+      onChange={(isOn) => {
+        setMany(
+          items.map(({ id }) => id),
+          isOn,
+        );
+      }}
+    />
   );
 }
 
@@ -218,19 +188,53 @@ function TasksHeader(props: { view: LoadViewState; onNewTask: () => void }) {
   );
 }
 
-export function TasksScreen() {
-  const [taskView, setTaskView] = useState<TaskView>("inbox");
+/** Filters, grouping and layout of the Tasks screen. */
+function useTaskFilters() {
   const [projectId, setProjectId] = useState("");
   const [priority, setPriority] = useState<PriorityFilter>("any");
   const [groupBy, setGroupBy] = useState<GroupBy>("due");
-  const [openTaskId, setOpenTaskId] = useState<string | undefined>(undefined);
   const [layout, setLayout] = useState<Layout>("list");
-  const [changeCount, setChangeCount] = useState(0);
-  const projects = useProjectOptions();
   const filters = {
     ...(projectId === "" ? {} : { projectId }),
     ...(priority === "any" ? {} : { priority }),
   };
+  const clearFilters = useCallback(() => {
+    setProjectId("");
+    setPriority("any");
+  }, []);
+  return {
+    state: { projectId, priority, groupBy, layout },
+    set: { setProjectId, setPriority, setGroupBy, setLayout },
+    filters,
+    clearFilters,
+  };
+}
+
+function BulkArea(props: {
+  bulk: ReturnType<typeof useBulkSelection>;
+  projects: ReturnType<typeof useProjectOptions>;
+}) {
+  const { bulk, projects } = props;
+  const { selected, isBusy, apply, stop } = bulk;
+  return (
+    <BulkBar
+      count={selected.length}
+      projects={projects}
+      isBusy={isBusy}
+      onApply={(change) => void apply(change)}
+      onCancel={stop}
+    />
+  );
+}
+
+export function TasksScreen() {
+  const [taskView, setTaskView] = useState<TaskView>("inbox");
+  const [openTaskId, setOpenTaskId] = useState<string | undefined>(undefined);
+  const [changeCount, setChangeCount] = useState(0);
+  const projects = useProjectOptions();
+  const { state, set, filters, clearFilters } = useTaskFilters();
+  const { projectId, priority, groupBy, layout } = state;
+  const { setProjectId, setPriority, setGroupBy, setLayout } = set;
   const { view, actions } = useTasks({ view: taskView, ...filters });
   const { isCreating, openNewTask, closeNewTask } = useNewTaskDialog();
   const createWithToast = useCreateWithToast(actions.create, setOpenTaskId);
@@ -243,6 +247,10 @@ export function TasksScreen() {
     reloadList();
     setChangeCount((count) => count + 1);
   }, [reloadList]);
+  const bulk = useBulkSelection({ items: loadedValue(view)?.items, onChanged: reloadList });
+  const { isSelecting, chosenIds, toggle, setMany, start, stop } = bulk;
+  const selection =
+    isSelecting && layout === "list" ? { chosenIds, onToggle: toggle, setMany } : undefined;
   return (
     <div className="mx-auto flex w-full max-w-[960px] flex-col gap-5">
       <TasksHeader view={view} onNewTask={openNewTask} />
@@ -251,11 +259,15 @@ export function TasksScreen() {
       ) : null}
       <Toolbar
         projects={projects}
-        filters={{ projectId, priority, groupBy, layout }}
+        filters={state}
         onProject={setProjectId}
         onPriority={setPriority}
         onGroupBy={setGroupBy}
-        onLayout={setLayout}
+        onLayout={(next) => {
+          stop();
+          setLayout(next);
+        }}
+        onSelect={start}
       />
       {layout === "board" ? (
         <BoardPanel filters={filters} changeCount={changeCount} onOpen={setOpenTaskId} />
@@ -267,16 +279,15 @@ export function TasksScreen() {
               today={today}
               options={{ view: taskView, groupBy, filterDefaults }}
               isFiltered={projectId !== "" || priority !== "any"}
-              onClearFilters={() => {
-                setProjectId("");
-                setPriority("any");
-              }}
+              onClearFilters={clearFilters}
               onOpen={setOpenTaskId}
               actions={actions}
+              selection={selection}
             />
           )}
         </LoadView>
       )}
+      {selection === undefined ? null : <BulkArea bulk={bulk} projects={projects} />}
       <NewTaskDialog
         open={isCreating}
         projects={projects}
