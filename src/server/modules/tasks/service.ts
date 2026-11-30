@@ -30,6 +30,7 @@ export {
   createTaskFromChat,
   type ChatTaskInput,
   type ChatTaskResult,
+  type CreatedChatTask,
 } from "./from-chat";
 export { openTaskCounts, projectTaskReader, projectTaskSignals } from "./project-signals";
 
@@ -64,7 +65,8 @@ async function placementOf(
     if (projectId !== null) await requireProject(tx, projectId);
     return { projectId, parentId: null };
   }
-  const parent = await repository.findTask(tx, parentId);
+  // Locked so a concurrent move of the parent cannot leave the new subtask in the old project.
+  const parent = await repository.lockTask(tx, parentId);
   if (parent === undefined) {
     throw errors.invalidInput("That parent task was not found.", { fields: ["parentId"] });
   }

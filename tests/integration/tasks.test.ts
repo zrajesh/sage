@@ -218,6 +218,23 @@ describe("subtasks", () => {
     await api.deleteTask(owner, parent);
     expect(await taskStatus(owner, child)).toBe(404);
   });
+
+  it("puts a subtask created while its parent moves into the parent's new project", async () => {
+    const first = await createProjectId(owner, "Race from");
+    const second = await createProjectId(owner, "Race to");
+    const parent = await createTaskId(owner, { title: "Moving parent", projectId: first });
+    let child: Promise<string> | undefined;
+    await withOwner(sql, owner, async (tx) => {
+      await tx`select id from tasks where id = ${parent} for update`;
+      await tx`update tasks set project_id = ${second} where id = ${parent}`;
+      await tx`update tasks set project_id = ${second} where parent_id = ${parent}`;
+      child = createTaskId(owner, { title: "Born mid-move", parentId: parent });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    const id = await child;
+    expect(id).toBeDefined();
+    expect((await taskDetail(owner, id ?? "")).task.projectId).toBe(second);
+  });
 });
 
 describe("another owner", () => {
