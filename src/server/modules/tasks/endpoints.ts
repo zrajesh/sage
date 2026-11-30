@@ -111,8 +111,10 @@ export async function updateTaskResponse(input: OnTask): Promise<Response> {
   const { request, userId, id } = input;
   await guardWrite(request, userId);
   const body = updateTaskBodySchema.parse(await jsonBody(request));
-  await withOwner(getDb(), userId, (tx) => updateTaskFields(tx, { userId, id: validId(id), body }));
-  return Response.json({ status: "updated" });
+  const version = await withOwner(getDb(), userId, (tx) =>
+    updateTaskFields(tx, { userId, id: validId(id), body }),
+  );
+  return Response.json({ status: "updated", version });
 }
 
 export async function deleteTaskResponse(input: OnTask): Promise<Response> {

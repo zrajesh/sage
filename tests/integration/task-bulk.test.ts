@@ -149,7 +149,7 @@ describe("bulk task change safety", () => {
     expect(statuses.size).toBe(1);
     expect(await patchTask(owner, ids[0] ?? "", { title: "Still editable", version: 3 })).toEqual({
       status: 200,
-      json: { status: "updated" },
+      json: { status: "updated", version: 4 },
     });
   });
 

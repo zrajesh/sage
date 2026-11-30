@@ -49,6 +49,18 @@ afterAll(async () => {
   await sql.end();
 });
 
+describe("editing returns the new version", () => {
+  it("answers each edit with the version the next edit must send, unchanged for a no-op", async () => {
+    const id = await createTaskId(owner, { title: "Chain my edits" });
+    const first = await patchTask(owner, id, { priority: "high", version: 1 });
+    expect(first.json).toEqual({ status: "updated", version: 2 });
+    const second = await patchTask(owner, id, { title: "Chained", version: 2 });
+    expect(second.json).toEqual({ status: "updated", version: 3 });
+    const same = await patchTask(owner, id, { title: "Chained", version: 3 });
+    expect(same.json).toEqual({ status: "updated", version: 3 });
+  });
+});
+
 describe("creating tasks", () => {
   it("creates a task in the inbox at version 1 with a creation event", async () => {
     const result = await createTask(owner, { title: "Water the ferns" });

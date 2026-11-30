@@ -291,12 +291,13 @@ async function recordChanges(
 /**
  * Applies the changed fields only; an edit that changes nothing writes no event and keeps the
  * version. Completing sets the completion time and leaving "completed" clears it. Throws 409
- * version_conflict when the task changed since the caller read it.
+ * version_conflict when the task changed since the caller read it. Returns the task's version
+ * after the edit, so the caller can send its next edit without reloading first.
  */
 export async function updateTaskFields(
   tx: Tx,
   input: { userId: string; id: string; body: UpdateTaskBody },
-): Promise<void> {
+): Promise<number> {
   const { userId, id, body } = input;
   const current = await repository.lockTask(tx, id);
   if (current === undefined) throw errors.notFound();
@@ -305,11 +306,12 @@ export async function updateTaskFields(
   }
   const changes = changesOf(current, body);
   await checkChanges(tx, { current, changes });
-  if (Object.keys(changes).length === 0) return;
+  if (Object.keys(changes).length === 0) return current.version;
   await repository.updateTask(tx, { id, changes });
   const { project_id: projectId } = changes;
   if (projectId !== undefined) await repository.moveSubtasks(tx, { parentId: id, projectId });
   await recordChanges(tx, { userId, current, changes });
+  return current.version + 1;
 }
 
 /** Deletes a task and, through its keys, its subtasks, dependencies, comments and events. */

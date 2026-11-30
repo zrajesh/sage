@@ -1,8 +1,9 @@
 "use client";
 /**
  * One task's sheet state. Responsibility: load the task with its subtasks, links, comments and
- * history, and run its writes: each reloads the task, tells the list to refresh, and drives the
- * "Saving… / Saved" indicator. A refused dependency comes back as a message for inline display.
+ * history, and run its writes one after another (each carrying the newest version, so quick
+ * successive edits never conflict with each other): each reloads the task, tells the list to
+ * refresh, and drives the "Saving… / Saved" indicator. A refused dependency comes back as a message for inline display.
  * Public: useTask, type TaskSheetActions, type SaveState.
  */
 import { useCallback, useState } from "react";
@@ -20,6 +21,7 @@ import {
   updateTask,
   type TaskWrite,
 } from "./api";
+import { useWriteQueue } from "./use-write-queue";
 
 export type SaveState = "idle" | "saving" | "saved" | "failed";
 
@@ -42,14 +44,17 @@ export function useTask(taskId: string, onChanged: () => void) {
   const load = useCallback(() => fetchTask(taskId), [taskId]);
   const { view, reload } = useLoad(load);
   const [saveState, setSaveState] = useState<SaveState>("idle");
-  const version = loadedValue(view)?.task.version ?? 0;
+  const { enqueue, versionOf, noteWrite } = useWriteQueue();
+  const loadedVersion = loadedValue(view)?.task.version ?? 0;
+  /** Read when the queued write starts, not when it was asked for. */
+  const versionNow = () => versionOf(taskId, loadedVersion);
   const run = async (
     work: () => Promise<TaskWrite>,
     options: { isQuiet?: boolean; shouldReload?: boolean } = {},
   ): Promise<TaskWrite> => {
     const { isQuiet = false, shouldReload = true } = options;
     setSaveState("saving");
-    const result = await work();
+    const result = await enqueue(work);
     setSaveState(result.kind === "saved" ? "saved" : "failed");
     if (result.kind === "failed" && !isQuiet) {
       const { message } = result;
@@ -62,13 +67,26 @@ export function useTask(taskId: string, onChanged: () => void) {
   const saved = (result: TaskWrite) => result.kind === "saved";
   const actions: TaskSheetActions = {
     saveState,
-    edit: async (fields) => saved(await run(() => updateTask(taskId, { ...fields, version }))),
+    edit: async (fields) =>
+      saved(
+        await run(async () => {
+          const result = await updateTask(taskId, { ...fields, version: versionNow() });
+          noteWrite(taskId, result);
+          return result;
+        }),
+      ),
     addSubtask: async (title) =>
       saved(await run(() => createTask({ title, parentId: taskId, status: "planned" }))),
     setSubtaskDone: async ({ id, version: subVersion }, isDone) =>
       saved(
         await run(() =>
-          updateTask(id, { status: isDone ? "completed" : "planned", version: subVersion }),
+          updateTask(id, {
+            status: isDone ? "completed" : "planned",
+            version: versionOf(id, subVersion),
+          }).then((result) => {
+            noteWrite(id, result);
+            return result;
+          }),
         ),
       ),
     waitFor: async (dependsOnId) => {
@@ -84,8 +102,8 @@ export function useTask(taskId: string, onChanged: () => void) {
     convert: async () =>
       saved(
         await run(async () => {
-          const result = await convertToMilestone(taskId, version);
-          return result.kind === "saved" ? { kind: "saved", id: taskId } : result;
+          const result = await convertToMilestone(taskId, versionNow());
+          return result.kind === "saved" ? { kind: "saved", id: taskId, version: null } : result;
         }),
       ),
   };

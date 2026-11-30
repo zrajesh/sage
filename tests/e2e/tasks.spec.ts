@@ -201,22 +201,36 @@ test("the board moves a task by its menu and by dragging, and phones keep the li
 }) => {
   const title = `Paint fence ${unique()}`;
   await signIn(page);
-  await createTask(page, { title, status: "planned" });
+  // Its own project, so the board shows only this card, not every task earlier runs left behind.
+  const projectName = `Fence ${unique()}`;
+  const project = await page.request.post("/api/v1/projects", {
+    headers: { origin: BASE, "idempotency-key": crypto.randomUUID() },
+    data: { name: projectName },
+  });
+  expect(project.status()).toBe(201);
+  const projectId = await idOf(project);
+  await createTask(page, { title, status: "planned", projectId });
   await page.goto("/tasks");
   if (isMobile) {
     await expect(page.getByRole("radiogroup", { name: "Layout" })).toBeHidden();
     return;
   }
   await page.getByRole("radio", { name: "Board" }).click();
+  await page.getByLabel("Filter by project").selectOption(projectId);
   const column = (name: string) => page.getByRole("list", { name: `${name} tasks` });
   await expect(column("Planned").getByRole("button", { name: title })).toBeVisible();
   await noAxeViolations(page);
 
   await page.getByLabel(`Move: ${title}`).selectOption("in_progress");
   await expect(column("In progress").getByRole("button", { name: title })).toBeVisible();
+  // Let the move's save and refresh finish, so the drag starts on a settled board.
+  await expect(page.locator("[aria-busy='true']")).toHaveCount(0);
 
   const card = column("In progress").getByRole("listitem").filter({ hasText: title });
-  await card.dragTo(page.getByRole("region", { name: "Completed" }));
+  // Grab the card's padding: its centre can fall on the Move menu, and a select starts no drag.
+  await card.dragTo(page.getByRole("region", { name: "Completed" }), {
+    sourcePosition: { x: 4, y: 4 },
+  });
   await expect(column("Completed").getByRole("button", { name: title })).toBeVisible();
   await page.reload();
   await page.getByRole("tab", { name: "Completed" }).click();

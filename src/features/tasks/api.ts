@@ -1,4 +1,5 @@
 /** Task API calls from the browser, with validated responses (design 04, section 6). */
+import { z } from "zod";
 import {
   bulkTaskResultSchema,
   convertTaskResultSchema,
@@ -32,7 +33,8 @@ export async function fetchTask(id: string): Promise<LoadResult<TaskDetail>> {
 
 /** The outcome of a write: the new record's ID, or the reason it failed in plain words. */
 type Failed = { kind: "failed"; message: string };
-export type TaskWrite = { kind: "saved"; id: string } | Failed;
+/** A saved write; `version` is the task's new version when the server reports it (edits). */
+export type TaskWrite = { kind: "saved"; id: string; version: number | null } | Failed;
 
 const UNREACHABLE: Failed = { kind: "failed", message: "Sage could not be reached. Try again." };
 const STALE = "This task changed somewhere else. Reload to see the latest.";
@@ -71,12 +73,19 @@ async function request(url: string, init: SendInit): Promise<Sent> {
   return { kind: "sent", json };
 }
 
+/** What a write answers with: an id for creates, the new version for edits. */
+const savedBodySchema = z.object({
+  id: z.string().optional(),
+  version: z.number().int().optional(),
+});
+
 async function send(url: string, init: SendInit): Promise<TaskWrite> {
   const sent = await request(url, init);
   if (sent.kind === "failed") return sent;
   const { json } = sent;
-  const id = typeof json === "object" && json !== null && "id" in json ? json.id : "";
-  return { kind: "saved", id: typeof id === "string" ? id : "" };
+  const { data } = savedBodySchema.safeParse(json);
+  const { id = "", version = null } = data ?? {};
+  return { kind: "saved", id, version };
 }
 
 export async function createTask(body: Partial<CreateTaskBody>): Promise<TaskWrite> {

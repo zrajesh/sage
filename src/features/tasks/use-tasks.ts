@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/toast";
 import type { CreateTaskBody, TaskItem, TaskListQuery } from "@/contracts/tasks";
 import { useLoad } from "@/features/shell/use-load";
 import { createTask, deleteTask, fetchTasks, updateTask, type TaskWrite } from "./api";
+import { useWriteQueue } from "./use-write-queue";
 
 export type TaskActions = {
   /** Creates a task; resolves to its ID, or undefined when it failed (already told in a toast). */
@@ -28,10 +29,11 @@ export function useTasks(query: TaskListQuery) {
   );
   const { view, reload } = useLoad(load);
   const [isBusy, setBusy] = useState(false);
+  const { enqueue, versionOf, noteWrite } = useWriteQueue();
   const run = useCallback(
     async (work: () => Promise<TaskWrite>): Promise<TaskWrite> => {
       setBusy(true);
-      const result = await work();
+      const result = await enqueue(work);
       setBusy(false);
       if (result.kind === "failed") {
         const { message } = result;
@@ -40,26 +42,35 @@ export function useTasks(query: TaskListQuery) {
       await reload();
       return result;
     },
-    [reload, toast],
+    [enqueue, reload, toast],
+  );
+  /** Sets a status with the newest version known when the queued write starts. */
+  const setStatus = useCallback(
+    async (input: { id: string; status: TaskItem["status"]; version: number }) => {
+      const { id, status, version } = input;
+      const result = await updateTask(id, { status, version: versionOf(id, version) });
+      noteWrite(id, result);
+      return result;
+    },
+    [noteWrite, versionOf],
   );
   const setCompleted = useCallback(
     async (task: TaskItem, isCompleted: boolean): Promise<boolean> => {
       const { id, title, status, version } = task;
       const next = isCompleted ? "completed" : "planned";
-      const result = await run(() => updateTask(id, { status: next, version }));
+      const result = await run(() => setStatus({ id, status: next, version }));
       if (result.kind === "saved" && isCompleted) {
         toast({
           title: `Completed: ${title}`,
           action: {
             label: "Undo",
-            // The completion raised the version by one.
-            run: () => void run(() => updateTask(id, { status, version: version + 1 })),
+            run: () => void run(() => setStatus({ id, status, version })),
           },
         });
       }
       return result.kind === "saved";
     },
-    [run, toast],
+    [run, setStatus, toast],
   );
   const create = useCallback(
     async (body: Partial<CreateTaskBody>) => {

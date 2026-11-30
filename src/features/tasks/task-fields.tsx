@@ -26,9 +26,38 @@ const PRIORITY_OPTIONS: { value: TaskItem["priority"]; label: string }[] = [
   { value: "low", label: "Low" },
 ];
 
+/**
+ * A text field's draft. It follows the saved value while the owner is not editing, so a save from
+ * another field never remounts it (which would drop focus) or overwrites text being typed.
+ */
+function useDraft(saved: string) {
+  const [draft, setDraft] = useState(saved);
+  const [seen, setSeen] = useState(saved);
+  const [isEditing, setEditing] = useState(false);
+  if (saved !== seen && !isEditing) {
+    setSeen(saved);
+    setDraft(saved);
+  }
+  const focusHandlers = {
+    onFocus: () => {
+      setEditing(true);
+    },
+  };
+  const stopEditing = () => {
+    setEditing(false);
+  };
+  return { draft, setDraft, focusHandlers, stopEditing };
+}
+
+/** A typed date is saved once its year is complete (typing "2026" passes through "0002"). */
+function isCompleteDate(value: string): boolean {
+  const year = Number(value.slice(0, 4));
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && year >= 1900;
+}
+
 function TitleField({ task, actions }: { task: TaskItem; actions: TaskSheetActions }) {
   const { id, title } = task;
-  const [draft, setDraft] = useState(title);
+  const { draft, setDraft, focusHandlers, stopEditing } = useDraft(title);
   const commit = () => {
     const trimmed = draft.trim();
     if (trimmed === "") {
@@ -46,7 +75,11 @@ function TitleField({ task, actions }: { task: TaskItem; actions: TaskSheetActio
       onChange={(event) => {
         setDraft(event.target.value);
       }}
-      onBlur={commit}
+      {...focusHandlers}
+      onBlur={() => {
+        stopEditing();
+        commit();
+      }}
       onKeyDown={(event) => {
         if (event.key === "Enter") commit();
       }}
@@ -57,7 +90,7 @@ function TitleField({ task, actions }: { task: TaskItem; actions: TaskSheetActio
 
 function DescriptionField({ task, actions }: { task: TaskItem; actions: TaskSheetActions }) {
   const { id, description } = task;
-  const [draft, setDraft] = useState(description);
+  const { draft, setDraft, focusHandlers, stopEditing } = useDraft(description);
   return (
     <Field id={`task-description-${id}`} label="Description" help="Markdown" optional>
       <Textarea
@@ -68,7 +101,9 @@ function DescriptionField({ task, actions }: { task: TaskItem; actions: TaskShee
         onChange={(event) => {
           setDraft(event.target.value);
         }}
+        {...focusHandlers}
         onBlur={() => {
+          stopEditing();
           if (draft.trim() !== description) void actions.edit({ description: draft });
         }}
       />
@@ -89,7 +124,7 @@ export function TaskFields(props: {
   ];
   return (
     <div className="flex flex-col gap-3">
-      <TitleField key={`title-${task.version}`} task={task} actions={actions} />
+      <TitleField task={task} actions={actions} />
       <div className="grid grid-cols-2 gap-3">
         <Field id={`task-status-${id}`} label="Status">
           <Select
@@ -116,7 +151,8 @@ export function TaskFields(props: {
             value={dueDate ?? ""}
             onChange={(event) => {
               const { value } = event.target;
-              void actions.edit({ dueDate: value === "" ? null : value });
+              if (value === "") void actions.edit({ dueDate: null });
+              else if (isCompleteDate(value)) void actions.edit({ dueDate: value });
             }}
           />
         </Field>
@@ -132,7 +168,7 @@ export function TaskFields(props: {
           </Field>
         ) : null}
       </div>
-      <DescriptionField key={`description-${task.version}`} task={task} actions={actions} />
+      <DescriptionField task={task} actions={actions} />
     </div>
   );
 }
