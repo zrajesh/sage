@@ -1,11 +1,12 @@
 "use client";
 /**
- * Run detail body (design 04, section 18): the step timeline, loaded a page at a time, and the
+ * Run detail body (design 04, section 18): the step timeline, loaded a page at a time and loaded
+ * again whenever `refreshKey` changes (the run moved on), and the
  * approvals the run asked for. Steps hold ids, counts and outcomes only (no personal content);
  * an approval's target is personal, so it stays hidden until the owner chooses Show.
  * Public: RunSteps, RunApprovals.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { RunApproval, RunStep } from "@/contracts/activity";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -108,7 +109,8 @@ function StepRow({ step }: { step: RunStep }) {
   );
 }
 
-export function RunSteps({ runId, isFinished }: { runId: string; isFinished: boolean }) {
+export function RunSteps(props: { runId: string; isFinished: boolean; refreshKey: string }) {
+  const { runId, isFinished, refreshKey } = props;
   const loadPage = useCallback(
     async (cursor: string | null) => await fetchRunSteps({ id: runId, cursor }),
     [runId],
@@ -117,6 +119,12 @@ export function RunSteps({ runId, isFinished }: { runId: string; isFinished: boo
     RunStepPage["items"][number],
     RunStepPage
   >(loadPage);
+  const shownKey = useRef(refreshKey);
+  useEffect(() => {
+    if (shownKey.current === refreshKey) return;
+    shownKey.current = refreshKey;
+    void reload();
+  }, [refreshKey, reload]);
   return (
     <section aria-labelledby="run-steps" className="flex flex-col gap-2">
       <h2 id="run-steps" className="text-lg font-semibold">

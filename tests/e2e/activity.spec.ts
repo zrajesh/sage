@@ -150,3 +150,55 @@ test("a Load more page that answers after the filters changed is dropped", async
   await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
 });
+
+test("an unfinished run refreshes its status and steps until it finishes", async ({ page }) => {
+  await signIn(page);
+  const id = "01900000-0000-7000-8000-0000000000a1";
+  const started = new Date().toISOString();
+  let isDone = false;
+  const step = (sequence: number) => ({
+    id: `01900000-0000-7000-8000-00000000000${sequence}`,
+    sequence,
+    kind: "model",
+    status: "ok",
+    provider: "simulated",
+    toolId: null,
+    outcome: null,
+    latencyMs: 120,
+    inputTokens: 10,
+    outputTokens: 5,
+  });
+  // Synthetic run: running with one step until `isDone`, then completed with two.
+  await page.route(`**/api/v1/activity/runs/${id}/steps*`, async (route) => {
+    await route.fulfill({
+      json: { items: isDone ? [step(1), step(2)] : [step(1)], nextCursor: null },
+    });
+  });
+  await page.route(`**/api/v1/activity/runs/${id}`, async (route) => {
+    await route.fulfill({
+      json: {
+        id,
+        conversationId: null,
+        status: isDone ? "completed" : "running",
+        driver: "workflow",
+        errorCode: null,
+        isTainted: false,
+        isCancelRequested: false,
+        startedAt: started,
+        updatedAt: isDone ? new Date().toISOString() : started,
+        durationMs: isDone ? 2000 : null,
+        inputTokens: isDone ? 20 : 10,
+        outputTokens: isDone ? 10 : 5,
+        models: ["simulated"],
+        approvals: [],
+      },
+    });
+  });
+  await page.goto(`/activity/runs/${id}`);
+  const steps = page.getByRole("list", { name: "Steps" }).getByRole("listitem");
+  await expect(steps).toHaveCount(1);
+  isDone = true;
+  // The screen asks again by itself (every 5 s while the run is unfinished).
+  await expect(steps).toHaveCount(2, { timeout: 12_000 });
+  await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+});
