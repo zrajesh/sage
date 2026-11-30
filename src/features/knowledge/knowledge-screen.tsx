@@ -6,14 +6,13 @@
 import { useCallback, useState } from "react";
 import type { Collection, DocumentItem } from "@/contracts/knowledge";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/dialog";
-import { useToast } from "@/components/ui/toast";
 import { LoadView, RefreshIndicator } from "@/features/shell/load-view";
 import { loadedValue, useLoad, type LoadView as LoadViewState } from "@/features/shell/use-load";
 import { UploadDialog, UrlDialog } from "./add-dialogs";
-import { deleteDocument, fetchCollections, fetchDocuments, retryDocument } from "./api";
+import { fetchCollections, fetchDocuments } from "./api";
 import { CollectionsNav } from "./collections-nav";
 import { DocumentList } from "./document-list";
+import { DeleteDocumentDialog, useDocumentActions } from "./document-actions";
 import { SearchForm, SearchResults, useKnowledgeSearch, type SearchState } from "./search-results";
 
 const NO_COLLECTIONS: readonly Collection[] = [];
@@ -75,32 +74,6 @@ function KnowledgeHeader(props: {
   );
 }
 
-function useActions(reload: () => Promise<void>) {
-  const toast = useToast();
-  const [busyId, setBusyId] = useState<string | undefined>(undefined);
-  const [pending, setPending] = useState<DocumentItem | undefined>(undefined);
-  const retry = async ({ id }: DocumentItem) => {
-    setBusyId(id);
-    const { result, message } = await retryDocument(id);
-    setBusyId(undefined);
-    if (result === undefined) {
-      toast({ tone: "danger", title: "Retry did not work", description: message });
-    }
-    await reload();
-  };
-  const remove = async () => {
-    if (pending === undefined) return;
-    const { id } = pending;
-    setPending(undefined);
-    setBusyId(id);
-    const isDeleted = await deleteDocument(id);
-    setBusyId(undefined);
-    if (!isDeleted) toast({ tone: "danger", title: "Could not delete the document" });
-    await reload();
-  };
-  return { busyId, pending, setPending, retry, remove };
-}
-
 /** The query of the search on screen, or undefined when none is showing. */
 function shownQuery(search: SearchState): string | undefined {
   switch (search.kind) {
@@ -118,7 +91,7 @@ function shownQuery(search: SearchState): string | undefined {
 export function KnowledgeScreen() {
   const { collectionId, select, view, collections, reload } = useLibrary();
   const collection = collections.find(({ id }) => id === collectionId);
-  const { busyId, pending, setPending, retry, remove } = useActions(reload);
+  const { busyId, pending, setPending, retry, remove } = useDocumentActions(reload);
   const { state: search, run: runSearch } = useKnowledgeSearch();
   const [dialog, setDialog] = useState<"upload" | "url" | undefined>(undefined);
   const closeDialog = () => {
@@ -177,11 +150,8 @@ export function KnowledgeScreen() {
         onChanged={changed}
         collection={collection}
       />
-      <ConfirmDialog
-        open={pending !== undefined}
-        title="Delete this document?"
-        description="Its text, search index and stored original are removed for good."
-        confirmLabel="Delete document"
+      <DeleteDocumentDialog
+        pending={pending}
         onClose={() => {
           setPending(undefined);
         }}

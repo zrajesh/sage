@@ -1,7 +1,7 @@
 "use client";
 /**
  * Project detail (design 04, section 8): header and the Overview, Milestones, Decisions, Risks,
- * Memory and Activity tabs over one loaded project. The open tab is kept in the address.
+ * Documents, Memory and Activity tabs over one loaded project. The open tab is kept in the address.
  */
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -13,6 +13,7 @@ import type { ProjectDetail } from "@/contracts/projects";
 import { LoadView } from "@/features/shell/load-view";
 import { ActivityList } from "./activity-list";
 import { DecisionsTab } from "./decisions-tab";
+import { DocumentsTab } from "./documents-tab";
 import { MemoryTab } from "./memory-tab";
 import { MilestonesTab } from "./milestones-tab";
 import { OverviewTab } from "./overview-tab";
@@ -22,19 +23,26 @@ import { StatusReportSheet } from "./status-report-sheet";
 import { TabSection } from "./item-list";
 import { useProject, type ProjectActions } from "./use-project";
 
-type Tab = "overview" | "milestones" | "decisions" | "risks" | "memory" | "activity";
+type Tab = "overview" | "milestones" | "decisions" | "risks" | "documents" | "memory" | "activity";
 
 const TABS: { value: Tab; label: string }[] = [
   { value: "overview", label: "Overview" },
   { value: "milestones", label: "Milestones" },
   { value: "decisions", label: "Decisions" },
   { value: "risks", label: "Risks" },
+  { value: "documents", label: "Documents" },
   { value: "memory", label: "Memory" },
   { value: "activity", label: "Activity" },
 ];
 
-function TabPanel(props: { tab: Tab; detail: ProjectDetail; actions: ProjectActions }) {
-  const { tab, detail, actions } = props;
+function TabPanel(props: {
+  tab: Tab;
+  detail: ProjectDetail;
+  actions: ProjectActions;
+  /** Changes when a report is saved, so the Documents tab loads again. */
+  documentsKey: number;
+}) {
+  const { tab, detail, actions, documentsKey } = props;
   const { milestones, decisions, risks, activity } = detail;
   switch (tab) {
     case "overview":
@@ -45,6 +53,8 @@ function TabPanel(props: { tab: Tab; detail: ProjectDetail; actions: ProjectActi
       return <DecisionsTab decisions={decisions} actions={actions} />;
     case "risks":
       return <RisksTab risks={risks} actions={actions} />;
+    case "documents":
+      return <DocumentsTab key={documentsKey} projectId={detail.project.id} />;
     case "memory":
       return <MemoryTab projectId={detail.project.id} />;
     case "activity":
@@ -91,6 +101,7 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
     router.replace(`/projects/${projectId}?tab=${next}`, { scroll: false });
   };
   const [isReporting, setReporting] = useState(false);
+  const [documentsKey, setDocumentsKey] = useState(0);
   // Following a source chip changes the tab; the report then gives way to the record.
   const [shownTab, setShownTab] = useState(tab);
   if (tab !== shownTab) {
@@ -126,7 +137,7 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
             />
             <Tabs label="Project sections" options={TABS} value={tab} onChange={setTab} />
             <div role="tabpanel" aria-label={TABS.find(({ value }) => value === tab)?.label}>
-              <TabPanel tab={tab} detail={detail} actions={actions} />
+              <TabPanel tab={tab} detail={detail} actions={actions} documentsKey={documentsKey} />
             </div>
           </>
         )}
@@ -136,6 +147,9 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
         open={isReporting}
         onClose={() => {
           setReporting(false);
+        }}
+        onSaved={() => {
+          setDocumentsKey((key) => key + 1);
         }}
       />
     </div>

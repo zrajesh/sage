@@ -4,7 +4,8 @@
  * request returns the first result instead of a second record. Public: listProjectsResponse,
  * createProjectResponse, getProjectResponse, updateProjectResponse, deleteProjectResponse,
  * addMilestoneResponse, updateMilestoneResponse, deleteMilestoneResponse, addDecisionResponse,
- * addRiskResponse, updateRiskResponse, statusReportResponse.
+ * addRiskResponse, updateRiskResponse, statusReportResponse, projectDocumentsResponse,
+ * projectCollectionResponse, saveReportResponse.
  */
 import {
   createProjectBodySchema,
@@ -27,6 +28,7 @@ import {
   hashRequest,
   requireIdempotencyKey,
 } from "@/server/platform/http/idempotency";
+import { errors } from "@/server/platform/http/api-error";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import {
@@ -37,11 +39,17 @@ import {
   recordDecision,
   removeMilestone,
 } from "./items";
-import { buildStatusReport } from "./report";
+import {
+  projectCollectionOf,
+  projectDocumentsOf,
+  saveToProject,
+} from "@/server/modules/knowledge/service";
+import { buildStatusReport, reportFileName, reportMarkdown } from "./report";
 import {
   createProject,
   getProjectDetail,
   listProjectItems,
+  projectName,
   removeProject,
   updateProjectFields,
   validId,
@@ -206,4 +214,51 @@ export async function updateRiskResponse(input: InProject & { riskId: string }):
     changeRisk(tx, { userId, projectId: validId(projectId), riskId: validId(riskId), body }),
   );
   return Response.json({ status: "updated" });
+}
+
+/** The owner's project name, or a 404 when there is no such project. */
+async function namedProject(userId: string, id: string) {
+  const projectId = validId(id);
+  const name = await withOwner(getDb(), userId, (tx) => projectName(tx, projectId));
+  if (name === undefined) throw errors.notFound();
+  return { projectId, projectName: name };
+}
+
+/** The Documents tab: the project's collection (null before the first document) and its files. */
+export async function projectDocumentsResponse(input: {
+  userId: string;
+  id: string;
+}): Promise<Response> {
+  const { userId, id } = input;
+  const { projectId } = await namedProject(userId, id);
+  return Response.json(await projectDocumentsOf(userId, projectId));
+}
+
+/**
+ * Finds or makes the project's collection before an upload into it. Repeating it returns the same
+ * collection, so it needs no Idempotency-Key.
+ */
+export async function projectCollectionResponse(input: Owner & { id: string }): Promise<Response> {
+  const { request, userId, id } = input;
+  await guardWrite(request, userId);
+  return Response.json(await projectCollectionOf(userId, await namedProject(userId, id)));
+}
+
+/**
+ * Saves the current status report as a document in the project's collection. The same report
+ * saved twice is one document (exact duplicates are skipped), so a retry creates nothing new.
+ */
+export async function saveReportResponse(input: Owner & { id: string }): Promise<Response> {
+  const { request, userId, id } = input;
+  await guardWrite(request, userId);
+  const project = await namedProject(userId, id);
+  const { projectId } = project;
+  const detail = await withOwner(getDb(), userId, (tx) => getProjectDetail(tx, projectId));
+  const report = buildStatusReport(detail, new Date());
+  const result = await saveToProject(userId, {
+    ...project,
+    fileName: reportFileName(report),
+    text: reportMarkdown(report),
+  });
+  return Response.json(result, { status: result.outcome === "duplicate" ? 200 : 201 });
 }

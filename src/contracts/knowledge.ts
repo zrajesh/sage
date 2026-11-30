@@ -43,6 +43,12 @@ export const ingestResultSchema = z.object({
   document: documentItemSchema,
 });
 
+/** A project's documents (design 04, section 8): its collection, once made, and what is filed there. */
+export const projectDocumentsSchema = z.object({
+  collection: collectionSchema.nullable(),
+  items: z.array(documentItemSchema),
+});
+
 export const createCollectionBodySchema = z.object({
   name: z.string().trim().min(1).max(MAX_COLLECTION_NAME),
 });
@@ -58,6 +64,7 @@ export const ingestUrlBodySchema = z.object({
 export type Collection = z.infer<typeof collectionSchema>;
 export type DocumentItem = z.infer<typeof documentItemSchema>;
 export type IngestResult = z.infer<typeof ingestResultSchema>;
+export type ProjectDocuments = z.infer<typeof projectDocumentsSchema>;
 
 export const MAX_SEARCH_QUERY = 500;
 

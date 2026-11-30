@@ -1,10 +1,14 @@
 /**
  * Knowledge module's surface for other modules (the lint rule allows only this file to be imported
- * from outside). Public: documentLabel, and the chat citation functions from citations.ts:
+ * from outside). Public: documentLabel, the project collection functions (projectDocumentsOf,
+ * projectCollectionOf, saveToProject), and the chat citation functions from citations.ts:
  * knowledgeSources, knowledgeRules, knowledgeData, resolveCitations, citationsIn, type KnowledgeSource.
  */
+import type { Collection, IngestResult, ProjectDocuments } from "@/contracts/knowledge";
 import type { Tx } from "@/server/platform/db/tx";
+import { ensureProjectCollection, projectDocuments, saveProjectText } from "./project-collection";
 import { findDocument } from "./repository";
+import { knowledgeOwner } from "./runtime";
 
 export {
   citationsIn,
@@ -22,4 +26,28 @@ export async function documentLabel(
 ): Promise<{ id: string; title: string } | undefined> {
   const found = await findDocument(tx, id);
   return found === undefined ? undefined : { id, title: found.title };
+}
+
+/** A project's collection and documents; the caller has checked the project is the owner's. */
+export async function projectDocumentsOf(
+  userId: string,
+  projectId: string,
+): Promise<ProjectDocuments> {
+  return await projectDocuments(knowledgeOwner(userId), projectId);
+}
+
+/** Finds or makes the collection that holds a project's documents. */
+export async function projectCollectionOf(
+  userId: string,
+  project: { projectId: string; projectName: string },
+): Promise<Collection> {
+  return await ensureProjectCollection(knowledgeOwner(userId), project);
+}
+
+/** Files Markdown text, such as a status report, in the project's collection. */
+export async function saveToProject(
+  userId: string,
+  input: { projectId: string; projectName: string; fileName: string; text: string },
+): Promise<IngestResult> {
+  return await saveProjectText(knowledgeOwner(userId), input);
 }

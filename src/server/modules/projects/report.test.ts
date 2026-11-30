@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectDetail } from "@/contracts/projects";
-import { buildStatusReport } from "./report";
+import { buildStatusReport, reportFileName, reportMarkdown } from "./report";
 
 const now = new Date("2026-12-10T12:00:00Z");
 const PROJECT_ID = "00000000-0000-4000-8000-000000000001";
@@ -137,5 +137,19 @@ describe("status report", () => {
       "The project is active and stale.",
       "No activity for 20 days.",
     ]);
+  });
+});
+
+describe("the report as a document", () => {
+  it("writes a Markdown heading per section and a dated file name", () => {
+    const report = buildStatusReport(empty, now);
+    const markdown = reportMarkdown(report);
+    expect(markdown.startsWith("# Status report: Website (2026-12-10)\n\n## ")).toBe(true);
+    for (const { title, lines } of report.sections) {
+      expect(markdown).toContain(
+        `## ${title}\n\n${lines.map(({ text }) => `- ${text}`).join("\n")}`,
+      );
+    }
+    expect(reportFileName(report)).toBe("Status report 2026-12-10.md");
   });
 });

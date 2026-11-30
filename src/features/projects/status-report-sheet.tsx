@@ -1,9 +1,10 @@
 "use client";
 /**
  * Status report sheet (design 04, section 8): the generated report, each line with a source chip
- * that opens the record's tab, and Copy for pasting the report elsewhere.
+ * that opens the record's tab, Copy for pasting the report elsewhere, and Save to documents, which
+ * files it in the project's collection.
  */
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/dialog";
 import { SourceChip } from "@/components/ui/source-chip";
@@ -11,7 +12,7 @@ import { useToast } from "@/components/ui/toast";
 import type { ReportLine, StatusReport } from "@/contracts/projects";
 import { LoadView } from "@/features/shell/load-view";
 import { loadedValue, useLoad } from "@/features/shell/use-load";
-import { fetchStatusReport } from "./api";
+import { fetchStatusReport, saveReportToDocuments } from "./api";
 
 const TAB_OF: Record<ReportLine["source"]["kind"], string> = {
   project: "overview",
@@ -67,8 +68,32 @@ function ReportBody({ report }: { report: StatusReport }) {
 }
 
 /** Mounted only while the sheet is open, so each opening loads the latest records. */
-function ReportLoader({ projectId }: { projectId: string }) {
+function useSaveReport(projectId: string, onSaved: () => void) {
   const toast = useToast();
+  const [isSaving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    const result = await saveReportToDocuments(projectId);
+    setSaving(false);
+    if (result.kind === "failed") {
+      const { message } = result;
+      toast({ tone: "danger", title: "Could not save the report", description: message });
+      return;
+    }
+    const { isNew } = result;
+    toast({
+      tone: "success",
+      title: isNew ? "Report saved to documents" : "This report is already in documents",
+    });
+    onSaved();
+  };
+  return { isSaving, save };
+}
+
+function ReportLoader(props: { projectId: string; onSaved: () => void }) {
+  const { projectId, onSaved } = props;
+  const toast = useToast();
+  const { isSaving, save } = useSaveReport(projectId, onSaved);
   const load = useCallback(() => fetchStatusReport(projectId), [projectId]);
   const { view, reload } = useLoad(load);
   const report = loadedValue(view);
@@ -89,9 +114,17 @@ function ReportLoader({ projectId }: { projectId: string }) {
       <LoadView view={view} what="the status report" onRetry={() => void reload()}>
         {(value) => <ReportBody report={value} />}
       </LoadView>
-      <div className="flex justify-end">
+      <div className="flex flex-wrap justify-end gap-2">
         <Button variant="secondary" disabled={report === undefined} onClick={() => void copy()}>
           Copy
+        </Button>
+        <Button
+          variant="primary"
+          disabled={report === undefined}
+          loading={isSaving}
+          onClick={() => void save()}
+        >
+          Save to documents
         </Button>
       </div>
     </>
@@ -102,8 +135,10 @@ export function StatusReportSheet(props: {
   projectId: string;
   open: boolean;
   onClose: () => void;
+  /** Called after the report was filed, so a Documents tab on screen can reload. */
+  onSaved: () => void;
 }) {
-  const { projectId, open, onClose } = props;
+  const { projectId, open, onClose, onSaved } = props;
   return (
     <Sheet
       open={open}
@@ -111,7 +146,7 @@ export function StatusReportSheet(props: {
       title="Status report"
       description="Written from this project's records. Each line links to its source."
     >
-      {open ? <ReportLoader projectId={projectId} /> : null}
+      {open ? <ReportLoader projectId={projectId} onSaved={onSaved} /> : null}
     </Sheet>
   );
 }

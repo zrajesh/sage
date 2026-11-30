@@ -185,3 +185,43 @@ test("details can be edited and the header shows the change", async ({ page }) =
   await expect(page.getByRole("heading", { name: `${name} renamed`, level: 1 })).toBeVisible();
   await expect(page.getByText("A clearer goal")).toBeVisible();
 });
+
+test("documents are added to the project and the status report is saved there", async ({
+  page,
+}) => {
+  const name = `Bathroom ${unique()}`;
+  await signIn(page);
+  await page.goto("/projects");
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill(name);
+  await page.getByRole("dialog").getByRole("button", { name: "Create project" }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Documents" }).click();
+  await expect(page).toHaveURL(/tab=documents/);
+  await expect(page.getByText("No documents yet.")).toBeVisible();
+  await noAxeViolations(page);
+  await page.getByRole("button", { name: "Add document" }).click();
+  const dialog = page.getByRole("dialog", { name: "Upload documents" });
+  await expect(dialog.getByText(`They go into ${name}.`)).toBeVisible();
+  await dialog.getByLabel("Files to upload").setInputFiles({
+    name: `tiles-${unique()}.md`,
+    mimeType: "text/markdown",
+    buffer: Buffer.from(`# Tile quote ${unique()}\n\nWhite tiles, 40 square metres.\n`),
+  });
+  await expect(dialog.getByText("Added")).toBeVisible();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  const documents = page.getByRole("list", { name: "Project documents" });
+  await expect(documents.getByText(/Tile quote/)).toBeVisible();
+  await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Status report" }).click();
+  const sheet = page.getByRole("dialog", { name: "Status report" });
+  await sheet.getByRole("button", { name: "Save to documents" }).click();
+  await expect(page.getByText("Report saved to documents")).toBeVisible();
+  await sheet.getByRole("button", { name: "Save to documents" }).click();
+  await expect(page.getByText("This report is already in documents")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(documents.getByText(`Status report: ${name}`, { exact: false })).toBeVisible();
+  await noAxeViolations(page);
+});

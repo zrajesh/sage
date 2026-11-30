@@ -298,3 +298,35 @@ export async function currentOriginal(tx: Tx, documentId: string) {
     where d.id = ${documentId}`;
   return row;
 }
+
+/** The collection linked to a project, if one was made for it. */
+export async function collectionOfProject(tx: Tx, projectId: string) {
+  const [row] = await tx<{ id: string; name: string; document_count: number; created_at: Date }[]>`
+    select k.id, k.name, k.created_at,
+      (select count(*)::int from documents d where d.collection_id = k.id) as document_count
+    from knowledge_collections k where k.project_id = ${projectId}
+    order by k.created_at, k.id limit 1`;
+  return row;
+}
+
+/**
+ * Serialises collection creation for one project within the transaction, so two first uploads at
+ * once cannot each make a collection.
+ */
+export async function lockProjectCollection(tx: Tx, projectId: string): Promise<void> {
+  await tx`select pg_advisory_xact_lock(hashtextextended(${`project-collection:${projectId}`}, 0))`;
+}
+
+/** Creates a project's collection; undefined when the owner already uses that name. */
+export async function insertProjectCollection(
+  tx: Tx,
+  input: { userId: string; projectId: string; name: string },
+): Promise<string | undefined> {
+  const { userId, projectId, name } = input;
+  const id = uuidv7();
+  const rows = await tx`
+    insert into knowledge_collections (id, user_id, project_id, name)
+    values (${id}, ${userId}, ${projectId}, ${name})
+    on conflict (user_id, lower(name)) do nothing returning id`;
+  return rows.length === 0 ? undefined : id;
+}

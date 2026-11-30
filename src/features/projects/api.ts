@@ -15,6 +15,13 @@ import {
   type ProjectItem,
   type PROJECT_STATUS_VALUES,
 } from "@/contracts/projects";
+import {
+  collectionSchema,
+  ingestResultSchema,
+  projectDocumentsSchema,
+  type Collection,
+  type ProjectDocuments,
+} from "@/contracts/knowledge";
 import { memoryListSchema, type MemoryDetail } from "@/contracts/memory";
 import { apiFetch } from "@/features/shell/api-fetch";
 import { loadJson, type LoadResult } from "@/features/shell/load-result";
@@ -119,4 +126,57 @@ const memoryItems = memoryListSchema.transform(({ items }) => items);
 /** Memories linked to the project (design 04, section 8, Memory tab). */
 export async function fetchProjectMemories(id: string): Promise<LoadResult<MemoryDetail[]>> {
   return await loadJson(`/api/v1/memories?project=${encodeURIComponent(id)}`, memoryItems);
+}
+
+/** The project's collection and its documents (design 04, section 8, Documents tab). */
+export async function fetchProjectDocuments(id: string): Promise<LoadResult<ProjectDocuments>> {
+  return await loadJson(`${projectUrl(id)}/documents`, projectDocumentsSchema);
+}
+
+/** Finds or makes the project's collection; `message` says why not when it is undefined. */
+export async function ensureProjectCollection(
+  id: string,
+): Promise<{ collection: Collection | undefined; message: string }> {
+  const response = await apiFetch(`${projectUrl(id)}/collection`, { method: "POST" }).catch(
+    () => undefined,
+  );
+  if (response === undefined) {
+    return { collection: undefined, message: "Sage could not be reached. Try again." };
+  }
+  const body: unknown = await response.json().catch(() => undefined);
+  const { success, data } = collectionSchema.safeParse(body);
+  if (response.ok && success) return { collection: data, message: "" };
+  return { collection: undefined, message: errorMessage(body) };
+}
+
+/** What happened when the status report was saved, in words for a toast. */
+export type SaveReportResult =
+  { kind: "saved"; isNew: boolean } | { kind: "failed"; message: string };
+
+export async function saveReportToDocuments(id: string): Promise<SaveReportResult> {
+  const response = await apiFetch(`${projectUrl(id)}/report/document`, { method: "POST" }).catch(
+    () => undefined,
+  );
+  if (response === undefined) {
+    return { kind: "failed", message: "Sage could not be reached. Try again." };
+  }
+  const body: unknown = await response.json().catch(() => undefined);
+  const { success, data } = ingestResultSchema.safeParse(body);
+  if (!response.ok || !success) return { kind: "failed", message: errorMessage(body) };
+  const { outcome, document } = data;
+  if (document.status !== "ready") {
+    return { kind: "failed", message: document.statusReason ?? "It could not be indexed." };
+  }
+  return { kind: "saved", isNew: outcome !== "duplicate" };
+}
+
+function errorMessage(body: unknown): string {
+  if (typeof body === "object" && body !== null && "error" in body) {
+    const { error } = body;
+    if (typeof error === "object" && error !== null && "message" in error) {
+      const { message } = error;
+      if (typeof message === "string") return message;
+    }
+  }
+  return "Something went wrong. Try again.";
 }

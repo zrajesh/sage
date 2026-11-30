@@ -1,7 +1,8 @@
 /**
  * Project status report (PRJ-4, design 04 section 8). Responsibility: turn one project's stored
  * records into report lines, each naming the record it states, so nothing in the report is
- * invented. Written by code, not a model (ADR-029). Public: buildStatusReport, REPORT_PERIOD_DAYS.
+ * invented. Written by code, not a model (ADR-029). Public: buildStatusReport, reportMarkdown,
+ * reportFileName, REPORT_PERIOD_DAYS.
  * With no activity in the period the report says so.
  */
 import type { ProjectDetail, ReportLine, StatusReport } from "@/contracts/projects";
@@ -106,4 +107,20 @@ export function buildStatusReport(detail: ProjectDetail, now: Date): StatusRepor
     periodDays: REPORT_PERIOD_DAYS,
     sections: [statusSection(detail), milestoneSection(detail), ...recentSections(detail, now)],
   };
+}
+
+/** The report's date as the owner reads it in titles and file names (UTC, like `generatedAt`). */
+const reportDay = (report: StatusReport) => report.generatedAt.slice(0, 10);
+
+/** The report as a Markdown document for the project's collection: a heading per section. */
+export function reportMarkdown(report: StatusReport): string {
+  const { projectName, sections } = report;
+  const body = sections.map(
+    ({ title, lines }) => `## ${title}\n\n${lines.map(({ text }) => `- ${text}`).join("\n")}`,
+  );
+  return [`# Status report: ${projectName} (${reportDay(report)})`, ...body].join("\n\n") + "\n";
+}
+
+export function reportFileName(report: StatusReport): string {
+  return `Status report ${reportDay(report)}.md`;
 }

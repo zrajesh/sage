@@ -416,3 +416,25 @@ section with nothing to report says so. The project screen keeps its tab in the 
 over these lines and keeping each source; "Save to documents" follows with the knowledge save path.
 
 **Why.** It meets the acceptance rule by construction, costs no model quota, and is testable.
+
+## ADR-030: A project's documents live in one collection made on first use (Accepted 2026-11-30)
+
+**Context.** Design 04 section 8 gives each project a Documents tab ("project knowledge
+collection") with "Add document", and the status report sheet a "Save to documents" action.
+Collections already carry an optional `project_id` (migration 0017).
+
+**Decision.** A project has at most one collection, made the first time it is needed ("Add
+document" or "Save to documents") and named after the project; if the owner already has a
+collection with that name, Sage uses "{name} (project)" and never takes over the owner's own
+collection. Creation is serialised per project with a transaction-scoped advisory lock, so
+concurrent first uploads make one collection. `POST /projects/{id}/collection` finds or makes it
+and returns the same collection on repeat, so it needs no Idempotency-Key. "Save to documents"
+(`POST /projects/{id}/report/document`) builds the report on the server from stored records,
+writes it as Markdown ("Status report {date}.md") and ingests it like an upload; the same report
+saved twice is skipped as an exact duplicate (KB-2), which makes a retry harmless. Renaming a
+project does not rename its collection.
+
+**Why.** It reuses ingestion, search and the document view unchanged, and the server never trusts
+report text sent by the browser.
+
+**Revisit** when collections can be renamed or several collections per project are needed.
