@@ -1,0 +1,198 @@
+/**
+ * Project endpoints (architecture 02, section 4: `/projects`, milestones, decisions, risks). The
+ * caller has already resolved the owner. Creating writes need an Idempotency-Key, so a retried
+ * request returns the first result instead of a second record. Public: listProjectsResponse,
+ * createProjectResponse, getProjectResponse, updateProjectResponse, deleteProjectResponse,
+ * addMilestoneResponse, updateMilestoneResponse, deleteMilestoneResponse, addDecisionResponse,
+ * addRiskResponse, updateRiskResponse.
+ */
+import {
+  createProjectBodySchema,
+  decisionBodySchema,
+  milestoneBodySchema,
+  PROJECT_STATUS_VALUES,
+  riskBodySchema,
+  updateMilestoneBodySchema,
+  updateProjectBodySchema,
+  updateRiskBodySchema,
+} from "@/contracts/projects";
+import type { z } from "zod";
+import { getConfig } from "@/server/platform/config/config";
+import { getDb } from "@/server/platform/db/client";
+import type { Tx } from "@/server/platform/db/tx";
+import { withOwner } from "@/server/platform/db/with-owner";
+import {
+  beginIdempotent,
+  completeIdempotent,
+  hashRequest,
+  requireIdempotencyKey,
+} from "@/server/platform/http/idempotency";
+import { assertSameOrigin } from "@/server/platform/http/origin";
+import { enforceRateLimit } from "@/server/platform/http/rate-limit";
+import {
+  addMilestone,
+  addRisk,
+  changeMilestone,
+  changeRisk,
+  recordDecision,
+  removeMilestone,
+} from "./items";
+import {
+  createProject,
+  getProjectDetail,
+  listProjectItems,
+  removeProject,
+  updateProjectFields,
+  validId,
+} from "./service";
+
+type Owner = { request: Request; userId: string };
+type InProject = Owner & { projectId: string };
+
+async function jsonBody(request: Request): Promise<unknown> {
+  return await request.json().catch(() => undefined);
+}
+
+/** Same-origin check plus a per-owner limit on project writes (security section 7). */
+async function guardWrite(request: Request, userId: string): Promise<void> {
+  assertSameOrigin(request, getConfig().appUrl);
+  await enforceRateLimit(getDb(), {
+    bucket: `projects:write:${userId}`,
+    limit: 300,
+    windowSeconds: 600,
+  });
+}
+
+/** Parses the body and runs `work` once per Idempotency-Key; a repeat replays the stored answer. */
+async function createOnce<S extends z.ZodType>(
+  owner: Owner,
+  input: { schema: S; scope: string; work: (tx: Tx, body: z.output<S>) => Promise<string> },
+): Promise<Response> {
+  const { request, userId } = owner;
+  const { schema, scope, work } = input;
+  await guardWrite(request, userId);
+  const key = requireIdempotencyKey(request);
+  const raw = await jsonBody(request);
+  const body = schema.parse(raw);
+  const requestHash = hashRequest([scope, JSON.stringify(raw ?? null)]);
+  return await withOwner(getDb(), userId, async (tx) => {
+    const start = await beginIdempotent(tx, { userId, key, requestHash });
+    if (start.kind === "replay") {
+      const { statusCode, response } = start;
+      return Response.json(response, { status: statusCode });
+    }
+    const response = { id: await work(tx, body) };
+    await completeIdempotent(tx, { userId, key, requestHash, statusCode: 201, response });
+    return Response.json(response, { status: 201 });
+  });
+}
+
+export async function listProjectsResponse(input: Owner): Promise<Response> {
+  const { request, userId } = input;
+  const requested = new URL(request.url).searchParams.get("status");
+  const status = PROJECT_STATUS_VALUES.find((value) => value === requested);
+  const items = await withOwner(getDb(), userId, (tx) => listProjectItems(tx, { status }));
+  return Response.json({ items });
+}
+
+export async function createProjectResponse(input: Owner): Promise<Response> {
+  const { userId } = input;
+  return await createOnce(input, {
+    schema: createProjectBodySchema,
+    scope: "projects.create",
+    work: (tx, body) => createProject(tx, { userId, body }),
+  });
+}
+
+export async function getProjectResponse(input: { userId: string; id: string }): Promise<Response> {
+  const { userId, id } = input;
+  const detail = await withOwner(getDb(), userId, (tx) => getProjectDetail(tx, validId(id)));
+  return Response.json(detail);
+}
+
+export async function updateProjectResponse(input: Owner & { id: string }): Promise<Response> {
+  const { request, userId, id } = input;
+  await guardWrite(request, userId);
+  const body = updateProjectBodySchema.parse(await jsonBody(request));
+  await withOwner(getDb(), userId, (tx) =>
+    updateProjectFields(tx, { userId, id: validId(id), body }),
+  );
+  return Response.json({ status: "updated" });
+}
+
+export async function deleteProjectResponse(input: Owner & { id: string }): Promise<Response> {
+  const { request, userId, id } = input;
+  await guardWrite(request, userId);
+  await withOwner(getDb(), userId, (tx) => removeProject(tx, validId(id)));
+  return Response.json({ status: "deleted" });
+}
+
+export async function addMilestoneResponse(input: InProject): Promise<Response> {
+  const { userId, projectId } = input;
+  return await createOnce(input, {
+    schema: milestoneBodySchema,
+    scope: `projects.${projectId}.milestones.create`,
+    work: (tx, body) => addMilestone(tx, { userId, projectId: validId(projectId), body }),
+  });
+}
+
+export async function updateMilestoneResponse(
+  input: InProject & { milestoneId: string },
+): Promise<Response> {
+  const { request, userId, projectId, milestoneId } = input;
+  await guardWrite(request, userId);
+  const body = updateMilestoneBodySchema.parse(await jsonBody(request));
+  await withOwner(getDb(), userId, (tx) =>
+    changeMilestone(tx, {
+      userId,
+      projectId: validId(projectId),
+      milestoneId: validId(milestoneId),
+      body,
+      now: new Date(),
+    }),
+  );
+  return Response.json({ status: "updated" });
+}
+
+export async function deleteMilestoneResponse(
+  input: InProject & { milestoneId: string },
+): Promise<Response> {
+  const { request, userId, projectId, milestoneId } = input;
+  await guardWrite(request, userId);
+  await withOwner(getDb(), userId, (tx) =>
+    removeMilestone(tx, {
+      userId,
+      projectId: validId(projectId),
+      milestoneId: validId(milestoneId),
+    }),
+  );
+  return Response.json({ status: "deleted" });
+}
+
+export async function addDecisionResponse(input: InProject): Promise<Response> {
+  const { userId, projectId } = input;
+  return await createOnce(input, {
+    schema: decisionBodySchema,
+    scope: `projects.${projectId}.decisions.create`,
+    work: (tx, body) => recordDecision(tx, { userId, projectId: validId(projectId), body }),
+  });
+}
+
+export async function addRiskResponse(input: InProject): Promise<Response> {
+  const { userId, projectId } = input;
+  return await createOnce(input, {
+    schema: riskBodySchema,
+    scope: `projects.${projectId}.risks.create`,
+    work: (tx, body) => addRisk(tx, { userId, projectId: validId(projectId), body }),
+  });
+}
+
+export async function updateRiskResponse(input: InProject & { riskId: string }): Promise<Response> {
+  const { request, userId, projectId, riskId } = input;
+  await guardWrite(request, userId);
+  const body = updateRiskBodySchema.parse(await jsonBody(request));
+  await withOwner(getDb(), userId, (tx) =>
+    changeRisk(tx, { userId, projectId: validId(projectId), riskId: validId(riskId), body }),
+  );
+  return Response.json({ status: "updated" });
+}

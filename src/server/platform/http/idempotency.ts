@@ -67,3 +67,16 @@ export async function completeIdempotent(
     set status_code = ${statusCode}, response = ${tx.json(jsonSchema.parse(response))}
     where user_id = ${userId} and key = ${key}`;
 }
+
+const keySchema = z.string().trim().min(8).max(200);
+
+/** The request's Idempotency-Key header; a write that creates records refuses to run without one. */
+export function requireIdempotencyKey(request: Request): string {
+  const { success, data } = keySchema.safeParse(request.headers.get("idempotency-key") ?? "");
+  if (!success) {
+    throw errors.invalidInput("An Idempotency-Key header is required.", {
+      fields: ["Idempotency-Key"],
+    });
+  }
+  return data;
+}

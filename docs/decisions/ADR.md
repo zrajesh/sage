@@ -367,3 +367,29 @@ NULL`, `NOT VALID` so older rows written before it do not block the migration).
 
 **Consequence.** Deleting a memory version leaves later versions in place with no predecessor
 reference; the explorer's delete already removes the whole chain behind the current version.
+
+## ADR-028: Project health is rule based; projects carry a version; no project members in release 1 (Accepted 2026-11-30)
+
+**Context.** PRJ-5 asks Sage to detect stale and troubled projects, design 04 shows a health pill
+with a reason, and the data model lists `project_members`. Architecture 02 asks mutable records to
+carry a `version` and record-creating writes to need an `Idempotency-Key`.
+
+**Decision.** Health is computed by code from stored records only, never by a model, in this
+order: paused, completed or archived is _inactive_; an open milestone past its due date or a passed
+target date is _off track_; an open milestone due within 7 days or an open risk that is high in both
+likelihood and impact is _at risk_; no activity for 14 days is _stale_; otherwise _on track_. Each
+level lists the records behind it as reasons. "Today" is the owner's profile time zone. Projects
+carry a `version` (migration 0016); an edit names the version it read and a stale one is refused
+with 409. Milestones and risks are small rows edited one field at a time under a row lock, so they
+have no version. Decisions are a log and are never edited. Creating a project, milestone, decision
+or risk requires an `Idempotency-Key`; a repeat replays the first answer. Every change writes a
+`project_activities` row in the same transaction, with a summary written by code. Release 1 has a
+single owner, so `project_members` is not created; child rows reference (project, owner) together,
+so a foreign key can never point at another owner's project.
+
+**Why.** Rules are explainable and testable and cost no model quota; the thresholds are module
+constants that can be tuned. A version on the record a screen edits as a whole prevents lost
+updates without burdening single-field toggles.
+
+**Consequence.** Health reflects tasks only after task 3.3 adds them (blocked tasks then join the
+at-risk rule). `project_members` arrives only if sharing is ever added.

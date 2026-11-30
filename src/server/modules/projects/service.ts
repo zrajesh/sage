@@ -1,0 +1,297 @@
+/**
+ * Projects service (PRJ-1 to PRJ-3, PRJ-5). Responsibility: project records and their health, with
+ * an activity row written in the same transaction as every change it describes. Public: validId,
+ * createProject, listProjectItems, getProjectDetail, updateProjectFields, removeProject,
+ * projectName. Functions take a transaction from withOwner(); milestones, decisions and risks live
+ * in items.ts.
+ */
+import { z } from "zod";
+import type {
+  CreateProjectBody,
+  ProjectDetail,
+  ProjectItem,
+  UpdateProjectBody,
+} from "@/contracts/projects";
+import type { Tx } from "@/server/platform/db/tx";
+import { errors } from "@/server/platform/http/api-error";
+import { projectHealth } from "./health";
+import * as repository from "./repository";
+
+const UNIQUE_VIOLATION = "23505";
+const LIST_LIMIT = 200;
+const ACTIVITY_LIMIT = 50;
+const NAME_TAKEN = "A project with this name already exists.";
+const VERSION_CONFLICT = "This project changed since you opened it. Reload and try again.";
+const DATES_OUT_OF_ORDER = "The start date must be on or before the target date.";
+
+/** A project, milestone or risk id from a URL; anything that is not a UUID is simply not found. */
+export function validId(id: string): string {
+  if (!z.uuid().safeParse(id).success) {
+    throw errors.notFound();
+  }
+  return id;
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === UNIQUE_VIOLATION;
+}
+
+/** Runs a write that may hit the case-insensitive name index and reports it as a conflict. */
+async function guardName<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw errors.conflict("name_taken", NAME_TAKEN);
+    }
+    throw error;
+  }
+}
+
+export async function createProject(
+  tx: Tx,
+  input: { userId: string; body: CreateProjectBody },
+): Promise<string> {
+  const { userId, body } = input;
+  const { name, description, objective, priority, startDate, targetDate } = body;
+  if (await repository.nameTaken(tx, { name })) {
+    throw errors.conflict("name_taken", NAME_TAKEN);
+  }
+  const id = await guardName(() =>
+    repository.insertProject(tx, {
+      userId,
+      name,
+      description,
+      objective,
+      priority,
+      startDate,
+      targetDate,
+    }),
+  );
+  await repository.insertActivity(tx, {
+    userId,
+    projectId: id,
+    kind: "project_created",
+    summary: `Project "${name}" created.`,
+  });
+  return id;
+}
+
+function toItem(
+  row: repository.ProjectRow,
+  related: { milestones: repository.MilestoneRow[]; risks: repository.RiskRow[] },
+  clock: { today: string; now: Date },
+): ProjectItem {
+  const { id, name, description, objective, status, priority, start_date, target_date } = row;
+  const { last_activity_at, created_at, version } = row;
+  const { milestones, risks } = related;
+  const open = milestones.filter(({ completed_at }) => completed_at === null);
+  const nextDue = open.map(({ due_date }) => due_date).find((due) => due !== null) ?? null;
+  return {
+    id,
+    name,
+    description,
+    objective,
+    status: z.enum(["active", "paused", "completed", "archived"]).parse(status),
+    priority: z.enum(["low", "medium", "high"]).parse(priority),
+    startDate: start_date,
+    targetDate: target_date,
+    health: projectHealth(
+      {
+        status,
+        targetDate: target_date,
+        lastActivityAt: last_activity_at,
+        milestones: milestones.map(({ title, due_date, completed_at }) => ({
+          title,
+          dueDate: due_date,
+          completedAt: completed_at,
+        })),
+        risks,
+      },
+      clock,
+    ),
+    milestones: {
+      total: milestones.length,
+      completed: milestones.length - open.length,
+      nextDueDate: nextDue,
+    },
+    lastActivityAt: last_activity_at.toISOString(),
+    createdAt: created_at.toISOString(),
+    version,
+  };
+}
+
+function groupBy<T extends { project_id: string }>(rows: T[]): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const { project_id } = row;
+    groups.set(project_id, [...(groups.get(project_id) ?? []), row]);
+  }
+  return groups;
+}
+
+async function itemsFor(tx: Tx, rows: repository.ProjectRow[]): Promise<ProjectItem[]> {
+  const ids = rows.map(({ id }) => id);
+  const [milestones, risks, today] = await Promise.all([
+    repository.milestonesOf(tx, ids),
+    repository.risksOf(tx, ids),
+    repository.ownerToday(tx),
+  ]);
+  const milestonesBy = groupBy(milestones);
+  const risksBy = groupBy(risks);
+  const clock = { today, now: new Date() };
+  return rows.map((row) =>
+    toItem(
+      row,
+      { milestones: milestonesBy.get(row.id) ?? [], risks: risksBy.get(row.id) ?? [] },
+      clock,
+    ),
+  );
+}
+
+export async function listProjectItems(
+  tx: Tx,
+  input: { status: string | undefined },
+): Promise<ProjectItem[]> {
+  const { status } = input;
+  return await itemsFor(tx, await repository.listProjects(tx, { status, limit: LIST_LIMIT }));
+}
+
+export async function getProjectDetail(tx: Tx, id: string): Promise<ProjectDetail> {
+  const row = await repository.findProject(tx, id);
+  if (row === undefined) {
+    throw errors.notFound();
+  }
+  const [[project], milestones, risks, decisions, activity] = await Promise.all([
+    itemsFor(tx, [row]),
+    repository.milestonesOf(tx, [id]),
+    repository.risksOf(tx, [id]),
+    repository.decisionsOf(tx, id),
+    repository.listActivity(tx, { projectId: id, limit: ACTIVITY_LIMIT }),
+  ]);
+  if (project === undefined) {
+    throw errors.notFound();
+  }
+  return {
+    project,
+    milestones: milestones.map(({ id: milestoneId, title, due_date, completed_at }) => ({
+      id: milestoneId,
+      title,
+      dueDate: due_date,
+      completedAt: completed_at?.toISOString() ?? null,
+    })),
+    decisions: decisions.map(({ id: decisionId, decided_on, decision, reason, alternatives }) => ({
+      id: decisionId,
+      decidedOn: decided_on,
+      decision,
+      reason,
+      alternatives,
+    })),
+    risks: risks.map(({ id: riskId, title, likelihood, impact, mitigation, status }) => ({
+      id: riskId,
+      title,
+      likelihood: z.enum(["low", "medium", "high"]).parse(likelihood),
+      impact: z.enum(["low", "medium", "high"]).parse(impact),
+      mitigation,
+      status: status === "closed" ? "closed" : "open",
+    })),
+    activity: activity.map(({ id: activityId, kind, summary, created_at }) => ({
+      id: activityId,
+      kind,
+      summary,
+      createdAt: created_at.toISOString(),
+    })),
+  };
+}
+
+const EDITABLE_COLUMNS = [
+  "name",
+  "description",
+  "objective",
+  "status",
+  "priority",
+  "start_date",
+  "target_date",
+] as const;
+
+function changesOf(
+  current: repository.ProjectRow,
+  body: UpdateProjectBody,
+): repository.ProjectChanges {
+  const { name, description, objective, status, priority, startDate, targetDate } = body;
+  const proposed = {
+    name,
+    description,
+    objective,
+    status,
+    priority,
+    start_date: startDate,
+    target_date: targetDate,
+  };
+  const changes: repository.ProjectChanges = {};
+  for (const column of EDITABLE_COLUMNS) {
+    const value = proposed[column];
+    if (value !== undefined && value !== current[column]) {
+      Object.assign(changes, { [column]: value });
+    }
+  }
+  return changes;
+}
+
+function activityFor(
+  before: repository.ProjectRow,
+  changes: repository.ProjectChanges,
+): { kind: "status_changed" | "project_updated"; summary: string } {
+  const { name: oldName, status: oldStatus } = before;
+  const { status, name = oldName } = changes;
+  if (status !== undefined) {
+    return { kind: "status_changed", summary: `Status changed from ${oldStatus} to ${status}.` };
+  }
+  const fields = Object.keys(changes).map((column) => column.replace("_", " "));
+  return { kind: "project_updated", summary: `"${name}" updated: ${fields.join(", ")}.` };
+}
+
+/**
+ * Applies the changed fields only; an edit that changes nothing writes no activity and keeps the
+ * version. Throws 409 version_conflict when the project changed since the caller read it.
+ */
+export async function updateProjectFields(
+  tx: Tx,
+  input: { userId: string; id: string; body: UpdateProjectBody },
+): Promise<void> {
+  const { userId, id, body } = input;
+  const current = await repository.lockProject(tx, id);
+  if (current === undefined) {
+    throw errors.notFound();
+  }
+  const { version, start_date: oldStart, target_date: oldTarget } = current;
+  if (version !== body.version) {
+    throw errors.conflict("version_conflict", VERSION_CONFLICT);
+  }
+  const changes = changesOf(current, body);
+  const { start_date = oldStart, target_date = oldTarget, name } = changes;
+  if (start_date !== null && target_date !== null && start_date > target_date) {
+    throw errors.invalidInput(DATES_OUT_OF_ORDER, { fields: ["startDate", "targetDate"] });
+  }
+  if (Object.keys(changes).length === 0) {
+    return;
+  }
+  if (name !== undefined && (await repository.nameTaken(tx, { name, exceptId: id }))) {
+    throw errors.conflict("name_taken", NAME_TAKEN);
+  }
+  await guardName(() => repository.updateProject(tx, { id, changes }));
+  const { kind, summary } = activityFor(current, changes);
+  await repository.insertActivity(tx, { userId, projectId: id, kind, summary });
+}
+
+/** Deletes a project and, through its keys, every milestone, decision, risk and activity row. */
+export async function removeProject(tx: Tx, id: string): Promise<void> {
+  if (!(await repository.deleteProject(tx, id))) {
+    throw errors.notFound();
+  }
+}
+
+/** The project's name, or undefined when the owner has no such project. For other modules. */
+export async function projectName(tx: Tx, id: string): Promise<string | undefined> {
+  return (await repository.findProject(tx, id))?.name;
+}
