@@ -170,6 +170,8 @@ export const statusReportSchema = z.object({
   projectId: z.uuid(),
   projectName: z.string(),
   generatedAt: z.iso.datetime(),
+  /** The owner's date when the report was made, in their time zone (all report dates use it). */
+  day: isoDate,
   /** Activity and decisions are reported for this many days before `generatedAt`. */
   periodDays: z.number().int().positive(),
   sections: z.array(z.object({ title: z.string(), lines: z.array(reportLineSchema) })),

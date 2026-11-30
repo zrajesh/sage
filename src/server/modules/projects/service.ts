@@ -2,7 +2,7 @@
  * Projects service (PRJ-1 to PRJ-3, PRJ-5). Responsibility: project records and their health, with
  * an activity row written in the same transaction as every change it describes. Public: validId,
  * createProject, listProjectItems, projectOverview, openProjectNames, getProjectDetail, updateProjectFields, removeProject,
- * projectName, projectNames, ensureProject, addProjectMilestone. Functions take a transaction from withOwner();
+ * projectName, projectNames, ensureProject, addProjectMilestone, projectStatusReport. Functions take a transaction from withOwner();
  * milestones, decisions and risks live in items.ts, and list cards are built in cards.ts.
  * Reads that show task counts take a ProjectTaskReader from the caller (the tasks module provides
  * it), so this module never imports tasks.
@@ -14,14 +14,16 @@ import type {
   ProjectDetail,
   ProjectItem,
   ProjectOverviewList,
+  StatusReport,
   UpdateProjectBody,
 } from "@/contracts/projects";
-import { ownerToday } from "@/server/modules/access/service";
+import { ownerTimeZone, ownerToday } from "@/server/modules/access/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import { itemsFor, overviewFor, toMilestone, toRisk, type ProjectTaskReader } from "./cards";
 import { addMilestone, changeMilestone } from "./items";
 import { nextAction } from "./recommend";
+import { buildStatusReport, REPORT_ACTIVITY_LIMIT, REPORT_PERIOD_DAYS } from "./report";
 import * as repository from "./repository";
 
 export type { ProjectTaskReader, ProjectTaskSignals } from "./cards";
@@ -115,6 +117,13 @@ export async function openProjectNames(tx: Tx): Promise<string[]> {
   return rows.map(({ name }) => name);
 }
 
+const toActivity = ({ id, kind, summary, created_at }: repository.ActivityRow) => ({
+  id,
+  kind,
+  summary,
+  createdAt: created_at.toISOString(),
+});
+
 export async function getProjectDetail(
   tx: Tx,
   input: { id: string; tasks: ProjectTaskReader },
@@ -145,15 +154,32 @@ export async function getProjectDetail(
       alternatives,
     })),
     risks: risks.map(toRisk),
-    activity: activity.map(({ id: activityId, kind, summary, created_at }) => ({
-      id: activityId,
-      kind,
-      summary,
-      createdAt: created_at.toISOString(),
-    })),
+    activity: activity.map(toActivity),
   };
   const clock = { today: await ownerToday(tx), now: new Date() };
   return { ...records, recommendation: nextAction(records, clock) };
+}
+
+/**
+ * The status report (PRJ-4) from the project's records, with every change of the report period
+ * (up to REPORT_ACTIVITY_LIMIT rows), not only the latest rows the project screen shows.
+ */
+export async function projectStatusReport(
+  tx: Tx,
+  input: { id: string; tasks: ProjectTaskReader; now: Date },
+): Promise<StatusReport> {
+  const { id, tasks, now } = input;
+  const detail = await getProjectDetail(tx, { id, tasks });
+  const since = new Date(now.getTime() - REPORT_PERIOD_DAYS * 86_400_000);
+  const [timeZone, recent] = await Promise.all([
+    ownerTimeZone(tx),
+    repository.activitySince(tx, { projectId: id, since, limit: REPORT_ACTIVITY_LIMIT }),
+  ]);
+  const { rows, total } = recent;
+  return buildStatusReport(
+    { ...detail, activity: rows.map(toActivity) },
+    { now, timeZone, moreActivity: total - rows.length },
+  );
 }
 
 const EDITABLE_COLUMNS = [

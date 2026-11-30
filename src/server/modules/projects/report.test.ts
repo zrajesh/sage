@@ -3,6 +3,7 @@ import type { ProjectDetail } from "@/contracts/projects";
 import { buildStatusReport, reportFileName, reportMarkdown } from "./report";
 
 const now = new Date("2026-12-10T12:00:00Z");
+const clock = { now, timeZone: "UTC", moreActivity: 0 };
 const PROJECT_ID = "00000000-0000-4000-8000-000000000001";
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -41,7 +42,7 @@ const empty: ProjectDetail = {
 };
 
 const allLines = (detail: ProjectDetail) =>
-  buildStatusReport(detail, now).sections.flatMap(({ lines }) => lines);
+  buildStatusReport(detail, clock).sections.flatMap(({ lines }) => lines);
 
 const busy: ProjectDetail = {
   ...empty,
@@ -96,7 +97,7 @@ const busy: ProjectDetail = {
 
 describe("status report", () => {
   it("says there was no activity when nothing happened in the period", () => {
-    const report = buildStatusReport(empty, now);
+    const report = buildStatusReport(empty, clock);
     const activity = report.sections.find(({ title }) => title === "Recent activity");
     expect(activity?.lines).toEqual([
       {
@@ -137,7 +138,7 @@ describe("status report", () => {
   });
 
   it("reports status, health and its reasons from the project record", () => {
-    const [status] = buildStatusReport(empty, now).sections;
+    const [status] = buildStatusReport(empty, clock).sections;
     expect(status?.lines.map(({ text }) => text)).toEqual([
       "The project is active and stale.",
       "No activity for 20 days.",
@@ -147,7 +148,7 @@ describe("status report", () => {
 
 describe("the report as a document", () => {
   it("writes a Markdown heading per section and a dated file name", () => {
-    const report = buildStatusReport(empty, now);
+    const report = buildStatusReport(empty, clock);
     const markdown = reportMarkdown(report);
     expect(markdown.startsWith("# Status report: Website (2026-12-10)\n\n## ")).toBe(true);
     for (const { title, lines } of report.sections) {
@@ -156,5 +157,37 @@ describe("the report as a document", () => {
       );
     }
     expect(reportFileName(report)).toBe("Status report 2026-12-10.md");
+  });
+});
+
+describe("the owner's dates", () => {
+  it("dates the report and its activity in the owner's time zone, not UTC", () => {
+    // 22:30 UTC on 10 December is already 11 December in Auckland.
+    const late = new Date("2026-12-10T22:30:00Z");
+    const detail: ProjectDetail = {
+      ...empty,
+      activity: [
+        { id: id(7), kind: "note", summary: "Late change.", createdAt: "2026-12-10T22:00:00.000Z" },
+      ],
+    };
+    const report = buildStatusReport(detail, {
+      now: late,
+      timeZone: "Pacific/Auckland",
+      moreActivity: 0,
+    });
+    const { day, sections } = report;
+    expect(day).toBe("2026-12-11");
+    expect(reportFileName(report)).toBe("Status report 2026-12-11.md");
+    const lines = sections.flatMap(({ lines: sectionLines }) => sectionLines);
+    expect(lines.map(({ text }) => text)).toContain("2026-12-11: Late change.");
+  });
+
+  it("says how many changes of the period it left out", () => {
+    const report = buildStatusReport(busy, { ...clock, moreActivity: 3 });
+    const activity = report.sections.find(({ title }) => title === "Recent activity");
+    expect(activity?.lines.at(-1)).toEqual({
+      text: "3 earlier changes in the period are not listed.",
+      source: { kind: "project", id: PROJECT_ID },
+    });
   });
 });

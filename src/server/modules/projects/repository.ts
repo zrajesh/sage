@@ -171,6 +171,19 @@ export async function listActivity(
     order by created_at desc, id desc limit ${limit}`;
 }
 
+/** Activity since an instant, newest first, with how many rows there are in all. */
+export async function activitySince(
+  tx: Tx,
+  input: { projectId: string; since: Date; limit: number },
+): Promise<{ rows: ActivityRow[]; total: number }> {
+  const { projectId, since, limit } = input;
+  const rows = await tx<(ActivityRow & { total: number })[]>`
+    select id, kind, summary, created_at, count(*) over ()::int as total
+    from project_activities where project_id = ${projectId} and created_at >= ${since}
+    order by created_at desc, id desc limit ${limit}`;
+  return { rows, total: rows[0]?.total ?? 0 };
+}
+
 export async function milestonesOf(tx: Tx, projectIds: string[]): Promise<MilestoneRow[]> {
   if (projectIds.length === 0) return [];
   return await tx<MilestoneRow[]>`

@@ -45,10 +45,11 @@ import {
   projectDocumentsOf,
   saveToProject,
 } from "@/server/modules/knowledge/service";
-import { buildStatusReport, reportFileName, reportMarkdown } from "./report";
+import { reportFileName, reportMarkdown } from "./report";
 import {
   createProject,
   getProjectDetail,
+  projectStatusReport,
   listProjectItems,
   projectName,
   projectOverview,
@@ -139,10 +140,10 @@ export async function statusReportResponse(
   input: { userId: string; id: string } & WithTasks,
 ): Promise<Response> {
   const { userId, id, tasks } = input;
-  const detail = await withOwner(getDb(), userId, (tx) =>
-    getProjectDetail(tx, { id: validId(id), tasks }),
+  const report = await withOwner(getDb(), userId, (tx) =>
+    projectStatusReport(tx, { id: validId(id), tasks, now: new Date() }),
   );
-  return Response.json(buildStatusReport(detail, new Date()));
+  return Response.json(report);
 }
 
 export async function updateProjectResponse(input: Owner & { id: string }): Promise<Response> {
@@ -271,10 +272,9 @@ export async function saveReportResponse(
   await guardWrite(request, userId);
   const project = await namedProject(userId, id);
   const { projectId } = project;
-  const detail = await withOwner(getDb(), userId, (tx) =>
-    getProjectDetail(tx, { id: projectId, tasks }),
+  const report = await withOwner(getDb(), userId, (tx) =>
+    projectStatusReport(tx, { id: projectId, tasks, now: new Date() }),
   );
-  const report = buildStatusReport(detail, new Date());
   const result = await saveToProject(userId, {
     ...project,
     fileName: reportFileName(report),

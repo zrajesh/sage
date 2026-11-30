@@ -2,7 +2,7 @@
  * Owner profile for page headings. Responsibility: the owner's display name with their local date
  * and hour, from the profile time zone (UTC when none is set), so Home greets them by their own
  * clock, and the owner's local date for modules that plan by day (tasks, projects).
- * Public: ownerHeading, ownerToday, type OwnerHeading. Takes a withOwner() transaction.
+ * Public: ownerHeading, ownerToday, ownerTimeZone, type OwnerHeading. Takes a withOwner() transaction.
  */
 import type { Tx } from "@/server/platform/db/tx";
 
@@ -34,4 +34,11 @@ export async function ownerToday(tx: Tx): Promise<string> {
     select (now() at time zone coalesce(
       (select time_zone from user_profiles limit 1), 'UTC'))::date::text as today`;
   return rows[0]?.today ?? new Date().toISOString().slice(0, 10);
+}
+
+/** The owner's profile time zone (an IANA name), UTC when none is set. */
+export async function ownerTimeZone(tx: Tx): Promise<string> {
+  const rows = await tx<{ name: string }[]>`
+    select coalesce((select time_zone from user_profiles limit 1), 'UTC') as name`;
+  return rows[0]?.name ?? "UTC";
 }

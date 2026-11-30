@@ -32,11 +32,11 @@ const CHIP_TITLE: Record<ReportLine["source"]["kind"], string> = {
 
 /** Plain text of the report for the clipboard: a heading per section and one line per statement. */
 export function reportText(report: StatusReport): string {
-  const { projectName, generatedAt, sections } = report;
+  const { projectName, day, sections } = report;
   const body = sections.map(
     ({ title, lines }) => `${title}\n${lines.map(({ text }) => `- ${text}`).join("\n")}`,
   );
-  return [`Status report: ${projectName} (${generatedAt.slice(0, 10)})`, ...body].join("\n\n");
+  return [`Status report: ${projectName} (${day})`, ...body].join("\n\n");
 }
 
 function ReportBody({ report }: { report: StatusReport }) {
