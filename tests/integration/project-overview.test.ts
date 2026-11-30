@@ -10,6 +10,7 @@ vi.stubEnv("APP_URL", APP_URL);
 vi.stubEnv("AUTH_SECRET", "integration-only-secret-integration-only");
 
 const endpoints = await import("@/server/modules/projects/endpoints");
+const { projectTaskReader: taskReader } = await import("@/server/modules/tasks/service");
 const { route } = await import("@/server/platform/http/handler");
 const { uuidv7 } = await import("@/server/platform/db/ids");
 const { runMigrations } = await import("@/server/platform/db/migrate");
@@ -44,9 +45,9 @@ async function addMilestone(projectId: string, body: unknown): Promise<void> {
 }
 
 async function overview(userId: string) {
-  const response = await route((request) => endpoints.projectOverviewResponse({ request, userId }))(
-    new Request(`${APP_URL}/api/v1/projects/overview`),
-  );
+  const response = await route((request) =>
+    endpoints.projectOverviewResponse({ request, userId, tasks: taskReader }),
+  )(new Request(`${APP_URL}/api/v1/projects/overview`));
   expect(response.status).toBe(200);
   return projectOverviewListSchema.parse(await response.json());
 }

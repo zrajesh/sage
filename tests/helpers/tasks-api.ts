@@ -10,6 +10,7 @@ export const APP_URL = "http://localhost:3000";
 
 const tasks = await import("@/server/modules/tasks/endpoints");
 const projects = await import("@/server/modules/projects/endpoints");
+const { projectTaskReader: taskReader } = await import("@/server/modules/tasks/service");
 const { route } = await import("@/server/platform/http/handler");
 const { uuidv7 } = await import("@/server/platform/db/ids");
 
@@ -110,7 +111,7 @@ export const openTaskCounts = async (userId: string) =>
       .parse(
         (
           await send({ query: "?status=all" }, (request) =>
-            projects.listProjectsResponse({ request, userId }),
+            projects.listProjectsResponse({ request, userId, tasks: taskReader }),
           )
         ).json,
       )
@@ -129,5 +130,5 @@ export const convertTask = (userId: string, id: string, body: unknown) =>
 
 export const projectDetail = async (userId: string, id: string) =>
   projectDetailSchema.parse(
-    (await send({}, () => projects.getProjectResponse({ userId, id }))).json,
+    (await send({}, () => projects.getProjectResponse({ userId, id, tasks: taskReader }))).json,
   );

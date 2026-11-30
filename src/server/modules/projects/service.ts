@@ -4,6 +4,8 @@
  * createProject, listProjectItems, projectOverview, openProjectNames, getProjectDetail, updateProjectFields, removeProject,
  * projectName, projectNames, ensureProject, addProjectMilestone. Functions take a transaction from withOwner();
  * milestones, decisions and risks live in items.ts, and list cards are built in cards.ts.
+ * Reads that show task counts take a ProjectTaskReader from the caller (the tasks module provides
+ * it), so this module never imports tasks.
  */
 import { z } from "zod";
 import type {
@@ -17,10 +19,12 @@ import type {
 import { ownerToday } from "@/server/modules/access/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
-import { itemsFor, overviewFor, toMilestone, toRisk } from "./cards";
+import { itemsFor, overviewFor, toMilestone, toRisk, type ProjectTaskReader } from "./cards";
 import { addMilestone, changeMilestone } from "./items";
 import { nextAction } from "./recommend";
 import * as repository from "./repository";
+
+export type { ProjectTaskReader, ProjectTaskSignals } from "./cards";
 
 const UNIQUE_VIOLATION = "23505";
 const LIST_LIMIT = 200;
@@ -84,19 +88,23 @@ export async function createProject(
 
 export async function listProjectItems(
   tx: Tx,
-  input: { status: string | undefined },
+  input: { status: string | undefined; tasks: ProjectTaskReader },
 ): Promise<ProjectItem[]> {
-  const { status } = input;
-  return await itemsFor(tx, await repository.listProjects(tx, { status, limit: LIST_LIMIT }));
+  const { status, tasks } = input;
+  const rows = await repository.listProjects(tx, { status, limit: LIST_LIMIT });
+  return await itemsFor(tx, { rows, tasks });
 }
 
 /** How many projects Home shows in Project health. */
 const OVERVIEW_LIMIT = 5;
 
 /** Active projects for Home, worst health first (HOME-1), with how many there are in all. */
-export async function projectOverview(tx: Tx): Promise<ProjectOverviewList> {
+export async function projectOverview(
+  tx: Tx,
+  tasks: ProjectTaskReader,
+): Promise<ProjectOverviewList> {
   const rows = await repository.listProjects(tx, { status: "active", limit: LIST_LIMIT });
-  const items = await overviewFor(tx, rows);
+  const items = await overviewFor(tx, { rows, tasks });
   return { items: items.slice(0, OVERVIEW_LIMIT), total: items.length };
 }
 
@@ -107,13 +115,17 @@ export async function openProjectNames(tx: Tx): Promise<string[]> {
   return rows.map(({ name }) => name);
 }
 
-export async function getProjectDetail(tx: Tx, id: string): Promise<ProjectDetail> {
+export async function getProjectDetail(
+  tx: Tx,
+  input: { id: string; tasks: ProjectTaskReader },
+): Promise<ProjectDetail> {
+  const { id, tasks } = input;
   const row = await repository.findProject(tx, id);
   if (row === undefined) {
     throw errors.notFound();
   }
   const [[project], milestones, risks, decisions, activity] = await Promise.all([
-    itemsFor(tx, [row]),
+    itemsFor(tx, { rows: [row], tasks }),
     repository.milestonesOf(tx, [id]),
     repository.risksOf(tx, [id]),
     repository.decisionsOf(tx, id),

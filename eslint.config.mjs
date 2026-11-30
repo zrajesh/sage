@@ -65,6 +65,16 @@ const otherModuleInternals = (own) =>
     message: `Modules talk only through exported service functions (${name}/service).`,
   }));
 
+// One-way dependencies between modules that would otherwise import each other: the key may not
+// import the listed modules (tasks depends on projects; projects reads tasks through a port).
+const NEVER_IMPORTS = { projects: ["tasks"] };
+
+const forbiddenModules = (own) =>
+  (NEVER_IMPORTS[own] ?? []).map((name) => ({
+    group: [`@/server/modules/${name}/*`],
+    message: `${own} must not depend on ${name}; take what it needs through a port (see ${own}/service).`,
+  }));
+
 export default tseslint.config(
   {
     ignores: [
@@ -169,6 +179,7 @@ export default tseslint.config(
         message: "Server modules know nothing about the UI or HTTP.",
       },
       ...otherModuleInternals(name),
+      ...forbiddenModules(name),
     ]),
   })),
   {

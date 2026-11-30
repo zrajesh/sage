@@ -5,6 +5,7 @@ import {
   getProjectResponse,
   updateProjectResponse,
 } from "@/server/modules/projects/endpoints";
+import { projectTaskReader } from "@/server/modules/tasks/service";
 import { route } from "@/server/platform/http/handler";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,12 @@ type Context = { params: Promise<{ id: string }> };
 
 export const GET = (request: Request, { params }: Context) =>
   route(
-    async () => await getProjectResponse({ userId: await ownerOf(request), id: (await params).id }),
+    async () =>
+      await getProjectResponse({
+        userId: await ownerOf(request),
+        id: (await params).id,
+        tasks: projectTaskReader,
+      }),
   )(request);
 
 export const PATCH = (request: Request, { params }: Context) =>

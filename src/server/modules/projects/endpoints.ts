@@ -55,10 +55,13 @@ import {
   removeProject,
   updateProjectFields,
   validId,
+  type ProjectTaskReader,
 } from "./service";
 
 type Owner = { request: Request; userId: string };
 type InProject = Owner & { projectId: string };
+/** Reads that show task counts get the tasks module's reader from the route (composition root). */
+type WithTasks = { tasks: ProjectTaskReader };
 
 async function jsonBody(request: Request): Promise<unknown> {
   return await request.json().catch(() => undefined);
@@ -98,18 +101,18 @@ async function createOnce<S extends z.ZodType>(
   });
 }
 
-export async function listProjectsResponse(input: Owner): Promise<Response> {
-  const { request, userId } = input;
+export async function listProjectsResponse(input: Owner & WithTasks): Promise<Response> {
+  const { request, userId, tasks } = input;
   const requested = new URL(request.url).searchParams.get("status");
   const status = PROJECT_STATUS_VALUES.find((value) => value === requested);
-  const items = await withOwner(getDb(), userId, (tx) => listProjectItems(tx, { status }));
+  const items = await withOwner(getDb(), userId, (tx) => listProjectItems(tx, { status, tasks }));
   return Response.json({ items });
 }
 
 /** Home's Project health card: active projects with health and next action. */
-export async function projectOverviewResponse(input: Owner): Promise<Response> {
-  const { userId } = input;
-  return Response.json(await withOwner(getDb(), userId, (tx) => projectOverview(tx)));
+export async function projectOverviewResponse(input: Owner & WithTasks): Promise<Response> {
+  const { userId, tasks } = input;
+  return Response.json(await withOwner(getDb(), userId, (tx) => projectOverview(tx, tasks)));
 }
 
 export async function createProjectResponse(input: Owner): Promise<Response> {
@@ -121,19 +124,24 @@ export async function createProjectResponse(input: Owner): Promise<Response> {
   });
 }
 
-export async function getProjectResponse(input: { userId: string; id: string }): Promise<Response> {
-  const { userId, id } = input;
-  const detail = await withOwner(getDb(), userId, (tx) => getProjectDetail(tx, validId(id)));
+export async function getProjectResponse(
+  input: { userId: string; id: string } & WithTasks,
+): Promise<Response> {
+  const { userId, id, tasks } = input;
+  const detail = await withOwner(getDb(), userId, (tx) =>
+    getProjectDetail(tx, { id: validId(id), tasks }),
+  );
   return Response.json(detail);
 }
 
 /** The status report for one project, written from its stored records (PRJ-4). */
-export async function statusReportResponse(input: {
-  userId: string;
-  id: string;
-}): Promise<Response> {
-  const { userId, id } = input;
-  const detail = await withOwner(getDb(), userId, (tx) => getProjectDetail(tx, validId(id)));
+export async function statusReportResponse(
+  input: { userId: string; id: string } & WithTasks,
+): Promise<Response> {
+  const { userId, id, tasks } = input;
+  const detail = await withOwner(getDb(), userId, (tx) =>
+    getProjectDetail(tx, { id: validId(id), tasks }),
+  );
   return Response.json(buildStatusReport(detail, new Date()));
 }
 
@@ -256,12 +264,16 @@ export async function projectCollectionResponse(input: Owner & { id: string }): 
  * Saves the current status report as a document in the project's collection. The same report
  * saved twice is one document (exact duplicates are skipped), so a retry creates nothing new.
  */
-export async function saveReportResponse(input: Owner & { id: string }): Promise<Response> {
-  const { request, userId, id } = input;
+export async function saveReportResponse(
+  input: Owner & WithTasks & { id: string },
+): Promise<Response> {
+  const { request, userId, id, tasks } = input;
   await guardWrite(request, userId);
   const project = await namedProject(userId, id);
   const { projectId } = project;
-  const detail = await withOwner(getDb(), userId, (tx) => getProjectDetail(tx, projectId));
+  const detail = await withOwner(getDb(), userId, (tx) =>
+    getProjectDetail(tx, { id: projectId, tasks }),
+  );
   const report = buildStatusReport(detail, new Date());
   const result = await saveToProject(userId, {
     ...project,

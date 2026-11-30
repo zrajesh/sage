@@ -1,9 +1,11 @@
 /**
  * What projects need from their tasks (PRJ-5, ADR-028 update). Responsibility: open task counts,
  * latest task activity and blocked tasks per project, read at query time so task writes never lock
- * project rows. Public: openTaskCounts, projectTaskSignals, ProjectTaskSignals.
+ * project rows. Public: openTaskCounts, projectTaskSignals, projectTaskReader (the port the projects
+ * module reads through, passed in by the project routes).
  * Functions take a transaction from withOwner().
  */
+import type { ProjectTaskReader, ProjectTaskSignals } from "@/server/modules/projects/service";
 import type { Tx } from "@/server/platform/db/tx";
 import * as repository from "./repository";
 
@@ -14,8 +16,6 @@ export async function openTaskCounts(tx: Tx, projectIds: string[]): Promise<Map<
 
 /** Blocked task titles a project's health names at most (ADR-028). */
 const BLOCKED_SHOWN = 5;
-
-export type ProjectTaskSignals = { lastActivityAt: Date | null; blockedTitles: string[] };
 
 /** What a project's health needs from its tasks: latest task activity and blocked tasks. */
 export async function projectTaskSignals(
@@ -38,3 +38,6 @@ export async function projectTaskSignals(
   }
   return signals;
 }
+
+/** The tasks side of the projects port: project routes pass this to the projects service. */
+export const projectTaskReader: ProjectTaskReader = { openTaskCounts, projectTaskSignals };

@@ -1,21 +1,28 @@
 /**
  * Project list cards. Responsibility: turn project rows into ProjectItem records with health,
  * milestone progress and open task counts, and into the Home overview (health plus the next
- * recommended action, worst health first). Public: itemsFor, overviewFor, toMilestone, toRisk.
- * Takes a withOwner() transaction.
+ * recommended action, worst health first). Public: itemsFor, overviewFor, toMilestone, toRisk,
+ * ProjectTaskReader, ProjectTaskSignals. Takes a withOwner() transaction.
+ *
+ * Task counts and signals come in through a ProjectTaskReader that the caller passes, so the
+ * projects module never imports the tasks module (tasks depends on projects, not the reverse).
  */
 import { z } from "zod";
 import type { Health, Milestone, ProjectItem, ProjectOverview, Risk } from "@/contracts/projects";
-import {
-  openTaskCounts,
-  projectTaskSignals,
-  type ProjectTaskSignals,
-} from "@/server/modules/tasks/service";
 import { ownerToday } from "@/server/modules/access/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { projectHealth } from "./health";
 import { nextAction } from "./recommend";
 import * as repository from "./repository";
+
+/** What a project's health needs from its tasks: latest task activity and blocked task titles. */
+export type ProjectTaskSignals = { lastActivityAt: Date | null; blockedTitles: string[] };
+
+/** Read-only view of tasks per project; the tasks module provides it (PRJ-5, ADR-028). */
+export type ProjectTaskReader = {
+  openTaskCounts: (tx: Tx, projectIds: string[]) => Promise<Map<string, number>>;
+  projectTaskSignals: (tx: Tx, projectIds: string[]) => Promise<Map<string, ProjectTaskSignals>>;
+};
 
 function toItem(
   row: repository.ProjectRow,
@@ -103,14 +110,18 @@ export function toRisk(row: repository.RiskRow): Risk {
 
 type Related = Awaited<ReturnType<typeof loadRelated>>;
 
-async function loadRelated(tx: Tx, rows: repository.ProjectRow[]) {
+async function loadRelated(
+  tx: Tx,
+  input: { rows: repository.ProjectRow[]; tasks: ProjectTaskReader },
+) {
+  const { rows, tasks } = input;
   const ids = rows.map(({ id }) => id);
   const [milestones, risks, today, taskCounts, taskSignals] = await Promise.all([
     repository.milestonesOf(tx, ids),
     repository.risksOf(tx, ids),
     ownerToday(tx),
-    openTaskCounts(tx, ids),
-    projectTaskSignals(tx, ids),
+    tasks.openTaskCounts(tx, ids),
+    tasks.projectTaskSignals(tx, ids),
   ]);
   return {
     milestonesBy: groupBy(milestones),
@@ -131,8 +142,12 @@ function relatedOf(related: Related, id: string) {
   };
 }
 
-export async function itemsFor(tx: Tx, rows: repository.ProjectRow[]): Promise<ProjectItem[]> {
-  const related = await loadRelated(tx, rows);
+export async function itemsFor(
+  tx: Tx,
+  input: { rows: repository.ProjectRow[]; tasks: ProjectTaskReader },
+): Promise<ProjectItem[]> {
+  const { rows } = input;
+  const related = await loadRelated(tx, input);
   const { clock } = related;
   return rows.map((row) => toItem(row, relatedOf(related, row.id), clock));
 }
@@ -149,9 +164,10 @@ const HEALTH_ORDER: Record<Health["level"], number> = {
 /** Health and next action of each project, worst health first, then most recently active. */
 export async function overviewFor(
   tx: Tx,
-  rows: repository.ProjectRow[],
+  input: { rows: repository.ProjectRow[]; tasks: ProjectTaskReader },
 ): Promise<ProjectOverview[]> {
-  const related = await loadRelated(tx, rows);
+  const { rows } = input;
+  const related = await loadRelated(tx, input);
   const { clock } = related;
   const overviews = rows.map((row) => {
     const projectRelated = relatedOf(related, row.id);

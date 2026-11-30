@@ -19,6 +19,7 @@ vi.stubEnv("AUTH_SECRET", "integration-only-secret-integration-only");
 vi.stubEnv("FILE_STORE_DIR", fileDir);
 
 const endpoints = await import("@/server/modules/projects/endpoints");
+const { projectTaskReader: taskReader } = await import("@/server/modules/tasks/service");
 const { route } = await import("@/server/platform/http/handler");
 const { uuidv7 } = await import("@/server/platform/db/ids");
 const { runMigrations } = await import("@/server/platform/db/migrate");
@@ -74,7 +75,7 @@ const ensure = async (userId: string, id: string, origin?: string) =>
   );
 const saveReport = async (userId: string, id: string) =>
   await send({ method: "POST" }, (request) =>
-    endpoints.saveReportResponse({ request, userId, id }),
+    endpoints.saveReportResponse({ request, userId, id, tasks: taskReader }),
   );
 
 beforeAll(async () => {

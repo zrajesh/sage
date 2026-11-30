@@ -11,6 +11,7 @@ vi.stubEnv("APP_URL", APP_URL);
 vi.stubEnv("AUTH_SECRET", "integration-only-secret-integration-only");
 
 const endpoints = await import("@/server/modules/projects/endpoints");
+const { projectTaskReader: taskReader } = await import("@/server/modules/tasks/service");
 const { route } = await import("@/server/platform/http/handler");
 const { uuidv7 } = await import("@/server/platform/db/ids");
 const { runMigrations } = await import("@/server/platform/db/migrate");
@@ -48,12 +49,13 @@ const create = (userId: string, body: unknown, key?: string | null) =>
     endpoints.createProjectResponse({ request, userId }),
   );
 const createId = async (userId: string, body: unknown) => idOf(await create(userId, body));
-const detailStatus = async (userId: string, id: string) =>
-  (await send({}, () => endpoints.getProjectResponse({ userId, id }))).status;
+const getDetail = (userId: string, id: string) =>
+  send({}, () => endpoints.getProjectResponse({ userId, id, tasks: taskReader }));
+const detailStatus = async (userId: string, id: string) => (await getDetail(userId, id)).status;
 const detail = async (userId: string, id: string) =>
-  projectDetailSchema.parse(
-    (await send({}, () => endpoints.getProjectResponse({ userId, id }))).json,
-  );
+  projectDetailSchema.parse((await getDetail(userId, id)).json);
+const getReport = (userId: string, id: string) =>
+  send({}, () => endpoints.statusReportResponse({ userId, id, tasks: taskReader }));
 const healthOf = async (id: string) => (await detail(owner, id)).project.health;
 const kinds = (activity: { kind: string }[]) => activity.map(({ kind }) => kind);
 const patch = (userId: string, id: string, body: unknown) =>
@@ -97,7 +99,13 @@ afterAll(async () => {
 
 const listIds = async (userId: string) =>
   projectListSchema
-    .parse((await send({}, (request) => endpoints.listProjectsResponse({ request, userId }))).json)
+    .parse(
+      (
+        await send({}, (request) =>
+          endpoints.listProjectsResponse({ request, userId, tasks: taskReader }),
+        )
+      ).json,
+    )
     .items.map(({ id }) => id);
 
 describe("creating projects", () => {
@@ -296,17 +304,13 @@ describe("isolation", () => {
 
   it("reports only the owner's stored records, each with its source, and none for a stranger", async () => {
     const id = await createId(owner, { name: "Report" });
-    const empty = statusReportSchema.parse(
-      (await send({}, () => endpoints.statusReportResponse({ userId: owner, id }))).json,
-    );
+    const empty = statusReportSchema.parse((await getReport(owner, id)).json);
     const lineTexts = empty.sections.flatMap(({ lines }) => lines.map(({ text }) => text));
     expect(lineTexts).toContain("No milestones are set.");
     expect(lineTexts).not.toContain("There was no activity in the last 7 days.");
 
     await addMilestone(owner, id, { title: "Draft" });
-    const report = statusReportSchema.parse(
-      (await send({}, () => endpoints.statusReportResponse({ userId: owner, id }))).json,
-    );
+    const report = statusReportSchema.parse((await getReport(owner, id)).json);
     const lines = report.sections.flatMap(({ lines: sectionLines }) => sectionLines);
     const { milestones, activity } = await detail(owner, id);
     const known = new Set([
@@ -317,7 +321,7 @@ describe("isolation", () => {
     expect(lines.every(({ source }) => known.has(source.id))).toBe(true);
     expect(lines.map(({ text }) => text)).toContain("Open: Draft.");
 
-    const foreign = await send({}, () => endpoints.statusReportResponse({ userId: stranger, id }));
+    const foreign = await getReport(stranger, id);
     expect(foreign.status).toBe(404);
   });
 });
