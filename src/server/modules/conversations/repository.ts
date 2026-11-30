@@ -141,3 +141,15 @@ export async function deleteConversation(tx: Tx, id: string): Promise<boolean> {
   const rows = await tx`delete from conversations where id = ${id} returning id`;
   return rows.length === 1;
 }
+
+/** The text of one of the owner's own messages in a conversation, if it still exists. */
+export async function findOwnerMessageText(
+  tx: Tx,
+  ref: { conversationId: string; messageId: string },
+): Promise<string | undefined> {
+  const { conversationId, messageId } = ref;
+  const rows = await tx<{ content: string }[]>`
+    select content from conversation_messages
+    where id = ${messageId} and conversation_id = ${conversationId} and role = 'user'`;
+  return rows[0]?.content;
+}

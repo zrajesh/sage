@@ -1,0 +1,139 @@
+/**
+ * Workflow records repository (ADR-040). Responsibility: the SQL for enqueueing, claiming, finishing
+ * and retrying background work. Every write runs inside the owner's transaction; only `listDue` reads
+ * across owners, through the read-only dispatcher policy. Times come from the database clock, so
+ * concurrent dispatchers agree on what is due.
+ */
+import type { Db, Tx } from "@/server/platform/db/tx";
+import { uuidv7 } from "@/server/platform/db/ids";
+import type { WorkflowKind, WorkflowStatus } from "./types";
+
+export type NewRecord = {
+  userId: string;
+  kind: WorkflowKind;
+  subjectId: string;
+  input: Record<string, string>;
+  maxAttempts: number;
+};
+
+/** Inserts the record unless one exists for the same kind and subject. Returns whether it was new. */
+export async function insertRecord(tx: Tx, record: NewRecord): Promise<boolean> {
+  const { userId, kind, subjectId, input, maxAttempts } = record;
+  const rows = await tx`
+    insert into workflow_records (id, user_id, kind, subject_id, input, max_attempts)
+    values (${uuidv7()}, ${userId}, ${kind}, ${subjectId}, ${tx.json(input)}, ${maxAttempts})
+    on conflict (user_id, kind, subject_id) do nothing
+    returning id`;
+  return rows.length === 1;
+}
+
+export type DueRow = { id: string; user_id: string };
+
+/** Ids and owners of work that is due, oldest first. Runs in a dispatcher transaction. */
+export async function listDue(db: Db, limit: number): Promise<DueRow[]> {
+  return await db.begin(async (tx) => {
+    await tx`select set_config('app.dispatcher', 'on', true)`;
+    return await tx<DueRow[]>`
+      select id, user_id from workflow_records
+      where (status = 'queued' and next_attempt_at <= now())
+         or (status = 'running' and lease_until < now())
+      order by next_attempt_at
+      limit ${limit}`;
+  });
+}
+
+export type ClaimedRow = {
+  kind: WorkflowKind;
+  input: unknown;
+  attempts: number;
+  max_attempts: number;
+};
+
+/**
+ * Takes the lease on a due record and counts the attempt. The condition is checked again under the
+ * row lock, so two dispatchers never both win. A lapsed lease whose attempts are used up is not
+ * claimed; `buryLapsed` ends it instead.
+ */
+export async function claim(tx: Tx, id: string, leaseSeconds: number): Promise<ClaimedRow | null> {
+  const rows = await tx<ClaimedRow[]>`
+    update workflow_records
+    set status = 'running', attempts = attempts + 1,
+        lease_until = now() + make_interval(secs => ${leaseSeconds}), updated_at = now()
+    where id = ${id} and attempts < max_attempts
+      and ((status = 'queued' and next_attempt_at <= now())
+        or (status = 'running' and lease_until < now()))
+    returning kind, input, attempts, max_attempts`;
+  return rows[0] ?? null;
+}
+
+/** Ends a record whose worker stopped (lease lapsed) after its last allowed attempt. */
+export async function buryLapsed(tx: Tx, id: string): Promise<boolean> {
+  const rows = await tx`
+    update workflow_records
+    set status = 'dead', lease_until = null, last_error_code = 'lease_expired',
+        finished_at = now(), updated_at = now()
+    where id = ${id} and status = 'running' and lease_until < now() and attempts >= max_attempts
+    returning id`;
+  return rows.length === 1;
+}
+
+/** How an attempt ended: done, dead (no more tries), or queued again after a delay. */
+export type Outcome = {
+  status: "succeeded" | "dead" | "queued";
+  errorCode: string | null;
+  delaySeconds: number;
+};
+
+/**
+ * Records how an attempt ended. Fenced by the attempt number: a worker whose lease lapsed and was
+ * claimed again cannot overwrite the newer attempt's result. Returns whether the write applied.
+ */
+export async function finish(
+  tx: Tx,
+  claimRef: { id: string; attempt: number },
+  outcome: Outcome,
+): Promise<boolean> {
+  const { id, attempt } = claimRef;
+  const { status, errorCode, delaySeconds } = outcome;
+  const isFinal = status !== "queued";
+  const rows = await tx`
+    update workflow_records
+    set status = ${status}, lease_until = null, last_error_code = ${errorCode},
+        next_attempt_at = now() + make_interval(secs => ${delaySeconds}),
+        finished_at = ${isFinal ? tx`now()` : null}, updated_at = now()
+    where id = ${id} and status = 'running' and attempts = ${attempt}
+    returning id`;
+  return rows.length === 1;
+}
+
+/** Puts a dead record back in the queue with fresh attempts. Returns whether it was dead. */
+export async function requeueDead(tx: Tx, id: string): Promise<boolean> {
+  const rows = await tx`
+    update workflow_records
+    set status = 'queued', attempts = 0, next_attempt_at = now(), finished_at = null,
+        last_error_code = null, updated_at = now()
+    where id = ${id} and status = 'dead'
+    returning id`;
+  return rows.length === 1;
+}
+
+export type RecordRow = {
+  id: string;
+  kind: WorkflowKind;
+  status: WorkflowStatus;
+  attempts: number;
+  max_attempts: number;
+  last_error_code: string | null;
+  created_at: Date;
+  updated_at: Date;
+};
+
+/** The owner's dead-letter list, newest first. */
+export async function listDead(tx: Tx, limit: number): Promise<RecordRow[]> {
+  return await tx<RecordRow[]>`
+    select id, kind, status, attempts, max_attempts, last_error_code, created_at, updated_at
+    from workflow_records
+    where status = 'dead'
+    order by updated_at desc, id desc
+    limit ${limit}`;
+}

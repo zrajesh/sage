@@ -161,3 +161,14 @@ export async function appendMessage(tx: Tx, input: repository.NewMessage): Promi
   }
   return await repository.insertMessage(tx, input);
 }
+
+/**
+ * The owner's words in one message, for background work that runs after the turn. Undefined once the
+ * message is gone (edited away, conversation deleted).
+ */
+export async function ownerMessageText(
+  tx: Tx,
+  ref: { conversationId: string; messageId: string },
+): Promise<string | undefined> {
+  return await repository.findOwnerMessageText(tx, ref);
+}

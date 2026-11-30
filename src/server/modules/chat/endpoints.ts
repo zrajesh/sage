@@ -7,10 +7,13 @@ import {
 } from "@/server/modules/conversations/service";
 import { validId } from "@/server/modules/conversations/service";
 import { recordRunSummary } from "@/server/modules/usage/service";
-import { extractInBackground, retrievedContext } from "@/server/modules/memory/service";
+import { retrievedContext } from "@/server/modules/memory/service";
+import { enqueueWorkflow } from "@/server/modules/workflows/service";
+import { kickDispatcher } from "@/workflows/dispatcher";
 import { knowledgeSources, type KnowledgeSource } from "@/server/modules/knowledge/service";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
+import type { Db } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
 import { log } from "@/server/platform/http/logger";
@@ -32,6 +35,31 @@ const HISTORY_LIMIT = 30;
  */
 const activeReplies = new Set<string>();
 const PAUSE_MS = 15;
+
+/**
+ * Saves the reply and queues memory extraction for the owner's message in one transaction (outbox,
+ * ADR-040). Extraction runs after the commit and never delays the reply.
+ */
+async function saveReplyAndQueueExtraction(
+  db: Db,
+  reply: Omit<Parameters<typeof appendMessage>[1], "role"> & { ownerMessageId: string | undefined },
+): Promise<string> {
+  const { ownerMessageId, userId, conversationId, ...message } = reply;
+  const id = await withOwner(db, userId, async (tx) => {
+    const replyId = await appendMessage(tx, {
+      ...{ userId, conversationId, role: "assistant", ...message },
+    });
+    if (ownerMessageId !== undefined) {
+      const input = { conversationId, messageId: ownerMessageId };
+      await enqueueWorkflow(tx, {
+        ...{ userId, kind: "memory_extraction", subjectId: ownerMessageId, input },
+      });
+    }
+    return replyId;
+  });
+  kickDispatcher();
+  return id;
+}
 
 function portsFor(input: { userId: string; conversationId: string }): {
   ports: ReplyPorts;
@@ -83,13 +111,8 @@ function portsFor(input: { userId: string; conversationId: string }): {
     },
     tools: () => chatTools({ db, userId, runId, messageId: ownerMessageId ?? runId, ownerText }),
     saveReply: async (content, citations, tools) => {
-      const id = await withOwner(db, userId, (tx) =>
-        appendMessage(tx, { userId, conversationId, role: "assistant", content, citations, tools }),
-      );
-      // Memory extraction runs after the reply is saved and never delays it.
-      const source = { conversationId, messageId: ownerMessageId };
-      extractInBackground({ userId, text: ownerText, origin: "owner", source });
-      return id;
+      const reply = { userId, conversationId, content, citations, tools };
+      return await saveReplyAndQueueExtraction(db, { ...reply, ownerMessageId });
     },
     recordRun: async (summary) => {
       // A failure to record must never break the reply the owner is reading.

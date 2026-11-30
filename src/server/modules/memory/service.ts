@@ -19,7 +19,7 @@ import { listCandidates } from "./lifecycle";
 // Other modules reach memory only through this file (architecture rule: module boundaries).
 export { isSecret, requestExtraction } from "./extraction";
 export { proposeMemory } from "./lifecycle";
-export { extractInBackground } from "./pipeline";
+export { runExtraction } from "./pipeline";
 import * as repository from "./repository";
 import { indexMissing, retrieveMemories } from "./retrieval";
 

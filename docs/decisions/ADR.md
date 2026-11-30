@@ -672,3 +672,44 @@ The shared error mapper answers Postgres deadlocks and serialization failures (`
 
 **Revisit** if a third module needs project task data (consider a small coordinator module), or if a
 foreign key violation turns out to signal a programming error somewhere rather than a race.
+
+## ADR-040: Background work runs from a Postgres work table; the workflow engine plugs in behind it (Accepted 2026-11-30)
+
+**Context.** Task 4.1 needs durable background work (WF-1 to WF-6): agent runs, memory extraction and
+document ingestion that survive a closed browser and a crashed process, retry with back-off, never
+repeat finished work, and leave a dead-letter list with Retry. Architecture 07 asks for an outbox row
+written with the change, a dispatcher that starts the work, and history kept in our own database
+because the platform keeps finished run data for one day. ADR-004 picked Vercel Workflows and asked
+that definitions stay thin so the engine can be replaced. The restart-resume behaviour of the
+engine's local mode is still unverified (spike 3).
+
+**Decision.** One table, `workflow_records` (migration 0020), is the outbox, the lease and the
+history. A change and its follow-up work are inserted in the same transaction (`enqueueWorkflow`),
+one record per kind and subject (a unique key, so repeats add nothing). The dispatcher
+(`dispatchDue`) lists due records through a read-only policy that sees only due rows when
+`app.dispatcher` is set, then claims each inside its owner's transaction with a conditional update
+(attempt counted, lease set); the handler runs outside any transaction; the outcome is written fenced
+by the attempt number, so a worker whose lease lapsed cannot overwrite a newer attempt. Failures back
+off 30 s doubling to an hour; a `PermanentWorkflowError` or the last allowed attempt moves the record
+to `dead` with a stable error code (never a message). A lapsed lease is claimed again, or buried as
+`lease_expired` when no attempts are left. Records hold ids only. Handlers live in `src/workflows/`
+and call module services; `kickDispatcher` runs due work in-process after the queuing transaction
+commits. Memory extraction is the first workflow: the chat reply and its extraction record are
+written together, and the handler reads the owner's message by id (a deleted message ends the work
+quietly). Re-running extraction is safe because saving skips exact duplicates.
+
+The dead-letter list is `GET /api/v1/workflows/dead-letters`; `POST .../[id]/retry` queues an item
+again with fresh attempts (same-origin check, rate limited, 404 for another owner's or a live item).
+
+**Why.** It meets WF-3, WF-5 and WF-6 now with tests against real Postgres, keeps the history the
+platform would drop, and leaves the engine choice open: on the hosted platform, a dispatch becomes a
+workflow start and the same handlers become its steps, and work never depends on the engine's own
+storage.
+
+**Consequence.** Until the engine adapter and a scheduled dispatch exist, work runs in the web
+process: a crash leaves the record running until its lease lapses (5 minutes) and the next kick
+picks it up. Remaining in 4.1: agent runs and document ingestion as workflows, a dispatch trigger
+that does not depend on new work arriving (the daily reconciler and signed-in requests, task 4.2),
+the engine adapter with the restart check, and the dead-letter items under Activity, Errors.
+
+**Revisit** when the engine adapter lands, or if dispatch load needs `SKIP LOCKED` batching.

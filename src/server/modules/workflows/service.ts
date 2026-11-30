@@ -1,0 +1,171 @@
+/**
+ * Workflows service (WF-1, WF-3, WF-5, WF-6; architecture 07 sections 4 and 5; ADR-040).
+ * Responsibility: durable background work on Postgres. A change and the work it causes are written in
+ * one transaction (`enqueueWorkflow`); the dispatcher (`dispatchDue`) claims due work with a lease,
+ * runs its handler outside any transaction, and records the outcome. Retryable failures back off;
+ * permanent ones and exhausted retries land in the dead-letter list, which the owner can retry.
+ * Public: enqueueWorkflow, dispatchDue, listDeadLetters, retryDeadLetter, backoffSeconds.
+ */
+import type { Db, Tx } from "@/server/platform/db/tx";
+import { withOwner } from "@/server/platform/db/with-owner";
+import { errors } from "@/server/platform/http/api-error";
+import { log } from "@/server/platform/http/logger";
+import * as repository from "./repository";
+import {
+  PermanentWorkflowError,
+  type WorkflowHandlers,
+  type WorkflowKind,
+  type WorkflowStatus,
+} from "./types";
+
+export { PermanentWorkflowError } from "./types";
+export type { WorkflowHandler, WorkflowHandlers, WorkflowKind } from "./types";
+
+const DEFAULT_MAX_ATTEMPTS = 5;
+const BASE_DELAY_SECONDS = 30;
+const MAX_DELAY_SECONDS = 3600;
+const DEAD_LETTER_LIMIT = 100;
+const ERROR_CODE = /^[a-z_]{1,60}$/;
+
+/** Queues work in the caller's transaction. Repeating it for the same subject adds nothing. */
+export async function enqueueWorkflow(
+  tx: Tx,
+  work: {
+    userId: string;
+    kind: WorkflowKind;
+    subjectId: string;
+    input: Record<string, string>;
+    maxAttempts?: number;
+  },
+): Promise<boolean> {
+  return await repository.insertRecord(tx, {
+    ...work,
+    maxAttempts: work.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
+  });
+}
+
+/** Delay before attempt `attempt + 1`: 30 s doubling, at most an hour. */
+export function backoffSeconds(attempt: number): number {
+  return Math.min(BASE_DELAY_SECONDS * 2 ** Math.max(attempt - 1, 0), MAX_DELAY_SECONDS);
+}
+
+/** A stable code for logs and the record; messages are never stored (they can hold personal data). */
+function errorCode(error: unknown): string {
+  if (error instanceof PermanentWorkflowError && ERROR_CODE.test(error.code)) {
+    return error.code;
+  }
+  return error instanceof PermanentWorkflowError ? "permanent_failure" : "handler_failed";
+}
+
+function outcomeOf(
+  error: unknown,
+  claimed: { attempts: number; max_attempts: number },
+): repository.Outcome {
+  const { attempts, max_attempts } = claimed;
+  const code = errorCode(error);
+  if (error instanceof PermanentWorkflowError) {
+    return { status: "dead", errorCode: code, delaySeconds: 0 };
+  }
+  if (attempts >= max_attempts) {
+    return { status: "dead", errorCode: "retries_exhausted", delaySeconds: 0 };
+  }
+  return { status: "queued", errorCode: code, delaySeconds: backoffSeconds(attempts) };
+}
+
+type RunResult = "succeeded" | "retrying" | "dead" | "skipped";
+
+async function runOne(
+  db: Db,
+  due: repository.DueRow,
+  options: { handlers: WorkflowHandlers; leaseSeconds: number },
+): Promise<RunResult> {
+  const { id, user_id: userId } = due;
+  const { handlers, leaseSeconds } = options;
+  const claimed = await withOwner(db, userId, (tx) => repository.claim(tx, id, leaseSeconds));
+  if (claimed === null) {
+    const isBuried = await withOwner(db, userId, (tx) => repository.buryLapsed(tx, id));
+    return isBuried ? "dead" : "skipped";
+  }
+  const { kind, input, attempts } = claimed;
+  let outcome: repository.Outcome = { status: "succeeded", errorCode: null, delaySeconds: 0 };
+  try {
+    await handlers[kind]({ userId, input });
+  } catch (error: unknown) {
+    outcome = outcomeOf(error, claimed);
+    log("warn", "workflow.attempt_failed", {
+      workflowId: id,
+      kind,
+      attempts,
+      code: errorCode(error),
+    });
+  }
+  const isRecorded = await withOwner(db, userId, (tx) =>
+    repository.finish(tx, { id, attempt: attempts }, outcome),
+  );
+  if (!isRecorded) {
+    // Another worker took the lease after ours lapsed; its result stands.
+    return "skipped";
+  }
+  const { status } = outcome;
+  return status === "queued" ? "retrying" : status;
+}
+
+export type DispatchSummary = Record<RunResult, number>;
+
+/**
+ * Runs every piece of work that is due, a batch at a time, until none is left or `maxBatches` is
+ * reached. Safe to call from several processes at once.
+ */
+export async function dispatchDue(
+  db: Db,
+  options: {
+    handlers: WorkflowHandlers;
+    batchSize?: number;
+    maxBatches?: number;
+    leaseSeconds?: number;
+  },
+): Promise<DispatchSummary> {
+  const { handlers, batchSize = 10, maxBatches = 10, leaseSeconds = 300 } = options;
+  const summary: DispatchSummary = { succeeded: 0, retrying: 0, dead: 0, skipped: 0 };
+  for (let batch = 0; batch < maxBatches; batch += 1) {
+    const due = await repository.listDue(db, batchSize);
+    for (const row of due) {
+      summary[await runOne(db, row, { handlers, leaseSeconds })] += 1;
+    }
+    if (due.length < batchSize) {
+      break;
+    }
+  }
+  return summary;
+}
+
+export type DeadLetter = {
+  id: string;
+  kind: WorkflowKind;
+  status: WorkflowStatus;
+  attempts: number;
+  errorCode: string | null;
+  createdAt: string;
+  failedAt: string;
+};
+
+/** The owner's dead-letter list (architecture 07 section 4: "Retries exhausted"). */
+export async function listDeadLetters(tx: Tx): Promise<DeadLetter[]> {
+  const rows = await repository.listDead(tx, DEAD_LETTER_LIMIT);
+  return rows.map(({ id, kind, status, attempts, last_error_code, created_at, updated_at }) => ({
+    id,
+    kind,
+    status,
+    attempts,
+    errorCode: last_error_code,
+    createdAt: created_at.toISOString(),
+    failedAt: updated_at.toISOString(),
+  }));
+}
+
+/** Queues a dead-letter item again with fresh attempts. Not found unless it is the owner's and dead. */
+export async function retryDeadLetter(tx: Tx, id: string): Promise<void> {
+  if (!(await repository.requeueDead(tx, id))) {
+    throw errors.notFound();
+  }
+}
