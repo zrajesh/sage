@@ -23,11 +23,26 @@ export const citationSchema = z.object({
   page: z.int().nullable(),
 });
 
+/**
+ * What one tool call in a reply did (design 02, tool call block). Written by code from the tool's
+ * result; `link` points at the record it made or changed.
+ */
+export const toolBlockSchema = z.object({
+  toolId: z.string(),
+  status: z.enum(["succeeded", "failed", "refused", "needs_approval"]),
+  target: z.string().nullable(),
+  summary: z.string(),
+  durationMs: z.int().min(0),
+  isExternal: z.boolean(),
+  link: z.object({ kind: z.literal("task"), id: z.uuid() }).nullable(),
+});
+
 export const messageSchema = z.object({
   id: z.uuid(),
   role: z.enum(["user", "assistant"]),
   content: z.string(),
   citations: z.array(citationSchema),
+  tools: z.array(toolBlockSchema),
   createdAt: z.iso.datetime(),
 });
 
@@ -68,11 +83,17 @@ export const sendMessageBodySchema = z.union([
 export const chatEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("user"), id: z.string() }),
   z.object({ type: z.literal("delta"), text: z.string() }),
-  z.object({ type: z.literal("done"), id: z.string(), citations: z.array(citationSchema) }),
+  z.object({
+    type: z.literal("done"),
+    id: z.string(),
+    citations: z.array(citationSchema),
+    tools: z.array(toolBlockSchema),
+  }),
   z.object({
     type: z.literal("stopped"),
     id: z.string().nullable(),
     citations: z.array(citationSchema),
+    tools: z.array(toolBlockSchema),
   }),
   z.object({ type: z.literal("quota"), resetAt: z.string() }),
   z.object({ type: z.literal("error"), message: z.string() }),
@@ -83,3 +104,4 @@ export type ConversationSummary = z.infer<typeof conversationSummarySchema>;
 export type ConversationDetail = z.infer<typeof conversationDetailSchema>;
 export type ChatMessageView = z.infer<typeof messageSchema>;
 export type Citation = z.infer<typeof citationSchema>;
+export type ToolBlock = z.infer<typeof toolBlockSchema>;

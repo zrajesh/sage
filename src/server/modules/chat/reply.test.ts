@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ProviderError } from "@/server/platform/errors";
 import type { RouteOutcome } from "@/server/platform/llm/router";
-import type { Citation } from "@/contracts/chat";
+import type { Citation, ToolBlock } from "@/contracts/chat";
+import type { ToolCall } from "@/server/platform/llm/types";
+import type { ToolRun } from "./tools";
 import type { KnowledgeSource } from "@/server/modules/knowledge/service";
 import {
   modelMessages,
@@ -23,10 +25,19 @@ function setup(
     stopAfter,
     memory = "",
     sources = [],
-  }: { stopAfter?: number; memory?: string; sources?: KnowledgeSource[] } = {},
+    projects = [],
+    runTool = () => Promise.reject(new Error("no tools in this test")),
+  }: {
+    stopAfter?: number;
+    memory?: string;
+    sources?: KnowledgeSource[];
+    projects?: string[];
+    runTool?: (call: ToolCall) => Promise<ToolRun>;
+  } = {},
 ) {
   const saved: string[] = [];
   const savedCitations: Citation[][] = [];
+  const savedTools: ToolBlock[][] = [];
   const runs: string[] = [];
   const requests: string[] = [];
   let pauses = 0;
@@ -43,8 +54,11 @@ function setup(
         history: [{ role: "user", content: "hi" }],
         memory: memory,
         sources,
+        projects,
       }),
-    saveReply: (text, citations) => {
+    tools: () => ({ definitions: [], run: runTool }),
+    saveReply: (text, citations, tools) => {
+      savedTools.push(tools);
       saved.push(text);
       savedCitations.push(citations);
       return Promise.resolve("a1");
@@ -59,7 +73,7 @@ function setup(
       return Promise.resolve();
     },
   };
-  return { ports, saved, savedCitations, requests, runs };
+  return { ports, saved, savedCitations, savedTools, requests, runs };
 }
 
 async function collect(events: AsyncGenerator<ChatEvent, void>): Promise<ChatEvent[]> {
@@ -77,7 +91,7 @@ describe("chat reply", () => {
     expect(pieces.length).toBeGreaterThan(1);
     expect(pieces.join("")).toBe(text);
     expect(events[0]).toEqual({ type: "user", id: "u1" });
-    expect(events.at(-1)).toEqual({ type: "done", id: "a1", citations: [] });
+    expect(events.at(-1)).toEqual({ type: "done", id: "a1", citations: [], tools: [] });
     expect(runs).toEqual(["completed"]);
     expect(saved).toEqual([text]);
   });
@@ -98,7 +112,7 @@ describe("chat reply", () => {
   it("keeps the partial text when stopped", async () => {
     const { ports, saved } = setup(ok("x".repeat(100)), { stopAfter: 2 });
     const events = await collect(replyEvents("hi", ports));
-    expect(events.at(-1)).toEqual({ type: "stopped", id: "a1", citations: [] });
+    expect(events.at(-1)).toEqual({ type: "stopped", id: "a1", citations: [], tools: [] });
     expect(saved).toEqual(["x".repeat(24)]);
   });
 
@@ -165,7 +179,12 @@ describe("chat reply citations", () => {
     const [first, second] = savedCitations[0] ?? [];
     expect(first).toMatchObject({ number: 1, chunkId: sources[1]?.chunkId, title: "Garden notes" });
     expect(second).toMatchObject({ number: 2, chunkId: sources[0]?.chunkId, page: 2 });
-    expect(events.at(-1)).toEqual({ type: "done", id: "a1", citations: savedCitations[0] });
+    expect(events.at(-1)).toEqual({
+      type: "done",
+      id: "a1",
+      citations: savedCitations[0],
+      tools: [],
+    });
   });
 
   it("keeps only the citations that survive in a stopped reply", async () => {

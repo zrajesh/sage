@@ -5,7 +5,7 @@
  * Public: useConversation(id).
  */
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { ChatMessageView, Citation } from "@/contracts/chat";
+import type { ChatMessageView, Citation, ToolBlock } from "@/contracts/chat";
 import { fetchConversation, type SendBody } from "./api";
 import { loadReducer } from "./conversation-state";
 import { runReply, type Phase } from "./run-reply";
@@ -15,13 +15,15 @@ function localMessage(input: {
   content: string;
   id?: string | undefined;
   citations?: Citation[];
+  tools?: ToolBlock[];
 }): ChatMessageView {
-  const { role, content, id, citations = [] } = input;
+  const { role, content, id, citations = [], tools = [] } = input;
   return {
     id: id ?? crypto.randomUUID(),
     role,
     content,
     citations,
+    tools,
     createdAt: new Date().toISOString(),
   };
 }
@@ -71,12 +73,13 @@ export function useConversation(id: string) {
             if (detail !== undefined) dispatch({ type: "loaded", detail });
             return detail !== undefined;
           },
-          onReply: ({ id: replyId, text, citations }) => {
+          onReply: ({ id: replyId, text, citations, tools }) => {
             const message = localMessage({
               role: "assistant",
               content: text,
               id: replyId,
               citations,
+              tools,
             });
             dispatch({ type: "message", message });
           },

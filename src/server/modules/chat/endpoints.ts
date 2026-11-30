@@ -17,7 +17,10 @@ import { log } from "@/server/platform/http/logger";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import type { ChatMessage } from "@/server/platform/llm/types";
+import { openProjectNames } from "@/server/modules/projects/service";
+import { uuidv7 } from "@/server/platform/db/ids";
 import { replyEvents, toEventStream, type ReplyPorts } from "./reply";
+import { chatTools } from "./tools";
 import { createProviders } from "@/server/platform/providers";
 import { getChatModel } from "@/server/platform/llm/chat-model";
 
@@ -40,6 +43,7 @@ function portsFor(input: { userId: string; conversationId: string }): {
   let isStopped = false;
   let ownerText = "";
   let ownerMessageId: string | undefined;
+  const runId = uuidv7();
   const findSources = async (
     message: string,
     documentId: string | null,
@@ -71,14 +75,16 @@ function portsFor(input: { userId: string; conversationId: string }): {
         ({ content: ownerText = "", id: ownerMessageId } =
           messages.findLast(({ role }) => role === "user") ?? {});
         const memory = await retrievedContext(tx, { userId, query: ownerText, embeddings });
-        return { id, history, memory, documentId };
+        const projects = await openProjectNames(tx);
+        return { id, history, memory, documentId, projects };
       });
       const { documentId, ...rest } = prepared;
       return { ...rest, sources: await findSources(ownerText, documentId) };
     },
-    saveReply: async (content, citations) => {
+    tools: () => chatTools({ db, userId, runId, messageId: ownerMessageId ?? runId, ownerText }),
+    saveReply: async (content, citations, tools) => {
       const id = await withOwner(db, userId, (tx) =>
-        appendMessage(tx, { userId, conversationId, role: "assistant", content, citations }),
+        appendMessage(tx, { userId, conversationId, role: "assistant", content, citations, tools }),
       );
       // Memory extraction runs after the reply is saved and never delays it.
       const source = { conversationId, messageId: ownerMessageId };
@@ -88,7 +94,7 @@ function portsFor(input: { userId: string; conversationId: string }): {
     recordRun: async (summary) => {
       // A failure to record must never break the reply the owner is reading.
       await withOwner(db, userId, (tx) =>
-        recordRunSummary(tx, { userId, conversationId, ...summary }),
+        recordRunSummary(tx, { runId, userId, conversationId, ...summary }),
       ).catch((error: unknown) => {
         log("error", "chat.record_run_failed", {
           causeName: error instanceof Error ? error.name : typeof error,

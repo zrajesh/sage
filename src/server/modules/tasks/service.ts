@@ -2,7 +2,7 @@
  * Tasks service (TSK-1 to TSK-5, TSK-8). Responsibility: task records, their views and overdue
  * state, with an event row written in the same transaction as every change it describes.
  * Public: validId, createTask, listTaskItems, getTaskDetail, updateTaskFields, removeTask,
- * openTaskCounts.
+ * openTaskCounts; the chat tool from from-chat.ts (createTaskFromChat, chatTaskTool).
  * Functions take a transaction from withOwner(); dependencies and comments live in links.ts.
  * Decisions: ADR-031.
  */
@@ -20,6 +20,15 @@ import { projectNames } from "@/server/modules/projects/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import * as repository from "./repository";
+
+export {
+  CHAT_TASK_TOOL_ID,
+  chatTaskResultSchema,
+  chatTaskTool,
+  createTaskFromChat,
+  type ChatTaskInput,
+  type ChatTaskResult,
+} from "./from-chat";
 
 const LIST_LIMIT = 200;
 const HISTORY_LIMIT = 100;

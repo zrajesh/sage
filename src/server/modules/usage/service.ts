@@ -103,6 +103,8 @@ export async function usageTotals(tx: Tx, since: Date): Promise<UsageTotals> {
 }
 
 export type RunSummary = {
+  /** Set when the run's id was already used (for example by its tool calls' audit rows). */
+  runId?: string | undefined;
   userId: string;
   conversationId: string | undefined;
   status: "completed" | "failed" | "cancelled" | "awaiting_quota";
@@ -114,7 +116,7 @@ export type RunSummary = {
 /** Records one finished chat reply as a run, with its model step and usage when a model answered. */
 export async function recordRunSummary(tx: Tx, summary: RunSummary): Promise<void> {
   const { userId, conversationId, status, errorCode, model, latencyMs } = summary;
-  const runId = uuidv7();
+  const { runId = uuidv7() } = summary;
   await tx`
     insert into agent_runs (id, user_id, conversation_id, status, driver, error_code)
     values (${runId}, ${userId}, ${conversationId ?? null}, ${status}, 'stream', ${errorCode})`;

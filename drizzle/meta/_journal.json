@@ -134,6 +134,13 @@
       "when": 1796008242528,
       "tag": "0018_tasks",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796022848768,
+      "tag": "0019_chat_tool_blocks",
+      "breakpoints": true
     }
   ]
 }

@@ -7,6 +7,7 @@ const message = (content: string) => ({
   id: "m",
   role: "user" as const,
   content,
+  tools: [],
   citations: [],
   createdAt: "2026-03-10T08:00:00.000Z",
 });

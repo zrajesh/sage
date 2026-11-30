@@ -1,0 +1,67 @@
+/**
+ * Tool executor on Postgres. Responsibility: give the executor its owner-scoped ports: permission
+ * modes from tool_permissions (a tool with no row follows its risk: reads and internal writes run,
+ * PRD 03 "automatic, undoable, logged"; anything else asks), single-use approvals, and an audit row
+ * for every outcome. Connected sources do not exist yet, so a tool that needs one is refused.
+ * Public: createPostgresExecutor(input), defaultMode(risk).
+ */
+import { consumeApproval } from "@/server/modules/approvals/service";
+import { uuidv7 } from "@/server/platform/db/ids";
+import type { Db } from "@/server/platform/db/tx";
+import { withOwner } from "@/server/platform/db/with-owner";
+import { log } from "@/server/platform/http/logger";
+import {
+  createToolExecutor,
+  type AuditEvent,
+  type PermissionMode,
+  type Risk,
+  type ToolRegistry,
+} from "@/server/modules/tools/service";
+
+const MODES: readonly PermissionMode[] = ["off", "ask", "allow"];
+
+export function defaultMode(risk: Risk): PermissionMode {
+  return risk === "read" || risk === "internal_write" ? "allow" : "ask";
+}
+
+const asMode = (value: string | undefined, risk: Risk): PermissionMode =>
+  MODES.find((mode) => mode === value) ?? defaultMode(risk);
+
+export function createPostgresExecutor(input: { db: Db; registry: ToolRegistry }) {
+  const { db, registry } = input;
+  return createToolExecutor({
+    registry,
+    permissions: {
+      modeFor: async (userId, toolId) => {
+        const risk = registry.get(toolId)?.risk ?? "sensitive";
+        const rows = await withOwner(
+          db,
+          userId,
+          (tx) => tx<{ mode: string }[]>`
+            select mode from tool_permissions where tool_id = ${toolId}`,
+        );
+        return asMode(rows[0]?.mode, risk);
+      },
+    },
+    sources: { isEnabled: () => Promise.resolve(false) },
+    approvals: {
+      consume: async ({ userId, runId, actionHash }) =>
+        await withOwner(db, userId, (tx) =>
+          consumeApproval(tx, { runId, actionHash, now: new Date() }),
+        ),
+    },
+    audit: async (event: AuditEvent) => {
+      const { userId, runId, toolId, outcome } = event;
+      await withOwner(
+        db,
+        userId,
+        (tx) => tx`
+          insert into audit_logs (id, user_id, actor, action, target, details)
+          values (${uuidv7()}, ${userId}, 'agent', ${`tool.${outcome}`}, ${toolId}, ${tx.json({ runId })})`,
+      );
+    },
+    onAuditFailure: ({ toolId, outcome }) => {
+      log("error", "tools.audit_failed", { toolId, outcome });
+    },
+  });
+}

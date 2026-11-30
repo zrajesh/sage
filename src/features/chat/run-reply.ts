@@ -3,7 +3,7 @@
  * callbacks. A stop (abort) keeps the partial text; a failure keeps the owner's message.
  * Public: runReply(input).
  */
-import type { ChatStreamEvent, Citation } from "@/contracts/chat";
+import type { ChatStreamEvent, Citation, ToolBlock } from "@/contracts/chat";
 import { postMessage, type SendBody } from "./api";
 import { readChatEvents } from "./sse";
 
@@ -15,7 +15,12 @@ export type Phase =
   | { kind: "failed"; message: string }
   | { kind: "quota"; resetAt: string };
 
-export type Reply = { id: string | undefined; text: string; citations: Citation[] };
+export type Reply = {
+  id: string | undefined;
+  text: string;
+  citations: Citation[];
+  tools: ToolBlock[];
+};
 
 export type ReplyHandlers = {
   onPhase: (phase: Phase) => void;
@@ -56,12 +61,13 @@ export function applyEvent(event: ChatStreamEvent, text: string): Applied {
       return { phase: { kind: "streaming", text: next }, text: next };
     }
     case "done": {
-      const { id, citations } = event;
-      return { phase: { kind: "idle" }, text, reply: { id, text, citations } };
+      const { id, citations, tools } = event;
+      return { phase: { kind: "idle" }, text, reply: { id, text, citations, tools } };
     }
     case "stopped": {
-      const { id, citations } = event;
-      const reply = text === "" ? undefined : { id: id ?? undefined, text, citations };
+      const { id, citations, tools } = event;
+      const isEmpty = text === "" && tools.length === 0;
+      const reply = isEmpty ? undefined : { id: id ?? undefined, text, citations, tools };
       return { phase: { kind: "stopped" }, text, ...(reply === undefined ? {} : { reply }) };
     }
     case "quota": {
@@ -114,7 +120,7 @@ export async function runReply(input: {
       );
       return;
     }
-    if (text !== "") onReply({ id: undefined, text, citations: [] });
+    if (text !== "") onReply({ id: undefined, text, citations: [], tools: [] });
     onPhase({ kind: "stopped" });
   }
 }

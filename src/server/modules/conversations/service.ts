@@ -7,6 +7,7 @@
  */
 import {
   citationSchema,
+  toolBlockSchema,
   type ChatMessageView,
   type ConversationDetail,
   type ConversationSummary,
@@ -87,14 +88,16 @@ export async function listConversationPage(
 }
 
 const storedCitations = z.array(citationSchema).catch([]);
+const storedTools = z.array(toolBlockSchema).catch([]);
 
 function toView(row: repository.MessageRow): ChatMessageView {
-  const { id, role, content, citations, created_at } = row;
+  const { id, role, content, citations, tool_blocks, created_at } = row;
   return {
     id,
     role: role === "assistant" ? "assistant" : "user",
     content,
     citations: storedCitations.parse(citations),
+    tools: storedTools.parse(tool_blocks),
     createdAt: created_at.toISOString(),
   };
 }

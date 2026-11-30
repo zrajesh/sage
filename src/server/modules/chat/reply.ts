@@ -4,10 +4,11 @@
  * dropped connection, and the owner's message is always kept. A stopped reply keeps its partial text.
  * Knowledge passages found for the message are supplied as labelled data; the reply's citations are
  * checked against them before anything is streamed or saved (KB-6). The passages never enter the
- * system prompt and the call offers no tools.
+ * system prompt. Without passages the call offers the chat tools (chat/tools.ts); when the model
+ * calls them, the reply is the tools' own confirmations, never the model's text (ADR-035).
  * Public: replyEvents(input) yields ChatEvent values; modelMessages; toEventStream(events, onCancel).
  */
-import type { Citation } from "@/contracts/chat";
+import type { Citation, ToolBlock } from "@/contracts/chat";
 import {
   citationsIn,
   knowledgeData,
@@ -16,14 +17,15 @@ import {
   type KnowledgeSource,
 } from "@/server/modules/knowledge/service";
 import { log } from "@/server/platform/http/logger";
-import type { ChatMessage } from "@/server/platform/llm/types";
+import type { ChatMessage, ToolCall, ToolDefinition } from "@/server/platform/llm/types";
 import type { ChatModel } from "@/server/platform/llm/chat-model";
+import { projectsData, type ToolRun } from "./tools";
 
 export type ChatEvent =
   | { type: "user"; id: string }
   | { type: "delta"; text: string }
-  | { type: "done"; id: string; citations: Citation[] }
-  | { type: "stopped"; id: string | null; citations: Citation[] }
+  | { type: "done"; id: string; citations: Citation[]; tools: ToolBlock[] }
+  | { type: "stopped"; id: string | null; citations: Citation[]; tools: ToolBlock[] }
   | { type: "quota"; resetAt: string }
   | { type: "error"; message: string };
 
@@ -38,8 +40,12 @@ export type ReplyPorts = {
     history: ChatMessage[];
     memory: string;
     sources: KnowledgeSource[];
+    /** The owner's own project names, so a task can name one of them. */
+    projects: string[];
   }>;
-  saveReply: (text: string, citations: Citation[]) => Promise<string>;
+  /** The tools offered to the model, and how one call runs (prepared after `prepare`). */
+  tools: () => { definitions: ToolDefinition[]; run: (call: ToolCall) => Promise<ToolRun> };
+  saveReply: (text: string, citations: Citation[], tools: ToolBlock[]) => Promise<string>;
   /** Records the finished reply as a run for the activity list. Must not throw into the reply. */
   recordRun: (summary: RunOutcome) => Promise<void>;
   isStopped: () => boolean;
@@ -54,6 +60,8 @@ export type RunOutcome = {
 };
 
 const CHUNK_CHARS = 12;
+/** A reply runs at most this many tool calls; the rest are ignored. */
+const MAX_TOOL_CALLS = 3;
 const SYSTEM_PROMPT = "You are Sage, a careful personal assistant. Answer clearly and briefly.";
 
 function chunksOf(text: string): string[] {
@@ -64,28 +72,48 @@ function chunksOf(text: string): string[] {
   return chunks;
 }
 
+type Reply = { text: string; citations: Citation[]; tools: ToolBlock[] };
+
 async function* streamText(
-  reply: { text: string; citations: Citation[] },
+  reply: Reply,
   ports: ReplyPorts,
   record: (status: RunOutcome["status"]) => Promise<void>,
 ): AsyncGenerator<ChatEvent, void> {
-  const { text, citations } = reply;
+  const { text, citations, tools } = reply;
   let kept = "";
   for (const chunk of chunksOf(text)) {
     if (ports.isStopped()) {
       const keptCitations = citationsIn(kept, citations);
-      const id = kept === "" ? null : await ports.saveReply(kept, keptCitations);
+      // Tools already ran, so their blocks are kept with whatever text was shown.
+      const isEmpty = kept === "" && tools.length === 0;
+      const id = isEmpty ? null : await ports.saveReply(kept, keptCitations, tools);
       await record("cancelled");
-      yield { type: "stopped", id, citations: id === null ? [] : keptCitations };
+      yield { type: "stopped", id, citations: id === null ? [] : keptCitations, tools };
       return;
     }
     kept += chunk;
     yield { type: "delta", text: chunk };
     await ports.pause();
   }
-  const replyId = await ports.saveReply(text, citations);
+  const replyId = await ports.saveReply(text, citations, tools);
   await record("completed");
-  yield { type: "done", id: replyId, citations };
+  yield { type: "done", id: replyId, citations, tools };
+}
+
+/** Runs the model's tool calls one by one; the reply is their confirmations. */
+async function toolReply(
+  calls: readonly ToolCall[],
+  run: (call: ToolCall) => Promise<ToolRun>,
+): Promise<Reply> {
+  const runs: ToolRun[] = [];
+  for (const call of calls.slice(0, MAX_TOOL_CALLS)) {
+    runs.push(await run(call));
+  }
+  return {
+    text: runs.map(({ text }) => text).join("\n\n"),
+    citations: [],
+    tools: runs.map(({ block }) => block),
+  };
 }
 
 /**
@@ -97,9 +125,10 @@ export function modelMessages(input: {
   memory: string;
   sources: readonly KnowledgeSource[];
   history: readonly ChatMessage[];
+  projects?: readonly string[];
 }): ChatMessage[] {
-  const { memory, sources, history } = input;
-  const system = [SYSTEM_PROMPT, memory, knowledgeRules(sources)]
+  const { memory, sources, history, projects = [] } = input;
+  const system = [SYSTEM_PROMPT, memory, projectsData(projects), knowledgeRules(sources)]
     .filter((part) => part !== "")
     .join("\n\n");
   const data = knowledgeData(sources);
@@ -119,24 +148,31 @@ export async function* replyEvents(
   ports: ReplyPorts,
   editMessageId?: string,
 ): AsyncGenerator<ChatEvent, void> {
-  const { id, history, memory, sources } = await ports.prepare(content, editMessageId);
+  const { id, history, memory, sources, projects } = await ports.prepare(content, editMessageId);
   if (id !== undefined) {
     yield { type: "user", id };
   }
-  const messages = modelMessages({ memory, sources, history });
+  const messages = modelMessages({ memory, sources, history, projects });
+  const { definitions, run } = ports.tools();
+  // Document passages are untrusted: a reply that reads them is offered no tools (security rule 4).
+  const tools = sources.length === 0 && definitions.length > 0 ? { tools: definitions } : {};
   const started = Date.now();
   const outcome = await ports.model.generate(
-    { tier: "standard", dataClass: "personal", messages, maxOutputTokens: 1500 },
+    { tier: "standard", dataClass: "personal", messages, ...tools, maxOutputTokens: 1500 },
     "interactive",
   );
   const { status } = outcome;
   switch (status) {
     case "ok": {
       const { result, routeKey } = outcome;
-      const { usage, text } = result;
+      const { usage, text, toolCalls } = result;
       const { inputTokens, outputTokens } = usage;
       const model = { routeKey, tier: "standard", inputTokens, outputTokens };
-      yield* streamText(resolveCitations(text, sources), ports, async (status) => {
+      const reply =
+        toolCalls.length > 0
+          ? await toolReply(toolCalls, run)
+          : { ...resolveCitations(text, sources), tools: [] };
+      yield* streamText(reply, ports, async (status) => {
         await ports.recordRun({ status, errorCode: null, model, latencyMs: Date.now() - started });
       });
       return;

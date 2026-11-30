@@ -9,12 +9,17 @@ describe("applyEvent", () => {
   });
 
   it("keeps partial text when stopped, nothing when there is none", () => {
-    expect(applyEvent({ type: "stopped", id: "a", citations: [] }, "part").reply).toEqual({
+    expect(
+      applyEvent({ type: "stopped", id: "a", citations: [], tools: [] }, "part").reply,
+    ).toEqual({
       id: "a",
       text: "part",
       citations: [],
+      tools: [],
     });
-    expect(applyEvent({ type: "stopped", id: null, citations: [] }, "").reply).toBeUndefined();
+    expect(
+      applyEvent({ type: "stopped", id: null, citations: [], tools: [] }, "").reply,
+    ).toBeUndefined();
   });
 
   it("hands over the verified citations with the finished reply", () => {
@@ -25,10 +30,13 @@ describe("applyEvent", () => {
       title: "Garden notes",
       page: null,
     };
-    expect(applyEvent({ type: "done", id: "a", citations: [citation] }, "x [1]").reply).toEqual({
+    expect(
+      applyEvent({ type: "done", id: "a", citations: [citation], tools: [] }, "x [1]").reply,
+    ).toEqual({
       id: "a",
       text: "x [1]",
       citations: [citation],
+      tools: [],
     });
   });
 

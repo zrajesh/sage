@@ -2,7 +2,7 @@
  * Conversation persistence. Only this file queries conversations and conversation_messages.
  * Every function takes a transaction from withOwner(), so row-level security scopes each query.
  */
-import type { Citation } from "@/contracts/chat";
+import type { Citation, ToolBlock } from "@/contracts/chat";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { toJsonValue } from "@/server/platform/db/json";
 import type { Tx } from "@/server/platform/db/tx";
@@ -21,6 +21,8 @@ export type MessageRow = {
   content: string;
   /** Stored jsonb; parsed with the citation contract before use. */
   citations: unknown;
+  /** Stored jsonb; parsed with the tool block contract before use. */
+  tool_blocks: unknown;
   created_at: Date;
 };
 
@@ -76,7 +78,7 @@ export async function findConversation(tx: Tx, id: string) {
 
 export async function listMessages(tx: Tx, conversationId: string): Promise<MessageRow[]> {
   return await tx<MessageRow[]>`
-    select id, role, content, citations, created_at from conversation_messages
+    select id, role, content, citations, tool_blocks, created_at from conversation_messages
     where conversation_id = ${conversationId} and role in ('user', 'assistant')
     order by created_at, id`;
 }
@@ -87,15 +89,17 @@ export type NewMessage = {
   role: "user" | "assistant";
   content: string;
   citations?: Citation[];
+  tools?: ToolBlock[];
 };
 
 export async function insertMessage(tx: Tx, input: NewMessage): Promise<string> {
-  const { userId, conversationId, role, content, citations = [] } = input;
+  const { userId, conversationId, role, content, citations = [], tools = [] } = input;
   const id = uuidv7();
   await tx`
-    insert into conversation_messages (id, user_id, conversation_id, role, content, citations)
+    insert into conversation_messages
+      (id, user_id, conversation_id, role, content, citations, tool_blocks)
     values (${id}, ${userId}, ${conversationId}, ${role}, ${content},
-      ${tx.json(toJsonValue(citations))})`;
+      ${tx.json(toJsonValue(citations))}, ${tx.json(toJsonValue(tools))})`;
   await tx`update conversations set updated_at = now() where id = ${conversationId}`;
   return id;
 }

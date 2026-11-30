@@ -1,0 +1,158 @@
+/**
+ * Chat tools. Responsibility: the tools a chat reply may call (today `tasks.create`, TSK-6), run
+ * through the tool executor, and turned into a tool block and a confirmation written from the
+ * stored record, never from the model's text (ADR-035). An unclear timeframe ends in a question
+ * (TSK-7). Public: chatTools(input), confirmationFor(result), projectsData(names).
+ */
+import { z } from "zod";
+import type { ToolBlock } from "@/contracts/chat";
+import {
+  CHAT_TASK_TOOL_ID,
+  chatTaskResultSchema,
+  chatTaskTool,
+  createTaskFromChat,
+  type ChatTaskResult,
+} from "@/server/modules/tasks/service";
+import { createRegistry, type ToolOutcome } from "@/server/modules/tools/service";
+import type { Db } from "@/server/platform/db/tx";
+import { withOwner } from "@/server/platform/db/with-owner";
+import { neutralizeTags } from "@/server/platform/llm/delimit";
+import type { ToolCall, ToolDefinition } from "@/server/platform/llm/types";
+import { createPostgresExecutor } from "./tool-executor";
+
+export type ToolRun = { block: ToolBlock; text: string };
+
+const dayFormat = new Intl.DateTimeFormat("en-GB", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  timeZone: "UTC",
+});
+const dayName = (day: string) => dayFormat.format(new Date(`${day}T00:00:00Z`));
+
+/** Markdown characters in a title are shown as written, not as formatting or links. */
+const plain = (text: string) => text.replace(/[\\`*_[\]<>#|~]/g, (char) => `\\${char}`);
+
+function whenText({ scheduledOn, dueDate }: ChatTaskResult): string {
+  if (dueDate === null) return "";
+  if (scheduledOn === null || scheduledOn === dueDate) return `, due ${dayName(dueDate)}`;
+  return `, for ${dayName(scheduledOn)} to ${dayName(dueDate)}`;
+}
+
+export function confirmationFor(result: ChatTaskResult): string {
+  const { title, projectName, timeframe, isRepeat } = result;
+  const project = projectName === null ? "" : ` in ${plain(projectName)}`;
+  const lead = isRepeat ? "This task was already added" : "Added the task";
+  const base = `${lead}: "${plain(title)}"${project}${whenText(result)}.`;
+  if (timeframe.kind === "dates") return base;
+  if (timeframe.kind === "none") return `${base} No date is set.`;
+  const { phrase } = timeframe;
+  return (
+    `${base} I did not set a date, because "${plain(phrase)}" does not name one ` +
+    "clear day. When should it be done?"
+  );
+}
+
+const NOT_CREATED: Record<Exclude<ToolOutcome["status"], "ok">, string> = {
+  unknown_tool: "Sage could not create the task. Add it on the Tasks screen instead.",
+  invalid_input: "Sage could not create the task: the request was incomplete. Try saying it again.",
+  denied: "Task not created: creating tasks from chat is switched off.",
+  refused: "Task not created: it was not asked for.",
+  needs_approval: "Task not created: creating tasks from chat is set to ask first.",
+  failed: "Sage could not create the task. Try again, or add it on the Tasks screen.",
+};
+
+function blockFor(outcome: ToolOutcome, durationMs: number): ToolRun {
+  const base = { toolId: CHAT_TASK_TOOL_ID, durationMs, isExternal: false };
+  const { status } = outcome;
+  if (status !== "ok") {
+    const text = NOT_CREATED[status];
+    const blockStatus = status === "denied" ? "refused" : status;
+    return {
+      block: {
+        ...base,
+        status:
+          blockStatus === "needs_approval" || blockStatus === "refused" ? blockStatus : "failed",
+        target: null,
+        summary: text,
+        link: null,
+      },
+      text,
+    };
+  }
+  const { output } = outcome;
+  const result = chatTaskResultSchema.parse(output);
+  const text = confirmationFor(result);
+  const { taskId, title } = result;
+  return {
+    block: {
+      ...base,
+      status: "succeeded",
+      target: title,
+      summary: text,
+      link: { kind: "task", id: taskId },
+    },
+    text,
+  };
+}
+
+/** The owner's own project names, as delimited data the model may match a project against. */
+export function projectsData(names: readonly string[]): string {
+  if (names.length === 0) return "";
+  const lines = names.map((name) => `- ${neutralizeTags(name, ["projects"])}`).join("\n");
+  return (
+    "The owner's projects. Use a name from this list, exactly as written, when the owner " +
+    `names one of them for a task:\n<projects>\n${lines}\n</projects>`
+  );
+}
+
+const argumentsSchema = z.record(z.string(), z.unknown());
+
+export function chatTools(input: {
+  db: Db;
+  userId: string;
+  runId: string;
+  messageId: string;
+  ownerText: string;
+}): { definitions: ToolDefinition[]; run: (call: ToolCall) => Promise<ToolRun> } {
+  const { db, userId, runId, messageId, ownerText } = input;
+  const tool = chatTaskTool((args) =>
+    withOwner(db, userId, (tx) => createTaskFromChat(tx, { userId, messageId, ownerText, args })),
+  );
+  const executor = createPostgresExecutor({ db, registry: createRegistry([tool]) });
+  const { id: name, description } = tool;
+  const definitions: ToolDefinition[] = [
+    {
+      name,
+      description,
+      parameters: argumentsSchema.parse(
+        z.toJSONSchema(
+          z.object({
+            title: z.string().describe("A short task title in the owner's words"),
+            project: z
+              .string()
+              .optional()
+              .describe("One of the owner's project names, if they named it"),
+            timeframe: z.string().optional().describe("When, exactly as the owner said it"),
+          }),
+        ),
+      ),
+    },
+  ];
+  return {
+    definitions,
+    run: async ({ name, arguments: rawInput }) => {
+      const started = Date.now();
+      const outcome = await executor.execute({
+        userId,
+        runId,
+        toolId: name,
+        rawInput,
+        idempotencyKey: `chat-task:${messageId}`,
+        isTainted: false,
+        explicitRequest: true,
+      });
+      return blockFor(outcome, Date.now() - started);
+    },
+  };
+}

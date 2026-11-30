@@ -5,9 +5,11 @@
  * Public: createSimulatedModel(options). Behaviour is chosen by a script of steps consumed in
  * order; when the script is empty it replies with a fixed echo of the last user message, and when
  * a message holds labelled passages (<passage id="S1" …>) it quotes the first one and cites
- * its label, like a real model answering from documents.
+ * its label, like a real model answering from documents. A request that offers `tasks.create`
+ * for a message that reads as a task gets one task call (simulated-tasks.ts).
  */
 import { ProviderError, ProviderTimeoutError, RateLimitError } from "../errors";
+import { simulatedTaskCall } from "./simulated-tasks";
 import type { ModelProvider, ModelRequest, ModelResult, ModelStreamEvent, ToolCall } from "./types";
 
 /** One scripted behaviour. Only the fields that belong to the chosen kind are read. */
@@ -100,7 +102,12 @@ export function createSimulatedModel({
     if (request.dataClass === "secret") {
       throw new ProviderError("secret_rejected", "Secret data is never sent to a model", false);
     }
-    return pending.shift() ?? { kind: "text", text: echoReply(request) };
+    const taskCall = simulatedTaskCall(request);
+    const unscripted: SimulatedStep =
+      taskCall === undefined
+        ? { kind: "text", text: echoReply(request) }
+        : { kind: "tool_calls", calls: [taskCall] };
+    return pending.shift() ?? unscripted;
   }
 
   function generate(request: ModelRequest): Promise<ModelResult> {

@@ -46,6 +46,8 @@ export const conversationMessages = pgTable(
     runId: uuid("run_id"),
     /** Knowledge passages a reply cites, verified against the passages supplied to the model. */
     citations: jsonb("citations").notNull().default([]),
+    /** What a reply's tool calls did, written from their results, never from the model's text. */
+    toolBlocks: jsonb("tool_blocks").notNull().default([]),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -1,7 +1,7 @@
 /**
  * Projects service (PRJ-1 to PRJ-3, PRJ-5). Responsibility: project records and their health, with
  * an activity row written in the same transaction as every change it describes. Public: validId,
- * createProject, listProjectItems, getProjectDetail, updateProjectFields, removeProject,
+ * createProject, listProjectItems, openProjectNames, getProjectDetail, updateProjectFields, removeProject,
  * projectName, projectNames, ensureProject, addProjectMilestone. Functions take a transaction from withOwner();
  * milestones, decisions and risks live in items.ts, and list cards are built in cards.ts.
  */
@@ -86,6 +86,13 @@ export async function listProjectItems(
 ): Promise<ProjectItem[]> {
   const { status } = input;
   return await itemsFor(tx, await repository.listProjects(tx, { status, limit: LIST_LIMIT }));
+}
+
+/** Names of the owner's projects that are not archived, for the chat prompt (TSK-6). */
+export async function openProjectNames(tx: Tx): Promise<string[]> {
+  const rows = await tx<{ name: string }[]>`
+    select name from projects where status <> 'archived' order by updated_at desc limit 50`;
+  return rows.map(({ name }) => name);
 }
 
 export async function getProjectDetail(tx: Tx, id: string): Promise<ProjectDetail> {

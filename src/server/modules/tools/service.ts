@@ -1,6 +1,7 @@
 /**
  * Tool executor (architecture 01, rule 4: all external effects pass through here).
- * Public: createToolExecutor(ports).execute(call). Order of checks, none of which trusts the
+ * Public: createToolExecutor(ports).execute(call); defineTool and createRegistry are re-exported
+ * so other modules reach tools only through this file. Order of checks, none of which trusts the
  * model: known tool, input schema, owner permission, approval rules (permission mode, risk level,
  * tainted egress), single-use approval consumption, timeout, output schema, audit, trust label.
  * Expected outcomes are results, not exceptions.
@@ -8,6 +9,9 @@
 import { actionHash } from "@/server/platform/crypto/action-hash";
 import type { Risk, Tool } from "./define-tool";
 import type { ToolRegistry } from "./registry";
+
+export { defineTool, type Risk, type Tool } from "./define-tool";
+export { createRegistry, type ToolRegistry } from "./registry";
 
 export type PermissionMode = "off" | "ask" | "allow";
 
