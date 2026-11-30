@@ -159,7 +159,7 @@ export type AutomationDetail = z.infer<typeof automationDetailSchema>;
 
 export const automationRunItemSchema = z.object({
   id: z.string(),
-  reason: z.enum(["schedule", "test"]),
+  reason: z.enum(["schedule", "test", "manual"]),
   status: runStatusSchema,
   outcomeCode: z.string().nullable(),
   scheduledFor: z.string(),
@@ -173,6 +173,11 @@ export type AutomationRunItem = z.infer<typeof automationRunItemSchema>;
 export const automationRunListSchema = z.object({ items: z.array(automationRunItemSchema) });
 
 export const testRunResultSchema = z.object({ runId: z.string(), preview: z.string() });
+
+/** A run the owner started (Run now, Retry): its id and where it got to before the answer. */
+export const runNowResultSchema = z.object({ runId: z.string(), status: runStatusSchema });
+
+export type RunNowResult = z.infer<typeof runNowResultSchema>;
 
 /** What an action does, in the owner's words ("Creates the task “Weekly review”."). */
 export function describeAction(action: AutomationAction): string {

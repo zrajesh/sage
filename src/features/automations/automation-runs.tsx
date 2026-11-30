@@ -1,7 +1,8 @@
 "use client";
 /**
  * The editor's Runs tab (design 04 section 15): each run with when it was due, whether it was a
- * test, its status, and why it failed or was skipped, newest first. Public: AutomationRuns.
+ * test or started by hand, its status, and why it failed or was skipped, newest first. A failed run
+ * offers Retry, which runs the action again for real. Public: AutomationRuns.
  */
 import Link from "next/link";
 import { useCallback } from "react";
@@ -9,7 +10,10 @@ import { EmptyState } from "@/components/ui/surface";
 import type { AutomationRunItem } from "@/contracts/automations";
 import { LoadView, RefreshIndicator } from "@/features/shell/load-view";
 import { useLoad } from "@/features/shell/use-load";
-import { fetchAutomationRuns } from "./api";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
+import { fetchAutomationRuns, runAutomationNow } from "./api";
+import { runNowToast } from "./automation-actions";
 import { formatRunTime } from "./format";
 import { RunStatusPill } from "./run-status-pill";
 
@@ -20,15 +24,22 @@ const OUTCOMES: Record<string, string> = {
   schedule_changed: "Skipped because the schedule changed.",
 };
 
-function RunRow({ run }: { run: AutomationRunItem }) {
+const REASON_LABEL = { schedule: "Scheduled", test: "Test run", manual: "Run by you" } as const;
+
+function RunRow({ run, onRetry }: { run: AutomationRunItem; onRetry: () => void }) {
   const { reason, status, outcomeCode, scheduledFor, resultId } = run;
   const outcome = outcomeCode === null ? undefined : OUTCOMES[outcomeCode];
   return (
     <li className="flex flex-col gap-1 border-t border-border py-3 first:border-t-0">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-medium tabular-nums">{formatRunTime(scheduledFor)}</span>
-        <span className="text-muted">{reason === "test" ? "Test run" : "Scheduled"}</span>
+        <span className="text-muted">{REASON_LABEL[reason]}</span>
         <RunStatusPill status={status} />
+        {status === "failed" ? (
+          <Button variant="ghost" size="sm" onClick={onRetry}>
+            Retry
+          </Button>
+        ) : null}
       </div>
       {outcome === undefined ? null : <p className="text-sm text-muted">{outcome}</p>}
       {resultId === null ? null : (
@@ -44,6 +55,11 @@ export function AutomationRuns({ automationId }: { automationId: string }) {
   const { view, reload } = useLoad(
     useCallback(() => fetchAutomationRuns(automationId), [automationId]),
   );
+  const showToast = useToast();
+  const retry = async () => {
+    showToast(runNowToast(await runAutomationNow(automationId)));
+    await reload();
+  };
   return (
     <section aria-labelledby="automation-runs-heading" className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
@@ -62,7 +78,7 @@ export function AutomationRuns({ automationId }: { automationId: string }) {
           ) : (
             <ul aria-label="Runs" className="flex flex-col">
               {runs.map((run) => (
-                <RunRow key={run.id} run={run} />
+                <RunRow key={run.id} run={run} onRetry={() => void retry()} />
               ))}
             </ul>
           )

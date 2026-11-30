@@ -26,6 +26,7 @@ import { isTimeZone, occurrencesBetween } from "./schedule";
 export const PLANNING_HORIZON_HOURS = 26;
 const HOUR_MS = 3_600_000;
 const RUN_ATTEMPTS = 3;
+const MANUAL_TAKEOVER_SECONDS = 60;
 
 function zoneOrUtc(timeZone: string): string {
   return isTimeZone(timeZone) ? timeZone : "UTC";
@@ -65,6 +66,27 @@ export async function planOwner(
     }
   }
   return added;
+}
+
+/**
+ * Queues a run the owner asked for now (Run now, Retry). The work is delayed a minute so the
+ * dispatcher only takes it over when the asking request stopped before running it.
+ */
+export async function queueManualRun(
+  tx: Tx,
+  run: { userId: string; automationId: string },
+): Promise<string> {
+  const { userId } = run;
+  const runId = await repository.insertManualRun(tx, run);
+  await enqueueWorkflow(tx, {
+    userId,
+    kind: "automation_run",
+    subjectId: runId,
+    input: { runId },
+    maxAttempts: RUN_ATTEMPTS,
+    delaySeconds: MANUAL_TAKEOVER_SECONDS,
+  });
+  return runId;
 }
 
 /** The daily reconciler: plans every owner's runs. Safe to repeat and to run in several processes. */

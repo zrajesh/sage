@@ -65,7 +65,7 @@ test("an automation is turned on, duplicated as a draft and deleted from its men
   const more = entry.getByRole("button", { name: `More actions for ${name}` });
   await more.click();
   const menu = page.getByRole("menu", { name: `More actions for ${name}` });
-  await expect(menu.getByRole("menuitem")).toHaveText(["Edit", "Duplicate", "Delete"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["Edit", "Run now", "Duplicate", "Delete"]);
   await expect(menu.getByRole("menuitem", { name: "Edit" })).toBeFocused();
   await noAxeViolations(page);
   await menu.getByRole("menuitem", { name: "Duplicate" }).click();
@@ -171,6 +171,28 @@ test("editing an active automation keeps it on and shows the new schedule", asyn
   const entry = entryFor(page, name);
   await expect(entry.getByText("Every day at 08:00, your time zone")).toBeVisible();
   await expect(entry.getByRole("switch")).toHaveAttribute("aria-checked", "true");
+});
+
+test("Run now carries out the action once and the run shows in the history", async ({ page }) => {
+  const name = `Run now plan ${unique()}`;
+  await signIn(page);
+  await createDraft(page, name);
+  await page.goto("/automations");
+  await entryFor(page, name)
+    .getByRole("button", { name: `More actions for ${name}` })
+    .click();
+  await page.getByRole("menuitem", { name: "Run now" }).click();
+  await expect(page.getByText("Run completed")).toBeVisible();
+  await expect(entryFor(page, name).getByText("Completed")).toBeVisible();
+
+  await entryFor(page, name).getByRole("link", { name, exact: true }).click();
+  await page.getByRole("tab", { name: "Runs" }).click();
+  const runs = page.getByRole("list", { name: "Runs" });
+  await expect(runs.getByText("Run by you")).toBeVisible();
+  await runs.getByRole("link", { name: "Open the task it created" }).click();
+  await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: "Task", level: 1 })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Plan the day");
 });
 
 test("an unknown automation shows a load error", async ({ page }) => {

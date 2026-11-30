@@ -27,7 +27,7 @@ export const AUTOMATION_RUN_STATUSES = [
   "failed",
   "skipped",
 ] as const;
-export const AUTOMATION_RUN_REASONS = ["schedule", "test"] as const;
+export const AUTOMATION_RUN_REASONS = ["schedule", "test", "manual"] as const;
 
 export const automationDefinitions = pgTable(
   "automation_definitions",

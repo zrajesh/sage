@@ -199,7 +199,7 @@ export async function deleteDefinition(tx: Tx, id: string): Promise<boolean> {
 
 export type RunRow = {
   id: string;
-  reason: "schedule" | "test";
+  reason: "schedule" | "test" | "manual";
   status: string;
   outcome_code: string | null;
   scheduled_for: Date;
@@ -229,4 +229,23 @@ export async function insertTestRun(
        finished_at)
     values (${id}, ${userId}, ${automationId}, 'test', now(), 'completed', 'test_run', now(), now())`;
   return id;
+}
+
+/** A run the owner asked for now; it waits for the run workflow like a planned one. */
+export async function insertManualRun(
+  tx: Tx,
+  run: { userId: string; automationId: string },
+): Promise<string> {
+  const { userId, automationId } = run;
+  const id = uuidv7();
+  await tx`
+    insert into automation_runs (id, user_id, automation_id, reason, scheduled_for)
+    values (${id}, ${userId}, ${automationId}, 'manual', clock_timestamp())`;
+  return id;
+}
+
+export async function findRunStatus(tx: Tx, runId: string): Promise<string | undefined> {
+  const rows = await tx<{ status: string }[]>`
+    select status from automation_runs where id = ${runId}`;
+  return rows[0]?.status;
 }

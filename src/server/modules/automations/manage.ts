@@ -5,7 +5,8 @@
  * runs already planned check the schedule again when they wake. A test run shows what the action
  * would do and changes nothing.
  * Public: createAutomation, listAutomations, getAutomation, updateAutomation, setAutomationStatus,
- * deleteAutomation, listAutomationRuns, testRunAutomation, validAutomationId.
+ * deleteAutomation, listAutomationRuns, testRunAutomation, startManualRun, runStatus,
+ * validAutomationId. A manual run acts for real at once, whatever the status (ADR-046).
  */
 import { z } from "zod";
 import {
@@ -28,7 +29,7 @@ import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import * as repository from "./repository";
 import { isTimeZone, nextOccurrences, occurrencesBetween } from "./schedule";
-import { planOwner } from "./service";
+import { planOwner, queueManualRun } from "./service";
 
 const LIST_LIMIT = 200;
 const RUN_HISTORY_LIMIT = 100;
@@ -194,4 +195,20 @@ export async function testRunAutomation(
   const { action } = parsed(row);
   const runId = await repository.insertTestRun(tx, { userId, automationId: id });
   return { runId, preview: describeAction(action) };
+}
+
+/** Run now and Retry: queues a real run of the action; the caller runs it at once. */
+export async function startManualRun(
+  tx: Tx,
+  input: { userId: string; id: string },
+): Promise<string> {
+  const { userId, id } = input;
+  if ((await repository.findDefinition(tx, id)) === undefined) {
+    throw errors.notFound();
+  }
+  return await queueManualRun(tx, { userId, automationId: id });
+}
+
+export async function runStatus(tx: Tx, runId: string): Promise<AutomationRunStatus> {
+  return runStatusOf((await repository.findRunStatus(tx, runId)) ?? "scheduled");
 }

@@ -17,6 +17,7 @@ import {
   hashRequest,
   requireIdempotencyKey,
 } from "@/server/platform/http/idempotency";
+import { runWorkflowNow, type WorkflowHandler } from "@/server/modules/workflows/service";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import {
@@ -25,7 +26,9 @@ import {
   getAutomation,
   listAutomationRuns,
   listAutomations,
+  runStatus,
   setAutomationStatus,
+  startManualRun,
   testRunAutomation,
   updateAutomation,
   validAutomationId,
@@ -129,4 +132,24 @@ export async function testRunAutomationResponse(input: OneAutomation): Promise<R
     testRunAutomation(tx, { userId, id: validAutomationId(id) }),
   );
   return Response.json(result, { status: 201 });
+}
+
+/**
+ * Run now and Retry: queues a real run and carries it out in this request with the run workflow's
+ * handler (passed in, so this module does not depend on the workflow wiring). Answers with the
+ * run's status: completed, failed, or still scheduled when another process took it.
+ */
+export async function runAutomationNowResponse(
+  input: OneAutomation & { handler: WorkflowHandler },
+): Promise<Response> {
+  const { request, userId, id, handler } = input;
+  await guardWrite(request, userId);
+  const db = getDb();
+  const automationId = validAutomationId(id);
+  const runId = await withOwner(db, userId, (tx) =>
+    startManualRun(tx, { userId, id: automationId }),
+  );
+  await runWorkflowNow(db, { userId, kind: "automation_run", subjectId: runId, handler });
+  const status = await withOwner(db, userId, (tx) => runStatus(tx, runId));
+  return Response.json({ runId, status }, { status: 201 });
 }

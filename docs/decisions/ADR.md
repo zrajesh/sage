@@ -823,10 +823,28 @@ from the server while the form matches the saved schedule) and 2 Then (action an
 If section, permissions list and notification rule are added with the event and condition triggers
 and the actions that need them. A new automation is saved as a draft on the first Save, Test run or
 Activate; Test run and Activate save pending changes first, so they act on what is on screen. The
-row menu has Edit, Duplicate (a draft copy) and Delete; Run now and the Runs tab Retry need a
-`manual` run reason and arrive with them. The summary is a side card from 1024 px and a collapsible
+row menu has Edit, Run now, Duplicate (a draft copy) and Delete; Run now and the Runs tab Retry
+are manual runs (ADR-046). The summary is a side card from 1024 px and a collapsible
 bar pinned above the actions below that (design 06).
 
 **Why.** Controls without behaviour behind them would mislead the owner; each one joins when it works.
 
 **Revisit** when the agent, briefing or notify actions or event triggers arrive (tasks 4.4, 6.x).
+
+## ADR-046: Manual runs for Run now and Retry (Accepted 2026-11-30)
+
+**Context.** The row menu offers Run now and a failed run offers Retry (design 04 sections 14 and
+15). Unlike a test run, both are expected to act.
+
+**Decision.** A third run reason, `manual` (migration 0023 widens the check). `POST
+/api/v1/automations/[id]/run` records a manual run for now and queues its `automation_run` work
+with a one-minute delay in the same transaction, then carries it out in the same request through
+`runWorkflowNow` with the run workflow's handler (passed in by the route, so the automations
+module does not depend on the workflow wiring). The answer is the run's status: `completed`,
+`failed`, or `scheduled` when the request could not take it, in which case the dispatcher takes
+over after the delay. A manual run acts whatever the automation's status (the owner asked for it
+explicitly), is never skipped as stale, and counts toward the automatic pause like any other
+failure. Retry is Run now from a failed run; the failed run stays in the history.
+
+**Why.** The owner sees the result at once, and a stopped request still leaves the work to finish
+exactly once under the existing lease rules (ADR-040, ADR-041).

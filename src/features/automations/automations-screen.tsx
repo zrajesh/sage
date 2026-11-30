@@ -18,7 +18,11 @@ import { formatRunTime } from "./format";
 import { RunStatusPill } from "./run-status-pill";
 
 type Target = Pick<AutomationSummary, "id" | "name">;
-type MenuHandlers = { onDuplicate: (target: Target) => void; onDelete: (target: Target) => void };
+type MenuHandlers = {
+  onRunNow: (target: Target) => void;
+  onDuplicate: (target: Target) => void;
+  onDelete: (target: Target) => void;
+};
 type RowProps = MenuHandlers & {
   automation: AutomationSummary;
   onToggle: (on: boolean) => void;
@@ -160,7 +164,7 @@ export function AutomationsScreen() {
   const { view, reload } = useLoad(useCallback(() => fetchAutomations(), []));
   const [busyId, setBusyId] = useState<string | null>(null);
   const showToast = useToast();
-  const { deleting, setDeleting, duplicate, remove } = useAutomationActions(reload);
+  const { deleting, setDeleting, duplicate, remove, runNow } = useAutomationActions(reload);
   const toggle = async (id: string, on: boolean) => {
     setBusyId(id);
     const result = await setAutomationStatus(id, on ? "active" : "paused");
@@ -186,6 +190,7 @@ export function AutomationsScreen() {
             items={items}
             busyId={busyId}
             onToggle={(id, on) => void toggle(id, on)}
+            onRunNow={(target) => void runNow(target)}
             onDuplicate={(target) => void duplicate(target)}
             onDelete={setDeleting}
           />

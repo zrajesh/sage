@@ -1,0 +1,2 @@
+ALTER TABLE "automation_runs" DROP CONSTRAINT "automation_runs_reason_check";--> statement-breakpoint
+ALTER TABLE "automation_runs" ADD CONSTRAINT "automation_runs_reason_check" CHECK (reason IN ('schedule', 'test', 'manual'));

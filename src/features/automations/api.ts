@@ -117,3 +117,12 @@ export async function testRunAutomation(id: string): Promise<WriteResult> {
     failure: "The test run could not start.",
   });
 }
+
+/** Runs the action for real now (Run now, Retry); answers with the run's status. */
+export async function runAutomationNow(id: string): Promise<WriteResult> {
+  return await write(urlOf(id, "/run"), {
+    method: "POST",
+    field: "status",
+    failure: "The run could not start. Try again.",
+  });
+}
