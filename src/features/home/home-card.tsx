@@ -30,7 +30,7 @@ export function HomeCard<T>(props: {
         isWide ? "xl:col-span-2" : ""
       }`}
     >
-      <header className="flex min-h-12 items-center justify-between gap-3 rounded-t-md border-b border-border bg-surface px-4 py-2 max-lg:sticky max-lg:top-[52px] max-lg:z-[5]">
+      <header className="flex min-h-12 items-center justify-between gap-3 rounded-t-md border-b border-border bg-surface px-4 py-2 max-lg:sticky max-lg:top-topbar max-lg:z-[5]">
         <div className="flex min-w-0 items-center gap-2">
           <h2 id={headingId} className="text-base font-semibold">
             {title}

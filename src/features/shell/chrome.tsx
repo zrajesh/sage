@@ -98,7 +98,7 @@ type TopBarProps = {
 export function TopBar({ onSearch, onCapture, onApprovals, onNotifications }: TopBarProps) {
   const title = titleFor(usePathname());
   return (
-    <header className="sticky top-0 z-10 flex h-[52px] items-center gap-2 border-b border-border bg-bg/90 px-4 backdrop-blur sm:h-12 sm:px-6">
+    <header className="sticky top-0 z-10 flex h-topbar items-center gap-2 border-b border-border bg-bg/90 px-4 backdrop-blur sm:h-12 sm:px-6">
       <p className="min-w-0 flex-1 truncate text-base font-semibold sm:flex-none sm:text-sm sm:font-medium sm:text-muted">
         {title}
       </p>

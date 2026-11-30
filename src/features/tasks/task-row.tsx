@@ -122,7 +122,7 @@ function CompleteControl(props: {
         className={`min-w-0 flex-1 truncate rounded-sm text-left ${FOCUS}`}
       >
         <span
-          className={`decoration-muted transition-[text-decoration-color,color] duration-[180ms] ${
+          className={`decoration-muted transition-[text-decoration-color,color] duration-(--motion-base) ${
             isDone ? "text-muted line-through" : "decoration-transparent"
           }`}
         >
