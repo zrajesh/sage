@@ -37,6 +37,23 @@ describe("error mapping", () => {
     expect(toApiError(new ProviderTimeoutError("x"))).toMatchObject({ status: 504 });
   });
 
+  it("maps database deadlocks to a retryable 503 and vanished references to 409", () => {
+    const databaseError = (code: string) =>
+      Object.assign(new Error("detail with table names"), { name: "PostgresError", code });
+    expect(toApiError(databaseError("40P01"))).toMatchObject({
+      status: 503,
+      retryAfterSeconds: 1,
+    });
+    expect(toApiError(databaseError("40001"))).toMatchObject({ status: 503 });
+    expect(toApiError(databaseError("23503"))).toMatchObject({
+      status: 409,
+      code: "changed_concurrently",
+    });
+    const other = toApiError(databaseError("42P01"));
+    expect(other).toMatchObject({ status: 500, code: "internal" });
+    expect(other.message).not.toContain("table");
+  });
+
   it("hides unknown failures behind a generic 500", () => {
     const mapped = toApiError(new Error("database password is hunter2"));
     expect(mapped).toMatchObject({

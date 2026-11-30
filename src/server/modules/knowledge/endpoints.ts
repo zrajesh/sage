@@ -35,6 +35,7 @@ import { summarizeDocument } from "./summary";
 import { findDocument } from "./repository";
 import { ingestUpload } from "./ingest";
 import { retryDocument } from "./retry";
+import { spendKnowledgeBudget, type KnowledgeBudget } from "./limits";
 import { knowledgeOwner } from "./runtime";
 import { ingestUrl } from "./url-ingest";
 
@@ -43,14 +44,10 @@ type ByIdInput = Input & { id: string };
 
 const FORM_OVERHEAD_BYTES = 64 * 1024;
 
-async function guardWrite(input: Input & { bucket: string; limit: number }): Promise<void> {
-  const { request, userId, bucket, limit } = input;
+async function guardWrite(input: Input & { budget: KnowledgeBudget }): Promise<void> {
+  const { request, userId, budget } = input;
   assertSameOrigin(request, getConfig().appUrl);
-  await enforceRateLimit(getDb(), {
-    bucket: `knowledge:${bucket}:${userId}`,
-    limit,
-    windowSeconds: 600,
-  });
+  await spendKnowledgeBudget(userId, budget);
 }
 
 function documentId(id: string): string {
@@ -77,7 +74,7 @@ export async function listCollectionsResponse({ userId }: Input): Promise<Respon
 
 export async function createCollectionResponse(input: Input): Promise<Response> {
   const { request, userId } = input;
-  await guardWrite({ request, userId, bucket: "collections", limit: 30 });
+  await guardWrite({ request, userId, budget: "collections" });
   const { success, data } = createCollectionBodySchema.safeParse(
     await request.json().catch(() => undefined),
   );
@@ -98,7 +95,7 @@ export async function listDocumentsResponse({ request, userId }: Input): Promise
 
 export async function uploadDocumentResponse(input: Input): Promise<Response> {
   const { request, userId } = input;
-  await guardWrite({ request, userId, bucket: "upload", limit: 30 });
+  await guardWrite({ request, userId, budget: "upload" });
   const form = await readLimitedForm(request, MAX_DOCUMENT_BYTES + FORM_OVERHEAD_BYTES).catch(
     () => {
       throw errors.invalidInput("That file is empty or larger than 10 MB.");
@@ -120,7 +117,7 @@ export async function uploadDocumentResponse(input: Input): Promise<Response> {
 
 export async function ingestUrlResponse(input: Input): Promise<Response> {
   const { request, userId } = input;
-  await guardWrite({ request, userId, bucket: "url", limit: 30 });
+  await guardWrite({ request, userId, budget: "url" });
   const { success, data } = ingestUrlBodySchema.safeParse(
     await request.json().catch(() => undefined),
   );
@@ -147,7 +144,7 @@ export async function documentResponse(input: ByIdInput): Promise<Response> {
 
 export async function deleteDocumentResponse(input: ByIdInput): Promise<Response> {
   const { request, userId, id } = input;
-  await guardWrite({ request, userId, bucket: "delete", limit: 120 });
+  await guardWrite({ request, userId, budget: "delete" });
   await removeDocument(knowledgeOwner(userId), documentId(id));
   return Response.json({ status: "deleted" });
 }
@@ -155,7 +152,7 @@ export async function deleteDocumentResponse(input: ByIdInput): Promise<Response
 /** PATCH /knowledge/documents/:id with { collectionId }: move it into a collection or none. */
 export async function moveDocumentResponse(input: ByIdInput): Promise<Response> {
   const { request, userId, id } = input;
-  await guardWrite({ request, userId, bucket: "move", limit: 120 });
+  await guardWrite({ request, userId, budget: "move" });
   const { success, data } = moveDocumentBodySchema.safeParse(
     await request.json().catch(() => undefined),
   );
@@ -170,7 +167,7 @@ export async function moveDocumentResponse(input: ByIdInput): Promise<Response> 
 
 export async function retryDocumentResponse(input: ByIdInput): Promise<Response> {
   const { request, userId, id } = input;
-  await guardWrite({ request, userId, bucket: "retry", limit: 30 });
+  await guardWrite({ request, userId, budget: "retry" });
   return Response.json(await retryDocument(knowledgeOwner(userId), documentId(id)));
 }
 
@@ -203,14 +200,14 @@ export async function documentTextResponse(input: ByIdInput): Promise<Response> 
 
 export async function reindexDocumentResponse(input: ByIdInput): Promise<Response> {
   const { request, userId, id } = input;
-  await guardWrite({ request, userId, bucket: "reindex", limit: 30 });
+  await guardWrite({ request, userId, budget: "reindex" });
   return Response.json(await reindexDocument(knowledgeOwner(userId), documentId(id)));
 }
 
 /** POST /knowledge/reindex: rebuilds documents indexed with an older embedding model (KB-8). */
 export async function reindexStaleResponse(input: Input): Promise<Response> {
   const { request, userId } = input;
-  await guardWrite({ request, userId, bucket: "reindex", limit: 30 });
+  await guardWrite({ request, userId, budget: "reindex" });
   return Response.json({ reindexed: await reindexStale(knowledgeOwner(userId)) });
 }
 
@@ -235,7 +232,7 @@ export async function originalResponse(input: ByIdInput): Promise<Response> {
 /** POST /knowledge/documents/{id}/summary: a short summary from the model (KB-7). */
 export async function summaryResponse(input: ByIdInput): Promise<Response> {
   const { request, userId, id } = input;
-  await guardWrite({ request, userId, bucket: "summary", limit: 30 });
+  await guardWrite({ request, userId, budget: "summary" });
   const model = getChatModel();
   return Response.json(
     await summarizeDocument(knowledgeOwner(userId), { id: documentId(id), model }),

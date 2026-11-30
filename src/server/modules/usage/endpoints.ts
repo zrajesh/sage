@@ -11,6 +11,7 @@ import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { parsePage } from "@/server/platform/http/pagination";
+import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { getRunHeader, requestRunCancel } from "./run-detail";
 import { z } from "zod";
 import { RUN_FILTERS, listRuns, type RunFilter, type RunNarrowing } from "./run-list";
@@ -102,6 +103,12 @@ export async function cancelRunResponse(input: {
 }): Promise<Response> {
   const { request, userId, id } = input;
   assertSameOrigin(request, getConfig().appUrl);
+  // Same budget as other owner writes (security section 7); a cancel is cheap but still a write.
+  await enforceRateLimit(getDb(), {
+    bucket: `runs:cancel:${userId}`,
+    limit: 120,
+    windowSeconds: 600,
+  });
   const runId = runIdOf(id);
   await withOwner(getDb(), userId, (tx) => requestRunCancel(tx, runId));
   return new Response(null, { status: 204 });

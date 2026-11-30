@@ -28,6 +28,7 @@ const { withOwner } = await import("@/server/platform/db/with-owner");
 const sql = postgres(TEST_DATABASE_URL, { max: 4 });
 const owner = uuidv7();
 const stranger = uuidv7();
+const busy = uuidv7();
 
 type Handler = (request: Request) => Promise<Response>;
 
@@ -84,6 +85,7 @@ beforeAll(async () => {
   for (const [id, github] of [
     [owner, "9801"],
     [stranger, "9802"],
+    [busy, "9803"],
   ] as const) {
     await withOwner(
       sql,
@@ -143,6 +145,16 @@ describe("project documents", () => {
     const { collection, items } = projectDocumentsSchema.parse((await documentsOf(owner, id)).json);
     expect(items.map(({ id: itemId }) => itemId)).toEqual([documentId]);
     expect(items[0]?.collectionId).toBe(collection?.id);
+  });
+
+  it("spends the owner's knowledge collection budget, like the Knowledge screen does", async () => {
+    const id = await newProject(busy, "Busy");
+    const statuses: number[] = [];
+    for (let call = 0; call < 31; call += 1) {
+      statuses.push((await ensure(busy, id)).status);
+    }
+    expect(statuses.slice(0, 30).every((status) => status === 200)).toBe(true);
+    expect(statuses[30]).toBe(429);
   });
 
   it("keeps another owner out, and refuses writes from another origin", async () => {

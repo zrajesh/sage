@@ -3,11 +3,13 @@
  * from outside). Public: documentLabel, the project collection functions (projectDocumentsOf,
  * projectCollectionOf, saveToProject), and the chat citation functions from citations.ts:
  * knowledgeSources, knowledgeRules, knowledgeData, resolveCitations, citationsIn, type KnowledgeSource.
+ * Project collection writes spend the same per-owner budgets as the Knowledge routes (limits.ts).
  */
 import type { Collection, IngestResult, ProjectDocuments } from "@/contracts/knowledge";
 import type { Tx } from "@/server/platform/db/tx";
 import { ensureProjectCollection, projectDocuments, saveProjectText } from "./project-collection";
 import { findDocument } from "./repository";
+import { spendKnowledgeBudget } from "./limits";
 import { knowledgeOwner } from "./runtime";
 
 export {
@@ -41,6 +43,7 @@ export async function projectCollectionOf(
   userId: string,
   project: { projectId: string; projectName: string },
 ): Promise<Collection> {
+  await spendKnowledgeBudget(userId, "collections");
   return await ensureProjectCollection(knowledgeOwner(userId), project);
 }
 
@@ -49,5 +52,6 @@ export async function saveToProject(
   userId: string,
   input: { projectId: string; projectName: string; fileName: string; text: string },
 ): Promise<IngestResult> {
+  await spendKnowledgeBudget(userId, "upload");
   return await saveProjectText(knowledgeOwner(userId), input);
 }

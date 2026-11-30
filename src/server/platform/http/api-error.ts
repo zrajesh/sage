@@ -1,6 +1,7 @@
 /**
  * Typed API failures and their shared wire format (architecture 02, section 5).
- * Public: ApiError, errors (factories), errorBody(), toApiError().
+ * Public: ApiError, errors (factories), errorBody(), toApiError() (also maps database deadlocks
+ * and vanished references from concurrent writes to 503 and 409).
  * Messages are safe to show the owner; internal details never leave the server.
  */
 import { ZodError } from "zod";
@@ -71,6 +72,42 @@ function fromProvider(error: ProviderError): ApiError {
   return new ApiError({ status, code, message: "A connected service failed." });
 }
 
+/** SQLSTATE codes of database failures the owner can resolve by simply trying again. */
+const TRANSIENT_DB_CODES = new Set(["40P01", "40001"]); // deadlock, serialization failure
+/** A row this write points at was removed by a concurrent request (foreign key violation). */
+const VANISHED_REFERENCE_CODE = "23503";
+
+function databaseCode(error: unknown): string | undefined {
+  if (!(error instanceof Error) || error.name !== "PostgresError") {
+    return undefined;
+  }
+  const code: unknown = Reflect.get(error, "code");
+  return typeof code === "string" ? code : undefined;
+}
+
+/**
+ * Concurrency failures are expected under load, so they get a clear, safe answer instead of a 500:
+ * a deadlock or serialization failure is retryable (503 with Retry-After), and a write whose
+ * target was deleted meanwhile is a conflict (409). Other database errors stay internal.
+ */
+function fromDatabase(code: string): ApiError | undefined {
+  if (TRANSIENT_DB_CODES.has(code)) {
+    return new ApiError({
+      status: 503,
+      code: "unavailable",
+      message: "Something else changed this at the same time. Try again.",
+      retryAfterSeconds: 1,
+    });
+  }
+  if (code === VANISHED_REFERENCE_CODE) {
+    return errors.conflict(
+      "changed_concurrently",
+      "Something this refers to was just removed. Reload and try again.",
+    );
+  }
+  return undefined;
+}
+
 /** Maps any thrown value to an ApiError; unknown failures become a generic 500. */
 export function toApiError(error: unknown): ApiError {
   if (error instanceof ApiError) {
@@ -81,6 +118,11 @@ export function toApiError(error: unknown): ApiError {
   }
   if (error instanceof ProviderError) {
     return fromProvider(error);
+  }
+  const dbCode = databaseCode(error);
+  const fromDb = dbCode === undefined ? undefined : fromDatabase(dbCode);
+  if (fromDb !== undefined) {
+    return fromDb;
   }
   return new ApiError({ status: 500, code: "internal", message: "Something went wrong." });
 }
