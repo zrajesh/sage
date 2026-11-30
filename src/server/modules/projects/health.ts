@@ -2,8 +2,8 @@
  * Project health (PRJ-5, design 04 sections 7 and 8). Responsibility: one level and the reasons
  * behind it, computed only from stored records, never from a model. Public: projectHealth.
  * Rules (ADR-028): an overdue open milestone or a passed target date is off track; an open
- * milestone due within 7 days or an open risk that is high in both likelihood and impact is at
- * risk; no activity for 14 days is stale; paused, completed and archived projects are inactive.
+ * milestone due within 7 days, an open risk that is high in both likelihood and impact, or a blocked
+ * task is at risk; no activity on the project or its tasks for 14 days is stale; paused, completed and archived projects are inactive.
  */
 import type { Health } from "@/contracts/projects";
 
@@ -15,6 +15,10 @@ export type HealthInput = {
   status: string;
   targetDate: string | null;
   lastActivityAt: Date;
+  /** The latest change to one of the project's tasks, or null when it has none. */
+  lastTaskActivityAt?: Date | null;
+  /** Titles of the project's blocked tasks. */
+  blockedTasks?: string[];
   milestones: { title: string; dueDate: string | null; completedAt: Date | null }[];
   risks: { title: string; likelihood: string; impact: string; status: string }[];
 };
@@ -38,7 +42,7 @@ function offTrackReasons(input: HealthInput, today: string): string[] {
 }
 
 function atRiskReasons(input: HealthInput, today: string): string[] {
-  const { milestones, risks } = input;
+  const { milestones, risks, blockedTasks = [] } = input;
   const soon = milestones
     .filter(({ completedAt, dueDate }) => {
       if (completedAt !== null || dueDate === null) return false;
@@ -52,12 +56,13 @@ function atRiskReasons(input: HealthInput, today: string): string[] {
         status === "open" && likelihood === "high" && impact === "high",
     )
     .map(({ title }) => `Open risk: ${title}.`);
-  return [...soon, ...severe];
+  const blocked = blockedTasks.map((title) => `Task "${title}" is blocked.`);
+  return [...soon, ...severe, ...blocked];
 }
 
 /** `today` is the owner's local date (YYYY-MM-DD); `now` is used for the activity age. */
 export function projectHealth(input: HealthInput, clock: { today: string; now: Date }): Health {
-  const { status, lastActivityAt } = input;
+  const { status, lastActivityAt, lastTaskActivityAt = null } = input;
   const { today, now } = clock;
   if (status !== "active") {
     return { level: "inactive", reasons: [] };
@@ -70,7 +75,8 @@ export function projectHealth(input: HealthInput, clock: { today: string; now: D
   if (atRisk.length > 0) {
     return { level: "at_risk", reasons: atRisk };
   }
-  const idleDays = Math.floor((now.getTime() - lastActivityAt.getTime()) / DAY_MS);
+  const latest = Math.max(lastActivityAt.getTime(), lastTaskActivityAt?.getTime() ?? 0);
+  const idleDays = Math.floor((now.getTime() - latest) / DAY_MS);
   if (idleDays >= STALE_DAYS) {
     return { level: "stale", reasons: [`No activity for ${idleDays} days.`] };
   }

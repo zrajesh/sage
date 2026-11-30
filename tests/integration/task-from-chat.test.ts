@@ -11,6 +11,7 @@ const { runMigrations } = await import("@/server/platform/db/migrate");
 const { withOwner } = await import("@/server/platform/db/with-owner");
 const { chatTools } = await import("@/server/modules/chat/tools");
 const { resolveTimeframe } = await import("@/server/modules/tasks/timeframe");
+const { asksForTask } = await import("@/server/modules/tasks/service");
 
 const sql = postgres(TEST_DATABASE_URL, { max: 4 });
 const owner = uuidv7();
@@ -39,11 +40,19 @@ function ask(input: {
   args: Record<string, unknown>;
   messageId?: string;
   userId?: string;
+  isTainted?: boolean;
 }) {
-  const { text, args, messageId = uuidv7(), userId = owner } = input;
+  const { text, args, messageId = uuidv7(), userId = owner, isTainted = false } = input;
   const tools = chatTools({ db: sql, userId, runId: uuidv7(), messageId, ownerText: text });
-  return tools.run({ id: "c1", name: "tasks.create", arguments: args });
+  return tools.run({ id: "c1", name: "tasks.create", arguments: args }, isTainted);
 }
+
+const eventsOf = (taskId: string) =>
+  withOwner(
+    sql,
+    owner,
+    (tx) => tx<{ summary: string }[]>`select summary from task_events where task_id = ${taskId}`,
+  );
 
 let onboardingId = "";
 let today = "";
@@ -147,6 +156,89 @@ describe("tasks from conversation", () => {
     expect(await tasksTitled(owner, "Sort receipts again")).toHaveLength(0);
     expect(block.link).toEqual(first.block.link);
     expect(reply).toMatch(/^This task was already added: "Sort the receipts"/);
+  });
+});
+
+describe("tasks from conversation: several calls and documents read", () => {
+  it("creates both tasks when one message asks for two, and repeats neither on retry", async () => {
+    const messageId = uuidv7();
+    const text = "Add tasks to water the ferns and to oil the hinges";
+    const reply = () => {
+      const tools = chatTools({
+        db: sql,
+        userId: owner,
+        runId: uuidv7(),
+        messageId,
+        ownerText: text,
+      });
+      return Promise.all([
+        tools.run({ id: "c1", name: "tasks.create", arguments: { title: "Water the ferns" } }),
+        tools.run({ id: "c2", name: "tasks.create", arguments: { title: "Oil the hinges" } }),
+      ]);
+    };
+    const first = await reply();
+    expect(first.map(({ block }) => block.status)).toEqual(["succeeded", "succeeded"]);
+    expect(first[0].block.link).not.toEqual(first[1].block.link);
+    const again = await reply();
+    expect(again.map(({ text: line }) => line.startsWith("This task was already added"))).toEqual([
+      true,
+      true,
+    ]);
+    expect(await tasksTitled(owner, "Water the ferns")).toHaveLength(1);
+    expect(await tasksTitled(owner, "Oil the hinges")).toHaveLength(1);
+  });
+
+  it("refuses a task the owner did not ask for when the reply read documents", async () => {
+    const { block, text } = await ask({
+      text: "Summarise the onboarding notes",
+      args: { title: "Wire the deposit to the new account" },
+      isTainted: true,
+    });
+    expect(block.status).toBe("refused");
+    expect(text).toContain("you did not ask for a task");
+    expect(await tasksTitled(owner, "Wire the deposit to the new account")).toHaveLength(0);
+  });
+
+  it("creates an asked-for task in a reply that read documents and marks it in the history", async () => {
+    const { block } = await ask({
+      text: "Read the notes and add a task for the follow-up",
+      args: { title: "Follow up on the notes" },
+      isTainted: true,
+    });
+    expect(block.status).toBe("succeeded");
+    const [row] = await tasksTitled(owner, "Follow up on the notes");
+    const events = await eventsOf(row?.id ?? "");
+    expect(events.map(({ summary }) => summary).join(" ")).toContain("read documents");
+  });
+
+  it("creates a task named in the owner's own words when the reply read documents", async () => {
+    const { block } = await ask({
+      text: "Review the pricing page this weekend",
+      args: { title: "Review the pricing page", timeframe: "this weekend" },
+      isTainted: true,
+    });
+    expect(block.status).toBe("succeeded");
+  });
+
+  it("reads a task request only from the owner's words", () => {
+    for (const text of [
+      "Add a task to call Sam",
+      "remind me to stretch",
+      "Put it on my list",
+      "add this to my to-do list",
+      "Don't let me forget the keys",
+    ]) {
+      expect(asksForTask(text)).toBe(true);
+    }
+    for (const text of ["Summarise this document", "What does the report say about Q3?"]) {
+      expect(asksForTask(text)).toBe(false);
+    }
+    expect(
+      asksForTask("Review the onboarding flow this weekend", "Review the onboarding flow"),
+    ).toBe(true);
+    expect(asksForTask("Summarise the onboarding notes", "Wire the deposit to the account")).toBe(
+      false,
+    );
   });
 });
 

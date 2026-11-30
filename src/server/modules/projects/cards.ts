@@ -6,7 +6,11 @@
  */
 import { z } from "zod";
 import type { Health, Milestone, ProjectItem, ProjectOverview, Risk } from "@/contracts/projects";
-import { openTaskCounts } from "@/server/modules/tasks/service";
+import {
+  openTaskCounts,
+  projectTaskSignals,
+  type ProjectTaskSignals,
+} from "@/server/modules/tasks/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { projectHealth } from "./health";
 import { nextAction } from "./recommend";
@@ -18,12 +22,14 @@ function toItem(
     milestones: repository.MilestoneRow[];
     risks: repository.RiskRow[];
     openTaskCount: number;
+    taskSignals: ProjectTaskSignals;
   },
   clock: { today: string; now: Date },
 ): ProjectItem {
   const { id, name, description, objective, status, priority, start_date, target_date } = row;
   const { last_activity_at, created_at, version } = row;
-  const { milestones, risks, openTaskCount } = related;
+  const { milestones, risks, openTaskCount, taskSignals } = related;
+  const { lastActivityAt: lastTaskActivityAt, blockedTitles } = taskSignals;
   const open = milestones.filter(({ completed_at }) => completed_at === null);
   const nextDue = open.map(({ due_date }) => due_date).find((due) => due !== null) ?? null;
   return {
@@ -40,6 +46,8 @@ function toItem(
         status,
         targetDate: target_date,
         lastActivityAt: last_activity_at,
+        lastTaskActivityAt,
+        blockedTasks: blockedTitles,
         milestones: milestones.map(({ title, due_date, completed_at }) => ({
           title,
           dueDate: due_date,
@@ -55,7 +63,10 @@ function toItem(
       nextDueDate: nextDue,
     },
     openTaskCount,
-    lastActivityAt: last_activity_at.toISOString(),
+    // Task work counts as project activity (ADR-028 update), for the card and the next action.
+    lastActivityAt: new Date(
+      Math.max(last_activity_at.getTime(), lastTaskActivityAt?.getTime() ?? 0),
+    ).toISOString(),
     createdAt: created_at.toISOString(),
     version,
   };
@@ -93,26 +104,29 @@ type Related = Awaited<ReturnType<typeof loadRelated>>;
 
 async function loadRelated(tx: Tx, rows: repository.ProjectRow[]) {
   const ids = rows.map(({ id }) => id);
-  const [milestones, risks, today, taskCounts] = await Promise.all([
+  const [milestones, risks, today, taskCounts, taskSignals] = await Promise.all([
     repository.milestonesOf(tx, ids),
     repository.risksOf(tx, ids),
     repository.ownerToday(tx),
     openTaskCounts(tx, ids),
+    projectTaskSignals(tx, ids),
   ]);
   return {
     milestonesBy: groupBy(milestones),
     risksBy: groupBy(risks),
     taskCounts,
+    taskSignals,
     clock: { today, now: new Date() },
   };
 }
 
 function relatedOf(related: Related, id: string) {
-  const { milestonesBy, risksBy, taskCounts } = related;
+  const { milestonesBy, risksBy, taskCounts, taskSignals } = related;
   return {
     milestones: milestonesBy.get(id) ?? [],
     risks: risksBy.get(id) ?? [],
     openTaskCount: taskCounts.get(id) ?? 0,
+    taskSignals: taskSignals.get(id) ?? { lastActivityAt: null, blockedTitles: [] },
   };
 }
 
@@ -139,8 +153,9 @@ export async function overviewFor(
   const related = await loadRelated(tx, rows);
   const { clock } = related;
   const overviews = rows.map((row) => {
-    const { milestones, risks, openTaskCount } = relatedOf(related, row.id);
-    const project = toItem(row, { milestones, risks, openTaskCount }, clock);
+    const projectRelated = relatedOf(related, row.id);
+    const { milestones, risks } = projectRelated;
+    const project = toItem(row, projectRelated, clock);
     const { id, name, health, lastActivityAt } = project;
     const records = { project, milestones: milestones.map(toMilestone), risks: risks.map(toRisk) };
     return { id, name, health, nextAction: nextAction(records, clock), lastActivityAt };

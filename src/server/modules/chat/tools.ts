@@ -2,11 +2,15 @@
  * Chat tools. Responsibility: the tools a chat reply may call (today `tasks.create`, TSK-6), run
  * through the tool executor, and turned into a tool block and a confirmation written from the
  * stored record, never from the model's text (ADR-035). An unclear timeframe ends in a question
- * (TSK-7). Public: chatTools(input), confirmationFor(result), projectsData(names).
+ * (TSK-7). Whether the owner asked for a task comes from their own message, never from the model: in
+ * a reply that read documents, a task the owner did not ask for is refused (security rule 1, ACT-5).
+ * Each call of a reply has its own idempotency key, so two tasks asked for at once are both made.
+ * Public: chatTools(input), confirmationFor(result), projectsData(names).
  */
 import { z } from "zod";
 import type { ToolBlock } from "@/contracts/chat";
 import {
+  asksForTask,
   CHAT_TASK_TOOL_ID,
   chatTaskResultSchema,
   chatTaskTool,
@@ -57,7 +61,7 @@ const NOT_CREATED: Record<Exclude<ToolOutcome["status"], "ok">, string> = {
   unknown_tool: "Sage could not create the task. Add it on the Tasks screen instead.",
   invalid_input: "Sage could not create the task: the request was incomplete. Try saying it again.",
   denied: "Task not created: creating tasks from chat is switched off.",
-  refused: "Task not created: it was not asked for.",
+  refused: "Task not created: you did not ask for a task, and the request came from a document.",
   needs_approval: "Task not created: creating tasks from chat is set to ask first.",
   failed: "Sage could not create the task. Try again, or add it on the Tasks screen.",
 };
@@ -110,6 +114,12 @@ export function projectsData(names: readonly string[]): string {
 
 const argumentsSchema = z.record(z.string(), z.unknown());
 
+/** The title the model gave, if any, to check against the owner's words. */
+const titleOf = (rawInput: unknown): unknown => {
+  const { success, data } = argumentsSchema.safeParse(rawInput);
+  return success ? data.title : undefined;
+};
+
 export function chatTools(input: {
   db: Db;
   userId: string;
@@ -121,10 +131,16 @@ export function chatTools(input: {
   run: (call: ToolCall, isTainted?: boolean) => Promise<ToolRun>;
 } {
   const { db, userId, runId, messageId, ownerText } = input;
-  const tool = chatTaskTool((args) =>
-    withOwner(db, userId, (tx) => createTaskFromChat(tx, { userId, messageId, ownerText, args })),
-  );
-  const executor = createPostgresExecutor({ db, registry: createRegistry([tool]) });
+  const toolFor = (isTainted: boolean) =>
+    chatTaskTool((args, key) =>
+      withOwner(db, userId, (tx) =>
+        createTaskFromChat(tx, { userId, key, ownerText, args, isTainted }),
+      ),
+    );
+  const executorFor = (isTainted: boolean) =>
+    createPostgresExecutor({ db, registry: createRegistry([toolFor(isTainted)]) });
+  const tool = toolFor(false);
+  let callIndex = 0;
   const { id: name, description } = tool;
   const definitions: ToolDefinition[] = [
     {
@@ -148,14 +164,16 @@ export function chatTools(input: {
     definitions,
     run: async ({ name, arguments: rawInput }, isTainted = false) => {
       const started = Date.now();
-      const outcome = await executor.execute({
+      const idempotencyKey = `chat-task:${messageId}:${String(callIndex)}`;
+      callIndex += 1;
+      const outcome = await executorFor(isTainted).execute({
         userId,
         runId,
         toolId: name,
         rawInput,
-        idempotencyKey: `chat-task:${messageId}`,
+        idempotencyKey,
         isTainted,
-        explicitRequest: true,
+        explicitRequest: asksForTask(ownerText, titleOf(rawInput)),
       });
       return blockFor(outcome, Date.now() - started);
     },

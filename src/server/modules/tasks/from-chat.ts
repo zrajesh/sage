@@ -3,8 +3,11 @@
  * names the title, a project name and the timeframe in the owner's own words; this code keeps the
  * timeframe only when those words are in the owner's message, resolves dates by fixed rules in the
  * owner's time zone, links a project only by an existing name, and creates the task once per owner
- * message (a repeat returns the stored task). Nothing here is written from the model's prose.
- * Public: CHAT_TASK_TOOL_ID, chatTaskInputSchema, chatTaskTool(run), createTaskFromChat(tx, input).
+ * call of an owner message (a repeat returns the stored task). Nothing here is written from the
+ * model's prose. Whether the owner asked for a task is read from their own words (asksForTask), never
+ * from the model; a task made in a run that read documents is marked in its history.
+ * Public: CHAT_TASK_TOOL_ID, chatTaskInputSchema, chatTaskTool(run), createTaskFromChat(tx, input),
+ * asksForTask(ownerText).
  * Decisions: ADR-035.
  */
 import { z } from "zod";
@@ -28,6 +31,33 @@ export const chatTaskInputSchema = z.object({
 export type ChatTaskInput = z.infer<typeof chatTaskInputSchema>;
 
 const isoDay = z.iso.date();
+
+/** Words with which an owner asks for a task or reminder (TSK-6). Matched on their message only. */
+const TASK_REQUEST =
+  /\b(tasks?|to-?dos?|remind(er|ers)?|remember to|don'?t (let me )?forget|note to self|on my list|to my list)\b/i;
+/** Share of a title's words that must come from the owner's message for it to be their request. */
+const OWN_TITLE_SHARE = 0.6;
+
+const wordsOf = (text: string) =>
+  text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word.length >= 3);
+
+/**
+ * True when the owner's own message asks for this task: it uses task words, or the title is mostly
+ * the owner's own words ("Review the onboarding flow this weekend"). A title taken from a document
+ * is neither, so documents and the model cannot make it true.
+ */
+export function asksForTask(ownerText: string, title?: unknown): boolean {
+  if (TASK_REQUEST.test(ownerText)) return true;
+  if (typeof title !== "string") return false;
+  const titleWords = wordsOf(title);
+  if (titleWords.length === 0) return false;
+  const own = new Set(wordsOf(ownerText));
+  const shared = titleWords.filter((word) => own.has(word)).length;
+  return shared / titleWords.length >= OWN_TITLE_SHARE;
+}
 
 export const chatTaskResultSchema = z.object({
   taskId: z.uuid(),
@@ -116,12 +146,19 @@ async function storedResult(tx: Tx, taskId: string, timeframe: Timeframe): Promi
 
 export async function createTaskFromChat(
   tx: Tx,
-  input: { userId: string; messageId: string; ownerText: string; args: ChatTaskInput },
+  input: {
+    userId: string;
+    /** One key per tool call of an owner message, so asking again repeats nothing. */
+    key: string;
+    ownerText: string;
+    args: ChatTaskInput;
+    /** The reply read document passages: the task's history says so (security rule 1). */
+    isTainted: boolean;
+  },
 ): Promise<ChatTaskResult> {
-  const { userId, messageId, ownerText, args } = input;
+  const { userId, key, ownerText, args, isTainted } = input;
   const { title, project, timeframe: phrase } = args;
-  const key = `chat-task:${messageId}`;
-  // One task per owner message, whatever the model says when asked again.
+  // One task per call of an owner message, whatever the model says when asked again.
   const requestHash = hashRequest([CHAT_TASK_TOOL_ID]);
   const today = await repository.ownerToday(tx);
   const { timeframe, scheduledOn, dueDate } = timeframeFor(
@@ -151,7 +188,9 @@ export async function createTaskFromChat(
     userId,
     taskId,
     kind: "task_created",
-    summary: "Task created from chat.",
+    summary: isTainted
+      ? "Task created from chat in a reply that read documents. Check the title and details."
+      : "Task created from chat.",
   });
   await completeIdempotent(tx, {
     userId,
@@ -163,7 +202,9 @@ export async function createTaskFromChat(
   return await storedResult(tx, taskId, timeframe);
 }
 
-export function chatTaskTool(run: (args: ChatTaskInput) => Promise<ChatTaskResult>) {
+export function chatTaskTool(
+  run: (args: ChatTaskInput, idempotencyKey: string) => Promise<ChatTaskResult>,
+) {
   return defineTool({
     id: CHAT_TASK_TOOL_ID,
     version: 1,
@@ -178,6 +219,6 @@ export function chatTaskTool(run: (args: ChatTaskInput) => Promise<ChatTaskResul
     outputTrust: "trusted",
     hasEgress: false,
     effect: "none",
-    execute: (args) => run(args),
+    execute: (args, { idempotencyKey }) => run(args, idempotencyKey),
   });
 }

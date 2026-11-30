@@ -234,6 +234,18 @@ describe("acting rule (ACT-1 to ACT-5)", () => {
     });
   });
 
+  it("refuses a write inside Sage in a tainted run unless the owner asked for it", async () => {
+    const { executor } = setup([tool({ risk: "internal_write" })]);
+    expect(await executor.execute({ ...call, isTainted: true })).toEqual({
+      status: "refused",
+      reason: "not_requested",
+    });
+    expect((await executor.execute({ ...asked, isTainted: true })).status).toBe("ok");
+    expect((await executor.execute(call)).status).toBe("ok");
+    const reader = setup([tool({ risk: "read" })]);
+    expect((await reader.executor.execute({ ...call, isTainted: true })).status).toBe("ok");
+  });
+
   it("lets a requested draft run without approval", async () => {
     const { executor } = setup([tool({ effect: "draft", risk: "internal_write" })]);
     expect((await executor.execute(asked)).status).toBe("ok");

@@ -120,11 +120,17 @@ async function runWithTimeout(tool: Tool, input: unknown, call: ToolCall): Promi
 export function createToolExecutor(ports: ExecutorPorts) {
   const { registry, permissions, sources, approvals, audit, onAuditFailure } = ports;
 
-  /** ACT-1, ACT-2 and ACT-4: checked in code before any approval or execution. */
+  /**
+   * ACT-1, ACT-2 and ACT-4: checked in code before any approval or execution. A run that read
+   * untrusted content may change nothing, even inside Sage, that the owner did not ask for.
+   */
   async function refusal(tool: Tool, call: ToolCall): Promise<RefusalReason | undefined> {
-    const { effect, source } = tool;
-    const { explicitRequest, userId } = call;
+    const { effect, source, risk } = tool;
+    const { explicitRequest, userId, isTainted } = call;
     if (effect !== "none" && !explicitRequest) {
+      return "not_requested";
+    }
+    if (isTainted && risk !== "read" && !explicitRequest) {
       return "not_requested";
     }
     if (source !== undefined && !(await sources.isEnabled(userId, source))) {

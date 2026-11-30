@@ -71,4 +71,22 @@ describe("project health", () => {
     const recent = { ...base, lastActivityAt: new Date("2026-11-27T13:00:00Z") };
     expect(projectHealth(recent, clock).level).toBe("on_track");
   });
+
+  it("is not stale while its tasks are being worked on", () => {
+    const idle = { ...base, lastActivityAt: new Date("2026-11-01T12:00:00Z") };
+    const busy = { ...idle, lastTaskActivityAt: new Date("2026-12-08T09:00:00Z") };
+    expect(projectHealth(busy, clock).level).toBe("on_track");
+    const quiet = { ...idle, lastTaskActivityAt: new Date("2026-11-20T09:00:00Z") };
+    expect(projectHealth(quiet, clock)).toEqual({
+      level: "stale",
+      reasons: ["No activity for 20 days."],
+    });
+  });
+
+  it("is at risk while a task is blocked, naming the task", () => {
+    expect(projectHealth({ ...base, blockedTasks: ["Get the API key"] }, clock)).toEqual({
+      level: "at_risk",
+      reasons: ['Task "Get the API key" is blocked.'],
+    });
+  });
 });

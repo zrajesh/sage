@@ -296,6 +296,37 @@ export async function ownerToday(tx: Tx): Promise<string> {
 }
 
 /** Open top-level tasks per project, for the projects' cards. */
+/** The latest task change or task event (comments included) in each project. */
+export async function lastTaskActivity(
+  tx: Tx,
+  projectIds: string[],
+): Promise<{ project_id: string; at: Date }[]> {
+  if (projectIds.length === 0) return [];
+  return await tx<{ project_id: string; at: Date }[]>`
+    select t.project_id, max(greatest(t.updated_at, coalesce(e.at, t.updated_at))) as at
+    from tasks t
+    left join lateral (select max(created_at) as at from task_events where task_id = t.id) e on true
+    where t.project_id = any(${projectIds})
+    group by t.project_id`;
+}
+
+/** Blocked tasks per project, oldest first, at most `perProject` titles each. */
+export async function blockedTasks(
+  tx: Tx,
+  input: { projectIds: string[]; perProject: number },
+): Promise<{ project_id: string; title: string }[]> {
+  const { projectIds, perProject } = input;
+  if (projectIds.length === 0) return [];
+  return await tx<{ project_id: string; title: string }[]>`
+    select project_id, title from (
+      select project_id, title, created_at, id,
+        row_number() over (partition by project_id order by created_at, id) as rank
+      from tasks where project_id = any(${projectIds}) and status = 'blocked'
+    ) ranked
+    where rank <= ${perProject}
+    order by project_id, created_at, id`;
+}
+
 export async function countOpenTasks(
   tx: Tx,
   projectIds: string[],

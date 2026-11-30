@@ -401,6 +401,11 @@ updates without burdening single-field toggles.
 **Consequence.** Health reflects tasks only after task 3.3 adds them (blocked tasks then join the
 at-risk rule). `project_members` arrives only if sharing is ever added.
 
+**Update (2026-11-30, task 3.7).** Task work is project activity: the latest task change or task
+event (comments included) counts toward a project's last activity, read at query time from the tasks
+module rather than written to the project row, so task writes take no lock on projects. A blocked
+task makes an active project at risk, naming up to five blocked tasks.
+
 ## ADR-029: Project status reports are written by code from stored records (Accepted 2026-11-30)
 
 **Context.** PRJ-4 asks for a status report, and its acceptance requires every statement to map
@@ -587,6 +592,15 @@ exactly one listed project fits. The owner's project names reach the model as de
 for multi-step work (Phase 4).
 
 **Revisit** when chat needs multi-step tools or tools that require approval mid-reply.
+
+**Update (2026-11-30, task 3.7).** A tainted run may change nothing, even inside Sage, that the
+owner did not ask for: the executor refuses a non-read tool in a tainted run unless the call is an
+explicit request. Chat derives that from the owner's own message, never from the model: the message
+uses task words (task, to-do, remind, remember to, don't forget, on or to my list), or at least 60%
+of the title's words are the owner's own (the PRD case "Review the onboarding flow this weekend"). A task made in a
+reply that read documents says so in its history. Each tool call of a reply has its own
+idempotency key (message and call position), so two tasks asked for at once are both made and a
+retry of the message repeats neither.
 
 ## ADR-037: Home loads each section on its own; later sections say plainly that nothing is there yet (Accepted 2026-11-30)
 

@@ -30,10 +30,10 @@ function post(url: string, body: unknown): Request {
 
 const created = z.object({ id: z.uuid() });
 
-async function createProject(body: unknown): Promise<string> {
-  const response = await route((request) =>
-    endpoints.createProjectResponse({ request, userId: owner }),
-  )(post("/api/v1/projects", body));
+async function createProject(body: unknown, userId = owner): Promise<string> {
+  const response = await route((request) => endpoints.createProjectResponse({ request, userId }))(
+    post("/api/v1/projects", body),
+  );
   return created.parse(await response.json()).id;
 }
 
@@ -108,5 +108,33 @@ describe("project overview for Home", () => {
     expect(items).toHaveLength(5);
     expect(total).toBe(6);
     expect(await overview(stranger)).toEqual({ items: [], total: 0 });
+  });
+});
+
+describe("project health from tasks", () => {
+  it("counts task work as activity and a blocked task as a risk", async () => {
+    const userId = stranger;
+    const id = await createProject({ name: "Busy" }, userId);
+    const taskId = uuidv7();
+    await withOwner(sql, userId, async (tx) => {
+      await tx`update projects set last_activity_at = now() - interval '30 days' where id = ${id}`;
+      await tx`insert into tasks (id, user_id, project_id, title, updated_at)
+        values (${taskId}, ${userId}, ${id}, 'Draft the spec', now() - interval '2 days')`;
+    });
+    const [busy] = (await overview(userId)).items;
+    const { health, lastActivityAt } = busy ?? {};
+    expect(health?.level).toBe("on_track");
+    expect(Date.now() - Date.parse(lastActivityAt ?? "")).toBeLessThan(3 * 86_400_000);
+    await withOwner(
+      sql,
+      userId,
+      (tx) => tx`update tasks set status = 'blocked' where id = ${taskId}`,
+    );
+    const [blocked] = (await overview(userId)).items;
+    expect(blocked?.health).toEqual({
+      level: "at_risk",
+      reasons: ['Task "Draft the spec" is blocked.'],
+    });
+    await withOwner(sql, userId, (tx) => tx`delete from projects where id = ${id}`);
   });
 });
