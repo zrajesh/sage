@@ -1,0 +1,76 @@
+/**
+ * Overview tab (design 04, section 8): objective, what the health is based on, the next open
+ * milestone, open risks and recent activity, each read from stored records.
+ */
+import { Card } from "@/components/ui/surface";
+import type { ProjectDetail } from "@/contracts/projects";
+import { ActivityList } from "./activity-list";
+import { formatDay } from "./format";
+
+const RECENT = 5;
+
+function nextMilestone(milestones: ProjectDetail["milestones"]): string {
+  const open = milestones.filter(({ completedAt }) => completedAt === null);
+  if (open.length === 0)
+    return milestones.length === 0 ? "No milestones yet." : "All milestones are complete.";
+  const [first] = [...open].sort((a, b) =>
+    (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"),
+  );
+  if (first === undefined) return "";
+  const { title, dueDate } = first;
+  return dueDate === null ? title : `${title}, due ${formatDay(dueDate)}`;
+}
+
+export function OverviewTab({ detail }: { detail: ProjectDetail }) {
+  const { project, milestones, risks, activity } = detail;
+  const { objective, description, health } = project;
+  const { reasons } = health;
+  const openRisks = risks.filter(({ status }) => status === "open");
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card title="Objective">
+        <p className="break-words whitespace-pre-wrap">
+          {objective === "" ? "No objective yet." : objective}
+        </p>
+        {description === "" ? null : (
+          <p className="mt-2 break-words whitespace-pre-wrap text-muted">{description}</p>
+        )}
+      </Card>
+      <Card title="Health">
+        {reasons.length === 0 ? (
+          <p>Nothing needs attention.</p>
+        ) : (
+          <ul className="list-disc pl-5">
+            {reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      <Card title="Next milestone">
+        <p>{nextMilestone(milestones)}</p>
+      </Card>
+      <Card title="Open risks">
+        {openRisks.length === 0 ? (
+          <p>No open risks.</p>
+        ) : (
+          <ul className="list-disc pl-5">
+            {openRisks.map(({ id, title, likelihood, impact }) => (
+              <li key={id}>
+                {title}{" "}
+                <span className="text-muted">
+                  (likelihood {likelihood}, impact {impact})
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      <div className="lg:col-span-2">
+        <Card title="Recent activity">
+          <ActivityList items={activity.slice(0, RECENT)} label="Recent activity" />
+        </Card>
+      </div>
+    </div>
+  );
+}

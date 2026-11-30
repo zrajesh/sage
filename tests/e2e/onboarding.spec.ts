@@ -66,8 +66,15 @@ test("the interview, an import and the confirmation step save memories", async (
   await expect(page.getByText(/Greenhouse/)).toBeVisible();
   // The confirmed interview project is also a project record (ADR-017).
   const projects = await page.request.get("/api/v1/projects");
+  // Other tests share this owner and add projects of their own in parallel.
   expect(await projects.json()).toMatchObject({
-    items: [{ name: "Greenhouse", objective: "Grow tomatoes year round", status: "active" }],
+    items: expect.arrayContaining([
+      expect.objectContaining({
+        name: "Greenhouse",
+        objective: "Grow tomatoes year round",
+        status: "active",
+      }),
+    ]),
   });
 });
 

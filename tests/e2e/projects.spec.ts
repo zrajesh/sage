@@ -1,0 +1,131 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+const BASE = "http://localhost:3201";
+test.use({ baseURL: BASE });
+
+async function signIn(page: Page) {
+  const response = await page.request.post("/api/v1/auth/test-sign-in", {
+    headers: { origin: BASE },
+  });
+  expect(response.status()).toBe(200);
+}
+
+const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+async function noAxeViolations(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+}
+
+test("projects need a signed-in owner", async ({ request }) => {
+  expect((await request.get("/api/v1/projects")).status()).toBe(401);
+});
+
+test("a new project is checked, created, listed and opened", async ({ page }) => {
+  const name = `Launch plan ${unique()}`;
+  await signIn(page);
+  await page.goto("/projects");
+  await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "New project" }).click();
+  const dialog = page.getByRole("dialog", { name: "New project" });
+  await dialog.getByRole("button", { name: "Create project" }).click();
+  await expect(dialog.getByText("Give the project a name.")).toBeVisible();
+
+  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByLabel("Objective").fill("Ship the first public version");
+  await dialog.getByLabel("Start date").fill("2027-05-10");
+  await dialog.getByLabel("Target date").fill("2027-05-01");
+  await dialog.getByRole("button", { name: "Create project" }).click();
+  await expect(
+    dialog.getByText("The start date must be on or before the target date."),
+  ).toBeVisible();
+  await dialog.getByLabel("Target date").fill("2027-06-01");
+  await noAxeViolations(page);
+  await dialog.getByRole("button", { name: "Create project" }).click();
+
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await expect(page.getByText("Ship the first public version")).toBeVisible();
+  await noAxeViolations(page);
+
+  await page.goto("/projects");
+  const card = page
+    .getByRole("list", { name: "Projects" })
+    .getByRole("link")
+    .filter({ hasText: name });
+  await expect(card).toBeVisible();
+  await expect(card.getByText("No milestones yet")).toBeVisible();
+  await card.click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+});
+
+test("milestones, decisions and risks are recorded and show in activity", async ({ page }) => {
+  const name = `Garden rebuild ${unique()}`;
+  await signIn(page);
+  await page.goto("/projects");
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill(name);
+  await page.getByRole("dialog").getByRole("button", { name: "Create project" }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Milestones" }).click();
+  await page.getByRole("button", { name: "Add milestone" }).click();
+  await page.getByLabel("Milestone", { exact: true }).fill("Order soil");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const milestones = page.getByRole("list", { name: "Milestones" });
+  await expect(milestones.getByText("Order soil")).toBeVisible();
+  await milestones.getByRole("checkbox", { name: "Order soil" }).check();
+  await expect(page.getByText("1 of 1 completed")).toBeVisible();
+
+  await page.getByRole("tab", { name: "Decisions" }).click();
+  await page.getByRole("button", { name: "Record decision" }).click();
+  await page.getByLabel("Decision", { exact: true }).fill("Use raised beds");
+  await page.getByLabel("Reason").fill("Better drainage");
+  await page.getByRole("button", { name: "Record decision" }).last().click();
+  await expect(
+    page.getByRole("list", { name: "Decisions" }).getByText("Use raised beds"),
+  ).toBeVisible();
+
+  await page.getByRole("tab", { name: "Risks" }).click();
+  await page.getByRole("button", { name: "Add risk" }).click();
+  await page.getByLabel("Risk", { exact: true }).fill("Late frost");
+  await page.getByLabel("Likelihood").selectOption("high");
+  await page.getByLabel("Impact").selectOption("high");
+  await page.getByRole("button", { name: "Add risk" }).last().click();
+  const risks = page.getByRole("list", { name: "Risks" });
+  await expect(risks.getByText("Late frost")).toBeVisible();
+  await expect(page.getByText("At risk").first()).toBeVisible();
+  await noAxeViolations(page);
+
+  await page.getByRole("tab", { name: "Activity" }).click();
+  const activity = page.getByRole("list", { name: "Project activity" });
+  await expect(activity.getByRole("listitem").first()).toBeVisible();
+  expect(await activity.getByRole("listitem").count()).toBeGreaterThanOrEqual(4);
+});
+
+test("a project can be paused and deleted", async ({ page }) => {
+  const name = `Old idea ${unique()}`;
+  await signIn(page);
+  await page.goto("/projects");
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill(name);
+  await page.getByRole("dialog").getByRole("button", { name: "Create project" }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await page.getByLabel("Project status").selectOption("paused");
+  await expect(page.getByText("Inactive").first()).toBeVisible();
+  await page.goto("/projects");
+  await expect(page.getByRole("link").filter({ hasText: name })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Paused" }).click();
+  await page.getByRole("link").filter({ hasText: name }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Delete project" }).click();
+  await expect(page).toHaveURL(/\/projects$/);
+  await page.getByRole("tab", { name: "All" }).click();
+  await expect(page.getByRole("link").filter({ hasText: name })).toHaveCount(0);
+});
+
+test("an unknown project says so", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/projects/00000000-0000-4000-8000-000000000000");
+  await expect(page.getByText("This project does not exist")).toBeVisible();
+});

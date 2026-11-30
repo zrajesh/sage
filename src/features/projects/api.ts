@@ -1,0 +1,108 @@
+/** Project API calls from the browser, with validated responses. */
+import {
+  projectDetailSchema,
+  projectListSchema,
+  type CreateProjectBody,
+  type DecisionBody,
+  type MilestoneBody,
+  type ProjectDetail,
+  type RiskBody,
+  type UpdateMilestoneBody,
+  type UpdateProjectBody,
+  type UpdateRiskBody,
+  type ProjectItem,
+  type PROJECT_STATUS_VALUES,
+} from "@/contracts/projects";
+import { apiFetch } from "@/features/shell/api-fetch";
+import { loadJson, type LoadResult } from "@/features/shell/load-result";
+
+export type StatusFilter = (typeof PROJECT_STATUS_VALUES)[number] | "all";
+
+const projectItems = projectListSchema.transform(({ items }) => items);
+
+export async function fetchProjects(status: StatusFilter): Promise<LoadResult<ProjectItem[]>> {
+  const query = status === "all" ? "" : `?status=${status}`;
+  return await loadJson(`/api/v1/projects${query}`, projectItems);
+}
+
+export async function fetchProject(id: string): Promise<LoadResult<ProjectDetail>> {
+  return await loadJson(`/api/v1/projects/${encodeURIComponent(id)}`, projectDetailSchema);
+}
+
+/** The outcome of a write: the new record's ID, or a plain reason it failed. */
+export type WriteResult = { kind: "saved"; id: string } | { kind: "failed"; message: string };
+
+const FAILED: WriteResult = { kind: "failed", message: "Sage could not be reached. Try again." };
+
+async function writeResult(response: Response | undefined, fallbackId = ""): Promise<WriteResult> {
+  if (response === undefined) return FAILED;
+  const { ok, status } = response;
+  const body: unknown = await response.json().catch(() => undefined);
+  if (ok) {
+    const id = typeof body === "object" && body !== null && "id" in body ? body.id : fallbackId;
+    return { kind: "saved", id: typeof id === "string" ? id : fallbackId };
+  }
+  if (status === 409) {
+    return { kind: "failed", message: "This changed somewhere else. Reload to see the latest." };
+  }
+  return { kind: "failed", message: "Could not save. Check the fields and try again." };
+}
+
+/** POST with a fresh Idempotency-Key, so a retried request cannot create a second record. */
+export async function postCreate(url: string, body: unknown): Promise<WriteResult> {
+  const response = await apiFetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+    body: JSON.stringify(body),
+  }).catch(() => undefined);
+  return await writeResult(response);
+}
+
+export async function sendChange(
+  url: string,
+  init: { method: "PATCH" | "DELETE"; body?: unknown },
+): Promise<WriteResult> {
+  const { method, body } = init;
+  const response = await apiFetch(url, {
+    method,
+    ...(body === undefined
+      ? {}
+      : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+  }).catch(() => undefined);
+  return await writeResult(response);
+}
+
+export async function createProject(body: CreateProjectBody): Promise<WriteResult> {
+  return await postCreate("/api/v1/projects", body);
+}
+
+const projectUrl = (id: string) => `/api/v1/projects/${encodeURIComponent(id)}`;
+
+export async function updateProject(
+  id: string,
+  body: Omit<UpdateProjectBody, "version"> & { version: number },
+): Promise<WriteResult> {
+  return await sendChange(projectUrl(id), { method: "PATCH", body });
+}
+
+export async function deleteProject(id: string): Promise<WriteResult> {
+  return await sendChange(projectUrl(id), { method: "DELETE" });
+}
+
+/** Adds a milestone, decision or risk to the project. */
+export async function addItem(
+  projectId: string,
+  kind: "milestones" | "decisions" | "risks",
+  body: MilestoneBody | DecisionBody | RiskBody,
+): Promise<WriteResult> {
+  return await postCreate(`${projectUrl(projectId)}/${kind}`, body);
+}
+
+/** Changes or deletes one milestone or risk. */
+export async function changeItem(
+  target: { projectId: string; kind: "milestones" | "risks"; itemId: string },
+  change: { method: "PATCH"; body: UpdateMilestoneBody | UpdateRiskBody } | { method: "DELETE" },
+): Promise<WriteResult> {
+  const { projectId, kind, itemId } = target;
+  return await sendChange(`${projectUrl(projectId)}/${kind}/${encodeURIComponent(itemId)}`, change);
+}

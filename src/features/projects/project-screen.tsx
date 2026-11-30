@@ -1,0 +1,107 @@
+"use client";
+/**
+ * Project detail (design 04, section 8): header and the Overview, Milestones, Decisions, Risks and
+ * Activity tabs over one loaded project.
+ */
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Tabs } from "@/components/ui/controls";
+import { EmptyState } from "@/components/ui/surface";
+import type { ProjectDetail } from "@/contracts/projects";
+import { LoadView } from "@/features/shell/load-view";
+import { ActivityList } from "./activity-list";
+import { DecisionsTab } from "./decisions-tab";
+import { MilestonesTab } from "./milestones-tab";
+import { OverviewTab } from "./overview-tab";
+import { ProjectHeader } from "./project-header";
+import { RisksTab } from "./risks-tab";
+import { TabSection } from "./item-list";
+import { useProject, type ProjectActions } from "./use-project";
+
+type Tab = "overview" | "milestones" | "decisions" | "risks" | "activity";
+
+const TABS: { value: Tab; label: string }[] = [
+  { value: "overview", label: "Overview" },
+  { value: "milestones", label: "Milestones" },
+  { value: "decisions", label: "Decisions" },
+  { value: "risks", label: "Risks" },
+  { value: "activity", label: "Activity" },
+];
+
+function TabPanel(props: { tab: Tab; detail: ProjectDetail; actions: ProjectActions }) {
+  const { tab, detail, actions } = props;
+  const { milestones, decisions, risks, activity } = detail;
+  switch (tab) {
+    case "overview":
+      return <OverviewTab detail={detail} />;
+    case "milestones":
+      return <MilestonesTab milestones={milestones} actions={actions} />;
+    case "decisions":
+      return <DecisionsTab decisions={decisions} actions={actions} />;
+    case "risks":
+      return <RisksTab risks={risks} actions={actions} />;
+    case "activity":
+      return (
+        <TabSection title="Activity" action={null}>
+          <ActivityList items={activity} label="Project activity" />
+        </TabSection>
+      );
+    default: {
+      const unreachable: never = tab;
+      return unreachable;
+    }
+  }
+}
+
+function NotFound() {
+  return (
+    <EmptyState
+      title="This project does not exist"
+      description="It may have been deleted."
+      action={
+        <Link href="/projects" className="font-medium underline">
+          All projects
+        </Link>
+      }
+    />
+  );
+}
+
+/** A 404 means the project is gone or was never the owner's; there is nothing to retry. */
+function isMissing(view: ReturnType<typeof useProject>["view"]): boolean {
+  if (view.kind !== "failed") return false;
+  const { failure } = view;
+  return failure.status === 404;
+}
+
+export function ProjectScreen({ projectId }: { projectId: string }) {
+  const router = useRouter();
+  const { view, reload, actions } = useProject(projectId);
+  const [tab, setTab] = useState<Tab>("overview");
+  if (isMissing(view)) return <NotFound />;
+  return (
+    <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-6">
+      <Link href="/projects" className="text-sm text-muted hover:text-text">
+        ← Projects
+      </Link>
+      <LoadView view={view} what="the project" onRetry={() => void reload()}>
+        {(detail) => (
+          <>
+            <ProjectHeader
+              project={detail.project}
+              actions={actions}
+              onDeleted={() => {
+                router.push("/projects");
+              }}
+            />
+            <Tabs label="Project sections" options={TABS} value={tab} onChange={setTab} />
+            <div role="tabpanel" aria-label={TABS.find(({ value }) => value === tab)?.label}>
+              <TabPanel tab={tab} detail={detail} actions={actions} />
+            </div>
+          </>
+        )}
+      </LoadView>
+    </div>
+  );
+}
