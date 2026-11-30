@@ -19,3 +19,4 @@ export const deadLetterSchema = z.object({
 export type DeadLetter = z.infer<typeof deadLetterSchema>;
 
 export const deadLetterListSchema = z.object({ items: z.array(deadLetterSchema) });
+export type DeadLetterList = z.infer<typeof deadLetterListSchema>;

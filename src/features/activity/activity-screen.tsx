@@ -23,6 +23,7 @@ import {
   type RunPage,
 } from "./api";
 import { ApprovalHistory } from "./approval-history";
+import { DeadLetters } from "./dead-letters";
 import { runError, runTitle } from "./run-format";
 import { runPill } from "./run-status";
 
@@ -51,7 +52,7 @@ const EMPTY: Record<RunTab, { title: string; description: string }> = {
     title: "No background work yet",
     description: "Scheduled and automated work appears here once it runs.",
   },
-  errors: { title: "No errors", description: "Failed runs appear here." },
+  errors: { title: "No failed runs", description: "Failed runs appear here." },
 };
 
 const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "full" });
@@ -164,6 +165,7 @@ export function ActivityScreen() {
         <ApprovalHistory />
       ) : (
         <>
+          {filter === "errors" ? <DeadLetters /> : null}
           <ActivityFilterBar value={filters} onChange={setFilters} />
           <RunList key={filter} filter={filter} filters={filters} />
         </>

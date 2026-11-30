@@ -1,7 +1,7 @@
 /**
  * Activity API calls from the browser, with validated responses.
  * Public: fetchRuns, filterParams, fetchRunningWork, fetchRun, fetchRunSteps, requestCancel,
- * fetchApprovalHistory.
+ * fetchApprovalHistory, fetchDeadLetters, retryDeadLetter.
  */
 import {
   runDetailSchema,
@@ -10,6 +10,7 @@ import {
   type RunDetail,
 } from "@/contracts/activity";
 import { approvalHistoryPageSchema } from "@/contracts/approvals";
+import { deadLetterListSchema, type DeadLetterList } from "@/contracts/workflows";
 import { apiFetch } from "@/features/shell/api-fetch";
 import { loadJson, type LoadResult } from "@/features/shell/load-result";
 
@@ -105,4 +106,16 @@ export async function fetchApprovalHistory(
     `/api/v1/approvals/history?${params.toString()}`,
     approvalHistoryPageSchema,
   );
+}
+
+/** Background work whose retries ran out (architecture 07 section 4). */
+export async function fetchDeadLetters(): Promise<LoadResult<DeadLetterList>> {
+  return await loadJson("/api/v1/workflows/dead-letters", deadLetterListSchema);
+}
+
+/** Queues a dead-letter item again; false when it is gone or could not be reached. */
+export async function retryDeadLetter(id: string): Promise<boolean> {
+  const path = `/api/v1/workflows/dead-letters/${encodeURIComponent(id)}/retry`;
+  const response = await apiFetch(path, { method: "POST" }).catch(() => undefined);
+  return response?.ok === true;
 }

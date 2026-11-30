@@ -1,0 +1,52 @@
+/**
+ * End-to-end seeding: puts one synthetic dead-letter record (memory extraction for a message that no
+ * longer exists) in front of the test owner (GitHub id 1001). `attempts` tells parallel runs apart.
+ * Returns the record's id; `deadLetterStatus` reads its status back.
+ */
+import pg from "pg";
+import { z } from "zod";
+import { asUser } from "./db-actor";
+import { TEST_DATABASE_URL } from "./test-db";
+
+async function withTestOwner<T>(work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+  const pool = new pg.Pool({ connectionString: TEST_DATABASE_URL });
+  try {
+    const client = await pool.connect();
+    let userId = "";
+    try {
+      await client.query("begin");
+      await client.query("select set_config('app.github_id', '1001', true)");
+      const { rows } = await client.query("select id from users where github_id = '1001'");
+      userId = z.object({ id: z.string() }).parse(rows[0]).id;
+      await client.query("commit");
+    } finally {
+      client.release();
+    }
+    return await asUser(pool, userId, work);
+  } finally {
+    await pool.end();
+  }
+}
+
+export async function seedDeadLetter(attempts: number): Promise<string> {
+  return await withTestOwner(async (client) => {
+    const { rows } = await client.query(
+      `insert into workflow_records (id, user_id, kind, subject_id, input, status, attempts,
+         max_attempts, last_error_code, finished_at)
+       values (gen_random_uuid(), current_setting('app.user_id')::uuid, 'memory_extraction',
+         gen_random_uuid(),
+         jsonb_build_object('conversationId', gen_random_uuid(), 'messageId', gen_random_uuid()),
+         'dead', $1, $1, 'retries_exhausted', now())
+       returning id`,
+      [attempts],
+    );
+    return z.object({ id: z.string() }).parse(rows[0]).id;
+  });
+}
+
+export async function deadLetterStatus(id: string): Promise<string | undefined> {
+  return await withTestOwner(async (client) => {
+    const { rows } = await client.query("select status from workflow_records where id = $1", [id]);
+    return z.object({ status: z.string() }).optional().parse(rows[0])?.status;
+  });
+}
