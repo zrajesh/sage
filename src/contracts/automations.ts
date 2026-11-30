@@ -37,3 +37,81 @@ export const automationActionSchema = z.discriminatedUnion("type", [
 ]);
 
 export type AutomationAction = z.infer<typeof automationActionSchema>;
+
+export const AUTOMATION_STATUS_VALUES = ["draft", "active", "paused"] as const;
+export type AutomationStatus = (typeof AUTOMATION_STATUS_VALUES)[number];
+
+export const AUTOMATION_RUN_STATUS_VALUES = [
+  "scheduled",
+  "running",
+  "completed",
+  "failed",
+  "skipped",
+] as const;
+export type AutomationRunStatus = (typeof AUTOMATION_RUN_STATUS_VALUES)[number];
+
+/** Failed runs in a row that pause an automation (AUT-5; design 04 section 15). */
+export const AUTO_PAUSE_FAILURES = 3;
+
+const automationNameSchema = z.string().trim().min(1).max(120);
+
+export const createAutomationBodySchema = z.object({
+  name: automationNameSchema,
+  trigger: automationTriggerSchema,
+  action: automationActionSchema,
+});
+
+export type CreateAutomationBody = z.infer<typeof createAutomationBodySchema>;
+
+export const updateAutomationBodySchema = createAutomationBodySchema
+  .partial()
+  .refine((body) => Object.keys(body).length > 0, { error: "Nothing to change." });
+
+export type UpdateAutomationBody = z.infer<typeof updateAutomationBodySchema>;
+
+export const automationStatusBodySchema = z.object({ status: z.enum(["active", "paused"]) });
+
+/** Expected cost of an automation before it is activated (AUT-6). */
+export type AutomationEstimate = {
+  runsPerMonth: number;
+  /** Background work events a month: each run is one step of three events (architecture 07). */
+  workflowEventsPerMonth: number;
+  modelTokensPerRun: number;
+};
+
+export type AutomationSummary = {
+  id: string;
+  name: string;
+  status: AutomationStatus;
+  pausedReason: string | null;
+  schedulePreview: string;
+  actionPreview: string;
+  nextRunAt: string | null;
+  lastRun: { status: AutomationRunStatus; at: string } | null;
+};
+
+export type AutomationDetail = AutomationSummary & {
+  trigger: AutomationTrigger;
+  action: AutomationAction;
+  nextRuns: string[];
+  consecutiveFailures: number;
+  estimate: AutomationEstimate;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AutomationRunItem = {
+  id: string;
+  reason: "schedule" | "test";
+  status: AutomationRunStatus;
+  outcomeCode: string | null;
+  scheduledFor: string;
+  finishedAt: string | null;
+  /** The task an action made, when it made one. */
+  resultId: string | null;
+};
+
+/** What an action does, in the owner's words ("Creates the task “Weekly review”."). */
+export function describeAction(action: AutomationAction): string {
+  return `Creates the task “${action.title}”.`;
+}

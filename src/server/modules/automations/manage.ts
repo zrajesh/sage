@@ -1,0 +1,196 @@
+/**
+ * Automation management (AUT-2, AUT-3, AUT-4, AUT-6; design 04 section 15; ADR-044).
+ * Responsibility: create, edit, activate, pause and delete automations, show their runs, and test
+ * one. Activating or editing an active automation plans its runs at once (architecture 07 section 2);
+ * runs already planned check the schedule again when they wake. A test run shows what the action
+ * would do and changes nothing.
+ * Public: createAutomation, listAutomations, getAutomation, updateAutomation, setAutomationStatus,
+ * deleteAutomation, listAutomationRuns, testRunAutomation, validAutomationId.
+ */
+import { z } from "zod";
+import {
+  automationActionSchema,
+  automationTriggerSchema,
+  describeAction,
+  AUTOMATION_RUN_STATUS_VALUES,
+  AUTOMATION_STATUS_VALUES,
+  type AutomationDetail,
+  type AutomationRunItem,
+  type AutomationRunStatus,
+  type AutomationStatus,
+  type AutomationSummary,
+  type CreateAutomationBody,
+  type UpdateAutomationBody,
+} from "@/contracts/automations";
+import { ownerTimeZone } from "@/server/modules/access/service";
+import type { Tx } from "@/server/platform/db/tx";
+import { errors } from "@/server/platform/http/api-error";
+import * as repository from "./repository";
+import { describeSchedule, isTimeZone, nextOccurrences, occurrencesBetween } from "./schedule";
+import { planOwner } from "./service";
+
+const LIST_LIMIT = 200;
+const RUN_HISTORY_LIMIT = 100;
+const DAY_MS = 86_400_000;
+const EVENTS_PER_RUN = 3;
+
+/** A malformed id can never name an automation, so it is a 404 like a foreign one. */
+export function validAutomationId(id: string): string {
+  if (!z.uuid().safeParse(id).success) {
+    throw errors.notFound();
+  }
+  return id;
+}
+
+const statusOf = (value: string): AutomationStatus =>
+  AUTOMATION_STATUS_VALUES.find((status) => status === value) ?? "draft";
+
+const runStatusOf = (value: string): AutomationRunStatus =>
+  AUTOMATION_RUN_STATUS_VALUES.find((status) => status === value) ?? "failed";
+
+async function zoneOf(tx: Tx): Promise<string> {
+  const timeZone = await ownerTimeZone(tx);
+  return isTimeZone(timeZone) ? timeZone : "UTC";
+}
+
+function parsed(row: repository.DefinitionRow) {
+  const { trigger, action } = row;
+  return {
+    trigger: automationTriggerSchema.parse(trigger),
+    action: automationActionSchema.parse(action),
+  };
+}
+
+function summaryOf(row: repository.DefinitionRow): AutomationSummary {
+  const { id, name, status, paused_reason, next_run_at, last_run_status, last_run_at } = row;
+  const { trigger, action } = parsed(row);
+  return {
+    id,
+    name,
+    status: statusOf(status),
+    pausedReason: paused_reason,
+    schedulePreview: describeSchedule(trigger.schedule),
+    actionPreview: describeAction(action),
+    nextRunAt: next_run_at?.toISOString() ?? null,
+    lastRun:
+      last_run_status === null || last_run_at === null
+        ? null
+        : { status: runStatusOf(last_run_status), at: last_run_at.toISOString() },
+  };
+}
+
+export async function listAutomations(tx: Tx): Promise<AutomationSummary[]> {
+  const rows = await repository.listDefinitions(tx, LIST_LIMIT);
+  return rows.map(summaryOf);
+}
+
+export async function getAutomation(
+  tx: Tx,
+  input: { id: string; now: Date },
+): Promise<AutomationDetail> {
+  const { id, now } = input;
+  const row = await repository.findDefinition(tx, id);
+  if (row === undefined) {
+    throw errors.notFound();
+  }
+  const { trigger, action } = parsed(row);
+  const { schedule } = trigger;
+  const { consecutive_failures, created_at, updated_at } = row;
+  const timeZone = await zoneOf(tx);
+  const nextRuns = nextOccurrences(schedule, { timeZone, after: now, count: 3 });
+  const month = occurrencesBetween(schedule, {
+    timeZone,
+    from: now,
+    to: new Date(now.getTime() + 30 * DAY_MS),
+  });
+  return {
+    ...summaryOf(row),
+    trigger,
+    action,
+    nextRuns: nextRuns.map((at) => at.toISOString()),
+    consecutiveFailures: consecutive_failures,
+    estimate: {
+      runsPerMonth: month.length,
+      workflowEventsPerMonth: month.length * EVENTS_PER_RUN,
+      modelTokensPerRun: 0,
+    },
+    createdAt: created_at.toISOString(),
+    updatedAt: updated_at.toISOString(),
+  };
+}
+
+/** New automations start as drafts; nothing runs until the owner activates one. */
+export async function createAutomation(
+  tx: Tx,
+  input: { userId: string; body: CreateAutomationBody },
+): Promise<string> {
+  const { userId, body } = input;
+  return await repository.insertDefinition(tx, { userId, ...body });
+}
+
+export async function updateAutomation(
+  tx: Tx,
+  input: { userId: string; id: string; body: UpdateAutomationBody },
+): Promise<void> {
+  const { userId, id, body } = input;
+  const { name = null, trigger = null, action = null } = body;
+  const status = await repository.updateDefinition(tx, id, { name, trigger, action });
+  if (status === null) {
+    throw errors.notFound();
+  }
+  if (status === "active") {
+    await planOwner(tx, { userId, from: new Date() });
+  }
+}
+
+export async function setAutomationStatus(
+  tx: Tx,
+  input: { userId: string; id: string; status: "active" | "paused" },
+): Promise<void> {
+  const { userId, id, status } = input;
+  if (!(await repository.setDefinitionStatus(tx, id, status))) {
+    throw errors.notFound();
+  }
+  if (status === "active") {
+    await planOwner(tx, { userId, from: new Date() });
+  }
+}
+
+export async function deleteAutomation(tx: Tx, id: string): Promise<void> {
+  if (!(await repository.deleteDefinition(tx, id))) {
+    throw errors.notFound();
+  }
+}
+
+export async function listAutomationRuns(tx: Tx, id: string): Promise<AutomationRunItem[]> {
+  if ((await repository.findDefinition(tx, id)) === undefined) {
+    throw errors.notFound();
+  }
+  const rows = await repository.listRuns(tx, id, RUN_HISTORY_LIMIT);
+  return rows.map(
+    ({ id: runId, reason, status, outcome_code, scheduled_for, finished_at, result_id }) => ({
+      id: runId,
+      reason,
+      status: runStatusOf(status),
+      outcomeCode: outcome_code,
+      scheduledFor: scheduled_for.toISOString(),
+      finishedAt: finished_at?.toISOString() ?? null,
+      resultId: result_id,
+    }),
+  );
+}
+
+/** A dry run (AUT-3): records the test and says what the action would do, changing nothing else. */
+export async function testRunAutomation(
+  tx: Tx,
+  input: { userId: string; id: string },
+): Promise<{ runId: string; preview: string }> {
+  const { userId, id } = input;
+  const row = await repository.findDefinition(tx, id);
+  if (row === undefined) {
+    throw errors.notFound();
+  }
+  const { action } = parsed(row);
+  const runId = await repository.insertTestRun(tx, { userId, automationId: id });
+  return { runId, preview: describeAction(action) };
+}

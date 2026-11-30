@@ -4,10 +4,12 @@
  * automation's runs for the next day and a bit; each run is stored once per automation and instant and
  * queued as background work that waits until its time. On waking, a run checks it is still wanted
  * (the automation is active and its schedule still has this instant), then its action and the run's
- * completion commit together, so a retried run never acts twice.
+ * completion commit together, so a retried run never acts twice. A failed action is recorded on the
+ * run, and the third failure in a row pauses the automation (AUT-5).
  * Public: reconcileAll, planOwner, runOccurrence, type ActionRunner, PLANNING_HORIZON_HOURS.
  */
 import {
+  AUTO_PAUSE_FAILURES,
   automationActionSchema,
   automationTriggerSchema,
   type AutomationAction,
@@ -16,6 +18,7 @@ import { ownerTimeZone } from "@/server/modules/access/service";
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import type { Db, Tx } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
+import { log } from "@/server/platform/http/logger";
 import * as repository from "./repository";
 import { isTimeZone, occurrencesBetween } from "./schedule";
 
@@ -84,7 +87,7 @@ export type ActionRunner = (
   job: { userId: string; action: AutomationAction },
 ) => Promise<string | null>;
 
-export type OccurrenceResult = "completed" | "skipped" | "already_finished" | "missing";
+export type OccurrenceResult = "completed" | "skipped" | "failed" | "already_finished" | "missing";
 
 /** Why a scheduled run is no longer wanted, or null when it still is. */
 async function staleReason(tx: Tx, run: repository.RunWithAutomation): Promise<string | null> {
@@ -129,7 +132,27 @@ export async function runOccurrence(
     await repository.finishRun(tx, runId, { status: "skipped", outcomeCode, resultId: null });
     return "skipped";
   }
-  const resultId = await runAction(tx, { userId, action: data });
+  let resultId: string | null;
+  try {
+    // A savepoint undoes a failed action alone, so the failure itself can still be recorded.
+    resultId = await tx.savepoint((sp) => runAction(sp, { userId, action: data }));
+  } catch (error: unknown) {
+    await repository.finishRun(tx, runId, {
+      status: "failed",
+      outcomeCode: "action_failed",
+      resultId: null,
+    });
+    const isPaused = await repository.recordFailure(tx, {
+      id: automationId,
+      limit: AUTO_PAUSE_FAILURES,
+    });
+    log("warn", "automation.run_failed", {
+      runId,
+      isPaused,
+      causeName: error instanceof Error ? error.name : typeof error,
+    });
+    return "failed";
+  }
   await repository.finishRun(tx, runId, { status: "completed", outcomeCode: null, resultId });
   await repository.clearFailures(tx, automationId);
   return "completed";

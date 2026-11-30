@@ -62,7 +62,11 @@ export async function lockRun(tx: Tx, runId: string): Promise<RunWithAutomation 
 export async function finishRun(
   tx: Tx,
   runId: string,
-  outcome: { status: "completed" | "skipped"; outcomeCode: string | null; resultId: string | null },
+  outcome: {
+    status: "completed" | "skipped" | "failed";
+    outcomeCode: string | null;
+    resultId: string | null;
+  },
 ): Promise<void> {
   const { status, outcomeCode, resultId } = outcome;
   await tx`
@@ -76,4 +80,153 @@ export async function clearFailures(tx: Tx, automationId: string): Promise<void>
   await tx`
     update automation_definitions set consecutive_failures = 0
     where id = ${automationId} and consecutive_failures <> 0`;
+}
+
+/**
+ * Counts a failed run; the automation pauses itself when `limit` runs in a row have failed (AUT-5).
+ * Returns whether this failure paused it.
+ */
+export async function recordFailure(
+  tx: Tx,
+  automation: { id: string; limit: number },
+): Promise<boolean> {
+  const { id, limit } = automation;
+  const rows = await tx<{ paused: boolean }[]>`
+    update automation_definitions
+    set consecutive_failures = consecutive_failures + 1,
+        status = case when consecutive_failures + 1 >= ${limit} then 'paused' else status end,
+        paused_reason = case when consecutive_failures + 1 >= ${limit}
+                             then 'repeated_failures' else paused_reason end,
+        updated_at = now()
+    where id = ${id}
+    returning (status = 'paused' and consecutive_failures = ${limit}) as paused`;
+  return rows[0]?.paused ?? false;
+}
+
+export type DefinitionRow = {
+  id: string;
+  name: string;
+  status: string;
+  trigger: unknown;
+  action: unknown;
+  consecutive_failures: number;
+  paused_reason: string | null;
+  created_at: Date;
+  updated_at: Date;
+  next_run_at: Date | null;
+  last_run_status: string | null;
+  last_run_at: Date | null;
+};
+
+const DEFINITION_COLUMNS = (tx: Tx) => tx`
+  a.id, a.name, a.status, a.trigger, a.action, a.consecutive_failures, a.paused_reason,
+  a.created_at, a.updated_at,
+  (select min(n.scheduled_for) from automation_runs n
+    where n.automation_id = a.id and n.status = 'scheduled' and n.scheduled_for >= now()
+      and a.status = 'active') as next_run_at,
+  l.status as last_run_status, coalesce(l.finished_at, l.scheduled_for) as last_run_at`;
+
+const LAST_RUN = (tx: Tx) => tx`
+  left join lateral (
+    select r.status, r.finished_at, r.scheduled_for from automation_runs r
+    where r.automation_id = a.id and r.status <> 'scheduled'
+    order by coalesce(r.finished_at, r.scheduled_for) desc limit 1
+  ) l on true`;
+
+export async function listDefinitions(tx: Tx, limit: number): Promise<DefinitionRow[]> {
+  return await tx<DefinitionRow[]>`
+    select ${DEFINITION_COLUMNS(tx)} from automation_definitions a ${LAST_RUN(tx)}
+    order by a.created_at desc, a.id desc limit ${limit}`;
+}
+
+export async function findDefinition(tx: Tx, id: string): Promise<DefinitionRow | undefined> {
+  const rows = await tx<DefinitionRow[]>`
+    select ${DEFINITION_COLUMNS(tx)} from automation_definitions a ${LAST_RUN(tx)}
+    where a.id = ${id}`;
+  return rows[0];
+}
+
+export async function insertDefinition(
+  tx: Tx,
+  input: { userId: string; name: string; trigger: object; action: object },
+): Promise<string> {
+  const { userId, name, trigger, action } = input;
+  const id = uuidv7();
+  await tx`
+    insert into automation_definitions (id, user_id, name, trigger, action)
+    values (${id}, ${userId}, ${name}, ${tx.json(trigger)}, ${tx.json(action)})`;
+  return id;
+}
+
+/** Changes the given fields; returns the new status, or null when there is no such automation. */
+export async function updateDefinition(
+  tx: Tx,
+  id: string,
+  fields: { name: string | null; trigger: object | null; action: object | null },
+): Promise<string | null> {
+  const { name, trigger, action } = fields;
+  const rows = await tx<{ status: string }[]>`
+    update automation_definitions
+    set name = coalesce(${name}, name),
+        trigger = coalesce(${trigger === null ? null : tx.json(trigger)}::jsonb, trigger),
+        action = coalesce(${action === null ? null : tx.json(action)}::jsonb, action),
+        updated_at = now()
+    where id = ${id}
+    returning status`;
+  return rows[0]?.status ?? null;
+}
+
+/** Activating clears the failure count and Sage's pause reason. Returns whether it exists. */
+export async function setDefinitionStatus(
+  tx: Tx,
+  id: string,
+  status: "active" | "paused",
+): Promise<boolean> {
+  const rows = await tx`
+    update automation_definitions
+    set status = ${status},
+        consecutive_failures = case when ${status} = 'active' then 0 else consecutive_failures end,
+        paused_reason = null, updated_at = now()
+    where id = ${id}
+    returning id`;
+  return rows.length === 1;
+}
+
+export async function deleteDefinition(tx: Tx, id: string): Promise<boolean> {
+  const rows = await tx`delete from automation_definitions where id = ${id} returning id`;
+  return rows.length === 1;
+}
+
+export type RunRow = {
+  id: string;
+  reason: "schedule" | "test";
+  status: string;
+  outcome_code: string | null;
+  scheduled_for: Date;
+  finished_at: Date | null;
+  result_id: string | null;
+};
+
+/** Runs that happened or were decided, newest first; planned future runs are left out. */
+export async function listRuns(tx: Tx, automationId: string, limit: number): Promise<RunRow[]> {
+  return await tx<RunRow[]>`
+    select id, reason, status, outcome_code, scheduled_for, finished_at, result_id
+    from automation_runs
+    where automation_id = ${automationId} and (status <> 'scheduled' or scheduled_for <= now())
+    order by scheduled_for desc, id desc limit ${limit}`;
+}
+
+/** Records a test run, finished at once. */
+export async function insertTestRun(
+  tx: Tx,
+  run: { userId: string; automationId: string },
+): Promise<string> {
+  const { userId, automationId } = run;
+  const id = uuidv7();
+  await tx`
+    insert into automation_runs
+      (id, user_id, automation_id, reason, scheduled_for, status, outcome_code, started_at,
+       finished_at)
+    values (${id}, ${userId}, ${automationId}, 'test', now(), 'completed', 'test_run', now(), now())`;
+  return id;
 }

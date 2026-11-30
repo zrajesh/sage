@@ -785,3 +785,28 @@ the reconciler sees no more than it needs.
 
 **Revisit** when event and condition triggers arrive (task 4.3 and phase 5), or with the hosted
 workflow engine adapter (runs then sleep in the engine instead of a delayed record).
+
+## ADR-044: Automation management, dry test runs and auto-pause (Accepted 2026-11-30)
+
+**Context.** Task 4.3 asks for an editor, test run, activate, pause, history and auto-pause after
+repeated failures (AUT-2 to AUT-6). A test run of an action that writes (create a task, later send
+or change something) must not surprise the owner.
+
+**Decision.** `/api/v1/automations` lists and creates (Idempotency-Key, drafts only);
+`/automations/[id]` reads, edits and deletes; `/automations/[id]/status` activates, pauses or resumes;
+`/automations/[id]/runs` is the history (newest first, future planned runs left out);
+`/automations/[id]/test-run` records a `test` run and returns what the action would do without doing
+it. Writes need the same origin and share a per-owner limit. Activating or editing an active
+automation plans its runs at once; runs planned under an older schedule skip themselves when they
+wake. The detail carries the readable schedule, the next three runs and the estimate (runs and
+background events a month; model tokens per run, zero for "Create task"). A run's action executes
+in a savepoint: a failure undoes the action alone, marks the run `failed` (`action_failed`) and
+counts it; the third failure in a row pauses the automation with `paused_reason =
+repeated_failures`. Resuming clears the count. Telling the owner about the pause joins the
+notifications work (task 4.4); until then the editor's banner shows it.
+
+**Why.** A dry test run is safe for every action kind, including the ones that will send or change
+things outside Sage; acting for real is what activation is for.
+
+**Revisit** when the agent action arrives: its test run may run the agent read-only and show the
+result.

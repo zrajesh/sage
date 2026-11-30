@@ -1,0 +1,132 @@
+/**
+ * Automation endpoints (AUT-2 to AUT-4, AUT-6; architecture 02). Writes need the same origin and
+ * share a per-owner limit; creating takes an Idempotency-Key so a repeated submit adds one draft.
+ * Public: one `...Response` function per route.
+ */
+import {
+  automationStatusBodySchema,
+  createAutomationBodySchema,
+  updateAutomationBodySchema,
+} from "@/contracts/automations";
+import { getConfig } from "@/server/platform/config/config";
+import { getDb } from "@/server/platform/db/client";
+import { withOwner } from "@/server/platform/db/with-owner";
+import {
+  beginIdempotent,
+  completeIdempotent,
+  hashRequest,
+  requireIdempotencyKey,
+} from "@/server/platform/http/idempotency";
+import { assertSameOrigin } from "@/server/platform/http/origin";
+import { enforceRateLimit } from "@/server/platform/http/rate-limit";
+import {
+  createAutomation,
+  deleteAutomation,
+  getAutomation,
+  listAutomationRuns,
+  listAutomations,
+  setAutomationStatus,
+  testRunAutomation,
+  updateAutomation,
+  validAutomationId,
+} from "./manage";
+
+type Owner = { request: Request; userId: string };
+type OneAutomation = Owner & { id: string };
+
+async function jsonBody(request: Request): Promise<unknown> {
+  return await request.json().catch(() => undefined);
+}
+
+async function guardWrite(request: Request, userId: string): Promise<void> {
+  assertSameOrigin(request, getConfig().appUrl);
+  await enforceRateLimit(getDb(), {
+    bucket: `automations:write:${userId}`,
+    limit: 120,
+    windowSeconds: 600,
+  });
+}
+
+export async function listAutomationsResponse(input: { userId: string }): Promise<Response> {
+  const { userId } = input;
+  const items = await withOwner(getDb(), userId, (tx) => listAutomations(tx));
+  return Response.json({ items });
+}
+
+export async function createAutomationResponse(input: Owner): Promise<Response> {
+  const { request, userId } = input;
+  await guardWrite(request, userId);
+  const key = requireIdempotencyKey(request);
+  const raw = await jsonBody(request);
+  const body = createAutomationBodySchema.parse(raw);
+  const requestHash = hashRequest(["automations.create", JSON.stringify(raw ?? null)]);
+  return await withOwner(getDb(), userId, async (tx) => {
+    const start = await beginIdempotent(tx, { userId, key, requestHash });
+    if (start.kind === "replay") {
+      const { statusCode, response } = start;
+      return Response.json(response, { status: statusCode });
+    }
+    const response = { id: await createAutomation(tx, { userId, body }) };
+    await completeIdempotent(tx, { userId, key, requestHash, statusCode: 201, response });
+    return Response.json(response, { status: 201 });
+  });
+}
+
+export async function getAutomationResponse(input: {
+  userId: string;
+  id: string;
+}): Promise<Response> {
+  const { userId, id } = input;
+  const detail = await withOwner(getDb(), userId, (tx) =>
+    getAutomation(tx, { id: validAutomationId(id), now: new Date() }),
+  );
+  return Response.json(detail);
+}
+
+export async function updateAutomationResponse(input: OneAutomation): Promise<Response> {
+  const { request, userId, id } = input;
+  await guardWrite(request, userId);
+  const body = updateAutomationBodySchema.parse(await jsonBody(request));
+  await withOwner(getDb(), userId, (tx) =>
+    updateAutomation(tx, { userId, id: validAutomationId(id), body }),
+  );
+  return Response.json({ status: "updated" });
+}
+
+export async function deleteAutomationResponse(input: OneAutomation): Promise<Response> {
+  const { request, userId, id } = input;
+  await guardWrite(request, userId);
+  await withOwner(getDb(), userId, (tx) => deleteAutomation(tx, validAutomationId(id)));
+  return Response.json({ status: "deleted" });
+}
+
+/** Activate, pause or resume. */
+export async function setAutomationStatusResponse(input: OneAutomation): Promise<Response> {
+  const { request, userId, id } = input;
+  await guardWrite(request, userId);
+  const { status } = automationStatusBodySchema.parse(await jsonBody(request));
+  await withOwner(getDb(), userId, (tx) =>
+    setAutomationStatus(tx, { userId, id: validAutomationId(id), status }),
+  );
+  return Response.json({ status });
+}
+
+export async function listAutomationRunsResponse(input: {
+  userId: string;
+  id: string;
+}): Promise<Response> {
+  const { userId, id } = input;
+  const items = await withOwner(getDb(), userId, (tx) =>
+    listAutomationRuns(tx, validAutomationId(id)),
+  );
+  return Response.json({ items });
+}
+
+export async function testRunAutomationResponse(input: OneAutomation): Promise<Response> {
+  const { request, userId, id } = input;
+  await guardWrite(request, userId);
+  const result = await withOwner(getDb(), userId, (tx) =>
+    testRunAutomation(tx, { userId, id: validAutomationId(id) }),
+  );
+  return Response.json(result, { status: 201 });
+}
