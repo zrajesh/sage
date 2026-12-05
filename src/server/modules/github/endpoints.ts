@@ -11,6 +11,7 @@ import { createKeyring } from "@/server/platform/crypto/secret-box";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
+import { readLimitedText } from "@/server/platform/http/limited-form";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { integrationOAuth } from "@/server/platform/oauth/integration-oauth";
@@ -22,6 +23,8 @@ import { receiveGithubWebhook } from "./webhooks";
 type Owner = { request: Request; userId: string };
 
 const EVENT_LIST_LIMIT = 50;
+/** Sage keeps three small events; anything larger is refused before it is read whole. */
+const WEBHOOK_MAX_BYTES = 1_000_000;
 
 /** The GitHub dependencies for one request; the access token is read (and refreshed) on use. */
 export function githubDepsFor(userId: string): GithubDeps {
@@ -74,7 +77,7 @@ export async function githubWebhookResponse(request: Request): Promise<Response>
   const result = await receiveGithubWebhook({
     db: getDb(),
     secret: getConfig().githubWebhookSecret,
-    body: await request.text(),
+    body: await readLimitedText(request, WEBHOOK_MAX_BYTES),
     signature: headers.get("x-hub-signature-256"),
     event: headers.get("x-github-event"),
     deliveryId: headers.get("x-github-delivery"),

@@ -1,5 +1,5 @@
 /**
- * Multipart form reading with a hard byte limit. Public: readLimitedForm.
+ * Multipart form and text reading with a hard byte limit. Public: readLimitedForm, readLimitedText.
  * The body is counted while it streams in, so a request without a Content-Length (chunked) or with
  * a false one is cut off at the limit instead of being buffered whole in memory.
  */
@@ -31,15 +31,27 @@ async function readCapped(
   return bytes;
 }
 
+function assertDeclaredSize(request: Request, maxBytes: number): void {
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (!Number.isFinite(declared) || declared > maxBytes) {
+    throw errors.invalidInput("That request is too large.");
+  }
+}
+
+/** The request body as UTF-8 text ("" when empty). Throws past maxBytes. */
+export async function readLimitedText(request: Request, maxBytes: number): Promise<string> {
+  assertDeclaredSize(request, maxBytes);
+  const { body } = request;
+  if (body === null) return "";
+  return new TextDecoder().decode(await readCapped(body, maxBytes));
+}
+
 /** The request's form data, or undefined when it is not a readable form. Throws past maxBytes. */
 export async function readLimitedForm(
   request: Request,
   maxBytes: number,
 ): Promise<FormData | undefined> {
-  const declared = Number(request.headers.get("content-length") ?? "0");
-  if (!Number.isFinite(declared) || declared > maxBytes) {
-    throw errors.invalidInput("That request is too large.");
-  }
+  assertDeclaredSize(request, maxBytes);
   const { body, headers } = request;
   if (body === null) return undefined;
   const bytes = await readCapped(body, maxBytes);

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ProviderTimeoutError, RateLimitError } from "../errors";
 import { ApiError, errors, toApiError } from "./api-error";
 import { route } from "./handler";
-import { readLimitedForm } from "./limited-form";
+import { readLimitedForm, readLimitedText } from "./limited-form";
 import { createLogger } from "./logger";
 import { encodeCursor, MAX_LIMIT, pageOf, parsePage } from "./pagination";
 import { requestIdFor } from "./request-id";
@@ -212,6 +212,22 @@ describe("readLimitedForm", () => {
   it("refuses an invalid or oversized declared length", async () => {
     await expect(
       readLimitedForm(formRequest(10, { "content-length": "abc" }), 10_000),
+    ).rejects.toThrow();
+  });
+});
+
+describe("readLimitedText", () => {
+  const textRequest = (text: string, headers: Record<string, string> = {}) =>
+    new Request("https://sage.test/x", { method: "POST", body: text, headers });
+
+  it("reads text under the limit", async () => {
+    expect(await readLimitedText(textRequest('{"a":1}'), 100)).toBe('{"a":1}');
+  });
+
+  it("refuses text over the limit, declared or streamed", async () => {
+    await expect(readLimitedText(textRequest("x".repeat(200)), 100)).rejects.toThrow();
+    await expect(
+      readLimitedText(textRequest("x", { "content-length": "5000" }), 100),
     ).rejects.toThrow();
   });
 });
