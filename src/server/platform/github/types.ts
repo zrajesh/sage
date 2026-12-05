@@ -1,10 +1,72 @@
-/** GitHub contract: only what sign-in and the engineering assistant need. */
+/**
+ * GitHub contracts. GithubProvider is what sign-in needs; GithubApi is what the GitHub integration
+ * (PRD GH-1 to GH-5) needs from the REST API, called with the integration's access token. Failures
+ * are ProviderError: "revoked" (the token no longer works), "not_found" (no such repository, path,
+ * branch or number, or one the token cannot see), "conflict" (the branch already exists, the pull
+ * request cannot be merged) or a retryable code. Every call has a deadline in the real adapter.
+ */
 export type GithubUser = { id: string; login: string };
-export type GithubIssue = { number: number; title: string; state: "open" | "closed" };
 
 export type GithubProvider = {
   readonly id: string;
   /** Exchanges an OAuth code for the signed-in user. */
   exchangeCode(code: string): Promise<GithubUser>;
-  listIssues(repository: string): Promise<GithubIssue[]>;
+};
+
+export type GithubRepository = {
+  /** "owner/name", the identifier every other call takes. */
+  fullName: string;
+  description: string;
+  isPrivate: boolean;
+  defaultBranch: string;
+};
+
+export type GithubEntry = { path: string; kind: "file" | "dir"; size: number };
+
+export type GithubFile = { path: string; content: string; size: number; isTruncated: boolean };
+
+export type GithubItemState = "open" | "closed";
+
+export type GithubIssue = {
+  number: number;
+  title: string;
+  body: string;
+  state: GithubItemState;
+  author: string;
+  updatedAt: string;
+};
+
+export type GithubPullRequest = GithubIssue & {
+  head: string;
+  base: string;
+  isDraft: boolean;
+  isMerged: boolean;
+};
+
+export type GithubCheckRun = {
+  name: string;
+  status: "queued" | "in_progress" | "completed";
+  /** Null until the run completes. */
+  conclusion: "success" | "failure" | "cancelled" | "skipped" | "timed_out" | null;
+  completedAt: string | null;
+};
+
+export type RepositoryRef = { token: string; repository: string };
+
+export type GithubApi = {
+  readonly id: string;
+  listRepositories(token: string): Promise<GithubRepository[]>;
+  /** Entries directly under `path` ("" is the root) at `ref` (default branch when absent). */
+  listEntries(input: RepositoryRef & { path: string; ref?: string }): Promise<GithubEntry[]>;
+  readFile(input: RepositoryRef & { path: string; ref?: string }): Promise<GithubFile>;
+  listIssues(input: RepositoryRef & { state: GithubItemState }): Promise<GithubIssue[]>;
+  listPullRequests(input: RepositoryRef & { state: GithubItemState }): Promise<GithubPullRequest[]>;
+  listCheckRuns(input: RepositoryRef & { ref: string }): Promise<GithubCheckRun[]>;
+  createIssue(input: RepositoryRef & { title: string; body: string }): Promise<{ number: number }>;
+  createBranch(input: RepositoryRef & { name: string; fromRef: string }): Promise<{ name: string }>;
+  createPullRequest(
+    input: RepositoryRef & { title: string; body: string; head: string; base: string },
+  ): Promise<{ number: number }>;
+  mergePullRequest(input: RepositoryRef & { number: number }): Promise<{ isMerged: true }>;
+  deleteBranch(input: RepositoryRef & { name: string }): Promise<void>;
 };

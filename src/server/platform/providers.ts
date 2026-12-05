@@ -11,8 +11,8 @@ import type { EmailProvider } from "./email/types";
 import { createSimulatedEmbeddings } from "./embeddings/simulated-embeddings";
 import type { EmbeddingProvider } from "./embeddings/types";
 import { ProviderNotConfiguredError } from "./errors";
-import { createSimulatedGithub } from "./github/simulated-github";
-import type { GithubProvider } from "./github/types";
+import { createSimulatedGithub, createSimulatedGithubApi } from "./github/simulated-github";
+import type { GithubApi, GithubProvider } from "./github/types";
 import { createSimulatedGoogle } from "./google/simulated-google";
 import type { GoogleProvider } from "./google/types";
 import { createSimulatedModel } from "./llm/simulated-model";
@@ -33,6 +33,8 @@ export type Providers = {
   email: EmailProvider;
   push: PushProvider;
   github: GithubProvider;
+  /** The GitHub REST API used by the integration (GH), called with the integration token. */
+  githubApi: GithubApi;
   google: GoogleProvider;
   files: FileStore;
   web: PageFetcher;
@@ -65,6 +67,7 @@ export function createProviders(
     email: pick(config, { mode: email, name: "email" }, createSimulatedEmail),
     push: pick(config, { mode: push, name: "push" }, createSimulatedPush),
     github: pick(config, { mode: github, name: "github" }, createSimulatedGithub),
+    githubApi: pick(config, { mode: github, name: "github" }, createSimulatedGithubApi),
     google: pick(config, { mode: google, name: "google" }, createSimulatedGoogle),
     files: pick(config, { mode: files, name: "files" }, () =>
       createSimulatedFileStore(fileStoreDir),
