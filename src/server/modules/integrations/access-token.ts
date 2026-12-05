@@ -17,6 +17,7 @@ import type { Db } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { ProviderError, ProviderTimeoutError } from "@/server/platform/errors";
 import type { IntegrationOAuth, OAuthTokens } from "@/server/platform/oauth/types";
+import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import {
   findAccount,
@@ -30,6 +31,9 @@ import {
 export const PROVIDER_TIMEOUT_MS = 10_000;
 /** Refresh this long before expiry so a token never expires in the middle of a tool call. */
 const REFRESH_MARGIN_MS = 5 * 60_000;
+/** How long a request waits for another request's refresh: past the provider deadline. */
+const REFRESH_WAIT_MS = 100;
+const MAX_REFRESH_WAITS = Math.ceil((PROVIDER_TIMEOUT_MS * 1.5) / REFRESH_WAIT_MS);
 
 export type IntegrationDeps = {
   db: Db;
@@ -131,6 +135,38 @@ async function storedCredential(deps: IntegrationDeps) {
   });
 }
 
+/**
+ * Serializes refreshes of one account across requests and servers with a session advisory lock on
+ * a reserved connection, so no transaction stays open during the provider call. Only the holder
+ * keeps a connection: others get undefined, wait briefly and read the stored tokens again, so they
+ * never reuse a refresh token a rotating provider has already consumed.
+ */
+async function tryRefreshLock(
+  db: Db,
+  accountId: string,
+): Promise<(() => Promise<void>) | undefined> {
+  const connection = await db.reserve();
+  const key = `integration-refresh:${accountId}`;
+  try {
+    const [row] = await connection<{ isLocked: boolean }[]>`
+      select pg_try_advisory_lock(hashtextextended(${key}, 0)) as "isLocked"`;
+    if (row?.isLocked !== true) {
+      connection.release();
+      return undefined;
+    }
+  } catch (error) {
+    connection.release();
+    throw error;
+  }
+  return async () => {
+    try {
+      await connection`select pg_advisory_unlock(hashtextextended(${key}, 0))`;
+    } finally {
+      connection.release();
+    }
+  };
+}
+
 async function refreshed(
   deps: IntegrationDeps,
   input: { credential: CredentialRow; tokens: OAuthTokens },
@@ -157,8 +193,10 @@ async function refreshed(
         expiresAt: nextExpiry,
       }),
     );
-    // Lost the race: another request refreshed first, and its tokens are the ones stored.
-    return isStored ? { status: "ok", accessToken: kept.accessToken } : await getAccessToken(deps);
+    // Reconnected meanwhile (the lock covers refreshes only): the new credential is the one to use.
+    return isStored
+      ? { status: "ok", accessToken: kept.accessToken }
+      : await currentToken(deps, { isLocked: true, waits: 0 });
   } catch (error) {
     const code = failureCode(error);
     if (code === "unavailable" && isStillValid) {
@@ -173,12 +211,29 @@ async function refreshed(
 
 /** A working access token for the provider, or why there is none. Never logs or returns secrets elsewhere. */
 export async function getAccessToken(deps: IntegrationDeps): Promise<AccessResult> {
+  return await currentToken(deps, { isLocked: false, waits: 0 });
+}
+
+type Attempt = { isLocked: boolean; waits: number };
+
+/** Another request holds the refresh lock: wait, then read the tokens it stores. */
+async function afterRefreshElsewhere(deps: IntegrationDeps, waits: number): Promise<AccessResult> {
+  if (waits >= MAX_REFRESH_WAITS) {
+    return { status: "unavailable", reason: "provider_unavailable" };
+  }
+  await sleep(REFRESH_WAIT_MS);
+  return await currentToken(deps, { isLocked: false, waits: waits + 1 });
+}
+
+async function currentToken(deps: IntegrationDeps, attempt: Attempt): Promise<AccessResult> {
+  const { isLocked, waits } = attempt;
   const { keyring, now } = deps;
   const { account, credential } = await storedCredential(deps);
   if (account === undefined || credential === undefined) {
     return { status: "unavailable", reason: "not_connected" };
   }
-  if (account.status === "needs_reconnect") {
+  const { status, id: accountId } = account;
+  if (status === "needs_reconnect") {
     return { status: "unavailable", reason: "needs_reconnect" };
   }
   let tokens: OAuthTokens;
@@ -192,10 +247,22 @@ export async function getAccessToken(deps: IntegrationDeps): Promise<AccessResul
     return { status: "unavailable", reason: "needs_reconnect" };
   }
   const { expiresAt } = credential;
-  if (expiresAt !== null && expiresAt.getTime() - now.getTime() < REFRESH_MARGIN_MS) {
+  if (expiresAt === null || expiresAt.getTime() - now.getTime() >= REFRESH_MARGIN_MS) {
+    return { status: "ok", accessToken: tokens.accessToken };
+  }
+  if (isLocked) {
     return await refreshed(deps, { credential, tokens });
   }
-  return { status: "ok", accessToken: tokens.accessToken };
+  const release = await tryRefreshLock(deps.db, accountId);
+  if (release === undefined) {
+    return await afterRefreshElsewhere(deps, waits);
+  }
+  try {
+    // Read again under the lock: a request that held it before may have refreshed already.
+    return await currentToken(deps, { isLocked: true, waits });
+  } finally {
+    await release();
+  }
 }
 
 /** Asks the provider whether access still works and records the answer as the account's health. */

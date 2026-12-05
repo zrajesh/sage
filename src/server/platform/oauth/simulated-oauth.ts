@@ -1,7 +1,8 @@
 /**
  * Simulated authorization server for GitHub and Google integrations (ADR-056). Deterministic and
  * in memory: code "sim-ok" grants every requested scope, "sim-partial" only the first, anything
- * else is refused. Tokens last one hour. Tests drive provider-side events through the returned
+ * else is refused. Tokens last one hour; refresh tokens are single use (rotated on every refresh, as
+ * GitHub does), so a second refresh with the same token is refused as revoked. Tests drive provider-side events through the returned
  * controls: `revokeAll` (the owner revoked access at the provider) and `setOutage` (provider down).
  * Public: createSimulatedOAuth(provider, requestedScopes), type SimulatedOAuth.
  */
@@ -36,6 +37,15 @@ function tokensFor(input: {
   };
 }
 
+/** Marks a live grant's refresh token used; a second use is refused like a revoked grant. */
+function spend(used: Set<string>, refreshToken: string, grant: number): number {
+  if (used.has(refreshToken)) {
+    throw new ProviderError("revoked", "Refresh token already used", false);
+  }
+  used.add(refreshToken);
+  return grant;
+}
+
 /** Runs synchronous simulator work as a provider call: a throw becomes a rejection. */
 function settle<T>(work: () => T): Promise<T> {
   try {
@@ -52,6 +62,7 @@ export function createSimulatedOAuth(
   const grantOf = new Map<string, number>();
   const revokedGrants = new Set<number>();
   const revokedTokens: string[] = [];
+  const usedRefreshTokens = new Set<string>();
   const scopesByCode = new Map<string, readonly string[]>([
     ["sim-ok", requestedScopes],
     ["sim-partial", requestedScopes.slice(0, 1)],
@@ -101,7 +112,8 @@ export function createSimulatedOAuth(
         grantCount += 1;
         return { account: ACCOUNTS[provider], scopes: [...scopes], tokens: issue(grantCount, now) };
       }),
-    refresh: ({ refreshToken, now }) => settle(() => issue(liveGrant(refreshToken), now)),
+    refresh: ({ refreshToken, now }) =>
+      settle(() => issue(spend(usedRefreshTokens, refreshToken, liveGrant(refreshToken)), now)),
     checkAccess: (accessToken) =>
       settle(() => {
         liveGrant(accessToken);

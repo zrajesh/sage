@@ -48,10 +48,20 @@ describe("simulated integration OAuth", () => {
     expect(next.accessToken).not.toBe(accessToken);
     await expect(oauth.checkAccess(next.accessToken)).resolves.toBeUndefined();
     oauth.revokeAll();
-    expect(await failure(oauth.refresh({ refreshToken, now: NOW }))).toMatchObject({
+    const { refreshToken: rotated = "" } = next;
+    expect(await failure(oauth.refresh({ refreshToken: rotated, now: NOW }))).toMatchObject({
       code: "revoked",
     });
     expect(await failure(oauth.checkAccess(next.accessToken))).toMatchObject({ code: "revoked" });
+  });
+
+  it("accepts each refresh token once, like a rotating provider", async () => {
+    const { oauth, grant } = await connected();
+    const { refreshToken = "" } = grant.tokens;
+    await oauth.refresh({ refreshToken, now: NOW });
+    expect(await failure(oauth.refresh({ refreshToken, now: NOW }))).toMatchObject({
+      code: "revoked",
+    });
   });
 
   it("reports an outage as retryable and records revocations", async () => {
