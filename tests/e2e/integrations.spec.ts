@@ -68,7 +68,12 @@ test("connects an integration, checks it and disconnects it", async ({ page }, t
   await expect(reading.getByRole("radio", { name: "Off" })).toHaveAttribute("aria-checked", "true");
   await expect(sheet.getByRole("list", { name: "History" })).toContainText("Permission changed");
   await expectCleanPage(page);
-  await reading.getByRole("radio", { name: "Automatic" }).click();
+  // Permissions save at once, so arrows only move focus; Space chooses (no wrap from Off to Automatic).
+  await expect(reading.getByRole("status")).toHaveText("");
+  await reading.getByRole("radio", { name: "Off" }).press("ArrowLeft");
+  await expect(reading.getByRole("radio", { name: "Automatic" })).toBeFocused();
+  await expect(reading.getByRole("radio", { name: "Off" })).toHaveAttribute("aria-checked", "true");
+  await reading.getByRole("radio", { name: "Automatic" }).press("Space");
   await expect(reading.getByRole("radio", { name: "Automatic" })).toHaveAttribute(
     "aria-checked",
     "true",
@@ -118,6 +123,12 @@ test("chooses repositories and shows signed GitHub events", async ({ page }, tes
   await expect(access.getByRole("radio", { name: "Off" })).toHaveAttribute("aria-checked", "true");
   await access.getByRole("radio", { name: "Read" }).click();
   await expect(access.getByRole("radio", { name: "Read" })).toHaveAttribute("aria-checked", "true");
+  // The choice shows at once; wait until it is saved before GitHub sends events for it.
+  const repositoryRow = page.getByRole("listitem").filter({
+    has: page.getByRole("radiogroup", { name: "Access to sim-owner/notes-app" }),
+  });
+  const saving = repositoryRow.getByRole("status");
+  await expect(saving).toHaveText("");
 
   const unsigned = await page.request.post("/api/v1/webhooks/github", {
     data: "{}",
@@ -147,5 +158,6 @@ test("chooses repositories and shows signed GitHub events", async ({ page }, tes
 
   await access.getByRole("radio", { name: "Off" }).click();
   await expect(access.getByRole("radio", { name: "Off" })).toHaveAttribute("aria-checked", "true");
+  await expect(saving).toHaveText("");
   await page.request.delete("/api/v1/integrations/github", { headers: { origin: BASE } });
 });

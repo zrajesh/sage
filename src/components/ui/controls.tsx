@@ -100,6 +100,11 @@ type GroupProps<T extends string> = {
   options: readonly Option<T>[];
   value: T;
   onChange: (value: T) => void;
+  /**
+   * "auto" (default): arrows move and select. "manual": arrows only move focus and Space or Enter
+   * selects, for settings that save at once (a stray arrow must not change a permission).
+   */
+  activation?: "auto" | "manual";
 };
 
 /** Roving-tabindex group: arrows move and select, only the selected item is a tab stop. */
@@ -112,6 +117,7 @@ function RovingGroup<T extends string>(
   },
 ) {
   const { label, options, value, onChange, role, itemRole, itemClass, groupClass } = props;
+  const { activation = "auto" } = props;
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   return (
     <div role={role} aria-label={label} className={groupClass}>
@@ -137,7 +143,7 @@ function RovingGroup<T extends string>(
               const target = next === undefined ? undefined : options[next];
               if (target === undefined || next === undefined) return;
               event.preventDefault();
-              onChange(target.value);
+              if (activation === "auto") onChange(target.value);
               refs.current[next]?.focus();
             }}
             className={`${itemClass(selected)} ${FOCUS}`}

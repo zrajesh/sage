@@ -5,7 +5,7 @@
  * and pull requests, each still approved. Event titles come from GitHub and are shown as text only.
  * Public: GithubRepositories.
  */
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { Badge } from "@/components/ui/badge";
 import { SegmentedControl } from "@/components/ui/controls";
 import { Card, EmptyState } from "@/components/ui/surface";
@@ -14,6 +14,7 @@ import type { GithubEventKind, RepositoryAccessChoice, RepositoryChoice } from "
 import { LoadView } from "@/features/shell/load-view";
 import { useLoad } from "@/features/shell/use-load";
 import { fetchGithubEvents, fetchRepositories, saveRepositoryAccess } from "./api";
+import { useRowSaves } from "./use-row-saves";
 
 const ACCESS_OPTIONS = [
   { value: "none", label: "Off" },
@@ -29,9 +30,10 @@ const EVENT_LABELS: Record<GithubEventKind, string> = {
 
 function RepositoryRow(props: {
   repository: RepositoryChoice;
+  pendingAccess: RepositoryAccessChoice | undefined;
   onChange: (access: RepositoryAccessChoice) => void;
 }) {
-  const { repository, onChange } = props;
+  const { repository, pendingAccess, onChange } = props;
   const { fullName, description, isPrivate, access } = repository;
   return (
     <li className="flex flex-col gap-2 border-t border-border py-3 first:border-t-0 sm:flex-row sm:items-center sm:justify-between">
@@ -46,9 +48,13 @@ function RepositoryRow(props: {
         <SegmentedControl
           label={`Access to ${fullName}`}
           options={ACCESS_OPTIONS}
-          value={access}
+          value={pendingAccess ?? access}
           onChange={onChange}
+          activation="manual"
         />
+        <span role="status" className="ml-2 text-xs text-muted">
+          {pendingAccess === undefined ? "" : "Saving…"}
+        </span>
       </div>
     </li>
   );
@@ -90,15 +96,10 @@ export function GithubRepositories() {
   const toast = useToast();
   const load = useCallback(() => fetchRepositories(), []);
   const { view, reload } = useLoad(load);
-  const [saving, setSaving] = useState(false);
-  const change = async (fullName: string, access: RepositoryAccessChoice) => {
-    if (saving) return;
-    setSaving(true);
-    const saved = await saveRepositoryAccess(fullName, access);
-    setSaving(false);
-    if (saved === null) toast({ tone: "danger", title: "Could not save. Try again." });
-    await reload();
-  };
+  const onFailure = useCallback(() => {
+    toast({ tone: "danger", title: "Could not save. Try again." });
+  }, [toast]);
+  const { pending, change } = useRowSaves({ save: saveRepositoryAccess, reload, onFailure });
   return (
     <Card
       title="GitHub repositories"
@@ -118,7 +119,10 @@ export function GithubRepositories() {
                   <RepositoryRow
                     key={repository.fullName}
                     repository={repository}
-                    onChange={(access) => void change(repository.fullName, access)}
+                    pendingAccess={pending.get(repository.fullName)}
+                    onChange={(access) => {
+                      change(repository.fullName, access);
+                    }}
                   />
                 ))}
               </ul>

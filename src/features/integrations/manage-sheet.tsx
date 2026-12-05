@@ -20,6 +20,7 @@ import type {
 import { LoadView } from "@/features/shell/load-view";
 import { useLoad } from "@/features/shell/use-load";
 import { fetchManage, saveToolMode } from "./api";
+import { useRowSaves } from "./use-row-saves";
 
 const RISK_LABELS: Record<
   IntegrationTool["risk"],
@@ -73,8 +74,12 @@ function LockMark() {
   );
 }
 
-function ToolRow(props: { tool: IntegrationTool; onChange: (mode: ToolPermissionMode) => void }) {
-  const { tool, onChange } = props;
+function ToolRow(props: {
+  tool: IntegrationTool;
+  pendingMode: ToolPermissionMode | undefined;
+  onChange: (mode: ToolPermissionMode) => void;
+}) {
+  const { tool, pendingMode, onChange } = props;
   const { label, risk, mode, canAllow } = tool;
   const { label: riskLabel, tone } = RISK_LABELS[risk];
   return (
@@ -93,9 +98,13 @@ function ToolRow(props: { tool: IntegrationTool; onChange: (mode: ToolPermission
         <SegmentedControl
           label={`Permission for ${label}`}
           options={canAllow ? ALL_MODES : ASKING_MODES}
-          value={mode}
+          value={pendingMode ?? mode}
           onChange={onChange}
+          activation="manual"
         />
+        <span role="status" className="ml-2 text-xs text-muted">
+          {pendingMode === undefined ? "" : "Saving…"}
+        </span>
       </div>
     </li>
   );
@@ -140,11 +149,14 @@ function ManageBody(props: {
   const toast = useToast();
   const load = useCallback(() => fetchManage(provider), [provider]);
   const { view, reload } = useLoad(load);
-  const change = async (toolId: string, mode: ToolPermissionMode) => {
-    const saved = await saveToolMode(provider, toolId, mode);
-    if (saved === null) toast({ tone: "danger", title: "Could not save. Try again." });
-    await reload();
-  };
+  const save = useCallback(
+    (toolId: string, mode: ToolPermissionMode) => saveToolMode(provider, toolId, mode),
+    [provider],
+  );
+  const onFailure = useCallback(() => {
+    toast({ tone: "danger", title: "Could not save. Try again." });
+  }, [toast]);
+  const { pending, change } = useRowSaves({ save, reload, onFailure });
   return (
     <div className="flex flex-col gap-5">
       <Section title="Account">
@@ -179,7 +191,10 @@ function ManageBody(props: {
                   <ToolRow
                     key={tool.id}
                     tool={tool}
-                    onChange={(mode) => void change(tool.id, mode)}
+                    pendingMode={pending.get(tool.id)}
+                    onChange={(mode) => {
+                      change(tool.id, mode);
+                    }}
                   />
                 ))}
               </ul>
