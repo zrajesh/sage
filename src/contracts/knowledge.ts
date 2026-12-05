@@ -33,6 +33,8 @@ export const documentItemSchema = z.object({
   byteSize: z.number().int().nonnegative().nullable(),
   version: z.number().int().positive(),
   chunkCount: z.number().int().nonnegative(),
+  /** Sensitive data such as a chat export (MSG-2); model calls reading it are labelled sensitive. */
+  isSensitive: z.boolean(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });

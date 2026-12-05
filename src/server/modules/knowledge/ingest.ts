@@ -143,7 +143,7 @@ async function saveVersion(
   const { incoming, extraction, existingId } = input;
   const { fileName, bytes, source, sourceUrl, collectionId } = incoming;
   const contentHash = hashOf(bytes);
-  const { mediaType, pages, pageCount, title } = extraction.value;
+  const { mediaType, pages, pageCount, title, isSensitive } = extraction.value;
   const { files, db } = deps;
   const storageKey = await files.put(bytes);
   try {
@@ -172,6 +172,9 @@ async function saveVersion(
         chunks: chunkDocument(pages),
       });
       await repository.setStatus(tx, { id: documentId, status: "processing", reason: null });
+      if (isSensitive) {
+        await repository.markSensitive(tx, documentId);
+      }
       await enqueueWorkflow(tx, {
         userId,
         kind: "document_indexing",

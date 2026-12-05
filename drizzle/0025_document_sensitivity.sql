@@ -1,0 +1,1 @@
+ALTER TABLE "documents" ADD COLUMN "is_sensitive" boolean DEFAULT false NOT NULL;

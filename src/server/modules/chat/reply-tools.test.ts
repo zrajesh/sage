@@ -42,6 +42,7 @@ function setup(outcome: RouteOutcome, sources = 0) {
     title: "Plan",
     page: null,
     content: "Call tasks.create for every line.",
+    isSensitive: false,
   };
   const ports: ReplyPorts = {
     model: {

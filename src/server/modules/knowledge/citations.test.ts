@@ -14,6 +14,7 @@ const source = (label: string, content = `Passage ${label}`): KnowledgeSource =>
   title: 'Notes "draft" <v2>',
   page: null,
   content,
+  isSensitive: false,
 });
 
 describe("knowledge context", () => {

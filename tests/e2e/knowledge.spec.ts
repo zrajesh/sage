@@ -54,6 +54,48 @@ test("a file is uploaded, shown as ready, skipped when uploaded again, and delet
   await expect(row).toHaveCount(0);
 });
 
+test("a chat export is labelled sensitive, listed, searchable and opened", async ({ page }) => {
+  const word = `kayak${Date.now().toString(36)}`;
+  const name = `WhatsApp Chat ${tag()}.txt`;
+  const title = name.replace(/\.txt$/, "");
+  await signIn(page);
+  await page.goto("/knowledge");
+  await page.getByRole("button", { name: "Upload" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Upload documents" });
+  await expect(dialog.getByText("Sensitive", { exact: true })).toBeVisible();
+  await dialog.getByLabel("Files to upload").setInputFiles({
+    name,
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      `03/02/2024, 18:01 - Sam Doe: The ${word} trip moves to Saturday\n` +
+        "03/02/2024, 18:02 - Alex Roe: Fine, I will bring the paddles\n",
+    ),
+  });
+  await expect(dialog.getByText("Added as a sensitive chat export")).toBeVisible();
+  await expectAccessible(page);
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  const row = page
+    .getByRole("list", { name: "Documents" })
+    .getByRole("listitem")
+    .filter({ hasText: title });
+  await expect(row.getByText("Sensitive", { exact: true })).toBeVisible();
+  await expect(row.getByText("Chat export")).toBeVisible();
+
+  const search = page.getByRole("searchbox", { name: "Search knowledge" });
+  await search.fill(word);
+  await search.press("Enter");
+  const result = page
+    .getByRole("region", { name: "Search results" })
+    .getByRole("link")
+    .filter({ hasText: title });
+  await result.click();
+  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  await expect(page.getByText("Sensitive", { exact: true })).toBeVisible();
+  await expect(page.getByText(`The ${word} trip moves to Saturday`)).toBeVisible();
+  await expectAccessible(page);
+});
+
 test("an unsupported file is listed with its reason", async ({ page }) => {
   await signIn(page);
   await page.goto("/knowledge");

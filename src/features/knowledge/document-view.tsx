@@ -152,7 +152,7 @@ export function DocumentView({ id }: { id: string }) {
     );
   }
   const { document: info, passages } = loaded;
-  const { title, collectionId } = info;
+  const { title, collectionId, isSensitive } = info;
   const close = () => {
     setPanel(undefined);
   };
@@ -165,6 +165,7 @@ export function DocumentView({ id }: { id: string }) {
       <DocumentHeader
         id={id}
         title={title}
+        isSensitive={isSensitive}
         outline={<OutlineSheetButton passages={passages} />}
         isReindexing={isReindexing}
         isSummarizing={isSummarizing}

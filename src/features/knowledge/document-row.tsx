@@ -46,10 +46,11 @@ export function DocumentRow(props: {
   // Read once when the row mounts: render stays pure, and the list reloads after every change.
   const [shownAt] = useState(() => Date.now());
   const { id, title, status, statusReason, mediaType, byteSize, createdAt, source } = item;
-  const { version } = item;
+  const { version, isSensitive } = item;
   const { label, tone, mark } = STATUS[status];
-  const type =
-    mediaType === null
+  const type = isSensitive
+    ? "Chat export"
+    : mediaType === null
       ? source === "url"
         ? "Web page"
         : "File"
@@ -73,6 +74,7 @@ export function DocumentRow(props: {
             </span>
             {label}
           </Badge>
+          {isSensitive ? <Badge tone="accent">Sensitive</Badge> : null}
           <span>{type}</span>
           <span>{sizeLabel(byteSize)}</span>
           {version > 1 ? <span>Version {version}</span> : null}

@@ -4,8 +4,10 @@
  * The type is checked by content, not trusted from the name or the server's header (security
  * section 9). Scanned image-only PDFs are reported as unsupported, never indexed as empty.
  * Parsing runs under page and time limits. Nothing in the file is executed or followed.
+ * A plain-text chat export is recognised by its layout and marked sensitive (MSG-2, ADR-051).
  */
 import { readPdfPages } from "@/server/platform/pdf/pdf-text";
+import { isChatExport } from "./chat-export";
 import { htmlToText } from "./html-text";
 
 const MAX_PDF_PAGES = 500;
@@ -25,6 +27,8 @@ export type Extracted = {
   pageCount: number | null;
   /** A title found inside the document (HTML title, first Markdown heading), if any. */
   title: string | undefined;
+  /** True for a chat export (MSG-2): the document holds other people's private messages. */
+  isSensitive: boolean;
 };
 
 export type Extraction =
@@ -69,6 +73,7 @@ async function extractPdf(bytes: Uint8Array): Promise<Extraction> {
       pages: pages.map((text, index) => ({ page: index + 1, text })),
       pageCount: pages.length,
       title: undefined,
+      isSensitive: false,
     },
   };
 }
@@ -89,9 +94,10 @@ function textDocument(mediaType: MediaType, text: string, title?: string): Extra
     return unsupported("This file has no readable text.");
   }
   const found = title ?? (mediaType === "text/markdown" ? firstHeading(text) : undefined);
+  const isSensitive = mediaType === "text/plain" && isChatExport(text);
   return {
     kind: "extracted",
-    value: { mediaType, pages: [{ page: null, text }], pageCount: null, title: found },
+    value: { mediaType, pages: [{ page: null, text }], pageCount: null, title: found, isSensitive },
   };
 }
 

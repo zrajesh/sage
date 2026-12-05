@@ -20,6 +20,17 @@ describe("extracting documents", () => {
     });
   });
 
+  it("marks a plain-text chat export sensitive and ordinary text not", async () => {
+    const chat = [
+      "12/01/2024, 09:15 - Sam Doe: Are we still on for Friday?",
+      "12/01/2024, 09:16 - Alex Roe: Yes, see you at 6",
+    ].join("\n");
+    const exported = await extractDocument({ fileName: "WhatsApp Chat.txt", bytes: bytes(chat) });
+    const notes = await extractDocument({ fileName: "notes.txt", bytes: bytes("Buy seeds.") });
+    expect(exported).toMatchObject({ value: { mediaType: "text/plain", isSensitive: true } });
+    expect(notes).toMatchObject({ value: { mediaType: "text/plain", isSensitive: false } });
+  });
+
   it("reads web pages as text and drops scripts, styles and comments", async () => {
     const page = `<!doctype html><html><head><title>Guide &amp; notes</title>
       <script>alert(1)</script><style>p{}</style></head>

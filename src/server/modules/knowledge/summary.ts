@@ -46,7 +46,7 @@ export async function summarizeDocument(
     throw errors.notFound();
   }
   const { document, passages } = loaded;
-  const { title, status: documentStatus } = document;
+  const { title, status: documentStatus, isSensitive } = document;
   if (documentStatus !== "ready") {
     throw errors.conflict("not_ready", "Only a ready document can be summarized.");
   }
@@ -54,7 +54,7 @@ export async function summarizeDocument(
   const outcome = await model.generate(
     {
       tier: "light",
-      dataClass: "personal",
+      dataClass: isSensitive ? "sensitive" : "personal",
       maxOutputTokens: 500,
       messages: summaryPrompt({ title, text }),
     },

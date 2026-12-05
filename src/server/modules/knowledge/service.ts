@@ -2,7 +2,7 @@
  * Knowledge module's surface for other modules (the lint rule allows only this file to be imported
  * from outside). Public: documentLabel, the project collection functions (projectDocumentsOf,
  * projectCollectionOf, saveToProject), and the chat citation functions from citations.ts:
- * knowledgeSources, knowledgeRules, knowledgeData, resolveCitations, citationsIn, type KnowledgeSource.
+ * knowledgeSources, knowledgeRules, knowledgeData, knowledgeDataClass, resolveCitations, citationsIn, type KnowledgeSource.
  * Project collection writes spend the same per-owner budgets as the Knowledge routes (limits.ts).
  */
 import type { Collection, IngestResult, ProjectDocuments } from "@/contracts/knowledge";
@@ -15,6 +15,7 @@ import { knowledgeOwner } from "./runtime";
 export {
   citationsIn,
   knowledgeData,
+  knowledgeDataClass,
   knowledgeRules,
   knowledgeSources,
   resolveCitations,

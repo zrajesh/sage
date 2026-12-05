@@ -19,6 +19,7 @@ type DocumentRow = {
   media_type: string | null;
   byte_size: number | null;
   current_version: number;
+  is_sensitive: boolean;
   chunk_count: number;
   created_at: Date;
   updated_at: Date;
@@ -27,7 +28,7 @@ type DocumentRow = {
 function toItem(row: DocumentRow): DocumentItem {
   const { id, title, source, source_url: sourceUrl, collection_id: collectionId, status } = row;
   const { status_reason: statusReason, media_type: mediaType, byte_size: byteSize } = row;
-  const { current_version: version, chunk_count: chunkCount } = row;
+  const { current_version: version, chunk_count: chunkCount, is_sensitive: isSensitive } = row;
   const { created_at: createdAt, updated_at: updatedAt } = row;
   return {
     id,
@@ -41,6 +42,7 @@ function toItem(row: DocumentRow): DocumentItem {
     byteSize,
     version,
     chunkCount,
+    isSensitive,
     createdAt: createdAt.toISOString(),
     updatedAt: updatedAt.toISOString(),
   };
@@ -48,7 +50,7 @@ function toItem(row: DocumentRow): DocumentItem {
 
 const DOCUMENT_SELECT = `
   select d.id, d.title, d.source, d.source_url, d.collection_id, d.status, d.status_reason,
-    d.current_version, d.created_at, d.updated_at, v.media_type, v.byte_size,
+    d.current_version, d.is_sensitive, d.created_at, d.updated_at, v.media_type, v.byte_size,
     (select count(*)::int from document_chunks c where c.version_id = v.id) as chunk_count
   from documents d
   left join document_versions v on v.document_id = d.id and v.version = d.current_version`;
@@ -125,6 +127,11 @@ export async function setStatus(
   const { id, status, reason } = input;
   await tx`update documents set status = ${status}, status_reason = ${reason}, updated_at = now()
     where id = ${id}`;
+}
+
+/** Marks a document sensitive; it stays sensitive for every later version. */
+export async function markSensitive(tx: Tx, id: string): Promise<void> {
+  await tx`update documents set is_sensitive = true where id = ${id}`;
 }
 
 export type NewVersion = {

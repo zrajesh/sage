@@ -965,3 +965,24 @@ and the sensitive data class reuses the router's existing provider rule instead 
 
 **Revisit** when the chat export import (4.5a) lands: imported chats will need the same data class
 on every model call that reads them.
+
+## ADR-051: Chat exports are sensitive documents (Accepted 2026-12-05)
+
+**Decision.** A WhatsApp chat export is uploaded through Knowledge → Upload like any text file
+(design 04 section 13b); the dialog labels it "Sensitive". Extraction recognises a plain-text
+export by its layout (`isChatExport`, Android and iPhone formats) rather than by file name, and
+marks the document sensitive with a new `documents.is_sensitive` column (migration 0025, additive).
+Once set it stays set for later versions. The flag travels with every search hit and chat source,
+and each model call that reads document text takes its data class from it: chat replies use
+`knowledgeDataClass(sources)` (sensitive when any passage is sensitive) and Summarize uses the
+document's flag. The list shows a "Sensitive" badge with the type "Chat export"; the document view
+shows the badge and a one-line explanation. The export is stored and searched as written; nothing
+is sent anywhere (MSG-3, MSG-4).
+
+**Why.** Content detection works for any export file name and language of the file name, and a
+column on the document keeps one source of truth for every reader (search, chat, summary) instead
+of each guessing from the media type.
+
+**Revisit** if other sensitive sources (mail bodies, private code) become documents: the
+architecture 04 table already counts private documents as sensitive, so the default for all
+documents may move to sensitive once a provider that allows only personal data exists.

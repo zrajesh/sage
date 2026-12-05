@@ -12,6 +12,7 @@ import type { Citation, ToolBlock } from "@/contracts/chat";
 import {
   citationsIn,
   knowledgeData,
+  knowledgeDataClass,
   knowledgeRules,
   resolveCitations,
   type KnowledgeSource,
@@ -166,7 +167,13 @@ export async function* replyEvents(
   const isTainted = sources.length > 0;
   const started = Date.now();
   const outcome = await ports.model.generate(
-    { tier: "standard", dataClass: "personal", messages, ...tools, maxOutputTokens: 1500 },
+    {
+      tier: "standard",
+      dataClass: knowledgeDataClass(sources),
+      messages,
+      ...tools,
+      maxOutputTokens: 1500,
+    },
     "interactive",
   );
   const { status } = outcome;

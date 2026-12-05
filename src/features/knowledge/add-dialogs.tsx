@@ -5,6 +5,7 @@
  * failed with the reason.
  */
 import { useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, TextInput } from "@/components/ui/field";
@@ -19,9 +20,11 @@ function noteFor(outcome: IngestOutcome): Pick<FileRow, "state" | "note"> {
   const { result, message } = outcome;
   if (result === undefined) return { state: "failed", note: message };
   const { outcome: kind, document } = result;
-  const { status, statusReason } = document;
+  const { status, statusReason, isSensitive } = document;
   if (kind === "duplicate") return { state: "done", note: "Already in your knowledge base" };
-  if (status === "ready") return { state: "done", note: "Added" };
+  if (status === "ready") {
+    return { state: "done", note: isSensitive ? "Added as a sensitive chat export" : "Added" };
+  }
   return { state: "failed", note: statusReason ?? "Could not be added" };
 }
 
@@ -35,6 +38,24 @@ type DialogProps = {
 
 const intoCollection = (collection: DialogProps["collection"]) =>
   collection === undefined ? "" : ` They go into ${collection.name}.`;
+
+function UploadRows({ rows }: { rows: readonly FileRow[] }) {
+  return (
+    <ul aria-label="Uploads" className="mt-3 flex flex-col gap-2">
+      {rows.map(({ key, name, state, note }) => (
+        <li key={key} className="flex flex-col gap-0.5 text-sm">
+          <span className="min-w-0 break-all font-medium">{name}</span>
+          <span
+            className={state === "failed" ? "text-danger" : "text-muted"}
+            role={state === "failed" ? "alert" : undefined}
+          >
+            {note}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function UploadDialog(props: DialogProps) {
   const { open, onClose, onChanged, collection } = props;
@@ -96,24 +117,16 @@ export function UploadDialog(props: DialogProps) {
           className="block w-full rounded-md border border-dashed border-border-strong bg-surface p-4 text-sm"
         />
       </Field>
+      <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted">
+        <Badge tone="accent">Sensitive</Badge>
+        WhatsApp chat exports (.txt from Export chat) are kept as sensitive data.
+      </p>
       <p role="status" className="text-sm">
         {leftOut === 0
           ? ""
           : `Up to ${MAX_FILES} files at a time: ${leftOut === 1 ? "1 file was" : `${leftOut} files were`} left out. Add ${leftOut === 1 ? "it" : "them"} in another upload.`}
       </p>
-      <ul aria-label="Uploads" className="mt-3 flex flex-col gap-2">
-        {rows.map(({ key, name, state, note }) => (
-          <li key={key} className="flex flex-col gap-0.5 text-sm">
-            <span className="min-w-0 break-all font-medium">{name}</span>
-            <span
-              className={state === "failed" ? "text-danger" : "text-muted"}
-              role={state === "failed" ? "alert" : undefined}
-            >
-              {note}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <UploadRows rows={rows} />
     </Dialog>
   );
 }

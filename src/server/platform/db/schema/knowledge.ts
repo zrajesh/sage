@@ -5,6 +5,7 @@
  */
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   customType,
   index,
@@ -68,6 +69,9 @@ export const documents = pgTable(
     status: text("status").notNull().default("queued"),
     statusReason: text("status_reason"),
     currentVersion: integer("current_version").notNull().default(1),
+    // Sensitive data (architecture 04), such as a chat export (MSG-2): every model call that reads
+    // the document is labelled sensitive. Once set it stays set for later versions.
+    isSensitive: boolean("is_sensitive").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

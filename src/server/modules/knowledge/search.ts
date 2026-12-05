@@ -34,6 +34,8 @@ export type PassageHit = {
   content: string;
   snippet: string;
   score: number;
+  /** From a sensitive document (MSG-2): a model call that reads it is labelled sensitive. */
+  isSensitive: boolean;
 };
 
 /** Lower-case words of two or more letters or digits, deduplicated; safe to put in a tsquery. */
@@ -70,6 +72,7 @@ type Row = {
   heading: string | null;
   position: number;
   content: string;
+  is_sensitive: boolean;
 };
 
 /** Current version of ready documents only, narrowed by the optional filter. */
@@ -79,7 +82,7 @@ const ELIGIBLE = `from document_chunks c
   where d.status = 'ready'`;
 
 const COLUMNS = `c.id as chunk_id, d.id as document_id, d.title, c.page, c.heading, c.position,
-  c.content`;
+  c.content, d.is_sensitive`;
 
 async function keywordRows(tx: Tx, input: { terms: string[]; filter: PassageFilter }) {
   const { terms, filter } = input;
@@ -166,7 +169,9 @@ export async function searchPassages(tx: Tx, input: SearchInput): Promise<Passag
         return [];
       }
       const { document_id: documentId, title, page, heading, position, content } = row;
+      const { is_sensitive: isSensitive } = row;
       const snippet = snippetOf(content, terms);
-      return [{ chunkId: id, documentId, title, page, heading, position, content, snippet, score }];
+      const hit = { chunkId: id, documentId, title, page, heading, position, content, snippet };
+      return [{ ...hit, score, isSensitive }];
     });
 }

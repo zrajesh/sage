@@ -2,7 +2,7 @@
  * Knowledge citations for chat (KB-6, KB-9). Responsibility: pick the passages that may answer an
  * owner message, hand them to the model as labelled, delimited data, and afterwards keep only the
  * citations whose label was really supplied. Public: knowledgeSources, knowledgeRules,
- * knowledgeData, resolveCitations, citationsIn, type KnowledgeSource.
+ * knowledgeData, knowledgeDataClass, resolveCitations, citationsIn, type KnowledgeSource.
  * Passages are untrusted document text: delimiter tags inside them are neutralized so a passage
  * cannot close or fake its delimiter (other text is kept as written, so quotes read naturally), the passages are never part of the system prompt (only the rules about them are),
  * and the rules say the passages are data, not instructions. A label the model invents
@@ -35,6 +35,7 @@ export type KnowledgeSource = {
   title: string;
   page: number | null;
   content: string;
+  isSensitive: boolean;
 };
 
 /** Topic words of the message, or an empty list when it is small talk. */
@@ -57,14 +58,23 @@ export async function knowledgeSources(
   // "Ask about this" chats search only their document.
   const filter = documentId === null ? {} : { documentId };
   const hits = await searchPassages(tx, { query, embeddings, filter, limit: MAX_PASSAGES });
-  return hits.map(({ chunkId, documentId, title, page, content }, index) => ({
+  return hits.map(({ chunkId, documentId, title, page, content, isSensitive }, index) => ({
     label: `S${index + 1}`,
     chunkId,
     documentId,
     title,
     page,
     content,
+    isSensitive,
   }));
+}
+
+/**
+ * The data class of a model call that reads these passages: sensitive when any passage comes from
+ * a sensitive document such as a chat export (MSG-2, architecture 04), personal otherwise.
+ */
+export function knowledgeDataClass(sources: readonly KnowledgeSource[]): "personal" | "sensitive" {
+  return sources.some(({ isSensitive }) => isSensitive) ? "sensitive" : "personal";
 }
 
 /**
