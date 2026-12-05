@@ -36,6 +36,7 @@ const dispatch = () =>
       document_indexing: idle,
       automation_run: runAutomation,
       notification_delivery: idle,
+      agent_run: idle,
     },
   });
 

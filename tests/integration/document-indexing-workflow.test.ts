@@ -26,6 +26,8 @@ import { nudgeDispatcher } from "@/workflows/dispatcher";
 import { indexDocumentVersion } from "@/workflows/document-indexing";
 import { TEST_DATABASE_URL } from "../helpers/test-db";
 
+const JOB_CONTROLS = { renewLease: () => Promise.resolve(true), resumeAt: () => undefined };
+
 vi.stubEnv("DATABASE_URL", TEST_DATABASE_URL);
 
 const sql = postgres(TEST_DATABASE_URL, { max: 4 });
@@ -74,6 +76,7 @@ const dispatch = () =>
       memory_extraction: () => Promise.resolve(),
       automation_run: () => Promise.resolve(),
       notification_delivery: () => Promise.resolve(),
+      agent_run: () => Promise.resolve(),
       document_indexing: async ({ input }) => {
         await indexDocument(owner, z.object({ documentId: z.string() }).parse(input).documentId);
       },
@@ -178,14 +181,22 @@ describe("running queued work in the request", () => {
 
   it("refuses malformed input for good", async () => {
     await expect(
-      indexDocumentVersion({ userId: ownerId, input: { documentId: "not-an-id" } }),
+      indexDocumentVersion({
+        ...JOB_CONTROLS,
+        userId: ownerId,
+        input: { documentId: "not-an-id" },
+      }),
     ).rejects.toMatchObject({ name: "PermanentWorkflowError", code: "invalid_input" });
   });
 
   it("ends quietly for a document that is gone", async () => {
     const gone = uuidv7();
     await expect(
-      indexDocumentVersion({ userId: ownerId, input: { documentId: gone, versionId: gone } }),
+      indexDocumentVersion({
+        ...JOB_CONTROLS,
+        userId: ownerId,
+        input: { documentId: gone, versionId: gone },
+      }),
     ).resolves.toBeUndefined();
   });
 });

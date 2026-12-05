@@ -6,6 +6,8 @@
  * permanent ones and exhausted retries land in the dead-letter list, which the owner can retry.
  * Work that the queuing request runs itself (`runWorkflowNow`) is queued with a delay, so the
  * dispatcher only takes it over when that request stopped before finishing.
+ * A handler can extend its lease while it works and end an attempt as a wait (`resumeAt`), which
+ * queues the work again without counting the attempt (ADR-052).
  * Public: enqueueWorkflow, runWorkflowNow, dispatchDue, listDeadLetters, retryDeadLetter,
  * backoffSeconds.
  */
@@ -23,7 +25,7 @@ import {
 } from "./types";
 
 export { PermanentWorkflowError } from "./types";
-export type { WorkflowHandler, WorkflowHandlers, WorkflowKind } from "./types";
+export type { WorkflowHandler, WorkflowHandlers, WorkflowJob, WorkflowKind } from "./types";
 
 const DEFAULT_MAX_ATTEMPTS = 5;
 const BASE_DELAY_SECONDS = 30;
@@ -77,18 +79,43 @@ function outcomeOf(
   return { status: "queued", errorCode: code, delaySeconds: backoffSeconds(attempts) };
 }
 
-export type RunResult = "succeeded" | "retrying" | "dead" | "skipped";
+export type RunResult = "succeeded" | "retrying" | "waiting" | "dead" | "skipped";
+
+function waitOutcome(at: Date | undefined): repository.Outcome {
+  if (at === undefined) {
+    return { status: "succeeded", errorCode: null, delaySeconds: 0 };
+  }
+  const delaySeconds = Math.max(0, Math.ceil((at.getTime() - Date.now()) / 1000));
+  return { status: "queued", errorCode: null, delaySeconds, isWait: true };
+}
 
 /** Runs a claimed attempt outside any transaction and records its outcome, fenced by the attempt. */
 async function runClaimed(
   db: Db,
-  job: { id: string; userId: string; claimed: repository.ClaimedRow; handler: WorkflowHandler },
+  job: {
+    id: string;
+    userId: string;
+    claimed: repository.ClaimedRow;
+    handler: WorkflowHandler;
+    leaseSeconds: number;
+  },
 ): Promise<RunResult> {
-  const { id, userId, claimed, handler } = job;
+  const { id, userId, claimed, handler, leaseSeconds } = job;
   const { kind, input, attempts } = claimed;
-  let outcome: repository.Outcome = { status: "succeeded", errorCode: null, delaySeconds: 0 };
+  const claimRef = { id, attempt: attempts };
+  let waitUntil: Date | undefined;
+  let outcome: repository.Outcome;
   try {
-    await handler({ userId, input });
+    await handler({
+      userId,
+      input,
+      renewLease: () =>
+        withOwner(db, userId, (tx) => repository.renewLease(tx, claimRef, leaseSeconds)),
+      resumeAt: (at) => {
+        waitUntil = at;
+      },
+    });
+    outcome = waitOutcome(waitUntil);
   } catch (error: unknown) {
     outcome = outcomeOf(error, claimed);
     log("warn", "workflow.attempt_failed", {
@@ -98,14 +125,15 @@ async function runClaimed(
       code: errorCode(error),
     });
   }
-  const isRecorded = await withOwner(db, userId, (tx) =>
-    repository.finish(tx, { id, attempt: attempts }, outcome),
-  );
+  const isRecorded = await withOwner(db, userId, (tx) => repository.finish(tx, claimRef, outcome));
   if (!isRecorded) {
     // Another worker took the lease after ours lapsed; its result stands.
     return "skipped";
   }
-  const { status } = outcome;
+  const { status, isWait = false } = outcome;
+  if (isWait) {
+    return "waiting";
+  }
   return status === "queued" ? "retrying" : status;
 }
 
@@ -121,7 +149,8 @@ async function runOne(
     const isBuried = await withOwner(db, userId, (tx) => repository.buryLapsed(tx, id));
     return isBuried ? "dead" : "skipped";
   }
-  return await runClaimed(db, { id, userId, claimed, handler: handlers[claimed.kind] });
+  const handler = handlers[claimed.kind];
+  return await runClaimed(db, { id, userId, claimed, handler, leaseSeconds });
 }
 
 /**
@@ -139,7 +168,14 @@ export async function runWorkflowNow(
   if (claimed === null) {
     return "skipped";
   }
-  return await runClaimed(db, { id: claimed.id, userId, claimed, handler });
+  const { id } = claimed;
+  return await runClaimed(db, {
+    id,
+    userId,
+    claimed,
+    handler,
+    leaseSeconds: DEFAULT_LEASE_SECONDS,
+  });
 }
 
 export type DispatchSummary = Record<RunResult, number>;
@@ -159,7 +195,7 @@ export async function dispatchDue(
 ): Promise<DispatchSummary> {
   const { handlers, batchSize = 10, maxBatches = 10 } = options;
   const { leaseSeconds = DEFAULT_LEASE_SECONDS } = options;
-  const summary: DispatchSummary = { succeeded: 0, retrying: 0, dead: 0, skipped: 0 };
+  const summary: DispatchSummary = { succeeded: 0, retrying: 0, waiting: 0, dead: 0, skipped: 0 };
   for (let batch = 0; batch < maxBatches; batch += 1) {
     const due = await repository.listDue(db, batchSize);
     for (const row of due) {

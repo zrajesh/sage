@@ -1,11 +1,22 @@
 /**
  * Usage and trace recording. Responsibility: persist one agent step and its usage record in the
  * same transaction, and list recent steps for the activity screen with cursor pagination.
- * Public: recordModelStep, recordRunSummary, listRunSteps, usageTotals. Takes a transaction from withOwner().
+ * Public: recordModelStep, recordRunSummary, listRunSteps, usageTotals, and the background-run
+ * functions of background-runs.ts. Takes a transaction from withOwner().
  * Step payloads hold ids and counts only; message content stays in conversation tables.
  */
 import { uuidv7 } from "@/server/platform/db/ids";
 import type { Tx } from "@/server/platform/db/tx";
+export {
+  beginRunSlice,
+  endRunSlice,
+  isRunCancelRequested,
+  loadBackgroundRun,
+  recordRunStep,
+  saveRunCheckpoint,
+  startBackgroundRun,
+  type StoredRun,
+} from "./background-runs";
 import { pageOf, type CursorPosition, type Page } from "@/server/platform/http/pagination";
 
 export type ModelStepRecord = {

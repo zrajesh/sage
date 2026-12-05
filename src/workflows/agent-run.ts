@@ -1,0 +1,189 @@
+/**
+ * Agent run workflow (WF-1, architecture 07 sections 1 and 4; ADR-052). Responsibility: drive one
+ * slice of a background agent run from its last checkpoint. Every step is checkpointed under a fence
+ * and renews the work's lease, so a crashed or redeployed worker's run is resumed by the dispatcher
+ * from the last finished step; a worker that lost its lease stops without writing. When every model
+ * is at its limit the run waits for the reset time without using up an attempt; a run that reaches
+ * its slice time is handed to a fresh attempt at once. Input is the run's id only.
+ * Public: createAgentRunHandler(deps), runAgentWork.
+ */
+import { z } from "zod";
+import { createAgentLoop, type AgentPorts } from "@/server/agent/loop";
+import { BACKGROUND_LIMITS, type AgentLimits, type RunState } from "@/server/agent/types";
+import { createPostgresExecutor, createRegistry } from "@/server/modules/tools/service";
+import {
+  beginRunSlice,
+  endRunSlice,
+  isRunCancelRequested,
+  loadBackgroundRun,
+  recordRunStep,
+  saveRunCheckpoint,
+} from "@/server/modules/usage/service";
+import {
+  PermanentWorkflowError,
+  type WorkflowHandler,
+  type WorkflowJob,
+} from "@/server/modules/workflows/service";
+import { getDb } from "@/server/platform/db/client";
+import type { Db } from "@/server/platform/db/tx";
+import { withOwner } from "@/server/platform/db/with-owner";
+import { log } from "@/server/platform/http/logger";
+import { getChatModel } from "@/server/platform/llm/chat-model";
+import type { ToolDefinition } from "@/server/platform/llm/types";
+
+const inputSchema = z.object({ runId: z.uuid() });
+
+/** A slice ends well inside the work's lease; the run continues in a fresh attempt (handoff). */
+const SLICE_MS = 4 * 60 * 1000;
+
+/** Thrown inside a slice when a newer worker took the run over; nothing more may be written. */
+class LeaseLostError extends Error {
+  constructor() {
+    super("lease_lost");
+    this.name = "LeaseLostError";
+  }
+}
+
+export type AgentRunDeps = {
+  db: Db;
+  generate: AgentPorts["generate"];
+  executeTool: AgentPorts["executeTool"];
+  tools: ToolDefinition[];
+  limits?: AgentLimits;
+  sliceMs?: number;
+  nowMs?: () => number;
+};
+
+type Slice = { userId: string; runId: string; seq: number; job: WorkflowJob };
+
+function slicePorts(deps: AgentRunDeps, slice: Slice): AgentPorts {
+  const { db, generate, executeTool, nowMs = Date.now } = deps;
+  const { userId, runId, seq, job } = slice;
+  const inOwner = <T>(work: Parameters<typeof withOwner<T>>[2]) => withOwner(db, userId, work);
+  const record = async (
+    step: Omit<Parameters<typeof recordRunStep>[1], "userId" | "runId" | "seq">,
+  ) => {
+    if (!(await inOwner((tx) => recordRunStep(tx, { ...step, userId, runId, seq })))) {
+      throw new LeaseLostError();
+    }
+  };
+  return {
+    generate: async (request, priority) => {
+      const started = nowMs();
+      const outcome = await generate(request, priority);
+      if (outcome.status === "ok") {
+        const { routeKey, result } = outcome;
+        const { inputTokens: input, outputTokens: output } = result.usage;
+        const { tier } = request;
+        await record({
+          kind: "model",
+          status: "ok",
+          latencyMs: nowMs() - started,
+          route: { routeKey, tier },
+          tokens: { input, output },
+        });
+      }
+      return outcome;
+    },
+    executeTool: async (call) => {
+      const started = nowMs();
+      const outcome = await executeTool(call);
+      const { status } = outcome;
+      const { toolId } = call;
+      await record({
+        kind: "tool",
+        status: status === "ok" ? "ok" : "error",
+        latencyMs: nowMs() - started,
+        content: { toolId, outcome: status },
+      });
+      return outcome;
+    },
+    checkpoint: async (state: RunState) => {
+      const isSaved = await inOwner((tx) => saveRunCheckpoint(tx, { runId, seq, state }));
+      if (!isSaved || !(await job.renewLease())) {
+        throw new LeaseLostError();
+      }
+    },
+    isCancelRequested: (id) => inOwner((tx) => isRunCancelRequested(tx, id)),
+    nowMs,
+  };
+}
+
+async function runSlice(deps: AgentRunDeps, job: WorkflowJob, runId: string): Promise<void> {
+  const { db, tools, limits = BACKGROUND_LIMITS, sliceMs = SLICE_MS } = deps;
+  const { userId } = job;
+  const stored = await withOwner(db, userId, (tx) => loadBackgroundRun(tx, runId));
+  if (stored === undefined) {
+    throw new PermanentWorkflowError("run_not_found");
+  }
+  const seq = await withOwner(db, userId, (tx) => beginRunSlice(tx, runId));
+  if (seq === undefined) {
+    // Ended while it waited (cancelled, or finished by an earlier attempt): nothing to do.
+    return;
+  }
+  const { state } = stored;
+  const { elapsedMs } = state;
+  const sliceLimits = { ...limits, wallTimeMs: Math.min(limits.wallTimeMs, elapsedMs + sliceMs) };
+  const loop = createAgentLoop(slicePorts(deps, { userId, runId, seq, job }));
+  const { outcome } = await loop.run({ state, tools, limits: sliceLimits, priority: "background" });
+  const isHandoffAtTotal =
+    outcome.status === "handoff" && sliceLimits.wallTimeMs >= limits.wallTimeMs;
+  const final = isHandoffAtTotal
+    ? { status: "limit_reached" as const, limit: "wall_time" as const }
+    : outcome;
+  const isEnded = await withOwner(db, userId, (tx) =>
+    endRunSlice(tx, { runId, seq, outcome: final }),
+  );
+  if (!isEnded) {
+    throw new LeaseLostError();
+  }
+  const { status } = final;
+  if (status === "awaiting_quota") {
+    job.resumeAt(final.resetAt);
+  } else if (status === "handoff") {
+    job.resumeAt(new Date());
+  }
+  log("info", "agent_run.slice_ended", { runId, status });
+}
+
+/** Builds the handler with its model and tool ports (tests pass simulated ones). */
+export function createAgentRunHandler(deps: AgentRunDeps): WorkflowHandler {
+  return async (job) => {
+    const { input } = job;
+    const { success, data } = inputSchema.safeParse(input);
+    if (!success) {
+      throw new PermanentWorkflowError("invalid_input");
+    }
+    try {
+      await runSlice(deps, job, data.runId);
+    } catch (error: unknown) {
+      if (error instanceof LeaseLostError) {
+        // A newer attempt owns the run; its result stands and this one ends quietly.
+        log("warn", "agent_run.lease_lost", { runId: data.runId });
+        return;
+      }
+      throw error;
+    }
+  };
+}
+
+let shared: WorkflowHandler | undefined;
+
+/**
+ * The production handler. Background runs offer no tools yet: each assistant that starts one (the
+ * research agent, task 6.1) brings its own registry.
+ */
+export const runAgentWork: WorkflowHandler = async (job) => {
+  if (shared === undefined) {
+    const db = getDb();
+    const model = getChatModel();
+    const executor = createPostgresExecutor({ db, registry: createRegistry([]) });
+    shared = createAgentRunHandler({
+      db,
+      generate: (request, priority) => model.generate(request, priority),
+      executeTool: (call) => executor.execute(call),
+      tools: [],
+    });
+  }
+  await shared(job);
+};

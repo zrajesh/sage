@@ -986,3 +986,37 @@ of each guessing from the media type.
 **Revisit** if other sensitive sources (mail bodies, private code) become documents: the
 architecture 04 table already counts private documents as sensitive, so the default for all
 documents may move to sensitive once a provider that allows only personal data exists.
+
+## ADR-052: Background agent runs: checkpoints, fenced slices and quota waits (Accepted 2026-12-05)
+
+**Decision.** A background agent run is an `agent_runs` row with driver `workflow` plus one
+`agent_run` workflow record (migration 0026, additive: `state`, `checkpoint_seq` and `resume_at` on
+`agent_runs`, the new kind on `workflow_records`). `startBackgroundRun` writes both, with the first
+checkpoint, in the caller's transaction. Each attempt runs one slice of the agent loop:
+
+- The slice starts by moving the run to `running` and taking the next `checkpoint_seq`. Every step
+  is recorded and checkpointed only while the run still holds that sequence, and every checkpoint
+  renews the workflow lease. A worker that crashed or hung loses its lease; the dispatcher claims
+  the work again and the new slice resumes from the last checkpoint. When the old worker wakes, its
+  step, checkpoint and outcome are all refused (the sequence and the attempt fence), so it writes
+  nothing.
+- Tool calls keep their idempotency key across a resume (`runId:iteration:call`), so a tool that
+  ran just before a crash can recognise the repeat.
+- When every model route is at its limit the run becomes `awaiting_quota` with `resume_at`, and the
+  handler ends the attempt as a wait (`resumeAt`): the work is queued for the reset time and the
+  attempt is given back, so waiting never exhausts retries (architecture 07: "Background: sleep and
+  resume"). A slice ends after 4 minutes (inside the 5-minute lease) and hands the run to a fresh
+  attempt the same way; the run's total wall time still ends it (`limit_wall_time`).
+- Cancelling a run that is queued or waiting ends it at once; a working run stops at its next step.
+- The run detail shows "All models for this task are at today's limit. Resumes at HH:MM." while
+  it waits (design 04 and 05, quota waiting state).
+
+The production handler offers no tools yet; the first assistant that starts background runs (the
+research agent, task 6.1) brings its registry. The interactive chat stays on its stream driver.
+
+**Why.** Postgres already holds the outbox, lease and history (ADR-040), so the same records give
+durable runs without a second engine. Fencing by sequence number rather than by time makes a stale
+worker harmless even when clocks or leases disagree.
+
+**Revisit** when the hosted workflow engine is adopted: a slice maps onto one engine step, and the
+checkpoint stays the source of truth.

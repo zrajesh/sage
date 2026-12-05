@@ -1,0 +1,219 @@
+/**
+ * Background agent runs (architecture 04 section 5, architecture 07 section 4; ADR-052).
+ * Responsibility: the stored side of a run that a workflow drives. A run is created with its first
+ * checkpoint and its workflow record in one transaction; each step's checkpoint is written fenced by
+ * a sequence number, so a worker that lost its lease cannot overwrite a newer checkpoint; the run's
+ * status follows the loop's outcome (awaiting quota keeps the time it resumes).
+ * Public: startBackgroundRun, loadBackgroundRun, beginRunSlice, saveRunCheckpoint, endRunSlice,
+ * isRunCancelRequested, recordRunStep.
+ */
+import { z } from "zod";
+import { enqueueWorkflow } from "@/server/modules/workflows/service";
+import { uuidv7 } from "@/server/platform/db/ids";
+import type { Tx } from "@/server/platform/db/tx";
+import { toolCallSchema, type ChatMessage } from "@/server/platform/llm/types";
+import type { AgentOutcome, RunState } from "@/server/agent/types";
+import { newRunState } from "@/server/agent/types";
+
+const MAX_ATTEMPTS = 5;
+
+const messageSchema = z.union([
+  z.object({ role: z.enum(["system", "user", "assistant"]), content: z.string() }),
+  z.object({ role: z.literal("tool"), toolCallId: z.string(), content: z.string() }),
+]);
+
+/** Checkpoints are read back from storage, so they are parsed like any outside data. */
+const stateSchema = z.object({
+  runId: z.uuid(),
+  userId: z.uuid(),
+  messages: z.array(messageSchema),
+  iteration: z.number().int().nonnegative(),
+  toolCallCount: z.number().int().nonnegative(),
+  isTainted: z.boolean(),
+  explicitRequest: z.boolean(),
+  pending: z.array(toolCallSchema),
+  callCounts: z.record(z.string(), z.number().int().nonnegative()),
+  summaries: z.array(z.object({ toolId: z.string(), status: z.string() })),
+  elapsedMs: z.number().nonnegative(),
+});
+
+/**
+ * Creates a workflow-driven run with its first checkpoint and queues its workflow in the caller's
+ * transaction. Returns the run's id.
+ */
+export async function startBackgroundRun(
+  tx: Tx,
+  input: {
+    userId: string;
+    messages: ChatMessage[];
+    conversationId?: string;
+    explicitRequest?: boolean;
+  },
+): Promise<string> {
+  const { userId, messages, conversationId, explicitRequest = false } = input;
+  const runId = uuidv7();
+  const state = newRunState({ runId, userId, messages, explicitRequest });
+  await tx`
+    insert into agent_runs (id, user_id, conversation_id, status, driver, state)
+    values (${runId}, ${userId}, ${conversationId ?? null}, 'queued', 'workflow', ${tx.json(state)})`;
+  await enqueueWorkflow(tx, {
+    userId,
+    kind: "agent_run",
+    subjectId: runId,
+    input: { runId },
+    maxAttempts: MAX_ATTEMPTS,
+  });
+  return runId;
+}
+
+export type StoredRun = {
+  status: string;
+  state: RunState;
+  checkpointSeq: number;
+};
+
+type StoredRow = { status: string; state: unknown; checkpoint_seq: number; driver: string };
+
+/** The run as last checkpointed; undefined when it is missing or not workflow-driven. */
+export async function loadBackgroundRun(tx: Tx, runId: string): Promise<StoredRun | undefined> {
+  const [row] = await tx<StoredRow[]>`
+    select status, state, checkpoint_seq, driver from agent_runs where id = ${runId}`;
+  if (row?.driver !== "workflow") {
+    return undefined;
+  }
+  const { status, state, checkpoint_seq: checkpointSeq } = row;
+  const parsed = stateSchema.safeParse(state);
+  if (!parsed.success) {
+    return undefined;
+  }
+  const { data } = parsed;
+  return { status, state: data, checkpointSeq };
+}
+
+/**
+ * Marks the run as running for a new slice and takes the checkpoint fence. Returns the sequence the
+ * slice writes against, or undefined when the run already ended (cancelled while it waited).
+ */
+export async function beginRunSlice(tx: Tx, runId: string): Promise<number | undefined> {
+  const rows = await tx<{ checkpoint_seq: number }[]>`
+    update agent_runs
+    set status = 'running', resume_at = null, checkpoint_seq = checkpoint_seq + 1, updated_at = now()
+    where id = ${runId} and status in ('queued', 'running', 'awaiting_quota', 'awaiting_approval')
+    returning checkpoint_seq`;
+  return rows[0]?.checkpoint_seq;
+}
+
+/**
+ * Saves a step's checkpoint if this slice still holds the fence. Returns false when a newer slice
+ * took over the run; the caller must stop.
+ */
+export async function saveRunCheckpoint(
+  tx: Tx,
+  checkpoint: { runId: string; seq: number; state: RunState },
+): Promise<boolean> {
+  const { runId, seq, state } = checkpoint;
+  const { isTainted } = state;
+  const rows = await tx`
+    update agent_runs set state = ${tx.json(state)}, is_tainted = ${isTainted}, updated_at = now()
+    where id = ${runId} and checkpoint_seq = ${seq} and status = 'running'
+    returning id`;
+  return rows.length === 1;
+}
+
+type EndOfSlice = { status: string; errorCode: string | null; resumeAt: Date | null };
+
+function endOf(outcome: AgentOutcome): EndOfSlice {
+  const { status } = outcome;
+  switch (status) {
+    case "completed":
+    case "cancelled":
+      return { status, errorCode: null, resumeAt: null };
+    case "failed": {
+      const { reason } = outcome;
+      return { status, errorCode: reason, resumeAt: null };
+    }
+    case "limit_reached": {
+      const { limit } = outcome;
+      return { status: "failed", errorCode: `limit_${limit}`, resumeAt: null };
+    }
+    case "awaiting_quota": {
+      const { resetAt } = outcome;
+      return { status, errorCode: null, resumeAt: resetAt };
+    }
+    case "awaiting_approval":
+      return { status, errorCode: null, resumeAt: null };
+    case "handoff":
+      return { status: "queued", errorCode: null, resumeAt: null };
+    default: {
+      const unknown: never = status;
+      throw new Error(`Unknown outcome ${String(unknown)}`);
+    }
+  }
+}
+
+/** Records how a slice ended, if this slice still holds the fence. Returns whether it applied. */
+export async function endRunSlice(
+  tx: Tx,
+  slice: { runId: string; seq: number; outcome: AgentOutcome },
+): Promise<boolean> {
+  const { runId, seq, outcome } = slice;
+  const { status, errorCode, resumeAt } = endOf(outcome);
+  const rows = await tx`
+    update agent_runs
+    set status = ${status}, error_code = ${errorCode}, resume_at = ${resumeAt}, updated_at = now()
+    where id = ${runId} and checkpoint_seq = ${seq} and status = 'running'
+    returning id`;
+  return rows.length === 1;
+}
+
+/** Whether the owner asked the run to stop. A run that is gone counts as stopped. */
+export async function isRunCancelRequested(tx: Tx, runId: string): Promise<boolean> {
+  const [row] = await tx<{ cancel_requested: boolean }[]>`
+    select cancel_requested from agent_runs where id = ${runId}`;
+  return row?.cancel_requested ?? true;
+}
+
+/**
+ * Records a model or tool step of a workflow-driven run, numbered after the run's last step.
+ * Returns false, recording nothing, when a newer slice took the run over.
+ */
+export async function recordRunStep(
+  tx: Tx,
+  step: {
+    userId: string;
+    runId: string;
+    /** The slice's checkpoint fence; a stale worker's step is not recorded. */
+    seq: number;
+    kind: "model" | "tool";
+    status: "ok" | "error" | "skipped";
+    latencyMs: number;
+    /** Model steps: the route and tier used, for the usage record. */
+    route?: { routeKey: string; tier: string };
+    tokens?: { input: number; output: number };
+    content?: Record<string, string>;
+  },
+): Promise<boolean> {
+  const { userId, runId, seq, kind, status, latencyMs, route, content = null } = step;
+  const { tokens = { input: 0, output: 0 } } = step;
+  const provider = route?.routeKey ?? null;
+  const { input, output } = tokens;
+  // The run's row lock orders concurrent writers, so step numbers stay unique.
+  const held = await tx`
+    select id from agent_runs where id = ${runId} and checkpoint_seq = ${seq} for update`;
+  if (held.length === 0) {
+    return false;
+  }
+  await tx`
+    insert into agent_steps (id, user_id, run_id, sequence, kind, provider, input_tokens, output_tokens, latency_ms, status, content)
+    values (${uuidv7()}, ${userId}, ${runId},
+      (select coalesce(max(sequence), 0) + 1 from agent_steps where run_id = ${runId}),
+      ${kind}, ${provider}, ${input}, ${output}, ${latencyMs}, ${status},
+      ${content === null ? null : tx.json(content)})`;
+  if (route !== undefined) {
+    const { routeKey, tier } = route;
+    await tx`
+      insert into usage_records (id, user_id, run_id, route_key, tier, input_tokens, output_tokens, latency_ms)
+      values (${uuidv7()}, ${userId}, ${runId}, ${routeKey}, ${tier}, ${input}, ${output}, ${latencyMs})`;
+  }
+  return true;
+}

@@ -48,7 +48,7 @@ export type AgentOutcome =
   | { status: "awaiting_approval"; toolId: string }
   | { status: "awaiting_quota"; resetAt: Date }
   | { status: "handoff" }
-  | { status: "limit_reached"; limit: "iterations" | "tool_calls" }
+  | { status: "limit_reached"; limit: "iterations" | "tool_calls" | "wall_time" }
   | { status: "cancelled" }
   | { status: "failed"; reason: string };
 

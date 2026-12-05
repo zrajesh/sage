@@ -184,6 +184,7 @@ test("an unfinished run refreshes its status and steps until it finishes", async
         errorCode: null,
         isTainted: false,
         isCancelRequested: false,
+        resumeAt: null,
         startedAt: started,
         updatedAt: isDone ? new Date().toISOString() : started,
         durationMs: isDone ? 2000 : null,

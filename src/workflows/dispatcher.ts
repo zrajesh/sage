@@ -13,6 +13,7 @@ import { reconcileAll } from "@/server/modules/automations/service";
 import { dispatchDue, type WorkflowHandlers } from "@/server/modules/workflows/service";
 import { getDb } from "@/server/platform/db/client";
 import { log } from "@/server/platform/http/logger";
+import { runAgentWork } from "./agent-run";
 import { runAutomation } from "./automation-run";
 import { indexDocumentVersion } from "./document-indexing";
 import { extractMemories } from "./memory-extraction";
@@ -23,6 +24,7 @@ export const WORKFLOW_HANDLERS: WorkflowHandlers = {
   document_indexing: indexDocumentVersion,
   automation_run: runAutomation,
   notification_delivery: deliverNotificationWork,
+  agent_run: runAgentWork,
 };
 
 const NUDGE_INTERVAL_MS = 60_000;
