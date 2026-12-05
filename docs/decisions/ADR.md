@@ -1208,3 +1208,30 @@ conflicts in Sage keeps the rule testable and the same for every provider.
 
 **Revisit** when the real adapter is added: recurring events (instances versus series), time
 zones of all-day events, and validating a partial update's new start against the stored end.
+
+## ADR-060: MCP servers: discovery before saving, fingerprint review, approval by default (Accepted 2026-12-05)
+
+**Decision.** (1) A remote MCP server is added by HTTPS URL (no user name, password or fragment, not
+localhost; the address is checked again on every connection by the real adapter) with an optional
+bearer credential sealed like integration credentials (AES-256-GCM, the server's ID as associated
+data) in nullable columns of `mcp_servers` that only one repository function reads. Its tools are
+discovered before anything is saved, so an unreachable server or a refused credential leaves no
+row. At most 20 servers per owner and 100 tools per server; tools with malformed names (outside
+`[A-Za-z0-9_.-]{1,128}`), descriptions over 4,000 characters or schemas over 20,000 characters are
+skipped and counted. (2) Each tool is stored with a SHA-256 fingerprint of its name, description and
+schema. New tools start off; a changed tool is switched off and marked "changed"; a tool the server
+no longer offers is kept, off, as "removed". The owner approves the exact fingerprint shown, so a
+change between showing and approving makes the approval stale. Both tables force row-level
+security. (3) Approved tools enter the registry as `mcp.<server ID>.<tool name>` with risk
+`external_write` (approval by default, PRD MCP), egress, and untrusted output. Their effect is
+`act` (approval every time, explicit request only, ACT-3) unless the owner reviewed the tool as
+read-only (`none`). Just before each call the tool is checked again against the stored approved
+fingerprint and the server's health. (4) A failed discovery marks the server "needs attention",
+which takes its tools out of the registry until a discovery succeeds.
+
+**Alternatives.** Saving the server first and discovering later (leaves broken rows); approving by
+tool name only (a change between review and approval would slip through); a separate credential
+table (one nullable sealed value per server does not need one).
+
+**Revisit** when the real adapter is added: the official SDK's HTTP transport over the guarded
+connection, and paging of `tools/list` for servers with many tools.

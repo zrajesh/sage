@@ -36,3 +36,39 @@ export const addMcpServerInputSchema = z.object({
 });
 
 export type AddMcpServerInput = z.infer<typeof addMcpServerInputSchema>;
+
+export const MCP_TOOL_EFFECTS = ["none", "act"] as const;
+
+/** The owner's review of one tool: approve the exact version shown (by fingerprint), or switch it off. */
+export const reviewMcpToolInputSchema = z.discriminatedUnion("decision", [
+  z.object({
+    decision: z.literal("approve"),
+    fingerprint: z.string().regex(/^[0-9a-f]{64}$/u),
+    effect: z.enum(MCP_TOOL_EFFECTS),
+  }),
+  z.object({ decision: z.literal("off") }),
+]);
+
+export type ReviewMcpToolInput = z.infer<typeof reviewMcpToolInputSchema>;
+
+export type McpToolSummary = {
+  name: string;
+  /** Untrusted text from the server, shown for review only. */
+  description: string;
+  inputSchema: unknown;
+  fingerprint: string;
+  reviewState: (typeof MCP_REVIEW_STATES)[number];
+  isEnabled: boolean;
+  effect: (typeof MCP_TOOL_EFFECTS)[number];
+};
+
+export type McpServerSummary = {
+  id: string;
+  name: string;
+  url: string;
+  hasCredential: boolean;
+  status: "active" | "needs_attention";
+  lastErrorCode: string | null;
+  lastCheckedAt: string | null;
+  tools: McpToolSummary[];
+};

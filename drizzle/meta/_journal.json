@@ -211,6 +211,13 @@
       "when": 1796494418142,
       "tag": "0029_github",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796501402087,
+      "tag": "0030_mcp",
+      "breakpoints": true
     }
   ]
 }
