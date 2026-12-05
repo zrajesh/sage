@@ -10,7 +10,7 @@ import {
   reviewMcpTool,
   type McpDeps,
 } from "@/server/modules/mcp/service";
-import { createMcpTools, mcpToolId } from "@/server/modules/mcp/tools";
+import { loadMcpTools, mcpToolId } from "@/server/modules/mcp/tools";
 import {
   createRegistry,
   createToolExecutor,
@@ -73,8 +73,7 @@ async function approve(server: McpServerSummary, name: string, effect: "none" | 
 }
 
 async function registryFor(userId: string): Promise<ToolRegistry> {
-  const rows = await withOwner(sql, userId, enabledMcpTools);
-  return createRegistry(createMcpTools({ db: sql, client, keyring }, rows));
+  return createRegistry(await loadMcpTools({ db: sql, client, keyring, userId }));
 }
 
 function executorFor(registry: ToolRegistry) {

@@ -60,7 +60,7 @@ Base path `/api/v1`. JSON. Session cookie authentication.
 | `/tasks`, `.../comments`, `.../dependencies`                | Manage, views                                      |
 | `/tools`                                                    | List, change permission                            |
 | `/approvals`                                                | List, approve, reject                              |
-| `/integrations`                                             | Connect, callback, health, disconnect              |
+| `/integrations`, `/integrations/mcp/servers`                | Connect, callback, health, disconnect; MCP review  |
 | `/workflows`                                                | List, get, cancel, retry                           |
 | `/automations`                                              | Manage, test, activate, pause, runs                |
 | `/notifications`                                            | List, read, dismiss, mute, push subscription       |

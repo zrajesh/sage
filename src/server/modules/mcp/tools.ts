@@ -5,7 +5,7 @@
  * (effect "act": approval every time and only on the owner's explicit request, ACT-3). Arguments go
  * to a third party, so the tool has egress; results are untrusted. Just before each call the tool is
  * checked again: removed, switched off or changed since the registry was built means it does not run.
- * Public: mcpToolId, createMcpTools.
+ * Public: mcpToolId, createMcpTools, loadMcpTools (what an assistant adds to its registry).
  */
 import { z } from "zod";
 import { defineTool, type Tool } from "@/server/modules/tools/service";
@@ -73,4 +73,10 @@ export function createMcpTools(deps: ToolDeps, rows: readonly ToolRow[]): Tool[]
       execute: (args, { userId }) => callApproved({ ...deps, userId }, tool, args),
     });
   });
+}
+
+/** Registry tools for every approved, switched-on tool of the owner's healthy servers. */
+export async function loadMcpTools(deps: ToolDeps & { userId: string }): Promise<Tool[]> {
+  const { db, userId } = deps;
+  return createMcpTools(deps, await withOwner(db, userId, enabledMcpTools));
 }
