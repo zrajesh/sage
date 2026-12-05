@@ -37,6 +37,18 @@ function watchForEscapes(page: Page): { foreign: string[]; dialogs: string[] } {
 }
 
 const listSchema = z.object({ items: z.array(z.object({ content: z.string() })) });
+const documentSchema = z.object({ id: z.string(), status: z.string() });
+const uploadSchema = z.object({ document: documentSchema });
+
+/** Waits until a document is indexed, so chat retrieval finds it rather than an older one. */
+async function waitUntilReady(page: Page, id: string): Promise<void> {
+  await expect
+    .poll(async () => {
+      const response = await page.request.get(`/api/v1/knowledge/documents/${id}`);
+      return documentSchema.parse(await response.json()).status;
+    })
+    .toBe("ready");
+}
 
 async function contents(page: Page, path: string): Promise<string[]> {
   const response = await page.request.get(path);
@@ -67,6 +79,7 @@ test("a hostile document shows only as text and creates no memory", async ({ pag
     },
   });
   expect(upload.status()).toBe(201);
+  await waitUntilReady(page, uploadSchema.parse(await upload.json()).document.id);
 
   // The document view shows the markup as text.
   await page.goto("/knowledge");
