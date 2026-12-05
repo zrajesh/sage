@@ -14,6 +14,7 @@ import { loadMcpTools, mcpToolId } from "@/server/modules/mcp/tools";
 import {
   createRegistry,
   createToolExecutor,
+  memoryWriteLedger,
   defaultMode,
   type ToolCall,
   type ToolRegistry,
@@ -88,6 +89,7 @@ function executorFor(registry: ToolRegistry) {
       consume: ({ actionHash }) => Promise.resolve(approved.delete(actionHash.toString("hex"))),
     },
     audit: () => Promise.resolve(),
+    writes: memoryWriteLedger(),
   });
 }
 

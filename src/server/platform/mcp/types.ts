@@ -22,7 +22,12 @@ export type McpServerRef = {
 export type McpClient = {
   readonly id: string;
   listTools(server: McpServerRef): Promise<McpToolDescriptor[]>;
+  /** `signal` aborts the call when the executor gives up on it (timeout or cancel). */
   callTool(
-    server: McpServerRef & { name: string; arguments: Record<string, unknown> },
+    server: McpServerRef & {
+      name: string;
+      arguments: Record<string, unknown>;
+      signal?: AbortSignal | undefined;
+    },
   ): Promise<{ content: string; isError: boolean }>;
 };

@@ -11,12 +11,20 @@ import { actionHash } from "@/server/platform/crypto/action-hash";
 import type { Db } from "@/server/platform/db/tx";
 import type { DataClass } from "@/server/platform/llm/types";
 import type { Risk, Tool } from "./define-tool";
+import {
+  priorOutcome,
+  runOutsideWrite,
+  type PriorWrite,
+  type WriteKey,
+  type WriteLedger,
+} from "./outside-writes";
 import { postgresPorts } from "./postgres-ports";
 import type { ToolRegistry } from "./registry";
 
 export { defineTool, type Risk, type Tool } from "./define-tool";
 export { createRegistry, type ToolRegistry } from "./registry";
 export { defaultMode } from "./postgres-ports";
+export { memoryWriteLedger, type WriteLedger } from "./outside-writes";
 export { canAllow, setToolMode, toolModes, type PermissionTarget } from "./permissions";
 
 export type PermissionMode = "off" | "ask" | "allow";
@@ -60,7 +68,12 @@ export type ToolOutcome =
       risk: Risk;
       input: unknown;
     }
-  | { status: "failed"; category: "timeout" | "error" | "invalid_output" };
+  | { status: "failed"; category: "timeout" | "error" | "invalid_output" }
+  /**
+   * An outside write may or may not have happened (it timed out, the provider failed, or an earlier
+   * call with the same idempotency key did). It is never repeated; the owner is asked to check.
+   */
+  | { status: "outcome_unknown" };
 
 export type AuditEvent = {
   userId: string;
@@ -81,6 +94,10 @@ export type ExecutorPorts = {
   audit: (event: AuditEvent) => Promise<void>;
   /** Called when writing the audit record fails; the outcome is still returned (see executeCall). */
   onAuditFailure?: (event: AuditEvent) => void;
+  /** Outside writes (effect "act") by idempotency key: each runs at most once (ADR-063). */
+  writes: WriteLedger;
+  /** Called when the result of an outside write could not be recorded; it is still returned. */
+  onWriteRecordFailure?: (key: { toolId: string; runId: string }) => void;
 };
 
 export function approvalReasons(
@@ -129,8 +146,89 @@ async function runWithTimeout(tool: Tool, input: unknown, call: ToolCall): Promi
   }
 }
 
+function okOutcome(tool: Tool, raw: unknown): ToolOutcome {
+  try {
+    const { outputDataClass, outputTrust } = tool;
+    const ok = { status: "ok" as const, output: tool.parseOutput(raw), trust: outputTrust };
+    return outputDataClass === undefined ? ok : { ...ok, dataClass: outputDataClass };
+  } catch {
+    return { status: "failed", category: "invalid_output" };
+  }
+}
+
+const isTimeoutError = (error: unknown) =>
+  error instanceof Error && error.message === "tool_timeout";
+
+const writeKeyOf = ({ userId, runId, toolId, idempotencyKey }: ToolCall) => ({
+  userId,
+  runId,
+  toolId,
+  idempotencyKey,
+});
+
+async function execute(tool: Tool, input: unknown, call: ToolCall): Promise<ToolOutcome> {
+  try {
+    return okOutcome(tool, await runWithTimeout(tool, input, call));
+  } catch (error) {
+    return { status: "failed", category: isTimeoutError(error) ? "timeout" : "error" };
+  }
+}
+
+/** The outcome an earlier call with the same key decides, if any (ADR-063). */
+function earlierWrite(tool: Tool, prior: PriorWrite | undefined): ToolOutcome | undefined {
+  if (prior === undefined) {
+    return undefined;
+  }
+  const { state } = prior;
+  if (state === "in_doubt") {
+    return { status: "outcome_unknown" };
+  }
+  if (state === "succeeded") {
+    const { output } = prior;
+    return okOutcome(tool, output);
+  }
+  return undefined;
+}
+
+type WriteRun = {
+  tool: Tool;
+  input: unknown;
+  call: ToolCall;
+  key: WriteKey;
+  ports: Pick<ExecutorPorts, "writes" | "onWriteRecordFailure">;
+};
+
+async function executeWrite(write: WriteRun): Promise<ToolOutcome> {
+  const { tool, input, call, key, ports } = write;
+  const { writes: ledger, onWriteRecordFailure } = ports;
+  const { toolId, runId } = key;
+  const result = await runOutsideWrite({
+    ledger,
+    key,
+    run: () => runWithTimeout(tool, input, call),
+    onSettleFailure: () => onWriteRecordFailure?.({ toolId, runId }),
+  });
+  const { status } = result;
+  switch (status) {
+    case "ran": {
+      const { raw } = result;
+      return okOutcome(tool, raw);
+    }
+    case "not_started":
+    case "refused":
+      return { status: "failed", category: "error" };
+    case "in_doubt":
+      return { status: "outcome_unknown" };
+    default: {
+      const exhaustive: never = status;
+      return exhaustive;
+    }
+  }
+}
+
 export function createToolExecutor(ports: ExecutorPorts) {
   const { registry, permissions, sources, approvals, audit, onAuditFailure } = ports;
+  const { writes } = ports;
 
   /**
    * ACT-1, ACT-2 and ACT-4: checked in code before any approval or execution. A run that read
@@ -170,10 +268,17 @@ export function createToolExecutor(ports: ExecutorPorts) {
     if (refusedFor !== undefined) {
       return { status: "refused", reason: refusedFor };
     }
+    const { version, risk, effect } = tool;
+    const hash = actionHash({ toolId, toolVersion: version, input });
+    const writeKey = effect === "act" ? { ...writeKeyOf(call), inputHash: hash } : undefined;
+    // Checked before approval: the owner is never asked to approve a write that will not run.
+    const prior = writeKey === undefined ? undefined : await priorOutcome(writes, writeKey);
+    const decided = earlierWrite(tool, prior);
+    if (decided !== undefined) {
+      return decided;
+    }
     const reasons = approvalReasons(tool, mode, isTainted);
     if (reasons.length > 0) {
-      const { version, risk } = tool;
-      const hash = actionHash({ toolId, toolVersion: version, input });
       const isGranted = await approvals.consume({ userId, runId, actionHash: hash });
       if (!isGranted) {
         return {
@@ -185,23 +290,9 @@ export function createToolExecutor(ports: ExecutorPorts) {
         };
       }
     }
-    return await execute(tool, input, call);
-  }
-
-  async function execute(tool: Tool, input: unknown, call: ToolCall): Promise<ToolOutcome> {
-    try {
-      const raw = await runWithTimeout(tool, input, call);
-      try {
-        const { outputDataClass, outputTrust } = tool;
-        const ok = { status: "ok" as const, output: tool.parseOutput(raw), trust: outputTrust };
-        return outputDataClass === undefined ? ok : { ...ok, dataClass: outputDataClass };
-      } catch {
-        return { status: "failed", category: "invalid_output" };
-      }
-    } catch (error) {
-      const isTimeout = error instanceof Error && error.message === "tool_timeout";
-      return { status: "failed", category: isTimeout ? "timeout" : "error" };
-    }
+    return writeKey === undefined
+      ? await execute(tool, input, call)
+      : await executeWrite({ tool, input, call, key: writeKey, ports });
   }
 
   async function executeCall(call: ToolCall): Promise<ToolOutcome> {

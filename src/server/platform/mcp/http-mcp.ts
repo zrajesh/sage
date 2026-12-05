@@ -43,17 +43,23 @@ function classify(error: unknown, statuses: readonly number[]): ProviderError {
 
 /** Opens a session, runs the work and always closes the session. */
 async function inSession<T>(
-  input: { ref: McpServerRef; timeoutMs: number; options: Options },
+  input: {
+    ref: McpServerRef;
+    timeoutMs: number;
+    options: Options;
+    signal?: AbortSignal | undefined;
+  },
   work: (client: Client) => Promise<T>,
 ): Promise<T> {
-  const { ref, timeoutMs, options } = input;
+  const { ref, timeoutMs, options, signal } = input;
+  const deadline = AbortSignal.timeout(timeoutMs);
   const { url, credential } = ref;
   const { resolve, send } = options;
   const statuses: number[] = [];
   const endpoint = new URL(url);
   const fetch = createGuardedHttp({
     origin: endpoint.origin,
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: signal === undefined ? deadline : AbortSignal.any([deadline, signal]),
     resolve,
     send,
     onStatus: (status) => statuses.push(status),
@@ -115,8 +121,9 @@ export function createHttpMcp(options: Options = {}): McpClient {
     listTools: async (ref) =>
       await inSession({ ref, timeoutMs: LIST_TIMEOUT_MS, options }, listAll),
     callTool: async (input) => {
-      const { name, arguments: args, ...ref } = input;
-      return await inSession({ ref, timeoutMs: CALL_TIMEOUT_MS, options }, async (client) => {
+      const { name, arguments: args, signal, ...ref } = input;
+      const session = { ref, timeoutMs: CALL_TIMEOUT_MS, options, signal };
+      return await inSession(session, async (client) => {
         const result = await client.callTool({ name, arguments: args });
         const { content, structuredContent, isError = false } = result;
         return { content: textOf(content, structuredContent), isError };

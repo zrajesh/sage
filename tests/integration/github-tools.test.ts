@@ -6,6 +6,7 @@ import { createGithubTools, GITHUB_TOOL_IDS } from "@/server/modules/github/tool
 import {
   createRegistry,
   createToolExecutor,
+  memoryWriteLedger,
   defaultMode,
   type ToolCall,
 } from "@/server/modules/tools/service";
@@ -46,6 +47,7 @@ const executor = createToolExecutor({
     consume: ({ actionHash }) => Promise.resolve(approved.delete(actionHash.toString("hex"))),
   },
   audit: () => Promise.resolve(),
+  writes: memoryWriteLedger(),
 });
 
 /** The action hash an outcome asks approval for, as hex ("" when it asks none). */

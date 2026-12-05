@@ -74,6 +74,7 @@ const NOT_CREATED: Record<Exclude<ToolOutcome["status"], "ok">, string> = {
   refused: "Task not created: you did not ask for a task, and the request came from a document.",
   needs_approval: "Task not created: creating tasks from chat is set to ask first.",
   failed: "Sage could not create the task. Try again, or add it on the Tasks screen.",
+  outcome_unknown: "Sage could not tell whether the task was created. Check the Tasks screen.",
 };
 
 function blockFor(outcome: ToolOutcome, durationMs: number): ToolRun {

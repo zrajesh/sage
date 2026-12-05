@@ -133,7 +133,10 @@ export const toolExecutions = pgTable(
   },
   ({ userId, toolId, idempotencyKey }) => [
     unique("tool_executions_user_tool_key").on(userId, toolId, idempotencyKey),
-    check("tool_executions_status_check", oneOf("status", ["started", "succeeded", "failed"])),
+    check(
+      "tool_executions_status_check",
+      oneOf("status", ["started", "succeeded", "failed", "unknown"]),
+    ),
   ],
 );
 

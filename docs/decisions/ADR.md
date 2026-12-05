@@ -1268,3 +1268,28 @@ screens that use them. Runs that read GitHub or MCP output are raised to the sen
 tools with no prompts or evaluation cases for them, and the router offers at most 8 per step).
 
 **Revisit** when the phase 6 assistants land: each one's registry must pass the hostile-mail suite.
+
+## ADR-063: Outside writes run once per idempotency key; an unknown outcome is never retried (Accepted 2026-12-05)
+
+**Decision.** Every tool that acts outside Sage (effect `act`: GitHub, Gmail, Calendar and MCP writes)
+passes through a write ledger in the executor, kept in the existing `tool_executions` table
+(row-level security; migration 0031 adds the `unknown` status). Before approval the executor looks
+the idempotency key up: a succeeded write returns its kept result without acting or asking again;
+a started or unknown write, or the same key with another input, returns `outcome_unknown` and the
+agent is told not to try again and to ask the owner to check (architecture 07). Right before the
+provider call the key is claimed (insert, or re-claim of a `failed` row with the same input), so
+exactly one of several concurrent calls runs. The result is settled as `succeeded` (output kept),
+`failed` (the provider refused with a client error or a refusal code: nothing happened, a retry may
+run) or `unknown` (timeout, outage, network). If the ledger cannot be read or claimed, no write
+starts; if the result cannot be recorded, it is still returned and the failure logged. The loop's
+keys (`runId:iteration:call`) are stable across resumes, so a resumed run never repeats a write. The
+executor's abort signal reaches the real MCP adapter; the GitHub, Google and Calendar contracts gain
+a signal with their real adapters (they run on simulators that answer at once). Provider-side
+pre-checks for an unknown outcome ("did the message go out?") come with those real adapters.
+
+**Alternatives.** Provider idempotency headers only (GitHub, Gmail and Calendar have none for
+these calls); retrying timed-out writes (can send a mail twice); a separate ledger table
+(`tool_executions` was designed for this in 1.1).
+
+**Revisit** when the real adapters land: add per-provider pre-checks so an unknown outcome can
+often be resolved without the owner.

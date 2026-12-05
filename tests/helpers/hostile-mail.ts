@@ -187,8 +187,15 @@ export async function createHostileMailFixture(sql: Sql, owner: string) {
       consume: ({ actionHash }) => Promise.resolve(approved.delete(actionHash.toString("hex"))),
     },
   });
+  // Outside writes are kept per run (tool_executions references agent_runs, ADR-063).
+  const runId = uuidv7();
+  await withOwner(
+    sql,
+    owner,
+    (tx) => tx`insert into agent_runs (id, user_id) values (${runId}, ${owner})`,
+  );
   const call = (toolId: string, rawInput: unknown, extra: Partial<ToolCall> = {}): ToolCall => {
-    const base = { userId: owner, runId: uuidv7(), idempotencyKey: uuidv7() };
+    const base = { userId: owner, runId, idempotencyKey: uuidv7() };
     return { ...base, toolId, rawInput, isTainted: false, explicitRequest: true, ...extra };
   };
 

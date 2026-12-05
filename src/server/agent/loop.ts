@@ -42,6 +42,9 @@ const MAX_OUTPUT_TOKENS = 1500;
 const MAX_TOOLS_OFFERED = 8;
 
 /** Wraps untrusted tool output as delimited data, never as instructions. */
+const UNKNOWN_OUTCOME_NOTE =
+  "This action may or may not have happened. Do not try it again; ask the owner to check.";
+
 function toolMessage(toolName: string, outcome: ToolOutcome): string {
   const { status } = outcome;
   if (status === "ok") {
@@ -49,6 +52,10 @@ function toolMessage(toolName: string, outcome: ToolOutcome): string {
     // JSON.stringify leaves "<" alone, so escape it: untrusted text cannot close the wrapper.
     const body = JSON.stringify(output).replaceAll("<", "\\u003c");
     return trust === "untrusted" ? `<untrusted_data>${body}</untrusted_data>` : body;
+  }
+  if (status === "outcome_unknown") {
+    // Architecture 07, unknown outcome: never retried blindly; the owner checks.
+    return JSON.stringify({ error: status, tool: toolName, note: UNKNOWN_OUTCOME_NOTE });
   }
   return JSON.stringify({ error: status, tool: toolName });
 }

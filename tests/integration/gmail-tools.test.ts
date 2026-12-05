@@ -14,6 +14,7 @@ import {
 import {
   createRegistry,
   createToolExecutor,
+  memoryWriteLedger,
   defaultMode,
   type ToolCall,
 } from "@/server/modules/tools/service";
@@ -71,6 +72,7 @@ const executor = createToolExecutor({
     consume: ({ actionHash }) => Promise.resolve(approved.delete(actionHash.toString("hex"))),
   },
   audit: () => Promise.resolve(),
+  writes: memoryWriteLedger(),
 });
 
 function hashOf(outcome: Awaited<ReturnType<typeof executor.execute>>): string {

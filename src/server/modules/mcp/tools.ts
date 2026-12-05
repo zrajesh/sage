@@ -39,11 +39,11 @@ const toolKey = ({
 type ToolDeps = Pick<McpDeps, "db" | "client" | "keyring">;
 
 async function callApproved(
-  deps: ToolDeps & { userId: string },
+  deps: ToolDeps & { userId: string; signal: AbortSignal },
   tool: ToolRow,
   args: Record<string, unknown>,
 ) {
-  const { db, userId, client } = deps;
+  const { db, userId, client, signal } = deps;
   const { serverId, name } = tool;
   const current = await withOwner(db, userId, enabledMcpTools);
   const isStillApproved = current.some((row) => toolKey(row) === toolKey(tool));
@@ -51,7 +51,7 @@ async function callApproved(
   if (ref === undefined) {
     throw new ProviderError("not_found", "The MCP tool is no longer approved", false);
   }
-  const { content, isError } = await client.callTool({ ...ref, name, arguments: args });
+  const { content, isError } = await client.callTool({ ...ref, name, arguments: args, signal });
   return { content: content.slice(0, MAX_RESULT_CHARS), isError };
 }
 
@@ -72,7 +72,7 @@ export function createMcpTools(deps: ToolDeps, rows: readonly ToolRow[]): Tool[]
       outputDataClass: "sensitive",
       hasEgress: true,
       effect,
-      execute: (args, { userId }) => callApproved({ ...deps, userId }, tool, args),
+      execute: (args, { userId, signal }) => callApproved({ ...deps, userId, signal }, tool, args),
     });
   });
 }

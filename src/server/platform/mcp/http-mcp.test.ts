@@ -181,3 +181,25 @@ describe("http MCP adapter", () => {
     expect(seen.every((url) => url.startsWith("https://mcp.example.com/"))).toBe(true);
   });
 });
+
+describe("http MCP adapter cancellation", () => {
+  it("stops a tool call once the caller's signal aborts", async () => {
+    const { send: answer, seen } = fakeServer({ tools: [[NOTE_TOOL]] });
+    // Like the real HTTPS sender, nothing is sent once the request's signal has aborted.
+    const send: HttpSend = (hop) =>
+      hop.signal.aborted ? Promise.reject(new Error("aborted")) : answer(hop);
+    const client = createHttpMcp({ resolve: publicResolver, send });
+    const controller = new AbortController();
+    controller.abort();
+
+    const call = client.callTool({
+      url: SERVER_URL,
+      name: "search_notes",
+      arguments: { q: "plan" },
+      signal: controller.signal,
+    });
+
+    await expect(call).rejects.toBeInstanceOf(ProviderError);
+    expect(seen.filter(({ rpc }) => rpc === "tools/call")).toEqual([]);
+  });
+});

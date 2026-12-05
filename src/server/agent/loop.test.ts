@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { defineTool } from "@/server/modules/tools/define-tool";
 import { createRegistry } from "@/server/modules/tools/registry";
-import { createToolExecutor } from "@/server/modules/tools/service";
+import { createToolExecutor, memoryWriteLedger } from "@/server/modules/tools/service";
 import { createMemoryLedger } from "@/server/platform/llm/quota-ledger";
 import { createModelRouter } from "@/server/platform/llm/router";
 import type { ModelRoute } from "@/server/platform/llm/routes";
@@ -110,6 +110,7 @@ function setup(
     sources: { isEnabled: () => Promise.resolve(true) },
     approvals: { consume: () => Promise.resolve(approveAll) },
     audit: () => Promise.resolve(),
+    writes: memoryWriteLedger(),
   });
   const checkpoints: RunState[] = [];
   const loop = createAgentLoop({

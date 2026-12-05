@@ -3,7 +3,14 @@ import { z } from "zod";
 import { actionHash } from "@/server/platform/crypto/action-hash";
 import { defineTool, type Effect, type Risk } from "./define-tool";
 import { createRegistry } from "./registry";
-import { createToolExecutor, type AuditEvent, type PermissionMode, type ToolCall } from "./service";
+import {
+  createToolExecutor,
+  memoryWriteLedger,
+  type AuditEvent,
+  type WriteLedger,
+  type PermissionMode,
+  type ToolCall,
+} from "./service";
 
 function tool(overrides: {
   id?: string;
@@ -56,9 +63,15 @@ const call: ToolCall = {
 
 function setup(
   tools: ReturnType<typeof tool>[],
-  options: { mode?: PermissionMode; granted?: boolean; sourcesOn?: boolean } = {},
+  options: {
+    mode?: PermissionMode;
+    granted?: boolean;
+    sourcesOn?: boolean;
+    writes?: WriteLedger;
+  } = {},
 ) {
   const { mode = "allow", granted = false, sourcesOn = true } = options;
+  const { writes = memoryWriteLedger() } = options;
   const events: AuditEvent[] = [];
   const consume = vi.fn(() => Promise.resolve(granted));
   const executor = createToolExecutor({
@@ -70,6 +83,7 @@ function setup(
       events.push(event);
       return Promise.resolve();
     },
+    writes,
   });
   return { executor, events, consume };
 }
@@ -206,6 +220,7 @@ describe("audit failures", () => {
       sources: { isEnabled: () => Promise.resolve(true) },
       approvals: { consume: () => Promise.resolve(false) },
       audit: () => Promise.reject(new Error("db down")),
+      writes: memoryWriteLedger(),
       onAuditFailure: (event) => {
         reported.push(event);
       },

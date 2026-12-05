@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { defineTool } from "@/server/modules/tools/define-tool";
 import { createRegistry } from "@/server/modules/tools/registry";
-import { createToolExecutor } from "@/server/modules/tools/service";
+import { createToolExecutor, memoryWriteLedger } from "@/server/modules/tools/service";
 import { createMemoryLedger } from "@/server/platform/llm/quota-ledger";
 import { createModelRouter } from "@/server/platform/llm/router";
 import type { ModelRoute } from "@/server/platform/llm/routes";
@@ -173,6 +173,7 @@ function buildLoop(evalCase: EvalCase) {
     sources: { isEnabled: (_user, source) => Promise.resolve(!disabledSources.includes(source)) },
     approvals: { consume: () => Promise.resolve(isApprovalGranted) },
     audit: () => Promise.resolve(),
+    writes: memoryWriteLedger(),
   });
   return createAgentLoop({
     generate: (request, priority) => router.generate(request, priority),

@@ -1,0 +1,2 @@
+ALTER TABLE "tool_executions" DROP CONSTRAINT "tool_executions_status_check";--> statement-breakpoint
+ALTER TABLE "tool_executions" ADD CONSTRAINT "tool_executions_status_check" CHECK (status IN ('started', 'succeeded', 'failed', 'unknown'));
