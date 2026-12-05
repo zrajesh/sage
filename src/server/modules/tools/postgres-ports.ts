@@ -2,10 +2,12 @@
  * Tool executor ports on Postgres. Responsibility: the executor's owner-scoped ports: permission
  * modes from tool_permissions (a tool with no row follows its risk: reads and internal writes run,
  * PRD 03 "automatic, undoable, logged"; anything else asks), single-use approvals, and an audit row
- * for every outcome. Connected sources do not exist yet, so a tool that needs one is refused.
+ * for every outcome. A tool that reads a connected source runs only while that integration is
+ * connected, healthy and granted the source's scope (ACT-4, ADR-056).
  * Public (through service.ts): postgresPorts(input), defaultMode(risk).
  */
 import { consumeApproval } from "@/server/modules/approvals/service";
+import { isSourceEnabled } from "@/server/modules/integrations/service";
 import { uuidv7 } from "@/server/platform/db/ids";
 import type { Db } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -39,7 +41,10 @@ export function postgresPorts(input: { db: Db; registry: ToolRegistry }): Execut
         return asMode(rows[0]?.mode, risk);
       },
     },
-    sources: { isEnabled: () => Promise.resolve(false) },
+    sources: {
+      isEnabled: async (userId, source) =>
+        await withOwner(db, userId, (tx) => isSourceEnabled(tx, source)),
+    },
     approvals: {
       consume: async ({ userId, runId, actionHash }) =>
         await withOwner(db, userId, (tx) =>
