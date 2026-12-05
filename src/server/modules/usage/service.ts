@@ -11,10 +11,12 @@ export {
   beginRunSlice,
   endRunSlice,
   isRunCancelRequested,
+  latestChatRun,
   loadBackgroundRun,
   recordRunStep,
   saveRunCheckpoint,
   startBackgroundRun,
+  type ChatRun,
   type StoredRun,
 } from "./background-runs";
 import { pageOf, type CursorPosition, type Page } from "@/server/platform/http/pagination";

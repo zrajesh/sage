@@ -1,5 +1,10 @@
 /** Agent run state and results (architecture 04, section 5). State is plain data so any driver can resume it. */
-import type { ChatMessage, ToolCall, ToolDefinition } from "@/server/platform/llm/types";
+import type {
+  ChatMessage,
+  DataClass,
+  ToolCall,
+  ToolDefinition,
+} from "@/server/platform/llm/types";
 
 export type AgentLimits = {
   maxIterations: number;
@@ -41,6 +46,8 @@ export type RunState = {
   summaries: ToolSummary[];
   /** Wall time already spent in earlier slices of this run. */
   elapsedMs: number;
+  /** The data class of everything the run reads; every model call is routed by it. */
+  dataClass: DataClass;
 };
 
 export type AgentOutcome =
@@ -64,11 +71,13 @@ export function newRunState(input: {
   userId: string;
   messages: ChatMessage[];
   explicitRequest?: boolean;
+  dataClass?: DataClass;
 }): RunState {
-  const { explicitRequest = false } = input;
+  const { explicitRequest = false, dataClass = "personal" } = input;
   return {
     ...input,
     explicitRequest,
+    dataClass,
     iteration: 0,
     toolCallCount: 0,
     isTainted: false,

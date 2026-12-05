@@ -6,8 +6,9 @@
  */
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { ChatMessageView, Citation, ToolBlock } from "@/contracts/chat";
-import { fetchConversation, type SendBody } from "./api";
-import { loadReducer } from "./conversation-state";
+import { fetchConversation, startBackgroundReply, type SendBody } from "./api";
+import { isBackgroundActive } from "./background-notice";
+import { loadReducer, type LoadAction, type LoadState } from "./conversation-state";
 import { runReply, type Phase } from "./run-reply";
 
 function localMessage(input: {
@@ -28,6 +29,30 @@ function localMessage(input: {
   };
 }
 
+/** While a background run answers this chat, the history is reloaded until the answer arrives. */
+const BACKGROUND_POLL_MS = 5000;
+
+/**
+ * Reloads the saved history on demand, and every few seconds while a background run answers the
+ * chat. Returns the reload and whether a background run is answering.
+ */
+function useReload(id: string, load: LoadState, dispatch: (action: LoadAction) => void) {
+  const reload = useCallback(async () => {
+    const detail = await fetchConversation(id);
+    if (detail !== undefined) dispatch({ type: "loaded", detail });
+    return detail !== undefined;
+  }, [id, dispatch]);
+  const isWaiting = "detail" in load && isBackgroundActive(load.detail.backgroundRun);
+  useEffect(() => {
+    if (!isWaiting) return undefined;
+    const timer = setInterval(() => void reload(), BACKGROUND_POLL_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [isWaiting, reload]);
+  return { reload, isWaiting };
+}
+
 export function useConversation(id: string) {
   const [load, dispatch] = useReducer(loadReducer, { kind: "loading" });
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
@@ -43,6 +68,8 @@ export function useConversation(id: string) {
       abortRef.current?.abort();
     };
   }, [id]);
+
+  const { reload, isWaiting } = useReload(id, load, dispatch);
 
   const run = useCallback(
     async (body: SendBody) => {
@@ -68,11 +95,7 @@ export function useConversation(id: string) {
             if (localId !== undefined)
               dispatch({ type: "renamed", fromId: localId, toId: serverId });
           },
-          onReload: async () => {
-            const detail = await fetchConversation(id);
-            if (detail !== undefined) dispatch({ type: "loaded", detail });
-            return detail !== undefined;
-          },
+          onReload: reload,
           onReply: ({ id: replyId, text, citations, tools }) => {
             const message = localMessage({
               role: "assistant",
@@ -86,12 +109,18 @@ export function useConversation(id: string) {
         },
       });
     },
-    [id],
+    [id, reload],
   );
 
   return {
     load,
     phase,
+    isWaiting,
+    moveToBackground: async () => {
+      if (!(await startBackgroundReply(id))) return false;
+      setPhase({ kind: "idle" });
+      return await reload();
+    },
     send: (content: string) => run({ content }),
     edit: (messageId: string, content: string) => run({ content, editMessageId: messageId }),
     retry: () => run({ regenerate: true }),

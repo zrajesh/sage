@@ -1,6 +1,6 @@
 /**
  * Knowledge module's surface for other modules (the lint rule allows only this file to be imported
- * from outside). Public: documentLabel, the project collection functions (projectDocumentsOf,
+ * from outside). Public: documentLabel, anySensitiveDocument, the project collection functions (projectDocumentsOf,
  * projectCollectionOf, saveToProject), and the chat citation functions from citations.ts:
  * knowledgeSources, knowledgeRules, knowledgeData, knowledgeDataClass, resolveCitations, citationsIn, type KnowledgeSource.
  * Project collection writes spend the same per-owner budgets as the Knowledge routes (limits.ts).
@@ -8,7 +8,7 @@
 import type { Collection, IngestResult, ProjectDocuments } from "@/contracts/knowledge";
 import type { Tx } from "@/server/platform/db/tx";
 import { ensureProjectCollection, projectDocuments, saveProjectText } from "./project-collection";
-import { findDocument } from "./repository";
+import { findDocument, hasSensitiveDocument } from "./repository";
 import { spendKnowledgeBudget } from "./limits";
 import { knowledgeOwner } from "./runtime";
 
@@ -29,6 +29,14 @@ export async function documentLabel(
 ): Promise<{ id: string; title: string } | undefined> {
   const found = await findDocument(tx, id);
   return found === undefined ? undefined : { id, title: found.title };
+}
+
+/**
+ * Whether any of these documents (a chat's document and the ones its replies cited) is sensitive, so
+ * work that reads the chat routes with the sensitive data class (ADR-051).
+ */
+export async function anySensitiveDocument(tx: Tx, ids: readonly string[]): Promise<boolean> {
+  return await hasSensitiveDocument(tx, ids);
 }
 
 /** A project's collection and documents; the caller has checked the project is the owner's. */

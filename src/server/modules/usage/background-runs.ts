@@ -5,13 +5,18 @@
  * a sequence number, so a worker that lost its lease cannot overwrite a newer checkpoint; the run's
  * status follows the loop's outcome (awaiting quota keeps the time it resumes).
  * Public: startBackgroundRun, loadBackgroundRun, beginRunSlice, saveRunCheckpoint, endRunSlice,
- * isRunCancelRequested, recordRunStep.
+ * isRunCancelRequested, recordRunStep, latestChatRun.
  */
 import { z } from "zod";
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import { uuidv7 } from "@/server/platform/db/ids";
 import type { Tx } from "@/server/platform/db/tx";
-import { toolCallSchema, type ChatMessage } from "@/server/platform/llm/types";
+import {
+  DATA_CLASSES,
+  toolCallSchema,
+  type ChatMessage,
+  type DataClass,
+} from "@/server/platform/llm/types";
 import type { AgentOutcome, RunState } from "@/server/agent/types";
 import { newRunState } from "@/server/agent/types";
 
@@ -35,6 +40,8 @@ const stateSchema = z.object({
   callCounts: z.record(z.string(), z.number().int().nonnegative()),
   summaries: z.array(z.object({ toolId: z.string(), status: z.string() })),
   elapsedMs: z.number().nonnegative(),
+  // Checkpoints written before runs carried a data class were all personal.
+  dataClass: z.enum(DATA_CLASSES).default("personal"),
 });
 
 /**
@@ -48,11 +55,13 @@ export async function startBackgroundRun(
     messages: ChatMessage[];
     conversationId?: string;
     explicitRequest?: boolean;
+    dataClass?: DataClass;
   },
 ): Promise<string> {
   const { userId, messages, conversationId, explicitRequest = false } = input;
+  const { dataClass = "personal" } = input;
   const runId = uuidv7();
-  const state = newRunState({ runId, userId, messages, explicitRequest });
+  const state = newRunState({ runId, userId, messages, explicitRequest, dataClass });
   await tx`
     insert into agent_runs (id, user_id, conversation_id, status, driver, state)
     values (${runId}, ${userId}, ${conversationId ?? null}, 'queued', 'workflow', ${tx.json(state)})`;
@@ -70,24 +79,32 @@ export type StoredRun = {
   status: string;
   state: RunState;
   checkpointSeq: number;
+  /** The chat the run answers in, when it was handed off from one. */
+  conversationId: string | null;
 };
 
-type StoredRow = { status: string; state: unknown; checkpoint_seq: number; driver: string };
+type StoredRow = {
+  status: string;
+  state: unknown;
+  checkpoint_seq: number;
+  driver: string;
+  conversation_id: string | null;
+};
 
 /** The run as last checkpointed; undefined when it is missing or not workflow-driven. */
 export async function loadBackgroundRun(tx: Tx, runId: string): Promise<StoredRun | undefined> {
   const [row] = await tx<StoredRow[]>`
-    select status, state, checkpoint_seq, driver from agent_runs where id = ${runId}`;
+    select status, state, checkpoint_seq, driver, conversation_id from agent_runs where id = ${runId}`;
   if (row?.driver !== "workflow") {
     return undefined;
   }
-  const { status, state, checkpoint_seq: checkpointSeq } = row;
+  const { status, state, checkpoint_seq: checkpointSeq, conversation_id: conversationId } = row;
   const parsed = stateSchema.safeParse(state);
   if (!parsed.success) {
     return undefined;
   }
   const { data } = parsed;
-  return { status, state: data, checkpointSeq };
+  return { status, state: data, checkpointSeq, conversationId };
 }
 
 /**
@@ -216,4 +233,29 @@ export async function recordRunStep(
       values (${uuidv7()}, ${userId}, ${runId}, ${routeKey}, ${tier}, ${input}, ${output}, ${latencyMs})`;
   }
   return true;
+}
+
+export type ChatRun = {
+  id: string;
+  status: string;
+  resumeAt: Date | null;
+  createdAt: Date;
+};
+
+/** The newest background run handed off from this chat, if any. */
+export async function latestChatRun(
+  tx: Tx,
+  conversationId: string,
+): Promise<ChatRun | undefined> {
+  const [row] = await tx<
+    { id: string; status: string; resume_at: Date | null; created_at: Date }[]
+  >`
+    select id, status, resume_at, created_at from agent_runs
+    where conversation_id = ${conversationId} and driver = 'workflow'
+    order by created_at desc, id desc limit 1`;
+  if (row === undefined) {
+    return undefined;
+  }
+  const { id, status, resume_at: resumeAt, created_at: createdAt } = row;
+  return { id, status, resumeAt, createdAt };
 }

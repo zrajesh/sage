@@ -153,3 +153,8 @@ export async function findOwnerMessageText(
     where id = ${messageId} and conversation_id = ${conversationId} and role = 'user'`;
   return rows[0]?.content;
 }
+
+export async function lockConversation(tx: Tx, id: string): Promise<boolean> {
+  const rows = await tx`select id from conversations where id = ${id} for update`;
+  return rows.length === 1;
+}

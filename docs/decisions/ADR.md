@@ -1020,3 +1020,29 @@ worker harmless even when clocks or leases disagree.
 
 **Revisit** when the hosted workflow engine is adopted: a slice maps onto one engine step, and the
 checkpoint stays the source of truth.
+
+## ADR-053: Chat handoff to a background run (Accepted 2026-12-05)
+
+**Decision.** The chat's quota banner offers "Run in background when available" (design 04 section
+5). `POST /api/v1/conversations/{id}/background` locks the conversation and starts one workflow-driven
+agent run (ADR-052) for the chat's last owner message; asking again while it runs returns the same
+run. The run's messages are built like a chat reply (instructions, retrieved memory, project names,
+the last 30 messages) but without fresh document passages: their citations are checked against
+the passages at reply time, which a run that answers hours later cannot do honestly. Run state now
+carries its data class (default `personal`, and older checkpoints read as `personal`); a handoff is
+`sensitive` when the chat's document, or any document an earlier reply cited, is sensitive
+(ADR-051). When the run completes, its answer is saved to the chat in the same transaction that
+marks the run completed; a chat deleted meanwhile is skipped. The conversation response includes
+`backgroundRun` while that run belongs to the latest message; the chat shows "Moved to background"
+with "View progress" (and the resume time while it waits for quota), polls every 5 s until the
+answer arrives, and refuses new or edited messages meanwhile (409 `background_answer_pending`, the
+composer and Edit are disabled) so the answer cannot land after the wrong question. A run that
+fails or is cancelled shows "The background answer did not finish" with a link to its details.
+
+**Why.** It reuses the durable run, the dispatcher and the run detail page from 4.6 without a
+second path, and it keeps the answer honest: no unverifiable citations, no model call under a lower
+data class than the chat itself used.
+
+**Revisit** with plan cards (AGT-3): their "Run in background" action starts the same kind of run
+with the plan attached, and a background answer may then carry citations from passages stored with
+the run.

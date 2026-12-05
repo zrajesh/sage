@@ -1,7 +1,11 @@
-/** Send-message endpoint: streams the reply as server-sent events. Public: sendMessageResponse. */
+/**
+ * Chat endpoints. Send-message streams the reply as server-sent events; background hands the last
+ * owner message to a background run (ADR-053). Public: sendMessageResponse, backgroundReplyResponse.
+ */
 import { sendMessageBodySchema } from "@/contracts/chat";
 import {
   appendMessage,
+  chatRunOf,
   getConversation,
   removeFromMessage,
 } from "@/server/modules/conversations/service";
@@ -22,6 +26,7 @@ import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import type { ChatMessage } from "@/server/platform/llm/types";
 import { openProjectNames } from "@/server/modules/projects/service";
 import { uuidv7 } from "@/server/platform/db/ids";
+import { isBackgroundActive, startChatHandoff } from "./handoff";
 import { replyEvents, toEventStream, type ReplyPorts } from "./reply";
 import { chatTools } from "./tools";
 import { createProviders } from "@/server/platform/providers";
@@ -152,7 +157,17 @@ export async function sendMessageResponse(input: {
   if (!success) {
     throw errors.invalidInput("The message is empty or too long.");
   }
-  await withOwner(getDb(), userId, (tx) => getConversation(tx, conversationId));
+  await withOwner(getDb(), userId, async (tx) => {
+    const conversation = await getConversation(tx, conversationId);
+    // A background run answers the last message: a new or edited message would put its answer
+    // after the wrong question.
+    if (isBackgroundActive(await chatRunOf(tx, conversation))) {
+      throw errors.conflict(
+        "background_answer_pending",
+        "Sage is answering this chat in the background. Wait for the answer or cancel the run.",
+      );
+    }
+  });
   if (activeReplies.has(conversationId)) {
     throw errors.conflict(
       "reply_in_progress",
@@ -172,4 +187,31 @@ export async function sendMessageResponse(input: {
       "cache-control": "no-store, no-transform",
     },
   });
+}
+
+/** Hands the chat's unanswered message to a background run; 202 with the run's id. */
+export async function backgroundReplyResponse(input: {
+  request: Request;
+  userId: string;
+  id: string;
+}): Promise<Response> {
+  const { request, userId, id } = input;
+  assertSameOrigin(request, getConfig().appUrl);
+  const conversationId = validId(id);
+  const db = getDb();
+  await enforceRateLimit(db, { bucket: `chat-background:${userId}`, limit: 20, windowSeconds: 60 });
+  if (activeReplies.has(conversationId)) {
+    throw errors.conflict(
+      "reply_in_progress",
+      "A reply is already being written. Wait or stop it.",
+    );
+  }
+  const { embeddings } = createProviders(getConfig());
+  const { runId, isNew } = await withOwner(db, userId, (tx) =>
+    startChatHandoff(tx, { userId, conversationId, embeddings }),
+  );
+  if (isNew) {
+    kickDispatcher();
+  }
+  return Response.json({ runId }, { status: 202 });
 }

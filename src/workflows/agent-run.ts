@@ -9,7 +9,13 @@
  */
 import { z } from "zod";
 import { createAgentLoop, type AgentPorts } from "@/server/agent/loop";
-import { BACKGROUND_LIMITS, type AgentLimits, type RunState } from "@/server/agent/types";
+import {
+  BACKGROUND_LIMITS,
+  type AgentLimits,
+  type AgentOutcome,
+  type RunState,
+} from "@/server/agent/types";
+import { appendBackgroundAnswer } from "@/server/modules/conversations/service";
 import { createPostgresExecutor, createRegistry } from "@/server/modules/tools/service";
 import {
   beginRunSlice,
@@ -109,6 +115,26 @@ function slicePorts(deps: AgentRunDeps, slice: Slice): AgentPorts {
   };
 }
 
+/**
+ * Records how the slice ended. A completed run handed off from a chat saves its answer there in the
+ * same transaction, so the answer appears exactly when the run shows Completed.
+ */
+async function endSlice(
+  db: Db,
+  ref: { userId: string; runId: string; seq: number; conversationId: string | null },
+  outcome: AgentOutcome,
+): Promise<boolean> {
+  const { userId, runId, seq, conversationId } = ref;
+  const content = "text" in outcome ? outcome.text : undefined;
+  return await withOwner(db, userId, async (tx) => {
+    const isApplied = await endRunSlice(tx, { runId, seq, outcome });
+    if (isApplied && content !== undefined && conversationId !== null) {
+      await appendBackgroundAnswer(tx, { userId, conversationId, content });
+    }
+    return isApplied;
+  });
+}
+
 async function runSlice(deps: AgentRunDeps, job: WorkflowJob, runId: string): Promise<void> {
   const { db, tools, limits = BACKGROUND_LIMITS, sliceMs = SLICE_MS } = deps;
   const { userId } = job;
@@ -121,7 +147,7 @@ async function runSlice(deps: AgentRunDeps, job: WorkflowJob, runId: string): Pr
     // Ended while it waited (cancelled, or finished by an earlier attempt): nothing to do.
     return;
   }
-  const { state } = stored;
+  const { state, conversationId } = stored;
   const { elapsedMs } = state;
   const sliceLimits = { ...limits, wallTimeMs: Math.min(limits.wallTimeMs, elapsedMs + sliceMs) };
   const loop = createAgentLoop(slicePorts(deps, { userId, runId, seq, job }));
@@ -131,9 +157,7 @@ async function runSlice(deps: AgentRunDeps, job: WorkflowJob, runId: string): Pr
   const final = isHandoffAtTotal
     ? { status: "limit_reached" as const, limit: "wall_time" as const }
     : outcome;
-  const isEnded = await withOwner(db, userId, (tx) =>
-    endRunSlice(tx, { runId, seq, outcome: final }),
-  );
+  const isEnded = await endSlice(db, { userId, runId, seq, conversationId }, final);
   if (!isEnded) {
     throw new LeaseLostError();
   }

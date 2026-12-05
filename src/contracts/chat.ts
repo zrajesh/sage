@@ -46,6 +46,13 @@ export const messageSchema = z.object({
   createdAt: z.iso.datetime(),
 });
 
+/** A background run answering the chat's latest message (handoff from the quota banner). */
+export const chatBackgroundRunSchema = z.object({
+  id: z.uuid(),
+  status: z.string(),
+  resumeAt: z.iso.datetime().nullable(),
+});
+
 export const conversationDetailSchema = z.object({
   id: z.uuid(),
   title: z.string(),
@@ -53,6 +60,7 @@ export const conversationDetailSchema = z.object({
   /** Set for "Ask about this": answers search only this document. */
   document: z.object({ id: z.uuid(), title: z.string() }).nullable(),
   messages: z.array(messageSchema),
+  backgroundRun: chatBackgroundRunSchema.nullable(),
 });
 
 export const MAX_MESSAGE_LENGTH = 8000;
@@ -104,4 +112,5 @@ export type ConversationSummary = z.infer<typeof conversationSummarySchema>;
 export type ConversationDetail = z.infer<typeof conversationDetailSchema>;
 export type ChatMessageView = z.infer<typeof messageSchema>;
 export type Citation = z.infer<typeof citationSchema>;
+export type ChatBackgroundRun = z.infer<typeof chatBackgroundRunSchema>;
 export type ToolBlock = z.infer<typeof toolBlockSchema>;

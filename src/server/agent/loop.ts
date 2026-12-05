@@ -124,13 +124,13 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
 
 async function stepModel(ports: AgentPorts, input: AgentRunInput): Promise<Step> {
   const { state, limits, tools, priority } = input;
-  const { iteration, messages } = state;
+  const { iteration, messages, dataClass } = state;
   if (iteration >= limits.maxIterations) {
     return { state, stop: { status: "limit_reached", limit: "iterations" } };
   }
   const request: ModelRequest = {
     tier: "standard",
-    dataClass: "personal",
+    dataClass,
     messages,
     tools: tools.slice(0, MAX_TOOLS_OFFERED),
     maxOutputTokens: MAX_OUTPUT_TOKENS,
