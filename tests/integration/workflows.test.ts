@@ -15,6 +15,8 @@ import { withOwner } from "@/server/platform/db/with-owner";
 import { extractMemories } from "@/workflows/memory-extraction";
 import { TEST_DATABASE_URL } from "../helpers/test-db";
 
+const JOB_CONTROLS = { renewLease: () => Promise.resolve(true), resumeAt: () => undefined };
+
 vi.stubEnv("DATABASE_URL", TEST_DATABASE_URL);
 
 const sql = postgres(TEST_DATABASE_URL, { max: 6 });
@@ -63,6 +65,7 @@ const run = (handler: WorkflowHandler) =>
       document_indexing: handler,
       automation_run: handler,
       notification_delivery: handler,
+      agent_run: handler,
     },
   });
 
@@ -256,13 +259,15 @@ describe("leases, concurrency and isolation", () => {
 
 describe("memory extraction workflow", () => {
   it("refuses input that is not a pair of ids, for good", async () => {
-    await expect(extractMemories({ userId: owner, input: { text: "hi" } })).rejects.toBeInstanceOf(
-      PermanentWorkflowError,
-    );
+    await expect(
+      extractMemories({ ...JOB_CONTROLS, userId: owner, input: { text: "hi" } }),
+    ).rejects.toBeInstanceOf(PermanentWorkflowError);
   });
 
   it("finishes quietly when the message is gone", async () => {
     const input = { conversationId: uuidv7(), messageId: uuidv7() };
-    await expect(extractMemories({ userId: owner, input })).resolves.toBeUndefined();
+    await expect(
+      extractMemories({ ...JOB_CONTROLS, userId: owner, input }),
+    ).resolves.toBeUndefined();
   });
 });

@@ -183,6 +183,13 @@
       "when": 1796465423536,
       "tag": "0025_document_sensitivity",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796468999287,
+      "tag": "0026_background_agent_runs",
+      "breakpoints": true
     }
   ]
 }

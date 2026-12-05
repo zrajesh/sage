@@ -105,6 +105,8 @@ export type Outcome = {
   status: "succeeded" | "dead" | "queued";
   errorCode: string | null;
   delaySeconds: number;
+  /** A wait, not a failure: the attempt is given back. */
+  isWait?: boolean;
 };
 
 /**
@@ -117,13 +119,30 @@ export async function finish(
   outcome: Outcome,
 ): Promise<boolean> {
   const { id, attempt } = claimRef;
-  const { status, errorCode, delaySeconds } = outcome;
+  const { status, errorCode, delaySeconds, isWait = false } = outcome;
   const isFinal = status !== "queued";
+  const refund = isWait ? 1 : 0;
   const rows = await tx`
     update workflow_records
     set status = ${status}, lease_until = null, last_error_code = ${errorCode},
+        attempts = attempts - ${refund},
         next_attempt_at = now() + make_interval(secs => ${delaySeconds}),
         finished_at = ${isFinal ? tx`now()` : null}, updated_at = now()
+    where id = ${id} and status = 'running' and attempts = ${attempt}
+    returning id`;
+  return rows.length === 1;
+}
+
+/** Extends a running attempt's lease, fenced by the attempt. Returns whether it still held it. */
+export async function renewLease(
+  tx: Tx,
+  claimRef: { id: string; attempt: number },
+  leaseSeconds: number,
+): Promise<boolean> {
+  const { id, attempt } = claimRef;
+  const rows = await tx`
+    update workflow_records
+    set lease_until = now() + make_interval(secs => ${leaseSeconds}), updated_at = now()
     where id = ${id} and status = 'running' and attempts = ${attempt}
     returning id`;
   return rows.length === 1;

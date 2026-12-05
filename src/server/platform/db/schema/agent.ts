@@ -52,6 +52,12 @@ export const agentRuns = pgTable(
     isCancelRequested: boolean("cancel_requested").notNull().default(false),
     errorCode: text("error_code"),
     version: integer("version").notNull().default(1),
+    /** Workflow-driven runs: the loop's last checkpoint, so a later attempt resumes it (ADR-052). */
+    state: jsonb("state"),
+    /** Fences checkpoint writes: a worker that lost its lease cannot overwrite a newer checkpoint. */
+    checkpointSeq: integer("checkpoint_seq").notNull().default(0),
+    /** While awaiting quota: when the run resumes (shown to the owner). */
+    resumeAt: timestamp("resume_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
