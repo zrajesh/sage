@@ -144,8 +144,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 
 ## Phase 5: Integrations
 
-- [~] 5.1 Integration framework: connect, encrypted credentials, refresh, health, revoke
-  - Work in progress on `build` (commit 2d5782e, on top of main): sealed credentials (AES-256-GCM, record ID as associated data, key versions; 6 unit tests), simulated GitHub and Google authorization server (5 unit tests), migration 0028 (`integration_accounts`, `integration_credentials`, row-level security; applies, isolation tests green), service (connect, list without credentials, refresh before expiry with a nonce-fenced update, health check, revoke-then-delete disconnect, `needs_reconnect` on a revoked grant or unreadable credentials), endpoints under `/api/v1/integrations`, executor sources wired to connected accounts (ACT-4). Lint and types green. Still to do: integration tests (two owners, refresh race, revoked grant, disconnect deletes credentials, sources), the `/integrations` page the callback returns to (minimal, full screens are 5.6), live check, ADR-056, then merge to main
+- [x] 5.1 Integration framework: connect, encrypted credentials, refresh, health, revoke
+  - Evidence (live with the simulated authorization server, real Postgres; desktop 1280 px and Pixel 7, light and dark, no horizontal scroll, axe clean; ADR-056): merged from `build` (CR-2); sealed credentials (AES-256-GCM, record ID as associated data, key versions), migration 0028 with forced row-level security, connect with signed state, refresh before expiry serialized by an advisory try-lock (a real race found and fixed: concurrent refreshes against a rotating provider marked the account revoked; the simulator now rotates refresh tokens), revoked grant or unreadable credentials mark `needs_reconnect`, outage keeps a valid token, disconnect revokes then deletes even when the provider is down, executor sources (ACT-4). 13 integration tests (two owners, partial scopes, refresh race of 8, revoked grant, outage, unreadable credentials, health, disconnect, sources), 7 simulator unit tests, 4 e2e; minimal `/integrations` page (Connected and Available cards, Connect, Reconnect, Check now, Disconnect with confirm, one-time outcome banner). Manage sheet, tool permissions and history are 5.6
   - Carried from 4.7: when real push and email adapters are added, send push outside the delivery transaction (claim, send, then record) and verify the notification email address before use
 - [ ] 5.2 GitHub: read repositories, issues, pull requests, checks; webhooks; approved writes
 - [ ] 5.3 Gmail: search, read, threads, needs-reply, drafts, approved send
@@ -203,8 +203,16 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   (`gh run list --branch main` or the GitHub API); it is red now because `PROGRESS.md` is not
   Prettier-formatted and two integration tests each in `projects.test.ts` and `knowledge.test.ts`
   failed on GitHub. Fix those first, and run `pnpm format` on `PROGRESS.md` before every push.
+  **Handled** (2026-12-05): `build` merged into `main` and 5.1 finished there. CI was red because tests ran
+  as the Postgres superuser `sage`, which bypasses row-level security; CI now creates an ordinary
+  `sage` role (the local setup already did). A new cross-spawn advisory was overridden. Deleting the
+  remote `build` branch was refused by the environment's git proxy (HTTP 403), see Blockers.
 
 ## Blockers
+
+- **Remote `build` branch (non-blocking).** Its work is fully merged into `main`, but this
+  environment cannot delete remote branches (git push and the REST API both answer 403). Owner
+  action: delete `build` on GitHub (Branches page, or `git push origin --delete build`).
 
 - **Real provider keys (non-blocking).** Spikes 1 and 2 (Groq limits and tool support, Cloudflare model
   IDs and embedding dimension) need real free-plan keys in the cloud environment's secret settings
