@@ -1,7 +1,8 @@
 /**
  * Guarded page fetch (security section 9). Responsibility: fetch one public HTTPS resource for
  * ingestion without letting the URL reach private networks.
- * Public: createGuardedFetcher(options), type PageFetcher, type FetchedPage, FetchRefusedError.
+ * Public: createGuardedFetcher(options), type PageFetcher, type FetchedPage, FetchRefusedError;
+ * checkedUrl and publicAddressOf are shared with the guarded MCP connection (guarded-http.ts).
  * Every hop: HTTPS only, no credentials in the URL, default port only, the name is resolved and
  * every address must be public, the connection goes to the checked address (no second lookup),
  * redirects are followed by hand and re-checked, and size, time and redirect counts are capped.
@@ -82,7 +83,7 @@ const httpsTransport: Transport = async ({ url, address, family, signal }) =>
     outgoing.end();
   });
 
-function checkedUrl(raw: string, base?: URL): URL {
+export function checkedUrl(raw: string, base?: URL): URL {
   let url: URL;
   try {
     url = new URL(raw, base);
@@ -99,7 +100,7 @@ function checkedUrl(raw: string, base?: URL): URL {
   return url;
 }
 
-async function publicAddressOf(url: URL, resolve: Resolver) {
+export async function publicAddressOf(url: URL, resolve: Resolver) {
   const hostname = url.hostname.replace(/^\[|\]$/g, "");
   const literalFamily = isIP(hostname);
   const addresses =

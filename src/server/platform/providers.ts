@@ -22,6 +22,9 @@ import type { GoogleProvider } from "./google/types";
 import { createSimulatedModel } from "./llm/simulated-model";
 import type { ModelProvider } from "./llm/types";
 import { createSimulatedFileStore } from "./files/simulated-file-store";
+import { createHttpMcp } from "./mcp/http-mcp";
+import { createSimulatedMcp } from "./mcp/simulated-mcp";
+import type { McpClient } from "./mcp/types";
 import type { FileStore } from "./files/types";
 import { createGuardedFetcher, type PageFetcher } from "./net/guarded-fetch";
 import { createSimulatedWeb } from "./net/simulated-web";
@@ -46,11 +49,14 @@ export type Providers = {
   calendarApi: CalendarApi;
   files: FileStore;
   web: PageFetcher;
+  /** Remote MCP servers the owner added; real whenever outbound web access is (it needs no key). */
+  mcp: McpClient;
 };
 
 let githubApiSimulator: GithubApi | undefined;
 let gmailApiSimulator: GmailApi | undefined;
 let calendarApiSimulator: CalendarApi | undefined;
+let mcpSimulator: McpClient | undefined;
 
 /** One GitHub simulator per process, so a change made by one request is seen by the next. */
 function sharedGithubApi(): GithubApi {
@@ -68,6 +74,12 @@ function sharedGmailApi(): GmailApi {
 function sharedCalendarApi(): CalendarApi {
   calendarApiSimulator ??= createSimulatedCalendarApi();
   return calendarApiSimulator;
+}
+
+/** One MCP simulator per process, so servers added by one request are seen by the next. */
+function sharedMcp(): McpClient {
+  mcpSimulator ??= createSimulatedMcp();
+  return mcpSimulator;
 }
 
 /** Real adapters are not built yet, and production must never silently serve simulated data. */
@@ -106,5 +118,6 @@ export function createProviders(
     ),
     // The guarded fetcher is the real adapter: it needs no key, only the SSRF rules it carries.
     web: web === "real" ? createGuardedFetcher() : createSimulatedWeb(),
+    mcp: web === "real" ? createHttpMcp() : sharedMcp(),
   };
 }

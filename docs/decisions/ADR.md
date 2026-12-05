@@ -1235,3 +1235,22 @@ table (one nullable sealed value per server does not need one).
 
 **Revisit** when the real adapter is added: the official SDK's HTTP transport over the guarded
 connection, and paging of `tools/list` for servers with many tools.
+
+## ADR-061: Real MCP adapter on the official client package over a guarded connection (Accepted 2026-12-05)
+
+**Decision.** The real MCP client uses the official TypeScript SDK's client package
+(`@modelcontextprotocol/client`, the split v2 package, which needs far fewer dependencies than the
+combined v1 SDK with its server-side web frameworks) and its Streamable HTTP transport. The
+transport is given Sage's own fetch function, bound to the origin of the server the owner added:
+every request is checked again (HTTPS, default port, no credentials in the URL, the name resolved
+and every address public, the connection pinned to the checked address), answers are capped at
+2 MB, a list has 15 seconds and a call 30 seconds for the whole session, and redirects are never
+followed to another origin. Each list or call opens a session and closes it afterwards. A 401 or 403
+means the credential was refused; protocol errors and outages are told apart without reading server
+text. Only text content reaches the model; other content kinds are named and dropped. The real
+adapter is used whenever outbound web access is real (always in production); tests and local runs
+use the simulator.
+
+**Alternatives.** The combined v1 SDK (pulls in server frameworks Sage does not use); a hand-written
+JSON-RPC client (the architecture names the official SDK, and protocol negotiation is subtle);
+keeping one session open per server (serverless functions cannot hold it).
