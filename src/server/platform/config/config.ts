@@ -24,6 +24,7 @@ const envSchema = z.object({
   ENABLE_TEST_SIGN_IN: z.enum(["true", "false"]).default("false"),
   GITHUB_OAUTH_CLIENT_ID: optionalText,
   GITHUB_OAUTH_CLIENT_SECRET: optionalText,
+  GITHUB_WEBHOOK_SECRET: optionalText,
   GOOGLE_CLIENT_ID: optionalText,
   GOOGLE_CLIENT_SECRET: optionalText,
   GROQ_API_KEY: optionalText,
@@ -69,6 +70,8 @@ export type Config = {
   cronSecret: string | undefined;
   /** Set only when real GitHub sign-in is configured (client ID and secret both present). */
   githubClientId: string | undefined;
+  /** Secret GitHub signs webhook deliveries with; without it every delivery is refused. */
+  githubWebhookSecret: string | undefined;
   /** Directory of the simulated file store (development and tests only). */
   fileStoreDir: string;
   /** Test-only sign-in. Always false in production, whatever the variable says. */
@@ -154,6 +157,7 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
   const { NODE_ENV, APP_URL, DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY } = env;
   const { ALLOWED_GITHUB_ID, ENABLE_TEST_SIGN_IN } = env;
   const { GITHUB_OAUTH_CLIENT_ID, GITHUB_OAUTH_CLIENT_SECRET, FILE_STORE_DIR } = env;
+  const { CRON_SECRET, GITHUB_WEBHOOK_SECRET } = env;
   const isProduction = NODE_ENV === "production";
   if (isProduction) {
     if (!APP_URL.startsWith("https://")) {
@@ -171,8 +175,9 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
     authSecret: AUTH_SECRET,
     encryptionKey: ENCRYPTION_KEY,
     allowedGithubId: ALLOWED_GITHUB_ID,
-    cronSecret: env.CRON_SECRET,
+    cronSecret: CRON_SECRET,
     githubClientId: GITHUB_OAUTH_CLIENT_SECRET === undefined ? undefined : GITHUB_OAUTH_CLIENT_ID,
+    githubWebhookSecret: GITHUB_WEBHOOK_SECRET,
     fileStoreDir: FILE_STORE_DIR ?? ".data/files",
     isTestSignInEnabled: !isProduction && ENABLE_TEST_SIGN_IN === "true",
     providers: providerModes(env),

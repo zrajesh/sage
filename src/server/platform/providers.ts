@@ -40,6 +40,14 @@ export type Providers = {
   web: PageFetcher;
 };
 
+let githubApiSimulator: GithubApi | undefined;
+
+/** One GitHub simulator per process, so a change made by one request is seen by the next. */
+function sharedGithubApi(): GithubApi {
+  githubApiSimulator ??= createSimulatedGithubApi();
+  return githubApiSimulator;
+}
+
 /** Real adapters are not built yet, and production must never silently serve simulated data. */
 function pick<T>(
   config: Pick<Config, "environment">,
@@ -67,7 +75,7 @@ export function createProviders(
     email: pick(config, { mode: email, name: "email" }, createSimulatedEmail),
     push: pick(config, { mode: push, name: "push" }, createSimulatedPush),
     github: pick(config, { mode: github, name: "github" }, createSimulatedGithub),
-    githubApi: pick(config, { mode: github, name: "github" }, createSimulatedGithubApi),
+    githubApi: pick(config, { mode: github, name: "github" }, sharedGithubApi),
     google: pick(config, { mode: google, name: "google" }, createSimulatedGoogle),
     files: pick(config, { mode: files, name: "files" }, () =>
       createSimulatedFileStore(fileStoreDir),

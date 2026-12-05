@@ -8,7 +8,9 @@ import {
   type GithubDeps,
 } from "@/server/modules/github/service";
 import type { AccessResult } from "@/server/modules/integrations/service";
-import { ownersOfRepository } from "@/server/modules/github/repository";
+import { listWebhookEvents, ownersOfRepository } from "@/server/modules/github/repository";
+import { receiveGithubWebhook } from "@/server/modules/github/webhooks";
+import { signWebhookBody } from "@/server/platform/github/webhook-signature";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { runMigrations } from "@/server/platform/db/migrate";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -151,5 +153,123 @@ describe("finding owners before sign-in (webhooks)", () => {
     expect(await ownersOfRepository(sql, website)).toEqual([]);
     const unscoped = await sql`select count(*)::int as count from github_repositories`;
     expect(unscoped[0]?.count).toBe(0);
+  });
+});
+
+const secret = "synthetic-webhook-secret";
+const receivedAt = new Date("2026-03-10T08:00:00Z");
+
+async function deliver(input: { event: string; payload: unknown; id: string; signWith?: string }) {
+  const { event, payload, id, signWith = secret } = input;
+  const body = JSON.stringify(payload);
+  return await receiveGithubWebhook({
+    db: sql,
+    secret,
+    body,
+    signature: signWebhookBody(signWith, body),
+    event,
+    deliveryId: id,
+    now: receivedAt,
+  });
+}
+
+const opened = (title: string) => ({
+  action: "opened",
+  repository: { full_name: notes },
+  pull_request: { number: 7, title },
+});
+
+async function eventsOf(userId: string) {
+  return await withOwner(sql, userId, (tx) => listWebhookEvents(tx, 10));
+}
+
+describe("webhooks (GH-3)", () => {
+  it("refuses a delivery signed with another secret and records nothing", async () => {
+    await setRepositoryAccess(deps(), { fullName: notes, access: "read" });
+    await expect(
+      deliver({ event: "pull_request", payload: opened("x"), id: "d-1", signWith: "wrong" }),
+    ).rejects.toMatchObject({ status: 401 });
+    await expect(
+      receiveGithubWebhook({
+        db: sql,
+        secret: undefined,
+        body: "{}",
+        signature: signWebhookBody("", "{}"),
+        event: "ping",
+        deliveryId: "d-0",
+        now: receivedAt,
+      }),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(await eventsOf(owner)).toEqual([]);
+  });
+
+  it("records an opened pull request once per delivery for the owner who chose the repository", async () => {
+    await setRepositoryAccess(deps(), { fullName: notes, access: "read" });
+    const first = await deliver({
+      event: "pull_request",
+      payload: opened("Add search"),
+      id: "d-2",
+    });
+    const again = await deliver({
+      event: "pull_request",
+      payload: opened("Add search"),
+      id: "d-2",
+    });
+    expect([first.status, again.status]).toEqual(["recorded", "duplicate"]);
+    expect(await eventsOf(owner)).toEqual([
+      expect.objectContaining({ kind: "pull_request_opened", repository: notes, number: 7 }),
+    ]);
+    expect(await eventsOf(stranger)).toEqual([]);
+  });
+
+  it("keeps opened issues and failed checks, and drops everything else", async () => {
+    await setRepositoryAccess(deps(), { fullName: notes, access: "read" });
+    const repository = { full_name: notes };
+    const issue = { action: "opened", repository, issue: { number: 9, title: "Bug" } };
+    const check = (conclusion: string) => ({
+      action: "completed",
+      repository,
+      check_run: { name: "test", conclusion },
+    });
+    const results = [
+      await deliver({ event: "issues", payload: issue, id: "d-3" }),
+      await deliver({ event: "check_run", payload: check("failure"), id: "d-4" }),
+      await deliver({ event: "check_run", payload: check("success"), id: "d-5" }),
+      await deliver({ event: "issues", payload: { ...issue, action: "closed" }, id: "d-6" }),
+      await deliver({ event: "ping", payload: { zen: "Keep it simple" }, id: "d-7" }),
+    ];
+    expect(results.map(({ status }) => status)).toEqual([
+      "recorded",
+      "recorded",
+      "ignored",
+      "ignored",
+      "ignored",
+    ]);
+    const kinds = (await eventsOf(owner)).map(({ kind }) => kind).sort();
+    expect(kinds).toEqual(["check_failed", "issue_opened"]);
+  });
+});
+
+describe("webhook input", () => {
+  it("ignores repositories nobody chose and cuts long untrusted titles", async () => {
+    const elsewhere = { ...opened("x"), repository: { full_name: website } };
+    expect(await deliver({ event: "pull_request", payload: elsewhere, id: "d-8" })).toEqual({
+      status: "ignored",
+    });
+    await setRepositoryAccess(deps(), { fullName: notes, access: "read" });
+    await deliver({ event: "pull_request", payload: opened("A".repeat(1000)), id: "d-9" });
+    expect((await eventsOf(owner))[0]?.title).toHaveLength(300);
+  });
+
+  it("refuses a body that is not JSON and a missing delivery ID", async () => {
+    const body = "not json";
+    const signature = signWebhookBody(secret, body);
+    const base = { db: sql, secret, body, signature, event: "issues", now: receivedAt };
+    await expect(receiveGithubWebhook({ ...base, deliveryId: "d-10" })).rejects.toMatchObject({
+      status: 400,
+    });
+    await expect(receiveGithubWebhook({ ...base, deliveryId: null })).rejects.toMatchObject({
+      status: 400,
+    });
   });
 });
