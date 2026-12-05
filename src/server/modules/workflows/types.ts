@@ -1,4 +1,5 @@
 /** Workflow kinds, statuses and the handler contract shared by the module and its definitions. */
+import type { Tx } from "@/server/platform/db/tx";
 import type { WORKFLOW_KINDS, WORKFLOW_STATUSES } from "@/server/platform/db/schema/workflows";
 
 export type WorkflowKind = (typeof WORKFLOW_KINDS)[number];
@@ -18,12 +19,23 @@ export type WorkflowJob = {
    * (waiting for quota is not a failure, ADR-052). Takes effect when the handler returns normally.
    */
   resumeAt: (at: Date) => void;
+  /** True on the last attempt: if this one throws, the work goes to the dead-letter list. */
+  isLastAttempt?: boolean;
 };
 
 /** Runs one attempt of a piece of work. Throwing retries it unless the error is permanent. */
 export type WorkflowHandler = (job: WorkflowJob) => Promise<void>;
 
 export type WorkflowHandlers = Record<WorkflowKind, WorkflowHandler>;
+
+/**
+ * Called in the same transaction that sends work to the dead-letter list because its last worker
+ * stopped without finishing (no handler ran to see it was the last attempt), so the work's subject
+ * does not stay unfinished for ever.
+ */
+export type BuriedHandler = (tx: Tx, job: { userId: string; input: unknown }) => Promise<void>;
+
+export type BuriedHandlers = Partial<Record<WorkflowKind, BuriedHandler>>;
 
 /** Thrown by a handler when trying again cannot help (bad input, the subject is gone for good). */
 export class PermanentWorkflowError extends Error {

@@ -1,12 +1,18 @@
 "use client";
 /** Message stream for one conversation (design 04, section 5). Owner text is plain; replies use safe Markdown, never HTML. */
 import { useState } from "react";
-import { MAX_MESSAGE_LENGTH, type ChatMessageView, type Citation } from "@/contracts/chat";
+import {
+  MAX_MESSAGE_LENGTH,
+  type ChatBackgroundRun,
+  type ChatMessageView,
+  type Citation,
+} from "@/contracts/chat";
 import { SourceChip } from "@/components/ui/source-chip";
 import { Banner } from "@/components/ui/surface";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { Textarea } from "@/components/ui/field";
+import { BackgroundRunNotice, isBackgroundActive, QuotaNotice } from "./background-notice";
 import { MarkdownView } from "./markdown-view";
 import { ToolBlocks } from "./tool-block";
 import type { Phase } from "./run-reply";
@@ -165,11 +171,12 @@ function Bubble(props: {
   );
 }
 
-function resetTime(resetAt: string): string {
-  return new Date(resetAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
-function PhaseNotice({ phase, onRetry }: { phase: Phase; onRetry: () => void }) {
+function PhaseNotice(props: {
+  phase: Phase;
+  onRetry: () => void;
+  onBackground: () => Promise<boolean>;
+}) {
+  const { phase, onRetry, onBackground } = props;
   const { kind } = phase;
   if (kind === "streaming") {
     const { text } = phase;
@@ -214,9 +221,7 @@ function PhaseNotice({ phase, onRetry }: { phase: Phase; onRetry: () => void }) 
     const { resetAt } = phase;
     return (
       <li>
-        <Banner tone="info">
-          All models for this task are at today&apos;s limit. Resumes at {resetTime(resetAt)}.
-        </Banner>
+        <QuotaNotice resetAt={resetAt} onBackground={onBackground} />
       </li>
     );
   }
@@ -226,21 +231,28 @@ function PhaseNotice({ phase, onRetry }: { phase: Phase; onRetry: () => void }) 
 export function MessageStream(props: {
   messages: ChatMessageView[];
   phase: Phase;
+  backgroundRun: ChatBackgroundRun | null;
   onRetry: () => void;
+  onBackground: () => Promise<boolean>;
   onEdit: (messageId: string, content: string) => void;
 }) {
-  const { messages, phase, onRetry, onEdit } = props;
+  const { messages, phase, backgroundRun, onRetry, onBackground, onEdit } = props;
   return (
     <ol aria-label="Messages" className="flex flex-col gap-3">
       {messages.map((message) => (
         <Bubble
           key={message.id}
           message={message}
-          canEdit={phase.kind !== "streaming"}
+          canEdit={phase.kind !== "streaming" && !isBackgroundActive(backgroundRun)}
           onEdit={onEdit}
         />
       ))}
-      <PhaseNotice phase={phase} onRetry={onRetry} />
+      <PhaseNotice phase={phase} onRetry={onRetry} onBackground={onBackground} />
+      {backgroundRun === null || phase.kind !== "idle" ? null : (
+        <li>
+          <BackgroundRunNotice run={backgroundRun} />
+        </li>
+      )}
     </ol>
   );
 }

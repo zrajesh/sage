@@ -159,6 +159,19 @@ export async function insertDefinition(
 }
 
 /** Changes the given fields; returns the new status, or null when there is no such automation. */
+/**
+ * Removes an automation's planned runs that have not started, after its schedule changed: they were
+ * planned for the old schedule. Their queued work finds the run gone and ends quietly.
+ */
+export async function dropPlannedRuns(tx: Tx, automationId: string): Promise<number> {
+  const rows = await tx`
+    delete from automation_runs
+    where automation_id = ${automationId} and status = 'scheduled' and reason = 'schedule'
+      and scheduled_for > now()
+    returning id`;
+  return rows.length;
+}
+
 export async function updateDefinition(
   tx: Tx,
   id: string,

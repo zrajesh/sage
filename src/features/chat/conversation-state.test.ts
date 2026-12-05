@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { loadReducer, type LoadState } from "./conversation-state";
 
-const detail = { id: "c", title: "New chat", isArchived: false, document: null, messages: [] };
+const detail = {
+  id: "c",
+  title: "New chat",
+  isArchived: false,
+  document: null,
+  messages: [],
+  backgroundRun: null,
+};
 const ready: LoadState = { kind: "ready", detail };
 const message = (content: string) => ({
   id: "m",

@@ -16,7 +16,7 @@ const inputSchema = z.object({ runId: z.uuid() });
 
 /** The actions an automation can take, each through its module's service. */
 export const runAutomationAction: ActionRunner = async (tx, { userId, action }) => {
-  // One action kind so far; agent, briefing and notify actions add cases here (task 4.3).
+  // One action kind so far; the assistants of phase 6 (briefings, research) add their cases here.
   const body = createTaskBodySchema.parse({ title: action.title });
   return await createTask(tx, { userId, body });
 };

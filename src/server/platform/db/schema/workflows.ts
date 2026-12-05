@@ -6,6 +6,7 @@
  */
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   index,
   integer,
@@ -44,6 +45,11 @@ export const workflowRecords = pgTable(
     nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
     /** While running: when the lease ends. A crashed worker's row is claimed again after it. */
     leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    /**
+     * Set when the work is woken while an attempt is still running (an approval decided as the slice
+     * finishes): an attempt that then ends as a wait is queued for now instead (ADR-055).
+     */
+    isWakeRequested: boolean("is_wake_requested").notNull().default(false),
     /** A stable error code, never a message (messages can carry personal content). */
     lastErrorCode: text("last_error_code"),
     finishedAt: timestamp("finished_at", { withTimezone: true }),

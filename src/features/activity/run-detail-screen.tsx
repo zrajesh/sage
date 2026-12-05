@@ -24,6 +24,7 @@ import { RunApprovals, RunSteps } from "./run-steps";
 const UNFINISHED = new Set(["queued", "running", "awaiting_approval", "awaiting_quota"]);
 const POLL_MS = 5000;
 const startFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const resumeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
 
 function isMissing(view: View<RunDetail>): boolean {
   if (view.kind !== "failed") return false;
@@ -146,7 +147,7 @@ function RunBody({ run, onChanged }: { run: RunDetail; onChanged: () => void }) 
 }
 
 function RunHeader({ run, onChanged }: { run: RunDetail; onChanged: () => void }) {
-  const { status, driver, conversationId, errorCode, isTainted, isCancelRequested } = run;
+  const { status, driver, conversationId, errorCode, isTainted, isCancelRequested, resumeAt } = run;
   return (
     <header className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -163,6 +164,12 @@ function RunHeader({ run, onChanged }: { run: RunDetail; onChanged: () => void }
       )}
       {isCancelRequested && UNFINISHED.has(status) ? (
         <Banner tone="info">Cancel requested. The run stops at its next step.</Banner>
+      ) : null}
+      {status === "awaiting_quota" && resumeAt !== null && !isCancelRequested ? (
+        <Banner tone="info">
+          All models for this task are at today&apos;s limit. Resumes at{" "}
+          {resumeFormat.format(new Date(resumeAt))}.
+        </Banner>
       ) : null}
       {errorCode === null ? null : <RunErrorBanner code={errorCode} />}
     </header>

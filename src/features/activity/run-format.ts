@@ -30,6 +30,9 @@ const ERRORS: Record<string, { category: string; text: string }> = {
   },
   failed: { category: "Model", text: "The model call failed. Your message is saved." },
   no_route: { category: "Model", text: "No model was available for this request." },
+  limit_iterations: { category: "Limit", text: "The run reached its limit of model steps." },
+  limit_tool_calls: { category: "Limit", text: "The run reached its limit of tool calls." },
+  limit_wall_time: { category: "Limit", text: "The run reached its time limit." },
 };
 
 /** Category and plain explanation of a run's error code; unknown codes are shown as they are. */

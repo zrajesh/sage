@@ -17,6 +17,7 @@ import { assertSameOrigin } from "@/server/platform/http/origin";
 import { parsePage } from "@/server/platform/http/pagination";
 import {
   createConversation,
+  chatRunOf,
   getConversation,
   listConversationPage,
   removeConversation,
@@ -74,7 +75,8 @@ export async function getConversationResponse(input: {
   const detail = await withOwner(getDb(), userId, async (tx) => {
     const { documentId, ...record } = await getConversation(tx, validId(id));
     const document = documentId === null ? undefined : await documentLabel(tx, documentId);
-    return { ...record, document: document ?? null } satisfies ConversationDetail;
+    const backgroundRun = await chatRunOf(tx, record);
+    return { ...record, document: document ?? null, backgroundRun } satisfies ConversationDetail;
   });
   return Response.json(detail);
 }

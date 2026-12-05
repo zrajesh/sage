@@ -1,4 +1,7 @@
-/** Send-message endpoint: streams the reply as server-sent events. Public: sendMessageResponse. */
+/**
+ * Chat endpoints. Send-message streams the reply as server-sent events; background hands the last
+ * owner message to a background run (ADR-053). Public: sendMessageResponse, backgroundReplyResponse.
+ */
 import { sendMessageBodySchema } from "@/contracts/chat";
 import {
   appendMessage,
@@ -22,6 +25,7 @@ import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import type { ChatMessage } from "@/server/platform/llm/types";
 import { openProjectNames } from "@/server/modules/projects/service";
 import { uuidv7 } from "@/server/platform/db/ids";
+import { assertNoBackgroundAnswer, readsSensitiveDocument, startChatHandoff } from "./handoff";
 import { replyEvents, toEventStream, type ReplyPorts } from "./reply";
 import { chatTools } from "./tools";
 import { createProviders } from "@/server/platform/providers";
@@ -89,6 +93,7 @@ function portsFor(input: { userId: string; conversationId: string }): {
     model: getChatModel(),
     prepare: async (content, editMessageId) => {
       const prepared = await withOwner(db, userId, async (tx) => {
+        await assertNoBackgroundAnswer(tx, conversationId);
         if (editMessageId !== undefined) {
           await removeFromMessage(tx, { conversationId, messageId: editMessageId });
         }
@@ -96,7 +101,9 @@ function portsFor(input: { userId: string; conversationId: string }): {
           content === undefined
             ? undefined
             : await appendMessage(tx, { userId, conversationId, role: "user", content });
-        const { messages, documentId } = await getConversation(tx, conversationId);
+        const conversation = await getConversation(tx, conversationId);
+        const { messages, documentId } = conversation;
+        const isSensitive = await readsSensitiveDocument(tx, conversation);
         const history: ChatMessage[] = messages
           .slice(-HISTORY_LIMIT)
           .map(({ role, content: text }) => ({ role, content: text }));
@@ -104,7 +111,7 @@ function portsFor(input: { userId: string; conversationId: string }): {
           messages.findLast(({ role }) => role === "user") ?? {});
         const memory = await retrievedContext(tx, { userId, query: ownerText, embeddings });
         const projects = await openProjectNames(tx);
-        return { id, history, memory, documentId, projects };
+        return { id, history, memory, documentId, projects, isSensitive };
       });
       const { documentId, ...rest } = prepared;
       return { ...rest, sources: await findSources(ownerText, documentId) };
@@ -152,7 +159,8 @@ export async function sendMessageResponse(input: {
   if (!success) {
     throw errors.invalidInput("The message is empty or too long.");
   }
-  await withOwner(getDb(), userId, (tx) => getConversation(tx, conversationId));
+  // Checked here for a plain 409, and again where the message is written (`prepare`).
+  await withOwner(getDb(), userId, (tx) => assertNoBackgroundAnswer(tx, conversationId));
   if (activeReplies.has(conversationId)) {
     throw errors.conflict(
       "reply_in_progress",
@@ -172,4 +180,31 @@ export async function sendMessageResponse(input: {
       "cache-control": "no-store, no-transform",
     },
   });
+}
+
+/** Hands the chat's unanswered message to a background run; 202 with the run's id. */
+export async function backgroundReplyResponse(input: {
+  request: Request;
+  userId: string;
+  id: string;
+}): Promise<Response> {
+  const { request, userId, id } = input;
+  assertSameOrigin(request, getConfig().appUrl);
+  const conversationId = validId(id);
+  const db = getDb();
+  await enforceRateLimit(db, { bucket: `chat-background:${userId}`, limit: 20, windowSeconds: 60 });
+  if (activeReplies.has(conversationId)) {
+    throw errors.conflict(
+      "reply_in_progress",
+      "A reply is already being written. Wait or stop it.",
+    );
+  }
+  const { embeddings } = createProviders(getConfig());
+  const { runId, isNew } = await withOwner(db, userId, (tx) =>
+    startChatHandoff(tx, { userId, conversationId, embeddings }),
+  );
+  if (isNew) {
+    kickDispatcher();
+  }
+  return Response.json({ runId }, { status: 202 });
 }

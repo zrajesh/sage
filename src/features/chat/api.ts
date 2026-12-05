@@ -74,6 +74,14 @@ export async function deleteConversation(id: string): Promise<boolean> {
   return response?.ok === true;
 }
 
+/** Hands the chat's unanswered message to a background run (quota waiting). */
+export async function startBackgroundReply(id: string): Promise<boolean> {
+  const response = await apiFetch(`/api/v1/conversations/${id}/background`, {
+    method: "POST",
+  }).catch(() => undefined);
+  return response?.ok === true;
+}
+
 export type SendBody = { content: string; editMessageId?: string } | { regenerate: true };
 
 export async function postMessage(input: {

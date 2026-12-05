@@ -46,16 +46,29 @@ export async function listPending(tx: Tx, now: Date): Promise<ApprovalRow[]> {
     where status = 'pending' and expires_at > ${now} order by created_at`;
 }
 
-/** Moves a pending, unexpired request to a decision. Returns false when nothing matched. */
+/** Moves a pending, unexpired request to a decision. Returns its run, or undefined when nothing matched. */
 export async function decide(
   tx: Tx,
   input: { id: string; decision: "approved" | "rejected"; now: Date },
-): Promise<boolean> {
+): Promise<string | undefined> {
   const { id, decision, now } = input;
-  const rows = await tx`
+  const rows = await tx<{ run_id: string }[]>`
     update approval_requests set status = ${decision}, decided_at = ${now}, updated_at = ${now}
-    where id = ${id} and status = 'pending' and expires_at > ${now} returning id`;
-  return rows.length === 1;
+    where id = ${id} and status = 'pending' and expires_at > ${now} returning run_id`;
+  return rows[0]?.run_id;
+}
+
+/** The newest request for this exact action in this run, if any. */
+export async function latestForAction(
+  tx: Tx,
+  input: { runId: string; actionHash: Buffer },
+): Promise<{ status: string; expires_at: Date } | undefined> {
+  const { runId, actionHash } = input;
+  const rows = await tx<{ status: string; expires_at: Date }[]>`
+    select status, expires_at from approval_requests
+    where run_id = ${runId} and action_hash = ${actionHash}
+    order by created_at desc, id desc limit 1`;
+  return rows[0];
 }
 
 /**
@@ -82,6 +95,14 @@ export async function expireOverdue(tx: Tx, now: Date): Promise<number> {
   const rows = await tx`
     update approval_requests set status = 'expired', updated_at = ${now}
     where status in ('pending', 'approved') and expires_at <= ${now} returning id`;
+  return rows.length;
+}
+
+/** Expires a run's open requests (the run was cancelled). Returns how many changed. */
+export async function expireForRun(tx: Tx, runId: string, now: Date): Promise<number> {
+  const rows = await tx`
+    update approval_requests set status = 'expired', updated_at = ${now}
+    where run_id = ${runId} and status in ('pending', 'approved') returning id`;
   return rows.length;
 }
 

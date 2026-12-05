@@ -5,15 +5,33 @@
  * from the last finished step; a worker that lost its lease stops without writing. When every model
  * is at its limit the run waits for the reset time without using up an attempt; a run that reaches
  * its slice time is handed to a fresh attempt at once. Input is the run's id only.
- * Public: createAgentRunHandler(deps), runAgentWork.
+ * A run whose last worker stopped without finishing ends with its buried work (`agentRunBuried`).
+ * Public: createAgentRunHandler(deps), runAgentWork, agentRunBuried.
  */
 import { z } from "zod";
 import { createAgentLoop, type AgentPorts } from "@/server/agent/loop";
-import { BACKGROUND_LIMITS, type AgentLimits, type RunState } from "@/server/agent/types";
-import { createPostgresExecutor, createRegistry } from "@/server/modules/tools/service";
+import {
+  BACKGROUND_LIMITS,
+  type AgentLimits,
+  type AgentOutcome,
+  type RunState,
+} from "@/server/agent/types";
+import {
+  actionApprovalState,
+  APPROVAL_TTL_MS,
+  requestApproval,
+} from "@/server/modules/approvals/service";
+import { appendBackgroundAnswer } from "@/server/modules/conversations/service";
+import {
+  createPostgresExecutor,
+  createRegistry,
+  type ToolOutcome,
+} from "@/server/modules/tools/service";
 import {
   beginRunSlice,
+  endAbandonedRun,
   endRunSlice,
+  failUnfinishedRun,
   isRunCancelRequested,
   loadBackgroundRun,
   recordRunStep,
@@ -21,6 +39,7 @@ import {
 } from "@/server/modules/usage/service";
 import {
   PermanentWorkflowError,
+  type BuriedHandlers,
   type WorkflowHandler,
   type WorkflowJob,
 } from "@/server/modules/workflows/service";
@@ -32,6 +51,9 @@ import { getChatModel } from "@/server/platform/llm/chat-model";
 import type { ToolDefinition } from "@/server/platform/llm/types";
 
 const inputSchema = z.object({ runId: z.uuid() });
+
+/** After an unanswered request expires, the run continues without the action. */
+const APPROVAL_GRACE_MS = 5000;
 
 /** A slice ends well inside the work's lease; the run continues in a fresh attempt (handoff). */
 const SLICE_MS = 4 * 60 * 1000;
@@ -56,10 +78,46 @@ export type AgentRunDeps = {
 
 type Slice = { userId: string; runId: string; seq: number; job: WorkflowJob };
 
+type InOwner = <T>(work: Parameters<typeof withOwner<T>>[2]) => Promise<T>;
+
+/**
+ * An action that needs the owner's approval pauses the run (ADR-054): the first time, an approval
+ * request is recorded and the run waits; while it is pending the run keeps waiting; once it was
+ * rejected or ran out of time the action counts as denied, so the run goes on without it and says so.
+ */
+async function askWhenNeeded(
+  inOwner: InOwner,
+  call: Parameters<AgentPorts["executeTool"]>[0],
+  outcome: ToolOutcome,
+): Promise<ToolOutcome> {
+  if (outcome.status !== "needs_approval") {
+    return outcome;
+  }
+  const { userId, runId, toolId } = call;
+  const { actionHash, risk, input } = outcome;
+  const now = new Date();
+  const state = await inOwner((tx) => actionApprovalState(tx, { runId, actionHash, now }));
+  if (state === "closed") {
+    return { status: "denied" };
+  }
+  if (state === "none") {
+    const request = { userId, runId, toolId, target: toolId, input, actionHash, risk };
+    await inOwner((tx) => requestApproval(tx, request, now));
+  }
+  return outcome;
+}
+
 function slicePorts(deps: AgentRunDeps, slice: Slice): AgentPorts {
   const { db, generate, executeTool, nowMs = Date.now } = deps;
   const { userId, runId, seq, job } = slice;
-  const inOwner = <T>(work: Parameters<typeof withOwner<T>>[2]) => withOwner(db, userId, work);
+  const inOwner: InOwner = (work) => withOwner(db, userId, work);
+  const record = async (
+    step: Omit<Parameters<typeof recordRunStep>[1], "userId" | "runId" | "seq">,
+  ) => {
+    if (!(await inOwner((tx) => recordRunStep(tx, { ...step, userId, runId, seq })))) {
+      throw new LeaseLostError();
+    }
+  };
   return {
     generate: async (request, priority) => {
       const started = nowMs();
@@ -68,35 +126,27 @@ function slicePorts(deps: AgentRunDeps, slice: Slice): AgentPorts {
         const { routeKey, result } = outcome;
         const { inputTokens: input, outputTokens: output } = result.usage;
         const { tier } = request;
-        await inOwner((tx) =>
-          recordRunStep(tx, {
-            userId,
-            runId,
-            kind: "model",
-            status: "ok",
-            latencyMs: nowMs() - started,
-            route: { routeKey, tier },
-            tokens: { input, output },
-          }),
-        );
+        await record({
+          kind: "model",
+          status: "ok",
+          latencyMs: nowMs() - started,
+          route: { routeKey, tier },
+          tokens: { input, output },
+        });
       }
       return outcome;
     },
     executeTool: async (call) => {
       const started = nowMs();
-      const outcome = await executeTool(call);
+      const outcome = await askWhenNeeded(inOwner, call, await executeTool(call));
       const { status } = outcome;
       const { toolId } = call;
-      await inOwner((tx) =>
-        recordRunStep(tx, {
-          userId,
-          runId,
-          kind: "tool",
-          status: status === "ok" ? "ok" : "error",
-          latencyMs: nowMs() - started,
-          content: { toolId, outcome: status },
-        }),
-      );
+      await record({
+        kind: "tool",
+        status: status === "ok" ? "ok" : "error",
+        latencyMs: nowMs() - started,
+        content: { toolId, outcome: status },
+      });
       return outcome;
     },
     checkpoint: async (state: RunState) => {
@@ -108,6 +158,26 @@ function slicePorts(deps: AgentRunDeps, slice: Slice): AgentPorts {
     isCancelRequested: (id) => inOwner((tx) => isRunCancelRequested(tx, id)),
     nowMs,
   };
+}
+
+/**
+ * Records how the slice ended. A completed run handed off from a chat saves its answer there in the
+ * same transaction, so the answer appears exactly when the run shows Completed.
+ */
+async function endSlice(
+  db: Db,
+  ref: { userId: string; runId: string; seq: number; conversationId: string | null },
+  outcome: AgentOutcome,
+): Promise<boolean> {
+  const { userId, runId, seq, conversationId } = ref;
+  const content = "text" in outcome ? outcome.text : undefined;
+  return await withOwner(db, userId, async (tx) => {
+    const isApplied = await endRunSlice(tx, { runId, seq, outcome });
+    if (isApplied && content !== undefined && conversationId !== null) {
+      await appendBackgroundAnswer(tx, { userId, conversationId, content });
+    }
+    return isApplied;
+  });
 }
 
 async function runSlice(deps: AgentRunDeps, job: WorkflowJob, runId: string): Promise<void> {
@@ -122,7 +192,7 @@ async function runSlice(deps: AgentRunDeps, job: WorkflowJob, runId: string): Pr
     // Ended while it waited (cancelled, or finished by an earlier attempt): nothing to do.
     return;
   }
-  const { state } = stored;
+  const { state, conversationId } = stored;
   const { elapsedMs } = state;
   const sliceLimits = { ...limits, wallTimeMs: Math.min(limits.wallTimeMs, elapsedMs + sliceMs) };
   const loop = createAgentLoop(slicePorts(deps, { userId, runId, seq, job }));
@@ -132,15 +202,16 @@ async function runSlice(deps: AgentRunDeps, job: WorkflowJob, runId: string): Pr
   const final = isHandoffAtTotal
     ? { status: "limit_reached" as const, limit: "wall_time" as const }
     : outcome;
-  const isEnded = await withOwner(db, userId, (tx) =>
-    endRunSlice(tx, { runId, seq, outcome: final }),
-  );
+  const isEnded = await endSlice(db, { userId, runId, seq, conversationId }, final);
   if (!isEnded) {
     throw new LeaseLostError();
   }
   const { status } = final;
   if (status === "awaiting_quota") {
     job.resumeAt(final.resetAt);
+  } else if (status === "awaiting_approval") {
+    // Woken by the owner's decision; otherwise looked at again once the request has expired.
+    job.resumeAt(new Date(Date.now() + APPROVAL_TTL_MS + APPROVAL_GRACE_MS));
   } else if (status === "handoff") {
     job.resumeAt(new Date());
   }
@@ -162,6 +233,12 @@ export function createAgentRunHandler(deps: AgentRunDeps): WorkflowHandler {
         // A newer attempt owns the run; its result stands and this one ends quietly.
         log("warn", "agent_run.lease_lost", { runId: data.runId });
         return;
+      }
+      const { isLastAttempt = false, userId } = job;
+      if (isLastAttempt && !(error instanceof PermanentWorkflowError)) {
+        // No attempt follows: the run must not stay "running" (and its chat waiting) for ever.
+        const { runId } = data;
+        await withOwner(deps.db, userId, (tx) => failUnfinishedRun(tx, runId, "retries_exhausted"));
       }
       throw error;
     }
@@ -187,4 +264,15 @@ export const runAgentWork: WorkflowHandler = async (job) => {
     });
   }
   await shared(job);
+};
+
+/**
+ * Ends the run of buried agent work: its last worker stopped without finishing, so no attempt
+ * follows. Cancelled when the owner asked for that, otherwise failed.
+ */
+export const agentRunBuried: NonNullable<BuriedHandlers["agent_run"]> = async (tx, job) => {
+  const { success, data } = inputSchema.safeParse(job.input);
+  if (success) {
+    await endAbandonedRun(tx, data.runId);
+  }
 };

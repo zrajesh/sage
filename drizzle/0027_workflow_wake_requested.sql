@@ -1,0 +1,1 @@
+ALTER TABLE "workflow_records" ADD COLUMN "is_wake_requested" boolean DEFAULT false NOT NULL;

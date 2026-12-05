@@ -16,6 +16,7 @@ import { createConversation, keepChatDraft } from "@/features/chat/api";
 import { fetchProjects } from "@/features/projects/api";
 import { resultValue } from "@/features/shell/load-result";
 import { MAX_CAPTURE_LENGTH, type CaptureKind } from "./queue";
+import { useCaptureOwner } from "./owner";
 import { saveCapture, type SaveOutcome } from "./sync";
 import { MessageAssistActions, MessageAssistPanel, useMessageAssist } from "./message-assist";
 
@@ -77,10 +78,12 @@ function announce(toast: Toast, outcome: SaveOutcome, kind: "note" | "task"): bo
 function useSubmit(onDone: () => void) {
   const router = useRouter();
   const toast = useToast();
+  const ownerId = useCaptureOwner();
   return async (input: { kind: CaptureKind; text: string; projectId: string | null }) => {
     const { kind, text, projectId } = input;
     if (kind !== "ask") {
-      const isSaved = announce(toast, await saveCapture({ kind, text, projectId }), kind);
+      const outcome = await saveCapture({ ownerId, kind, text, projectId });
+      const isSaved = announce(toast, outcome, kind);
       if (isSaved) onDone();
       return isSaved;
     }
@@ -122,19 +125,22 @@ function withMessageActions(input: {
   );
 }
 
+const noop = () => undefined;
+
 type Props = {
   initialText?: string;
   /** The text was shared from another app: label it so and offer Summarize and Draft a reply. */
   isMessage?: boolean;
   /** `page` is the full-screen phone layout with a large field and a full-width Save. */
   layout: "dialog" | "page";
-  onDone: () => void;
+  /** Called once the capture was saved or handed to a chat (the dialog closes). */
+  onDone?: () => void;
   /** Renders the buttons; the dialog puts them in its footer. */
   renderActions?: (actions: ReactNode) => ReactNode;
 };
 
 export function CaptureForm(props: Props) {
-  const { initialText = "", isMessage = false, layout, onDone, renderActions } = props;
+  const { initialText = "", isMessage = false, layout, onDone = noop, renderActions } = props;
   const [text, setText] = useState(initialText);
   const assist = useMessageAssist();
   const { state: assistState, clear: clearAssist } = assist;

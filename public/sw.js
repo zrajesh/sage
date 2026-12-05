@@ -70,13 +70,28 @@ self.addEventListener("fetch", (event) => {
   if (isShellAsset(url)) event.respondWith(fromCacheOrNetwork(request));
 });
 
+/**
+ * An in-app path from untrusted push data, or null. Resolved against this origin and compared, so
+ * "//host", "/\\host" and absolute URLs to elsewhere are all refused.
+ */
+function inAppPath(url) {
+  if (typeof url !== "string" || !url.startsWith("/") || url.includes("\\")) return null;
+  try {
+    const resolved = new URL(url, home.origin);
+    if (resolved.origin !== home.origin) return null;
+    const { pathname, search, hash } = resolved;
+    return `${pathname}${search}${hash}`;
+  } catch {
+    return null;
+  }
+}
+
 /** A push carries a short public title and an in-app path only (NTF-5); anything else is dropped. */
 function pushMessage(data) {
   try {
     const { title, url } = data.json();
-    const isPath = typeof url === "string" && url.startsWith("/") && !url.startsWith("//");
     if (typeof title !== "string" || title === "") return null;
-    return { title: title.slice(0, 120), url: isPath ? url : "/notifications" };
+    return { title: title.slice(0, 120), url: inAppPath(url) ?? "/notifications" };
   } catch {
     return null;
   }
@@ -107,5 +122,5 @@ self.addEventListener("notificationclick", (event) => {
   const { notification } = event;
   notification.close();
   const { url } = notification.data ?? {};
-  event.waitUntil(openPath(typeof url === "string" ? url : "/notifications"));
+  event.waitUntil(openPath(inAppPath(url) ?? "/notifications"));
 });

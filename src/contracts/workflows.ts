@@ -4,11 +4,26 @@
  */
 import { z } from "zod";
 
-export const WORKFLOW_KIND_LABELS = { memory_extraction: "Memory extraction" } as const;
+/** Every kind of background work, with the name the owner sees; any of them can stop for good. */
+export const WORKFLOW_KIND_LABELS = {
+  memory_extraction: "Memory extraction",
+  document_indexing: "Document indexing",
+  automation_run: "Automation run",
+  notification_delivery: "Notification delivery",
+  agent_run: "Background agent run",
+} as const;
+
+const WORKFLOW_KINDS = [
+  "memory_extraction",
+  "document_indexing",
+  "automation_run",
+  "notification_delivery",
+  "agent_run",
+] as const satisfies readonly (keyof typeof WORKFLOW_KIND_LABELS)[];
 
 export const deadLetterSchema = z.object({
   id: z.uuid(),
-  kind: z.enum(["memory_extraction"]),
+  kind: z.enum(WORKFLOW_KINDS),
   status: z.literal("dead"),
   attempts: z.number().int().nonnegative(),
   /** A stable code such as `retries_exhausted`; never a message. */

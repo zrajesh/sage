@@ -986,3 +986,102 @@ of each guessing from the media type.
 **Revisit** if other sensitive sources (mail bodies, private code) become documents: the
 architecture 04 table already counts private documents as sensitive, so the default for all
 documents may move to sensitive once a provider that allows only personal data exists.
+
+## ADR-052: Background agent runs: checkpoints, fenced slices and quota waits (Accepted 2026-12-05)
+
+**Decision.** A background agent run is an `agent_runs` row with driver `workflow` plus one
+`agent_run` workflow record (migration 0026, additive: `state`, `checkpoint_seq` and `resume_at` on
+`agent_runs`, the new kind on `workflow_records`). `startBackgroundRun` writes both, with the first
+checkpoint, in the caller's transaction. Each attempt runs one slice of the agent loop:
+
+- The slice starts by moving the run to `running` and taking the next `checkpoint_seq`. Every step
+  is recorded and checkpointed only while the run still holds that sequence, and every checkpoint
+  renews the workflow lease. A worker that crashed or hung loses its lease; the dispatcher claims
+  the work again and the new slice resumes from the last checkpoint. When the old worker wakes, its
+  step, checkpoint and outcome are all refused (the sequence and the attempt fence), so it writes
+  nothing.
+- Tool calls keep their idempotency key across a resume (`runId:iteration:call`), so a tool that
+  ran just before a crash can recognise the repeat.
+- When every model route is at its limit the run becomes `awaiting_quota` with `resume_at`, and the
+  handler ends the attempt as a wait (`resumeAt`): the work is queued for the reset time and the
+  attempt is given back, so waiting never exhausts retries (architecture 07: "Background: sleep and
+  resume"). A slice ends after 4 minutes (inside the 5-minute lease) and hands the run to a fresh
+  attempt the same way; the run's total wall time still ends it (`limit_wall_time`).
+- Cancelling a run that is queued or waiting ends it at once; a working run stops at its next step.
+- The run detail shows "All models for this task are at today's limit. Resumes at HH:MM." while
+  it waits (design 04 and 05, quota waiting state).
+
+The production handler offers no tools yet; the first assistant that starts background runs (the
+research agent, task 6.1) brings its registry. The interactive chat stays on its stream driver.
+
+**Why.** Postgres already holds the outbox, lease and history (ADR-040), so the same records give
+durable runs without a second engine. Fencing by sequence number rather than by time makes a stale
+worker harmless even when clocks or leases disagree.
+
+**Revisit** when the hosted workflow engine is adopted: a slice maps onto one engine step, and the
+checkpoint stays the source of truth.
+
+## ADR-053: Chat handoff to a background run (Accepted 2026-12-05)
+
+**Decision.** The chat's quota banner offers "Run in background when available" (design 04 section
+5). `POST /api/v1/conversations/{id}/background` locks the conversation and starts one workflow-driven
+agent run (ADR-052) for the chat's last owner message; asking again while it runs returns the same
+run. The run's messages are built like a chat reply (instructions, retrieved memory, project names,
+the last 30 messages) but without fresh document passages: their citations are checked against
+the passages at reply time, which a run that answers hours later cannot do honestly. Run state now
+carries its data class (default `personal`, and older checkpoints read as `personal`); a handoff is
+`sensitive` when the chat's document, or any document an earlier reply cited, is sensitive
+(ADR-051). When the run completes, its answer is saved to the chat in the same transaction that
+marks the run completed; a chat deleted meanwhile is skipped. The conversation response includes
+`backgroundRun` while that run belongs to the latest message; the chat shows "Moved to background"
+with "View progress" (and the resume time while it waits for quota), polls every 5 s until the
+answer arrives, and refuses new or edited messages meanwhile (409 `background_answer_pending`, the
+composer and Edit are disabled) so the answer cannot land after the wrong question. A run that
+fails or is cancelled shows "The background answer did not finish" with a link to its details.
+
+**Why.** It reuses the durable run, the dispatcher and the run detail page from 4.6 without a
+second path, and it keeps the answer honest: no unverifiable citations, no model call under a lower
+data class than the chat itself used.
+
+**Revisit** with plan cards (AGT-3): their "Run in background" action starts the same kind of run
+with the plan attached, and a background answer may then carry citations from passages stored with
+the run.
+
+## ADR-054: Background runs pause for approvals (Accepted 2026-12-05)
+
+**Decision.** When the executor answers `needs_approval` inside a background run, the run's slice
+records an approval request for that exact action (same action hash as the executor checks) and
+the run stops as `awaiting_approval`; the attempt ends as a wait until the request's expiry plus a
+few seconds, so a pause never uses up retries. Deciding a request returns its run, and the decide
+endpoint wakes that run's waiting work so it continues at once. On resume the loop retries the
+waiting call: an approval is consumed and the action runs once; a request that is still pending
+keeps the run waiting without a second request; a rejected or expired request turns the call into
+`denied`, so the run continues without the action and its answer says so (AGT-7). A stream-driven
+chat run has no workflow record, so waking it changes nothing.
+
+**Why.** The approval rules stay in one place (the executor and the approvals service); the
+workflow only adds the wait and the wake, and an unanswered request cannot hold a run forever.
+
+**Revisit** when notifications for approvals arrive with the first background assistant (6.1): the
+owner should be told that a run is waiting for them.
+
+## ADR-055: Waking running work, abandoned runs, Cancel and lanes for background runs (Accepted 2026-12-05)
+
+**Decision.** (1) Waking work whose attempt is still running sets `is_wake_requested` on its
+workflow record instead of doing nothing; when that attempt ends as a wait, the work is due at once
+and the flag is cleared (every claim clears it too). An approval decided while the slice that asked
+for it is still finishing is therefore seen at once rather than after the request has expired.
+(2) The dispatcher takes per-kind `onBuried` handlers that run in the same transaction that buries
+work whose last attempt's worker stopped; for agent runs it ends the run as `cancelled` when the
+owner had asked for that, otherwise `failed` with `lease_expired`. (3) The owner's Cancel ends a
+background run that is queued, waiting for quota or waiting for an approval at once, expires the
+run's open approval requests, and makes its workflow record due now; a running run with no live
+worker is then settled (cancelled at its first step) at the next dispatch. (4) The in-process
+dispatcher drains two lanes independently: agent runs, and every other kind, so a slice of up to
+four minutes never delays memory extraction, indexing, automations or notifications.
+
+**Why.** Each case otherwise left a run showing Running or Waiting long after nothing could finish
+it, or let an approval answer be lost. A flag column is additive and keeps the wake and the wait in
+the record that the dispatcher already fences by attempt.
+
+**Revisit** if more workflow kinds need cleanup of their subjects when buried.

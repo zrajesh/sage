@@ -1,0 +1,233 @@
+/**
+ * Chat handoff to a background run (design 04 section 5 quota waiting; ADR-053). Real Postgres; the
+ * model is simulated at its port and records each request. Synthetic data only.
+ */
+import postgres from "postgres";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AgentPorts } from "@/server/agent/loop";
+import { assertNoBackgroundAnswer, startChatHandoff } from "@/server/modules/chat/handoff";
+import {
+  appendMessage,
+  chatRunOf,
+  createConversation,
+  getConversation,
+  removeConversation,
+} from "@/server/modules/conversations/service";
+import { dispatchDue, type WorkflowHandler } from "@/server/modules/workflows/service";
+import { createSimulatedEmbeddings } from "@/server/platform/embeddings/simulated-embeddings";
+import { uuidv7 } from "@/server/platform/db/ids";
+import { runMigrations } from "@/server/platform/db/migrate";
+import { withOwner } from "@/server/platform/db/with-owner";
+import type { ModelRequest } from "@/server/platform/llm/types";
+import { createAgentRunHandler } from "@/workflows/agent-run";
+import { ANSWER, quotaUntil } from "../helpers/agent-run-sim";
+import { TEST_DATABASE_URL } from "../helpers/test-db";
+
+vi.stubEnv("DATABASE_URL", TEST_DATABASE_URL);
+
+const sql = postgres(TEST_DATABASE_URL, { max: 8 });
+const owner = uuidv7();
+const other = uuidv7();
+const embeddings = createSimulatedEmbeddings();
+const as = <T>(user: string, work: Parameters<typeof withOwner<T>>[2]) =>
+  withOwner(sql, user, work);
+const idle: WorkflowHandler = () => Promise.resolve();
+
+/** A scripted model that keeps every request it receives. */
+function model(outcomes: Awaited<ReturnType<AgentPorts["generate"]>>[]) {
+  const requests: ModelRequest[] = [];
+  const generate: AgentPorts["generate"] = (request) => {
+    const next = outcomes[requests.length];
+    requests.push(request);
+    return next === undefined
+      ? Promise.reject(new Error("script exhausted"))
+      : Promise.resolve(next);
+  };
+  return { generate, requests };
+}
+
+function dispatch(generate: AgentPorts["generate"]) {
+  const executeTool: AgentPorts["executeTool"] = () =>
+    Promise.reject(new Error("no tools in a chat handoff"));
+  const agentRun = createAgentRunHandler({ db: sql, tools: [], generate, executeTool });
+  return dispatchDue(sql, {
+    handlers: {
+      memory_extraction: idle,
+      document_indexing: idle,
+      automation_run: idle,
+      notification_delivery: idle,
+      agent_run: agentRun,
+    },
+  });
+}
+
+async function chatWith(text: string, documentId?: string): Promise<string> {
+  return await as(owner, async (tx) => {
+    const conversationId = await createConversation(tx, { userId: owner, title: "", documentId });
+    await appendMessage(tx, { userId: owner, conversationId, role: "user", content: text });
+    return conversationId;
+  });
+}
+
+const handoff = (user: string, conversationId: string) =>
+  as(user, (tx) => startChatHandoff(tx, { userId: user, conversationId, embeddings }));
+
+const detail = (conversationId: string) =>
+  as(owner, async (tx) => {
+    const conversation = await getConversation(tx, conversationId);
+    return { ...conversation, backgroundRun: await chatRunOf(tx, conversation) };
+  });
+
+beforeAll(async () => {
+  await runMigrations(TEST_DATABASE_URL);
+  await sql`truncate users cascade`;
+  for (const [id, gid] of [
+    [owner, "9701"],
+    [other, "9702"],
+  ] as const) {
+    await as(
+      id,
+      (tx) => tx`insert into users (id, github_id, login) values (${id}, ${gid}, 'sim')`,
+    );
+  }
+});
+beforeEach(async () => {
+  await as(owner, (tx) => tx`delete from workflow_records`);
+  await as(owner, (tx) => tx`delete from agent_runs`);
+  await as(owner, (tx) => tx`delete from conversations`);
+  await as(owner, (tx) => tx`delete from documents`);
+});
+afterAll(async () => {
+  await sql`truncate users cascade`;
+  await sql.end();
+});
+
+describe("chat handoff to a background run", () => {
+  it("answers the last message in the background and saves the answer to the chat", async () => {
+    const conversationId = await chatWith("Compare the two synthetic plans.");
+    const { runId, isNew } = await handoff(owner, conversationId);
+    expect(isNew).toBe(true);
+    expect((await detail(conversationId)).backgroundRun).toMatchObject({
+      id: runId,
+      status: "queued",
+    });
+    const { generate, requests } = model([ANSWER]);
+    expect((await dispatch(generate)).succeeded).toBe(1);
+    const { dataClass, messages: sent = [] } = requests[0] ?? {};
+    expect(dataClass).toBe("personal");
+    expect(sent.at(-1)).toEqual({
+      role: "user",
+      content: "Compare the two synthetic plans.",
+    });
+    const { messages, backgroundRun } = await detail(conversationId);
+    expect(messages.map(({ role, content }) => [role, content])).toEqual([
+      ["user", "Compare the two synthetic plans."],
+      ["assistant", "Done."],
+    ]);
+    expect(backgroundRun).toBeNull();
+    // Memory extraction is queued for the answered message, as for a streamed reply.
+    const [{ id: ownerMessageId } = { id: "" }] = messages;
+    const extraction = await as(
+      owner,
+      (tx) => tx`
+        select input from workflow_records
+        where kind = 'memory_extraction' and subject_id = ${ownerMessageId}`,
+    );
+    expect(extraction).toEqual([{ input: { conversationId, messageId: ownerMessageId } }]);
+  });
+
+  it("starts one run per unanswered message, even when asked twice at once", async () => {
+    const conversationId = await chatWith("One run only.");
+    const [first, second] = await Promise.all([
+      handoff(owner, conversationId),
+      handoff(owner, conversationId),
+    ]);
+    const { runId: firstId, isNew: isFirstNew } = first;
+    const { runId: secondId, isNew: isSecondNew } = second;
+    expect(firstId).toBe(secondId);
+    expect([isFirstNew, isSecondNew].sort()).toEqual([false, true]);
+    const runs = await as(owner, (tx) => tx`select id from agent_runs`);
+    expect(runs).toHaveLength(1);
+  });
+
+  it("waits for quota and shows the time it resumes", async () => {
+    const conversationId = await chatWith("Wait for a model.");
+    await handoff(owner, conversationId);
+    const resetAt = new Date(Date.now() + 60 * 60 * 1000);
+    const { generate } = model([quotaUntil(resetAt)]);
+    await dispatch(generate);
+    const { backgroundRun, messages } = await detail(conversationId);
+    expect(backgroundRun).toMatchObject({
+      status: "awaiting_quota",
+      resumeAt: resetAt.toISOString(),
+    });
+    expect(messages).toHaveLength(1);
+  });
+});
+
+describe("chat handoff limits", () => {
+  it("routes as sensitive when the chat reads a sensitive document", async () => {
+    const documentId = uuidv7();
+    await as(
+      owner,
+      (tx) => tx`
+        insert into documents (id, user_id, title, source, status, is_sensitive)
+        values (${documentId}, ${owner}, 'Synthetic chat export', 'upload', 'ready', true)`,
+    );
+    const conversationId = await chatWith("Summarise this export.", documentId);
+    await handoff(owner, conversationId);
+    const { generate, requests } = model([ANSWER]);
+    await dispatch(generate);
+    expect(requests[0]?.dataClass).toBe("sensitive");
+  });
+
+  it("refuses a chat whose last message already has a reply, and another owner's chat", async () => {
+    const conversationId = await chatWith("Already answered.");
+    await as(owner, (tx) =>
+      appendMessage(tx, { userId: owner, conversationId, role: "assistant", content: "Yes." }),
+    );
+    await expect(handoff(owner, conversationId)).rejects.toMatchObject({
+      code: "nothing_to_answer",
+    });
+    const open = await chatWith("Not yours.");
+    await expect(handoff(other, open)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("refuses a message from another tab once a handoff holds the chat, writing nothing", async () => {
+    const conversationId = await chatWith("Answer this in the background.");
+    let commitHandoff: () => void = () => undefined;
+    const isHeld = new Promise<void>((resolve) => {
+      commitHandoff = resolve;
+    });
+    let isStarted: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => {
+      isStarted = resolve;
+    });
+    // Tab 1 starts the handoff and holds its transaction open; tab 2 writes a message meanwhile.
+    const tab1 = as(owner, async (tx) => {
+      await startChatHandoff(tx, { userId: owner, conversationId, embeddings });
+      isStarted();
+      await isHeld;
+    });
+    await started;
+    const tab2 = as(owner, async (tx) => {
+      await assertNoBackgroundAnswer(tx, conversationId);
+      await appendMessage(tx, { userId: owner, conversationId, role: "user", content: "Late." });
+    });
+    commitHandoff();
+    await tab1;
+    await expect(tab2).rejects.toMatchObject({ code: "background_answer_pending" });
+    const { messages } = await detail(conversationId);
+    expect(messages.map(({ content }) => content)).toEqual(["Answer this in the background."]);
+  });
+
+  it("completes quietly when the chat was deleted meanwhile", async () => {
+    const conversationId = await chatWith("Delete me before the answer.");
+    const { runId } = await handoff(owner, conversationId);
+    await as(owner, (tx) => removeConversation(tx, conversationId));
+    const { generate } = model([ANSWER]);
+    expect((await dispatch(generate)).succeeded).toBe(1);
+    const rows = await as(owner, (tx) => tx`select status from agent_runs where id = ${runId}`);
+    expect(rows[0]).toMatchObject({ status: "completed" });
+  });
+});

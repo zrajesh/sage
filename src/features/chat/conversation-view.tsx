@@ -67,7 +67,8 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
   const router = useRouter();
   const toast = useToast();
   const conversation = useConversation(id);
-  const { load, phase, send, edit, retry, stop, rename, setArchived } = conversation;
+  const { load, phase, isWaiting, send, edit, retry, stop, rename, setArchived } = conversation;
+  const { moveToBackground } = conversation;
   const endRef = useBottomScroll(phase);
   const { kind } = load;
   const { kind: phaseKind } = phase;
@@ -78,7 +79,7 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
 
   if (kind === "loading") return <Skeleton className="h-24 w-full" />;
   if (kind === "missing") return <Missing />;
-  const { title, isArchived, messages, document: scope } = load.detail;
+  const { title, isArchived, messages, document: scope, backgroundRun } = load.detail;
 
   const fail = (message: string) => {
     toast({ tone: "danger", title: message });
@@ -126,7 +127,9 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
             <MessageStream
               messages={messages}
               phase={phase}
+              backgroundRun={backgroundRun}
               onRetry={() => void retry()}
+              onBackground={moveToBackground}
               onEdit={(messageId, content) => void edit(messageId, content)}
             />
           )}
@@ -136,7 +139,7 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
       <Composer
         draftFor={id}
         isStreaming={phase.kind === "streaming"}
-        isDisabled={isArchived}
+        isDisabled={isArchived || isWaiting}
         onSend={(content) => void send(content)}
         onStop={stop}
       />

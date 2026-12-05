@@ -1,8 +1,10 @@
 /**
  * Offline capture queue (architecture 05 section 9). Responsibility: keep captures that could not
  * be sent yet on this device, each with the id that becomes its Idempotency-Key, so sending it
- * again never makes a second record. Sign-out clears it (shell/sign-out). Storage can be blocked
- * or hold anything, so every read is validated and every write reports whether it worked.
+ * again never makes a second record. Each capture belongs to the owner who wrote it: another
+ * account signed in on the same device never sees or sends it, and writing one owner's queue keeps
+ * the others' captures. Sign-out clears it (shell/sign-out). Storage can be blocked or hold
+ * anything, so every read is validated and every write reports whether it worked.
  * Public: CAPTURE_KEY, CAPTURE_KINDS, type CaptureKind, type CaptureItem, parseQueue, readQueue,
  * writeQueue, newCapture, sharedText.
  */
@@ -18,6 +20,8 @@ export const MAX_CAPTURE_LENGTH = 10000;
 
 const itemSchema = z.object({
   id: z.uuid(),
+  /** The signed-in owner who wrote it; only that owner's session sends it. */
+  ownerId: z.uuid(),
   kind: z.enum(["note", "task"]),
   text: z.string().trim().min(1).max(MAX_CAPTURE_LENGTH),
   projectId: z.uuid().nullable(),
@@ -29,20 +33,23 @@ const itemSchema = z.object({
 /** Ask Sage needs the network, so only notes and tasks are queued. */
 export type CaptureItem = z.infer<typeof itemSchema>;
 
-/** Before this queue existed a capture was kept as `{ text, at }`; those become notes. */
-const legacySchema = z.object({ text: z.string().trim().min(1).max(MAX_CAPTURE_LENGTH) });
-
 export function newCapture(input: {
+  ownerId: string;
   kind: "note" | "task";
   text: string;
   projectId: string | null;
 }): CaptureItem {
-  const { kind, text, projectId } = input;
+  const { ownerId, kind, text, projectId } = input;
   const at = new Date().toISOString();
-  return { id: crypto.randomUUID(), kind, text: text.trim(), projectId, at, failure: null };
+  const id = crypto.randomUUID();
+  return { id, ownerId, kind, text: text.trim(), projectId, at, failure: null };
 }
 
-export function parseQueue(raw: string | null): CaptureItem[] {
+/**
+ * Every valid capture in storage, whoever wrote it. Entries without an owner (kept by builds before
+ * captures had one) are dropped: no session could prove they are its own.
+ */
+function parseAll(raw: string | null): CaptureItem[] {
   if (raw === null) return [];
   let parsed: unknown;
   try {
@@ -52,29 +59,40 @@ export function parseQueue(raw: string | null): CaptureItem[] {
   }
   if (!Array.isArray(parsed)) return [];
   return (parsed as unknown[]).flatMap((entry): CaptureItem[] => {
-    const { success: isItem, data: current } = itemSchema.safeParse(entry);
-    if (isItem) return [current];
-    const { success: isLegacy, data: legacy } = legacySchema.safeParse(entry);
-    if (!isLegacy) return [];
-    return [newCapture({ kind: "note", text: legacy.text, projectId: null })];
+    const { success, data } = itemSchema.safeParse(entry);
+    return success ? [data] : [];
   });
 }
 
-export function readQueue(): CaptureItem[] {
+/** The owner's captures in what storage holds. */
+export function parseQueue(raw: string | null, ownerId: string): CaptureItem[] {
+  return parseAll(raw).filter((item) => item.ownerId === ownerId);
+}
+
+function storedRaw(): string | null {
   try {
-    return parseQueue(window.localStorage.getItem(CAPTURE_KEY));
+    return window.localStorage.getItem(CAPTURE_KEY);
   } catch {
-    return [];
+    return null;
   }
 }
 
-/** Saves the queue (removing the key when empty); false when storage is blocked or full. */
-export function writeQueue(items: readonly CaptureItem[]): boolean {
+export function readQueue(ownerId: string): CaptureItem[] {
+  return parseQueue(storedRaw(), ownerId);
+}
+
+/**
+ * Saves the owner's queue, keeping other owners' captures (removing the key when nothing is left);
+ * false when storage is blocked or full.
+ */
+export function writeQueue(ownerId: string, items: readonly CaptureItem[]): boolean {
   try {
-    if (items.length === 0) {
+    const others = parseAll(storedRaw()).filter((item) => item.ownerId !== ownerId);
+    const all = [...others, ...items];
+    if (all.length === 0) {
       window.localStorage.removeItem(CAPTURE_KEY);
     } else {
-      window.localStorage.setItem(CAPTURE_KEY, JSON.stringify(items));
+      window.localStorage.setItem(CAPTURE_KEY, JSON.stringify(all));
     }
     window.dispatchEvent(new Event(QUEUE_CHANGED));
     return true;

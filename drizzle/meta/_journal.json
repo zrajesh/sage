@@ -190,6 +190,13 @@
       "when": 1796468999287,
       "tag": "0026_background_agent_runs",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796476324298,
+      "tag": "0027_workflow_wake_requested",
+      "breakpoints": true
     }
   ]
 }

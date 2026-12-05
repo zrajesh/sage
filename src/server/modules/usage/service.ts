@@ -9,12 +9,16 @@ import { uuidv7 } from "@/server/platform/db/ids";
 import type { Tx } from "@/server/platform/db/tx";
 export {
   beginRunSlice,
+  endAbandonedRun,
   endRunSlice,
+  failUnfinishedRun,
   isRunCancelRequested,
+  latestChatRun,
   loadBackgroundRun,
   recordRunStep,
   saveRunCheckpoint,
   startBackgroundRun,
+  type ChatRun,
   type StoredRun,
 } from "./background-runs";
 import { pageOf, type CursorPosition, type Page } from "@/server/platform/http/pagination";

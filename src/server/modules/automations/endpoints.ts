@@ -1,6 +1,7 @@
 /**
  * Automation endpoints (AUT-2 to AUT-4, AUT-6; architecture 02). Writes need the same origin and
- * share a per-owner limit; creating takes an Idempotency-Key so a repeated submit adds one draft.
+ * share a per-owner limit; creating and Run now take an Idempotency-Key, so a repeated submit adds
+ * one draft or one run.
  * Public: one `...Response` function per route.
  */
 import {
@@ -8,6 +9,7 @@ import {
   createAutomationBodySchema,
   updateAutomationBodySchema,
 } from "@/contracts/automations";
+import { z } from "zod";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -36,6 +38,9 @@ import {
 
 type Owner = { request: Request; userId: string };
 type OneAutomation = Owner & { id: string };
+
+/** The stored answer of a Run now request: the run it queued. */
+const runIdSchema = z.object({ runId: z.uuid() });
 
 async function jsonBody(request: Request): Promise<unknown> {
   return await request.json().catch(() => undefined);
@@ -137,18 +142,30 @@ export async function testRunAutomationResponse(input: OneAutomation): Promise<R
 /**
  * Run now and Retry: queues a real run and carries it out in this request with the run workflow's
  * handler (passed in, so this module does not depend on the workflow wiring). Answers with the
- * run's status: completed, failed, or still scheduled when another process took it.
+ * run's status: completed, failed, or still scheduled when another process took it. Takes an
+ * Idempotency-Key: a repeated request queues no second run; it answers with the first run's
+ * current status (and runs it, if the first request stopped before doing so).
  */
 export async function runAutomationNowResponse(
   input: OneAutomation & { handler: WorkflowHandler },
 ): Promise<Response> {
   const { request, userId, id, handler } = input;
   await guardWrite(request, userId);
+  const key = requireIdempotencyKey(request);
   const db = getDb();
   const automationId = validAutomationId(id);
-  const runId = await withOwner(db, userId, (tx) =>
-    startManualRun(tx, { userId, id: automationId }),
-  );
+  const requestHash = hashRequest(["automations.run", automationId]);
+  const runId = await withOwner(db, userId, async (tx) => {
+    const start = await beginIdempotent(tx, { userId, key, requestHash });
+    if (start.kind === "replay") {
+      const { response: stored } = start;
+      return runIdSchema.parse(stored).runId;
+    }
+    const newRunId = await startManualRun(tx, { userId, id: automationId });
+    const response = { runId: newRunId };
+    await completeIdempotent(tx, { userId, key, requestHash, statusCode: 201, response });
+    return newRunId;
+  });
   await runWorkflowNow(db, { userId, kind: "automation_run", subjectId: runId, handler });
   const status = await withOwner(db, userId, (tx) => runStatus(tx, runId));
   return Response.json({ runId, status }, { status: 201 });

@@ -337,3 +337,13 @@ export async function insertProjectCollection(
     on conflict (user_id, lower(name)) do nothing returning id`;
   return rows.length === 0 ? undefined : id;
 }
+
+/** Whether any of these documents is marked sensitive (ids that are not the owner's never match). */
+export async function hasSensitiveDocument(tx: Tx, ids: readonly string[]): Promise<boolean> {
+  if (ids.length === 0) {
+    return false;
+  }
+  const rows = await tx`
+    select 1 from documents where is_sensitive and id = any(${[...ids]}::uuid[]) limit 1`;
+  return rows.length > 0;
+}

@@ -1,13 +1,15 @@
 /**
  * Conversations service (CHAT: history, search, rename, archive, delete). Public:
  * createConversation, listConversationPage, getConversation, updateConversation,
- * removeConversation, removeFromMessage, appendMessage. Functions take a transaction from withOwner().
+ * removeConversation, removeFromMessage, appendMessage, appendBackgroundAnswer, chatRunOf,
+ * lockConversation. Functions take a transaction from withOwner().
  * A conversation may be scoped to one knowledge document; this module stores only its id, and the
  * endpoints ask the knowledge module for its title.
  */
 import {
   citationSchema,
   toolBlockSchema,
+  type ChatBackgroundRun,
   type ChatMessageView,
   type ConversationDetail,
   type ConversationSummary,
@@ -22,6 +24,8 @@ import {
   type Page,
   type PageRequest,
 } from "@/server/platform/http/pagination";
+import { latestChatRun } from "@/server/modules/usage/service";
+import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import * as repository from "./repository";
 
 const DEFAULT_TITLE = "New chat";
@@ -48,7 +52,7 @@ export async function createConversation(
 }
 
 /** A conversation as stored: the detail without the document's title. */
-export type ConversationRecord = Omit<ConversationDetail, "document"> & {
+export type ConversationRecord = Omit<ConversationDetail, "document" | "backgroundRun"> & {
   documentId: string | null;
 };
 
@@ -160,6 +164,60 @@ export async function appendMessage(tx: Tx, input: repository.NewMessage): Promi
     });
   }
   return await repository.insertMessage(tx, input);
+}
+
+/** Holds the conversation until the transaction ends, so two requests act on it one at a time. */
+export async function lockConversation(tx: Tx, id: string): Promise<void> {
+  if (!(await repository.lockConversation(tx, id))) {
+    throw errors.notFound();
+  }
+}
+
+/**
+ * The newest background run handed off from this chat (ADR-053), shown under the chat only while
+ * it answers the latest message: once its answer is saved, or the owner wrote again, it is null.
+ */
+export async function chatRunOf(
+  tx: Tx,
+  conversation: Pick<ConversationRecord, "id" | "messages">,
+): Promise<ChatBackgroundRun | null> {
+  const { id: conversationId, messages } = conversation;
+  const run = await latestChatRun(tx, conversationId);
+  const { role, createdAt: lastAt } = messages.at(-1) ?? {};
+  if (run === undefined || role !== "user" || lastAt === undefined) {
+    return null;
+  }
+  const { id, status, resumeAt, createdAt } = run;
+  if (createdAt.getTime() < Date.parse(lastAt)) {
+    return null;
+  }
+  return { id, status, resumeAt: resumeAt?.toISOString() ?? null };
+}
+
+/**
+ * Saves an answer that background work wrote for a chat (a run handed off from the chat) and queues
+ * memory extraction for the owner message it answers, as a streamed reply does (outbox, ADR-040).
+ * Returns false, saving nothing, when the conversation was deleted meanwhile.
+ */
+export async function appendBackgroundAnswer(
+  tx: Tx,
+  input: { userId: string; conversationId: string; content: string },
+): Promise<boolean> {
+  const { userId, conversationId } = input;
+  if ((await repository.findConversation(tx, conversationId)) === undefined) {
+    return false;
+  }
+  const ownerMessageId = await repository.findLastOwnerMessageId(tx, conversationId);
+  await repository.insertMessage(tx, { ...input, role: "assistant" });
+  if (ownerMessageId !== undefined) {
+    await enqueueWorkflow(tx, {
+      userId,
+      kind: "memory_extraction",
+      subjectId: ownerMessageId,
+      input: { conversationId, messageId: ownerMessageId },
+    });
+  }
+  return true;
 }
 
 /**

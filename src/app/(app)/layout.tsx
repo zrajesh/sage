@@ -7,8 +7,8 @@ import { nudgeDispatcher } from "@/workflows/dispatcher";
 export const dynamic = "force-dynamic";
 
 export default async function SignedInLayout({ children }: { children: ReactNode }) {
-  await requirePageSession();
+  const ownerId = await requirePageSession();
   // A signed-in visit runs background work that is due (retries, work a stopped process left).
   nudgeDispatcher();
-  return <AppShell>{children}</AppShell>;
+  return <AppShell ownerId={ownerId}>{children}</AppShell>;
 }

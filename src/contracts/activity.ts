@@ -44,6 +44,8 @@ export const runDetailSchema = z.object({
   errorCode: z.string().nullable(),
   isTainted: z.boolean(),
   isCancelRequested: z.boolean(),
+  /** While the run waits for model quota: when it resumes. */
+  resumeAt: z.iso.datetime().nullable(),
   startedAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   /** Null while the run has not finished. */
