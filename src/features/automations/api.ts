@@ -122,6 +122,7 @@ export async function testRunAutomation(id: string): Promise<WriteResult> {
 export async function runAutomationNow(id: string): Promise<WriteResult> {
   return await write(urlOf(id, "/run"), {
     method: "POST",
+    isCreate: true,
     field: "status",
     failure: "The run could not start. Try again.",
   });

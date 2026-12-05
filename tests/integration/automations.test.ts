@@ -119,8 +119,10 @@ describe("automation management", () => {
     );
     expect(planned[0]?.n).toBe(runs.length);
   });
+});
 
-  it("skips runs planned before an edit that moved the time", async () => {
+describe("automation schedule edits", () => {
+  it("replans after an edit that moved the time, so the next run shows the new time", async () => {
     const id = await create(owner, {
       ...body(),
       trigger: { type: "schedule", schedule: { frequency: "daily", time: "08:00" } },
@@ -135,12 +137,33 @@ describe("automation management", () => {
         body: { trigger: { type: "schedule", schedule: { frequency: "daily", time: "09:15" } } },
       }),
     );
+    const after = await scheduledRuns(id);
+    expect(after.some(({ id: runId }) => runId === before?.id)).toBe(false);
+    expect(after.length).toBeGreaterThanOrEqual(1);
+    const [summary] = await as(owner, (tx) => listAutomations(tx));
+    expect(summary?.nextRunAt).toMatch(/T09:15:00/);
+    // The old run's queued work wakes later and finds nothing to do.
+    expect(await wake(before?.id ?? "")).toBe("missing");
+  });
+
+  it("skips a run whose time left the schedule while it was due", async () => {
+    const id = await create(owner, {
+      ...body(),
+      trigger: { type: "schedule", schedule: { frequency: "daily", time: "08:00" } },
+    });
+    await as(owner, (tx) => setAutomationStatus(tx, { userId: owner, id, status: "active" }));
+    const [before] = await scheduledRuns(id);
+    // A run already due is not replanned by an edit; it checks the schedule when it wakes.
+    const moved = { type: "schedule", schedule: { frequency: "daily", time: "09:15" } };
+    await as(
+      owner,
+      (tx) => tx`update automation_definitions set trigger = ${tx.json(moved)} where id = ${id}`,
+    );
     expect(await wake(before?.id ?? "")).toBe("skipped");
     const after = await scheduledRuns(id);
     expect(after.find(({ id: runId }) => runId === before?.id)?.outcome_code).toBe(
       "schedule_changed",
     );
-    expect(after.some(({ status }) => status === "scheduled")).toBe(true);
   });
 });
 

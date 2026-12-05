@@ -6,7 +6,8 @@
  * (the automation is active and its schedule still has this instant), then its action and the run's
  * completion commit together, so a retried run never acts twice. A failed action is recorded on the
  * run, and the third failure in a row pauses the automation (AUT-5).
- * Public: reconcileAll, planOwner, runOccurrence, type ActionRunner, PLANNING_HORIZON_HOURS.
+ * Public: reconcileAll, planOwner, queueManualRun, runOccurrence, type ActionRunner,
+ * PLANNING_HORIZON_HOURS.
  */
 import {
   AUTO_PAUSE_FAILURES,
@@ -151,7 +152,9 @@ async function notifyPaused(
 
 /**
  * Carries out one run in the owner's transaction. A run that is no longer wanted is skipped; a run
- * already finished is left alone. Throws when the action fails, so the work is retried.
+ * already finished is left alone. A failing action is not retried: it is undone, the run is recorded
+ * as failed (counting towards the auto-pause), and "failed" is returned. Only a failure outside the
+ * action (the database) throws, so the work is retried.
  */
 export async function runOccurrence(
   tx: Tx,

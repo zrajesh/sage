@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { z } from "zod";
 
 const BASE = "http://localhost:3201";
 test.use({ baseURL: BASE });
@@ -18,7 +19,7 @@ async function noAxeViolations(page: Page) {
   expect(violations).toEqual([]);
 }
 
-async function createDraft(page: Page, name: string) {
+async function createDraft(page: Page, name: string): Promise<string> {
   const response = await page.request.post("/api/v1/automations", {
     headers: { origin: BASE, "idempotency-key": unique() },
     data: {
@@ -28,6 +29,8 @@ async function createDraft(page: Page, name: string) {
     },
   });
   expect(response.status()).toBe(201);
+  const { id } = z.object({ id: z.string() }).parse(await response.json());
+  return id;
 }
 
 /** The table row on wide screens, the card on phones. */
@@ -193,6 +196,24 @@ test("Run now carries out the action once and the run shows in the history", asy
   await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: "Task", level: 1 })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Plan the day");
+});
+
+test("Run now needs an Idempotency-Key, and repeating one queues no second run", async ({
+  page,
+}) => {
+  await signIn(page);
+  const id = await createDraft(page, `Run once ${unique()}`);
+  const url = `/api/v1/automations/${id}/run`;
+  expect((await page.request.post(url, { headers: { origin: BASE } })).status()).toBe(400);
+  const headers = { origin: BASE, "idempotency-key": unique() };
+  const first = await page.request.post(url, { headers });
+  const again = await page.request.post(url, { headers });
+  expect([first.status(), again.status()]).toEqual([201, 201]);
+  const { runId } = z.object({ runId: z.string() }).parse(await first.json());
+  expect(await again.json()).toEqual({ runId, status: "completed" });
+  const runs = await page.request.get(`/api/v1/automations/${id}/runs`);
+  const { items } = z.object({ items: z.array(z.unknown()) }).parse(await runs.json());
+  expect(items).toHaveLength(1);
 });
 
 test("an unknown automation shows a load error", async ({ page }) => {

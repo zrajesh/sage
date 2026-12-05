@@ -140,6 +140,10 @@ export async function updateAutomation(
   if (status === null) {
     throw errors.notFound();
   }
+  if (trigger !== null) {
+    // Runs planned for the old schedule would otherwise show as the next run until skipped.
+    await repository.dropPlannedRuns(tx, id);
+  }
   if (status === "active") {
     await planOwner(tx, { userId, from: new Date() });
   }
