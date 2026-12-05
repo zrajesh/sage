@@ -18,6 +18,7 @@ import { useLoad } from "@/features/shell/use-load";
 import { checkHealth, connectUrl, disconnect, fetchIntegrations } from "./api";
 import { GithubRepositories } from "./github-repositories";
 import { IntegrationCard } from "./integration-card";
+import { McpServers } from "./mcp-servers";
 
 const CONNECT_ERRORS: Record<ConnectError, string> = {
   denied: "Access was not granted, so nothing was connected.",
@@ -140,6 +141,7 @@ export function IntegrationsScreen(props: { outcome: ConnectOutcome }) {
           );
         }}
       </LoadView>
+      <McpServers />
       <ConfirmDialog
         open={leaving !== null}
         onClose={() => {

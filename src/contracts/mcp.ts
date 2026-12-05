@@ -51,24 +51,36 @@ export const reviewMcpToolInputSchema = z.discriminatedUnion("decision", [
 
 export type ReviewMcpToolInput = z.infer<typeof reviewMcpToolInputSchema>;
 
-export type McpToolSummary = {
-  name: string;
+export const mcpToolSummarySchema = z.object({
+  name: z.string(),
   /** Untrusted text from the server, shown for review only. */
-  description: string;
-  inputSchema: unknown;
-  fingerprint: string;
-  reviewState: (typeof MCP_REVIEW_STATES)[number];
-  isEnabled: boolean;
-  effect: (typeof MCP_TOOL_EFFECTS)[number];
-};
+  description: z.string(),
+  inputSchema: z.unknown(),
+  fingerprint: z.string(),
+  reviewState: z.enum(MCP_REVIEW_STATES),
+  isEnabled: z.boolean(),
+  effect: z.enum(MCP_TOOL_EFFECTS),
+});
 
-export type McpServerSummary = {
-  id: string;
-  name: string;
-  url: string;
-  hasCredential: boolean;
-  status: "active" | "needs_attention";
-  lastErrorCode: string | null;
-  lastCheckedAt: string | null;
-  tools: McpToolSummary[];
-};
+export type McpToolSummary = z.infer<typeof mcpToolSummarySchema>;
+
+export const mcpServerSummarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  url: z.string(),
+  hasCredential: z.boolean(),
+  status: z.enum(["active", "needs_attention"]),
+  lastErrorCode: z.string().nullable(),
+  lastCheckedAt: z.string().nullable(),
+  tools: z.array(mcpToolSummarySchema),
+});
+
+export type McpServerSummary = z.infer<typeof mcpServerSummarySchema>;
+
+export const mcpServerListSchema = z.object({ servers: z.array(mcpServerSummarySchema) });
+
+/** Answer to adding or checking a server again; skipped tools were malformed or over the limits. */
+export const mcpServerResultSchema = z.object({
+  server: mcpServerSummarySchema,
+  skippedTools: z.number().int().optional(),
+});
