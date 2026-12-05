@@ -118,6 +118,7 @@ function readTools(depsFor: DepsFor): Tool[] {
       output: z.array(
         issueSchema.extend({
           head: z.string(),
+          headSha: z.string(),
           base: z.string(),
           isDraft: z.boolean(),
           isMerged: z.boolean(),
@@ -179,9 +180,14 @@ function writeTools(depsFor: DepsFor): Tool[] {
     defineTool({
       ...writeBase,
       id: "github.merge_pull_request",
-      description: "Merge an open pull request. Always needs the owner's approval.",
+      description:
+        "Merge an open pull request at the head commit read from list_pull_requests (headSha). Always needs the owner's approval; new commits need a new approval.",
       risk: "sensitive",
-      input: z.object({ repository, number: z.number().int().positive() }),
+      input: z.object({
+        repository,
+        number: z.number().int().positive(),
+        headSha: z.string().trim().min(1).max(64),
+      }),
       output: z.object({ isMerged: z.literal(true) }),
       execute: writer(depsFor, (api, input) => api.mergePullRequest(input)),
     }),

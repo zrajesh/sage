@@ -38,6 +38,8 @@ export type GithubIssue = {
 
 export type GithubPullRequest = GithubIssue & {
   head: string;
+  /** Commit the head branch points at; a merge names it, so new commits need a new approval. */
+  headSha: string;
   base: string;
   isDraft: boolean;
   isMerged: boolean;
@@ -69,6 +71,9 @@ export type GithubApi = {
   createPullRequest(
     input: RepositoryRef & { title: string; body: string; head: string; base: string },
   ): Promise<{ number: number }>;
-  mergePullRequest(input: RepositoryRef & { number: number }): Promise<{ isMerged: true }>;
+  /** Fails with "conflict" when the head is no longer `headSha` (GitHub's merge `sha` precondition). */
+  mergePullRequest(
+    input: RepositoryRef & { number: number; headSha: string },
+  ): Promise<{ isMerged: true }>;
   deleteBranch(input: RepositoryRef & { name: string }): Promise<void>;
 };

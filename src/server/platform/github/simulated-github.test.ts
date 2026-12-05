@@ -78,9 +78,17 @@ describe("simulated GitHub API", () => {
       head: "fix/one",
       base: "main",
     });
-    await api.mergePullRequest({ token, repository, number: pull.number });
+    const { number } = pull;
+    const [listed] = (await api.listPullRequests({ token, repository, state: "open" })).filter(
+      (item) => item.number === number,
+    );
+    const headSha = listed?.headSha ?? "";
     await expect(
-      api.mergePullRequest({ token, repository, number: pull.number }),
+      api.mergePullRequest({ token, repository, number, headSha: "stale-sha" }),
+    ).rejects.toMatchObject({ code: "conflict" });
+    await api.mergePullRequest({ token, repository, number, headSha });
+    await expect(
+      api.mergePullRequest({ token, repository, number, headSha }),
     ).rejects.toMatchObject({ code: "conflict" });
     await api.deleteBranch({ token, repository, name: "fix/one" });
     await expect(api.deleteBranch({ token, repository, name: "main" })).rejects.toMatchObject({

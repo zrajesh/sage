@@ -77,6 +77,7 @@ function seed(): SimRepository[] {
           "open",
         ),
         head: "feature/search",
+        headSha: "sim-sha-search-1",
         base: "main",
         isDraft: false,
         isMerged: false,
@@ -268,18 +269,24 @@ function writeOperations(state: SimState) {
         knownRef(repository, head);
         knownRef(repository, base);
         const number = nextNumber(state);
-        const pull = { ...issue(number, { title, body }, "open"), head, base };
+        const headSha = `sim-sha-${String(number)}`;
+        const pull = { ...issue(number, { title, body }, "open"), head, headSha, base };
         repository.pulls.push({ ...pull, isDraft: false, isMerged: false });
         return { number };
       }),
-    mergePullRequest: (input: RepositoryRef & { number: number }) =>
+    mergePullRequest: (input: RepositoryRef & { number: number; headSha: string }) =>
       settle(() => {
-        const pull = find(state, input).pulls.find(({ number }) => number === input.number);
+        const { number: wanted, headSha: approvedSha } = input;
+        const pull = find(state, input).pulls.find(({ number }) => number === wanted);
         if (pull === undefined) {
           throw notFound();
         }
-        if (pull.state !== "open") {
+        const { state: pullState, headSha } = pull;
+        if (pullState !== "open") {
           throw new ProviderError("conflict", "Pull request is not open", false);
+        }
+        if (headSha !== approvedSha) {
+          throw new ProviderError("conflict", "Head branch was modified", false);
         }
         pull.state = "closed";
         pull.isMerged = true;

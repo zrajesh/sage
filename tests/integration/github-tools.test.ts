@@ -131,7 +131,7 @@ describe("GitHub tools", () => {
   });
 
   it("never writes on its own initiative or from a run that read untrusted content", async () => {
-    const input = { repository, number: 4 };
+    const input = { repository, number: 4, headSha: "sim-sha-search-1" };
     const unasked = call("github.merge_pull_request", input, { explicitRequest: false });
     expect(await executor.execute(unasked)).toEqual({ status: "refused", reason: "not_requested" });
     const tainted = call(
@@ -147,13 +147,13 @@ describe("GitHub tools", () => {
 
   it("merges and deletes branches only with approval, and only with the write grant", async () => {
     const merge = await executor.execute(
-      call("github.merge_pull_request", { repository, number: 4 }),
+      call("github.merge_pull_request", { repository, number: 4, headSha: "sim-sha-search-1" }),
     );
     expect(merge).toMatchObject({ status: "needs_approval", risk: "sensitive" });
     await setRepositoryAccess(deps(owner), { fullName: repository, access: "read" });
     approved.add(hashOf(merge));
     const refused = await executor.execute(
-      call("github.merge_pull_request", { repository, number: 4 }),
+      call("github.merge_pull_request", { repository, number: 4, headSha: "sim-sha-search-1" }),
     );
     expect(refused).toEqual({ status: "failed", category: "error" });
     const open = await api.listPullRequests({
@@ -162,6 +162,26 @@ describe("GitHub tools", () => {
       state: "open",
     });
     expect(open).toHaveLength(1);
+  });
+});
+
+describe("GitHub merge approval (GH-5)", () => {
+  it("merges only the approved head commit; new commits need a new approval", async () => {
+    const stale = { repository, number: 4, headSha: "sim-sha-before-push" };
+    const first = await executor.execute(call("github.merge_pull_request", stale));
+    approved.add(hashOf(first));
+    expect(await executor.execute(call("github.merge_pull_request", stale))).toEqual({
+      status: "failed",
+      category: "error",
+    });
+    const current = { ...stale, headSha: "sim-sha-search-1" };
+    const again = await executor.execute(call("github.merge_pull_request", current));
+    expect(again.status).toBe("needs_approval");
+    approved.add(hashOf(again));
+    expect(await executor.execute(call("github.merge_pull_request", current))).toMatchObject({
+      status: "ok",
+      output: { isMerged: true },
+    });
   });
 });
 
