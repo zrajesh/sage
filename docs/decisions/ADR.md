@@ -1085,3 +1085,39 @@ it, or let an approval answer be lost. A flag column is additive and keeps the w
 the record that the dispatcher already fences by attempt.
 
 **Revisit** if more workflow kinds need cleanup of their subjects when buried.
+
+## ADR-056: Integration framework: sealed credentials, simulated authorization, serialized refresh (Accepted 2026-12-05)
+
+**Decision.** (1) Each provider (GitHub, Google) is one `integration_accounts` row per owner with
+the granted scopes, health (`active` or `needs_reconnect`, last error code, last check) and one
+`integration_credentials` row holding the tokens sealed with AES-256-GCM: a fresh 12-byte nonce per
+seal, the credential's own ID as associated data (a sealed value copied to another row does not
+open) and a key version for rotation. The key is derived with HKDF from `ENCRYPTION_KEY`, which is
+separate from the database credential; production refuses to start without it. Both tables have
+forced row-level security. Credentials never leave the service: lists and health carry only the
+account label, scopes, health and which sources are usable. (2) Connect is a GET that sets a
+signed, short-lived state cookie per provider and redirects to consent; the callback requires the
+same state, exchanges the code outside any transaction and stores account and credential in one.
+The callback is not rate limited on its own because it needs the state that only a limited start
+sets. Results return to `/integrations` as `?connected=` or `?error=` (denied, expired,
+unavailable), shown once. (3) Access tokens are refreshed five minutes before expiry. Refreshes of
+one account are serialized with a session advisory lock on a reserved connection (try-lock: only
+the holder keeps a connection, others wait 100 ms and read the stored tokens again, for at most
+one and a half provider deadlines), and the update is fenced by the previous nonce. A rotating
+provider therefore never sees one refresh token twice. (4) A revoked grant or credentials that no
+longer open mark the account `needs_reconnect`; an outage keeps it active, still uses an unexpired
+token and records `unavailable`. (5) Disconnect revokes at the provider and then deletes the
+account and its credentials even when the provider cannot be reached, and says so. Every connect,
+failure and disconnect is an audit row. (6) The tool executor's source check (ACT-4) asks the
+integration service: a source is usable only while its provider is connected, healthy and granted
+the source's scope. (7) Until real adapters arrive (5.2 to 5.4) a deterministic in-process
+simulator stands in for the authorization servers (codes `sim-ok` and `sim-partial`, one-hour
+tokens, single-use refresh tokens, revoke and outage controls); production never uses it.
+
+**Why.** Tokens are the most valuable data Sage stores; sealing them per row with associated data
+limits what a database leak or a row swap can do. Serializing refreshes without holding a
+transaction open keeps the provider-call rule and avoids marking a healthy account revoked when
+two requests race.
+
+**Revisit** when real adapters are added: map provider scopes and errors to these codes, and move
+the simulator registry out of process memory if the app runs on more than one instance.

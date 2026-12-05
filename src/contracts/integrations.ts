@@ -48,3 +48,30 @@ export type DisconnectResult = {
 /** Values for `?connected=` and `?error=` on the page the callback returns to. */
 export const CONNECT_ERROR_VALUES = ["denied", "expired", "unavailable"] as const;
 export type ConnectError = (typeof CONNECT_ERROR_VALUES)[number];
+
+const integrationSummarySchema = z.object({
+  provider: integrationProviderSchema,
+  name: z.string(),
+  status: z.enum(INTEGRATION_STATUS_VALUES),
+  accountLabel: z.string().nullable(),
+  scopes: z.array(z.string()),
+  connectedAt: z.string().nullable(),
+  lastCheckedAt: z.string().nullable(),
+  lastErrorCode: z.string().nullable(),
+  sources: z.array(
+    z.object({
+      id: z.enum(INTEGRATION_SOURCE_VALUES),
+      label: z.string(),
+      isAvailable: z.boolean(),
+    }),
+  ),
+}) satisfies z.ZodType<IntegrationSummary>;
+
+export const integrationListSchema = z.object({
+  integrations: z.array(integrationSummarySchema),
+}) satisfies z.ZodType<IntegrationList>;
+
+export const disconnectResultSchema = z.object({
+  provider: integrationProviderSchema,
+  isRevokedAtProvider: z.boolean(),
+}) satisfies z.ZodType<DisconnectResult>;

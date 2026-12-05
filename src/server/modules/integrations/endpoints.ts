@@ -115,8 +115,8 @@ function connectError(error: unknown): ConnectError {
 }
 
 export async function completeConnectResponse(input: ProviderRoute): Promise<Response> {
+  // Not limited on its own: it needs the signed state that only a limited connect start sets.
   const { request, userId, provider } = input;
-  await limitWrites(userId);
   const deps = depsFor(userId, provider);
   const params = new URL(request.url).searchParams;
   const page = new URL("/integrations", getConfig().appUrl);
