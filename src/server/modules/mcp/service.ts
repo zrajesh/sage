@@ -27,6 +27,8 @@ import {
   recordAudit,
   replaceTools,
   setToolReview,
+  lockServer,
+  lockServerList,
   type ServerRow,
   type ToolRow,
 } from "./repository";
@@ -188,6 +190,10 @@ export async function addMcpServer(deps: McpDeps, input: AddMcpServerInput): Pro
       : sealSecret(keyring, { recordId: id, plaintext: credential });
   const at = now();
   return await withOwner(db, userId, async (tx) => {
+    await lockServerList(tx, userId);
+    if ((await countServers(tx)) >= MAX_MCP_SERVERS) {
+      return { status: "too_many" as const };
+    }
     if (!(await insertServer(tx, { id, userId, name, url, sealed, now: at }))) {
       return { status: "duplicate" as const };
     }
@@ -233,7 +239,7 @@ export async function refreshMcpServer(deps: McpDeps, serverId: string): Promise
   }
   const { code, tools, skipped } = await discover(client, ref);
   return await withOwner(db, userId, async (tx) => {
-    if ((await findServer(tx, serverId)) === undefined) {
+    if (!(await lockServer(tx, serverId))) {
       return { status: "not_found" as const };
     }
     if (code !== null) {
@@ -270,7 +276,7 @@ export async function reviewMcpTool(
   const { db, userId } = deps;
   const { serverId, name, review } = input;
   return await withOwner(db, userId, async (tx) => {
-    if ((await findServer(tx, serverId)) === undefined) {
+    if (!(await lockServer(tx, serverId))) {
       return { status: "not_found" as const };
     }
     const isKnown = (await listTools(tx, serverId)).some((tool) => tool.name === name);

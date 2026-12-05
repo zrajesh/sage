@@ -2,6 +2,7 @@
  * MCP repository (ADR-060). Responsibility: SQL for MCP servers, their sealed credential and their
  * reviewed tools, inside the caller's owner-scoped transaction. The credential columns are read
  * only by readCredential. Public: ServerRow, ToolRow, countServers, listServers, findServer,
+ * lockServer, lockServerList,
  * insertServer, markServer, deleteServer, listTools, replaceTools, setToolReview, readCredential,
  * recordAudit.
  */
@@ -51,6 +52,21 @@ export async function findServer(tx: Tx, serverId: string): Promise<ServerRow | 
   const rows = await tx<ServerRow[]>`
     select ${tx.unsafe(SERVER_COLUMNS)} from mcp_servers where id = ${serverId}`;
   return rows[0];
+}
+
+/**
+ * Locks a server row for the rest of the transaction, so a refresh and the owner's review of the
+ * same server cannot interleave (a refresh never writes back a tool the owner just switched off).
+ * False when the server does not exist.
+ */
+export async function lockServer(tx: Tx, serverId: string): Promise<boolean> {
+  const rows = await tx`select id from mcp_servers where id = ${serverId} for update`;
+  return rows.length === 1;
+}
+
+/** Serialises adding servers for one owner, so the server cap holds under concurrent adds. */
+export async function lockServerList(tx: Tx, userId: string): Promise<void> {
+  await tx`select pg_advisory_xact_lock(hashtextextended(${`mcp_servers:${userId}`}, 0))`;
 }
 
 /** False when the owner already added a server at this URL. */
