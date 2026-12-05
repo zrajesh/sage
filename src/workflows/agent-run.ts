@@ -29,6 +29,7 @@ import {
 import {
   beginRunSlice,
   endRunSlice,
+  failUnfinishedRun,
   isRunCancelRequested,
   loadBackgroundRun,
   recordRunStep,
@@ -229,6 +230,12 @@ export function createAgentRunHandler(deps: AgentRunDeps): WorkflowHandler {
         // A newer attempt owns the run; its result stands and this one ends quietly.
         log("warn", "agent_run.lease_lost", { runId: data.runId });
         return;
+      }
+      const { isLastAttempt = false, userId } = job;
+      if (isLastAttempt && !(error instanceof PermanentWorkflowError)) {
+        // No attempt follows: the run must not stay "running" (and its chat waiting) for ever.
+        const { runId } = data;
+        await withOwner(deps.db, userId, (tx) => failUnfinishedRun(tx, runId, "retries_exhausted"));
       }
       throw error;
     }

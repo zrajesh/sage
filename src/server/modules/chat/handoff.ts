@@ -6,7 +6,7 @@
  * the chat reply, but no new document passages (their citations could not be checked once the
  * chat has moved on); it routes as sensitive when the chat's document or any document a reply cited
  * is sensitive. One handoff per unanswered message: asking again returns the run already started.
- * Public: startChatHandoff, isBackgroundActive.
+ * Public: startChatHandoff, isBackgroundActive, readsSensitiveDocument.
  */
 import {
   chatRunOf,
@@ -26,6 +26,19 @@ import { modelMessages } from "./reply";
 const HISTORY_LIMIT = 30;
 const ACTIVE = new Set(["queued", "running", "awaiting_quota", "awaiting_approval"]);
 
+/**
+ * Whether the chat has read a sensitive document: its own document, or any document a reply cited.
+ * Earlier replies may quote it, so every model call that sends the history is sensitive (ADR-051).
+ */
+export async function readsSensitiveDocument(
+  tx: Tx,
+  conversation: { documentId: string | null; messages: { citations: { documentId: string }[] }[] },
+): Promise<boolean> {
+  const { documentId, messages } = conversation;
+  const cited = messages.flatMap(({ citations }) => citations.map(({ documentId: id }) => id));
+  return await anySensitiveDocument(tx, documentId === null ? cited : [documentId, ...cited]);
+}
+
 /** Whether a handed-off run is still answering (not completed, failed or cancelled). */
 export function isBackgroundActive(run: { status: string } | null): boolean {
   return run !== null && ACTIVE.has(run.status);
@@ -39,7 +52,7 @@ export async function startChatHandoff(
   const { userId, conversationId, embeddings } = input;
   await lockConversation(tx, conversationId);
   const conversation = await getConversation(tx, conversationId);
-  const { messages, documentId } = conversation;
+  const { messages } = conversation;
   const { role, content: query } = messages.at(-1) ?? {};
   if (role !== "user" || query === undefined) {
     throw errors.conflict("nothing_to_answer", "The last message already has a reply.");
@@ -54,9 +67,7 @@ export async function startChatHandoff(
     .map(({ role, content }) => ({ role, content }));
   const memory = await retrievedContext(tx, { userId, query, embeddings });
   const projects = await openProjectNames(tx);
-  const cited = messages.flatMap(({ citations }) => citations.map(({ documentId: id }) => id));
-  const read = documentId === null ? cited : [documentId, ...cited];
-  const isSensitive = await anySensitiveDocument(tx, read);
+  const isSensitive = await readsSensitiveDocument(tx, conversation);
   const runId = await startBackgroundRun(tx, {
     userId,
     conversationId,

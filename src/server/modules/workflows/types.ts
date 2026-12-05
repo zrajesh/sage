@@ -18,6 +18,8 @@ export type WorkflowJob = {
    * (waiting for quota is not a failure, ADR-052). Takes effect when the handler returns normally.
    */
   resumeAt: (at: Date) => void;
+  /** True on the last attempt: if this one throws, the work goes to the dead-letter list. */
+  isLastAttempt?: boolean;
 };
 
 /** Runs one attempt of a piece of work. Throwing retries it unless the error is permanent. */

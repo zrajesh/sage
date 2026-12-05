@@ -5,7 +5,7 @@
  * a sequence number, so a worker that lost its lease cannot overwrite a newer checkpoint; the run's
  * status follows the loop's outcome (awaiting quota keeps the time it resumes).
  * Public: startBackgroundRun, loadBackgroundRun, beginRunSlice, saveRunCheckpoint, endRunSlice,
- * isRunCancelRequested, recordRunStep, latestChatRun.
+ * isRunCancelRequested, recordRunStep, latestChatRun, failUnfinishedRun.
  */
 import { z } from "zod";
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
@@ -243,10 +243,7 @@ export type ChatRun = {
 };
 
 /** The newest background run handed off from this chat, if any. */
-export async function latestChatRun(
-  tx: Tx,
-  conversationId: string,
-): Promise<ChatRun | undefined> {
+export async function latestChatRun(tx: Tx, conversationId: string): Promise<ChatRun | undefined> {
   const [row] = await tx<
     { id: string; status: string; resume_at: Date | null; created_at: Date }[]
   >`
@@ -258,4 +255,21 @@ export async function latestChatRun(
   }
   const { id, status, resume_at: resumeAt, created_at: createdAt } = row;
   return { id, status, resumeAt, createdAt };
+}
+
+/**
+ * Ends a run that can no longer go on (its work failed for good) as failed with this code, unless
+ * it already ended. Returns whether it changed.
+ */
+export async function failUnfinishedRun(
+  tx: Tx,
+  runId: string,
+  errorCode: string,
+): Promise<boolean> {
+  const rows = await tx`
+    update agent_runs set status = 'failed', error_code = ${errorCode}, resume_at = null,
+      updated_at = now()
+    where id = ${runId} and status in ('queued', 'running', 'awaiting_quota', 'awaiting_approval')
+    returning id`;
+  return rows.length === 1;
 }

@@ -112,7 +112,7 @@ async function runClaimed(
   },
 ): Promise<RunResult> {
   const { id, userId, claimed, handler, leaseSeconds } = job;
-  const { kind, input, attempts } = claimed;
+  const { kind, input, attempts, max_attempts: maxAttempts } = claimed;
   const claimRef = { id, attempt: attempts };
   let waitUntil: Date | undefined;
   let outcome: repository.Outcome;
@@ -125,6 +125,7 @@ async function runClaimed(
       resumeAt: (at) => {
         waitUntil = at;
       },
+      isLastAttempt: attempts >= maxAttempts,
     });
     outcome = waitOutcome(waitUntil);
   } catch (error: unknown) {

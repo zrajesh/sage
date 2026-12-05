@@ -26,7 +26,7 @@ import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import type { ChatMessage } from "@/server/platform/llm/types";
 import { openProjectNames } from "@/server/modules/projects/service";
 import { uuidv7 } from "@/server/platform/db/ids";
-import { isBackgroundActive, startChatHandoff } from "./handoff";
+import { isBackgroundActive, readsSensitiveDocument, startChatHandoff } from "./handoff";
 import { replyEvents, toEventStream, type ReplyPorts } from "./reply";
 import { chatTools } from "./tools";
 import { createProviders } from "@/server/platform/providers";
@@ -101,7 +101,9 @@ function portsFor(input: { userId: string; conversationId: string }): {
           content === undefined
             ? undefined
             : await appendMessage(tx, { userId, conversationId, role: "user", content });
-        const { messages, documentId } = await getConversation(tx, conversationId);
+        const conversation = await getConversation(tx, conversationId);
+        const { messages, documentId } = conversation;
+        const isSensitive = await readsSensitiveDocument(tx, conversation);
         const history: ChatMessage[] = messages
           .slice(-HISTORY_LIMIT)
           .map(({ role, content: text }) => ({ role, content: text }));
@@ -109,7 +111,7 @@ function portsFor(input: { userId: string; conversationId: string }): {
           messages.findLast(({ role }) => role === "user") ?? {});
         const memory = await retrievedContext(tx, { userId, query: ownerText, embeddings });
         const projects = await openProjectNames(tx);
-        return { id, history, memory, documentId, projects };
+        return { id, history, memory, documentId, projects, isSensitive };
       });
       const { documentId, ...rest } = prepared;
       return { ...rest, sources: await findSources(ownerText, documentId) };

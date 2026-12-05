@@ -246,6 +246,18 @@ describe("interruption", () => {
     expect(await workOf(runId)).toMatchObject({ status: "succeeded", attempts: 2 });
   });
 
+  it("fails the run when its last attempt fails, so nothing waits on it for ever", async () => {
+    const runId = await start();
+    await as(
+      owner,
+      (tx) => tx`update workflow_records set max_attempts = 1 where subject_id = ${runId}`,
+    );
+    const failing = simulate([ASK_TOOL], () => Promise.reject(new Error("connection reset")));
+    const { dead } = await dispatch(failing.ports);
+    expect(dead).toBe(1);
+    expect(await runOf(runId)).toMatchObject({ status: "failed", error_code: "retries_exhausted" });
+  });
+
   it("hands a long run to a fresh attempt at its slice time without using an attempt", async () => {
     const runId = await start();
     const { ports, modelCalls, toolCalls } = simulate([ASK_TOOL, ANSWER]);

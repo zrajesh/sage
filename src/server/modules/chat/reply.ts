@@ -43,6 +43,8 @@ export type ReplyPorts = {
     sources: KnowledgeSource[];
     /** The owner's own project names, so a task can name one of them. */
     projects: string[];
+    /** True when the chat already read a sensitive document; the history may quote it. */
+    isSensitive?: boolean;
   }>;
   /** The tools offered to the model, and how one call runs (prepared after `prepare`). */
   tools: () => {
@@ -155,7 +157,8 @@ export async function* replyEvents(
   ports: ReplyPorts,
   editMessageId?: string,
 ): AsyncGenerator<ChatEvent, void> {
-  const { id, history, memory, sources, projects } = await ports.prepare(content, editMessageId);
+  const prepared = await ports.prepare(content, editMessageId);
+  const { id, history, memory, sources, projects, isSensitive = false } = prepared;
   if (id !== undefined) {
     yield { type: "user", id };
   }
@@ -169,7 +172,7 @@ export async function* replyEvents(
   const outcome = await ports.model.generate(
     {
       tier: "standard",
-      dataClass: knowledgeDataClass(sources),
+      dataClass: isSensitive ? "sensitive" : knowledgeDataClass(sources),
       messages,
       ...tools,
       maxOutputTokens: 1500,

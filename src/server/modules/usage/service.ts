@@ -10,6 +10,7 @@ import type { Tx } from "@/server/platform/db/tx";
 export {
   beginRunSlice,
   endRunSlice,
+  failUnfinishedRun,
   isRunCancelRequested,
   latestChatRun,
   loadBackgroundRun,
