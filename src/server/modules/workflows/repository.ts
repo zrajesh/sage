@@ -179,3 +179,17 @@ export async function listDead(tx: Tx, limit: number): Promise<RecordRow[]> {
     order by updated_at desc, id desc
     limit ${limit}`;
 }
+
+/** Makes waiting work of this kind for this subject due now. Returns whether any was waiting. */
+export async function wakeRecord(
+  tx: Tx,
+  input: { kind: WorkflowKind; subjectId: string },
+): Promise<boolean> {
+  const { kind, subjectId } = input;
+  const rows = await tx`
+    update workflow_records set next_attempt_at = now(), updated_at = now()
+    where kind = ${kind} and subject_id = ${subjectId} and status = 'queued'
+      and next_attempt_at > now()
+    returning id`;
+  return rows.length > 0;
+}

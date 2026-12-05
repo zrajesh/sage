@@ -11,6 +11,8 @@ import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { parsePage } from "@/server/platform/http/pagination";
+import { wakeWorkflow } from "@/server/modules/workflows/service";
+import { kickDispatcher } from "@/workflows/dispatcher";
 import { decideApproval, listApprovalHistory, listPendingApprovals } from "./service";
 
 const RISKS = ["low", "medium", "high"] as const;
@@ -73,6 +75,13 @@ export async function decideApprovalResponse(input: {
     throw errors.invalidInput("The request is not valid.");
   }
   const { decision } = data;
-  await withOwner(getDb(), userId, (tx) => decideApproval(tx, { id, decision, now: new Date() }));
+  const isWoken = await withOwner(getDb(), userId, async (tx) => {
+    const runId = await decideApproval(tx, { id, decision, now: new Date() });
+    // A background run paused for this answer continues now instead of at the expiry time.
+    return await wakeWorkflow(tx, { kind: "agent_run", subjectId: runId });
+  });
+  if (isWoken) {
+    kickDispatcher();
+  }
   return Response.json({ status: decision });
 }

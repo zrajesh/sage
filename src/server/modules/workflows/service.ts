@@ -51,6 +51,17 @@ export async function enqueueWorkflow(
   return await repository.insertRecord(tx, { ...record, maxAttempts, delaySeconds });
 }
 
+/**
+ * Wakes work that is waiting (a background run paused for an approval) so the dispatcher takes it
+ * at once. Returns whether any was waiting.
+ */
+export async function wakeWorkflow(
+  tx: Tx,
+  work: { kind: WorkflowKind; subjectId: string },
+): Promise<boolean> {
+  return await repository.wakeRecord(tx, work);
+}
+
 /** Delay before attempt `attempt + 1`: 30 s doubling, at most an hour. */
 export function backoffSeconds(attempt: number): number {
   return Math.min(BASE_DELAY_SECONDS * 2 ** Math.max(attempt - 1, 0), MAX_DELAY_SECONDS);

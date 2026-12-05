@@ -1046,3 +1046,21 @@ data class than the chat itself used.
 **Revisit** with plan cards (AGT-3): their "Run in background" action starts the same kind of run
 with the plan attached, and a background answer may then carry citations from passages stored with
 the run.
+
+## ADR-054: Background runs pause for approvals (Accepted 2026-12-05)
+
+**Decision.** When the executor answers `needs_approval` inside a background run, the run's slice
+records an approval request for that exact action (same action hash as the executor checks) and
+the run stops as `awaiting_approval`; the attempt ends as a wait until the request's expiry plus a
+few seconds, so a pause never uses up retries. Deciding a request returns its run, and the decide
+endpoint wakes that run's waiting work so it continues at once. On resume the loop retries the
+waiting call: an approval is consumed and the action runs once; a request that is still pending
+keeps the run waiting without a second request; a rejected or expired request turns the call into
+`denied`, so the run continues without the action and its answer says so (AGT-7). A stream-driven
+chat run has no workflow record, so waking it changes nothing.
+
+**Why.** The approval rules stay in one place (the executor and the approvals service); the
+workflow only adds the wait and the wake, and an unanswered request cannot hold a run forever.
+
+**Revisit** when notifications for approvals arrive with the first background assistant (6.1): the
+owner should be told that a run is waiting for them.

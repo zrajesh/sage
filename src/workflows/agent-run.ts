@@ -15,8 +15,17 @@ import {
   type AgentOutcome,
   type RunState,
 } from "@/server/agent/types";
+import {
+  actionApprovalState,
+  APPROVAL_TTL_MS,
+  requestApproval,
+} from "@/server/modules/approvals/service";
 import { appendBackgroundAnswer } from "@/server/modules/conversations/service";
-import { createPostgresExecutor, createRegistry } from "@/server/modules/tools/service";
+import {
+  createPostgresExecutor,
+  createRegistry,
+  type ToolOutcome,
+} from "@/server/modules/tools/service";
 import {
   beginRunSlice,
   endRunSlice,
@@ -38,6 +47,9 @@ import { getChatModel } from "@/server/platform/llm/chat-model";
 import type { ToolDefinition } from "@/server/platform/llm/types";
 
 const inputSchema = z.object({ runId: z.uuid() });
+
+/** After an unanswered request expires, the run continues without the action. */
+const APPROVAL_GRACE_MS = 5000;
 
 /** A slice ends well inside the work's lease; the run continues in a fresh attempt (handoff). */
 const SLICE_MS = 4 * 60 * 1000;
@@ -62,10 +74,39 @@ export type AgentRunDeps = {
 
 type Slice = { userId: string; runId: string; seq: number; job: WorkflowJob };
 
+type InOwner = <T>(work: Parameters<typeof withOwner<T>>[2]) => Promise<T>;
+
+/**
+ * An action that needs the owner's approval pauses the run (ADR-054): the first time, an approval
+ * request is recorded and the run waits; while it is pending the run keeps waiting; once it was
+ * rejected or ran out of time the action counts as denied, so the run goes on without it and says so.
+ */
+async function askWhenNeeded(
+  inOwner: InOwner,
+  call: Parameters<AgentPorts["executeTool"]>[0],
+  outcome: ToolOutcome,
+): Promise<ToolOutcome> {
+  if (outcome.status !== "needs_approval") {
+    return outcome;
+  }
+  const { userId, runId, toolId } = call;
+  const { actionHash, risk, input } = outcome;
+  const now = new Date();
+  const state = await inOwner((tx) => actionApprovalState(tx, { runId, actionHash, now }));
+  if (state === "closed") {
+    return { status: "denied" };
+  }
+  if (state === "none") {
+    const request = { userId, runId, toolId, target: toolId, input, actionHash, risk };
+    await inOwner((tx) => requestApproval(tx, request, now));
+  }
+  return outcome;
+}
+
 function slicePorts(deps: AgentRunDeps, slice: Slice): AgentPorts {
   const { db, generate, executeTool, nowMs = Date.now } = deps;
   const { userId, runId, seq, job } = slice;
-  const inOwner = <T>(work: Parameters<typeof withOwner<T>>[2]) => withOwner(db, userId, work);
+  const inOwner: InOwner = (work) => withOwner(db, userId, work);
   const record = async (
     step: Omit<Parameters<typeof recordRunStep>[1], "userId" | "runId" | "seq">,
   ) => {
@@ -93,7 +134,7 @@ function slicePorts(deps: AgentRunDeps, slice: Slice): AgentPorts {
     },
     executeTool: async (call) => {
       const started = nowMs();
-      const outcome = await executeTool(call);
+      const outcome = await askWhenNeeded(inOwner, call, await executeTool(call));
       const { status } = outcome;
       const { toolId } = call;
       await record({
@@ -164,6 +205,9 @@ async function runSlice(deps: AgentRunDeps, job: WorkflowJob, runId: string): Pr
   const { status } = final;
   if (status === "awaiting_quota") {
     job.resumeAt(final.resetAt);
+  } else if (status === "awaiting_approval") {
+    // Woken by the owner's decision; otherwise looked at again once the request has expired.
+    job.resumeAt(new Date(Date.now() + APPROVAL_TTL_MS + APPROVAL_GRACE_MS));
   } else if (status === "handoff") {
     job.resumeAt(new Date());
   }
