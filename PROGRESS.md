@@ -12,7 +12,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 - Take the first unchecked task whose dependencies are done. Mark it `[~]` while working.
 - A task is checked `[x]` only when its definition of done is met (docs/prd/04-quality-acceptance.md),
   with one line of evidence: tests run, live check performed, commit.
-- Each finished feature is pushed to `main` right away. Unfinished work goes to the `build` branch.
+- All work is committed and pushed straight to `main`, in small commits that keep lint, types and tests
+  green. No other branches and no pull requests until the owner says release 1 is done (CR-2).
 - Evidence labels: **live** (run and checked in the app), **mocks** (simulated external service),
   **deploy** (can only be checked after deployment).
 - Blockers go to the Blockers section; continue with independent tasks.
@@ -194,6 +195,14 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   docs/prd/03-agents-integrations.md, with screens in docs/design/04-screens.md sections 13a and 13b.
   A Mac helper and WhatsApp automation are out of scope for release 1 (ADR-014). The owner edited these
   documents without running the formatter: run `pnpm format` on them in the next run. **Handled** (2026-11-29: documents formatted, tasks 1.15, 4.5a and 6.4 added to the plan).
+- **CR-2 (2026-12-05):** push everything directly to `main`; no `build` branch and no pull requests
+  until release 1 is done and the owner starts asking for new features. In the next run: merge
+  `origin/build` into `main` (it holds the 5.1 work in progress), finish 5.1 on `main`, then delete the
+  remote branch with `git push origin --delete build` (if deletion is refused, note it under Blockers).
+  Also keep CI on `main` green: at the start of each run check the latest CI result
+  (`gh run list --branch main` or the GitHub API); it is red now because `PROGRESS.md` is not
+  Prettier-formatted and two integration tests each in `projects.test.ts` and `knowledge.test.ts`
+  failed on GitHub. Fix those first, and run `pnpm format` on `PROGRESS.md` before every push.
 
 ## Blockers
 
