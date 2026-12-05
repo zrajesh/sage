@@ -39,11 +39,12 @@ export type IntegrationOAuth = {
 
 /**
  * Scopes requested on connect: read-only by default (GH-1); write grants are separate, approved
- * additions (GH-4). Google also asks for "gmail.send" so an approved reply can go out (GML,
- * ADR-058); nothing is sent without approval of the exact message. Real adapters translate these
+ * additions (GH-4). Google also asks for "gmail.send" and "calendar.events" so an approved reply or
+ * event change can happen (GML, CAL; ADR-058, ADR-059); nothing is sent or changed without
+ * approval of the exact action. Real adapters translate these
  * names to the provider's own.
  */
 export const REQUESTED_SCOPES: Record<IntegrationProvider, readonly string[]> = {
   github: ["repositories:read", "issues:read", "pull_requests:read", "checks:read"],
-  google: ["gmail.readonly", "gmail.send", "calendar.readonly"],
+  google: ["gmail.readonly", "gmail.send", "calendar.readonly", "calendar.events"],
 };

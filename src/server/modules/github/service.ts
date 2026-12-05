@@ -7,10 +7,10 @@
  * readChosen, writeChosen.
  */
 import type { RepositoryAccessChoice, RepositoryChoice } from "@/contracts/github";
+import { callProvider, tokenOrThrow } from "@/server/modules/integrations/provider-call";
 import type { AccessResult } from "@/server/modules/integrations/service";
 import type { Db } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
-import { ProviderError } from "@/server/platform/errors";
 import type { GithubApi } from "@/server/platform/github/types";
 import { errors } from "@/server/platform/http/api-error";
 import { deleteGrant, findGrant, listGrants, recordAudit, saveGrant } from "./repository";
@@ -23,36 +23,20 @@ export type GithubDeps = {
   accessToken: () => Promise<AccessResult>;
 };
 
+const MESSAGES = {
+  reconnect: "Connect GitHub again to use it.",
+  conflict: {
+    code: "github_conflict",
+    message: "GitHub refused this change in its current state.",
+  },
+};
+
 async function tokenOf(deps: GithubDeps): Promise<string> {
-  const { status, accessToken, reason } = await deps.accessToken();
-  if (status === "ok") {
-    return accessToken;
-  }
-  if (reason === "provider_unavailable") {
-    throw errors.unavailable();
-  }
-  throw errors.conflict("integration_unavailable", "Connect GitHub again to use it.");
+  return await tokenOrThrow(deps.accessToken, MESSAGES);
 }
 
-/** Maps provider failures to API errors that are safe to show; never echoes provider text. */
-async function provider<T>(call: Promise<T>): Promise<T> {
-  try {
-    return await call;
-  } catch (error) {
-    if (!(error instanceof ProviderError)) {
-      throw error;
-    }
-    if (error.code === "not_found") {
-      throw errors.notFound();
-    }
-    if (error.code === "conflict") {
-      throw errors.conflict("github_conflict", "GitHub refused this change in its current state.");
-    }
-    if (error.code === "revoked") {
-      throw errors.conflict("integration_unavailable", "Connect GitHub again to use it.");
-    }
-    throw errors.unavailable();
-  }
+function provider<T>(call: Promise<T>): Promise<T> {
+  return callProvider(call, MESSAGES);
 }
 
 /** Every repository the account can see, with what the owner allowed for each. */

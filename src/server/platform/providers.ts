@@ -13,6 +13,8 @@ import type { EmbeddingProvider } from "./embeddings/types";
 import { ProviderNotConfiguredError } from "./errors";
 import { createSimulatedGithub, createSimulatedGithubApi } from "./github/simulated-github";
 import type { GithubApi, GithubProvider } from "./github/types";
+import { createSimulatedCalendarApi } from "./calendar/simulated-calendar";
+import type { CalendarApi } from "./calendar/types";
 import { createSimulatedGmailApi } from "./gmail/simulated-gmail";
 import type { GmailApi } from "./gmail/types";
 import { createSimulatedGoogle } from "./google/simulated-google";
@@ -40,12 +42,15 @@ export type Providers = {
   google: GoogleProvider;
   /** The Gmail API used by the Gmail integration (GML), called with the Google integration token. */
   gmailApi: GmailApi;
+  /** The Google Calendar API used by the Calendar integration (CAL). */
+  calendarApi: CalendarApi;
   files: FileStore;
   web: PageFetcher;
 };
 
 let githubApiSimulator: GithubApi | undefined;
 let gmailApiSimulator: GmailApi | undefined;
+let calendarApiSimulator: CalendarApi | undefined;
 
 /** One GitHub simulator per process, so a change made by one request is seen by the next. */
 function sharedGithubApi(): GithubApi {
@@ -57,6 +62,12 @@ function sharedGithubApi(): GithubApi {
 function sharedGmailApi(): GmailApi {
   gmailApiSimulator ??= createSimulatedGmailApi();
   return gmailApiSimulator;
+}
+
+/** One Calendar simulator per process, so a change made by one request is seen by the next. */
+function sharedCalendarApi(): CalendarApi {
+  calendarApiSimulator ??= createSimulatedCalendarApi();
+  return calendarApiSimulator;
 }
 
 /** Real adapters are not built yet, and production must never silently serve simulated data. */
@@ -89,6 +100,7 @@ export function createProviders(
     githubApi: pick(config, { mode: github, name: "github" }, sharedGithubApi),
     google: pick(config, { mode: google, name: "google" }, createSimulatedGoogle),
     gmailApi: pick(config, { mode: google, name: "google" }, sharedGmailApi),
+    calendarApi: pick(config, { mode: google, name: "google" }, sharedCalendarApi),
     files: pick(config, { mode: files, name: "files" }, () =>
       createSimulatedFileStore(fileStoreDir),
     ),

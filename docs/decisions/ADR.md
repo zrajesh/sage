@@ -1183,3 +1183,28 @@ tool-declared data class keeps the routing rule in code instead of in each calle
 
 **Revisit** when the real adapter is added: map the scopes to Google's names, add deadlines and
 retry classification, and confirm the restricted-scope verification noted in architecture 08.
+
+## ADR-059: Calendar: conflicts in Sage, versioned changes, cancel is sensitive (Accepted 2026-12-05)
+
+**Decision.** (1) The Calendar API sits behind a `CalendarApi` contract (list, get, create,
+update, cancel on the primary calendar) called with the Google integration's token outside any
+transaction, with a deterministic simulator (overlapping meetings, a declined one, a free hold, an
+all-day event, a cancelled one and a hostile invitation). Token and provider-error handling for
+GitHub, Gmail and Calendar now share `integrations/provider-call.ts`. (2) Three reads (events in a
+range of at most 31 days, conflicts, meetings starting soon) run automatically once the Calendar
+source is on; their output is untrusted (invitations carry other people's text) and personal.
+(3) Conflicts and "starting soon" are computed in Sage: only confirmed or tentative, busy, timed
+events the owner has not declined hold time; back-to-back events do not overlap; windows are
+start-inclusive, end-exclusive. Turning "starting soon" into a warning notification is the
+detectors' job (7.1). (4) Creating and changing an event are external writes: approval by default,
+relaxable per tool, which is how CAL's "configurable" is met. Cancelling notifies guests, so it is
+sensitive and approved every time. All three are acting tools (explicit request only). Updates
+and cancels carry the event's etag, part of the approved input, so a change made elsewhere after
+Sage read the event is refused ("calendar_changed") instead of overwritten. Writes need the
+separate `calendar.events` scope, now requested on connect.
+
+**Why.** Etags make an approval mean "this change to the event as I saw it", and computing
+conflicts in Sage keeps the rule testable and the same for every provider.
+
+**Revisit** when the real adapter is added: recurring events (instances versus series), time
+zones of all-day events, and validating a partial update's new start against the stored end.

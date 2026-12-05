@@ -7,10 +7,10 @@
  * transactions; provider failures never echo provider text.
  * Public: GmailDeps, searchMail, readMessage, readThread, listNeedsReply, prepareReply, sendMail.
  */
+import { callProvider, tokenOrThrow } from "@/server/modules/integrations/provider-call";
 import { hasGrantedScope, type AccessResult } from "@/server/modules/integrations/service";
 import type { Db } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
-import { ProviderError } from "@/server/platform/errors";
 import type {
   GmailApi,
   MailMessage,
@@ -30,37 +30,17 @@ export type GmailDeps = {
   now: () => Date;
 };
 
-const RECONNECT = "Connect Google again to use Gmail.";
 /** How many recent messages the needs-reply check reads; enough for two weeks of personal mail. */
 const NEEDS_REPLY_SCAN_LIMIT = 200;
 
+const MESSAGES = { reconnect: "Connect Google again to use Gmail." };
+
 async function tokenOf(deps: GmailDeps): Promise<string> {
-  const { status, accessToken, reason } = await deps.accessToken();
-  if (status === "ok") {
-    return accessToken;
-  }
-  if (reason === "provider_unavailable") {
-    throw errors.unavailable();
-  }
-  throw errors.conflict("integration_unavailable", RECONNECT);
+  return await tokenOrThrow(deps.accessToken, MESSAGES);
 }
 
-/** Maps provider failures to API errors that are safe to show; never echoes provider text. */
-async function provider<T>(call: Promise<T>): Promise<T> {
-  try {
-    return await call;
-  } catch (error) {
-    if (!(error instanceof ProviderError)) {
-      throw error;
-    }
-    if (error.code === "not_found") {
-      throw errors.notFound();
-    }
-    if (error.code === "revoked") {
-      throw errors.conflict("integration_unavailable", RECONNECT);
-    }
-    throw errors.unavailable();
-  }
+function provider<T>(call: Promise<T>): Promise<T> {
+  return callProvider(call, MESSAGES);
 }
 
 export async function searchMail(
