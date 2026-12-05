@@ -169,7 +169,7 @@ export async function disconnectIntegration(deps: IntegrationDeps): Promise<Disc
   }
   const isRevokedAtProvider = await revokeAtProvider(deps, account.id);
   await withOwner(db, userId, async (tx) => {
-    await deleteAccount(tx, provider);
+    await deleteAccount(tx, account.id);
     await recordAudit(tx, {
       userId,
       actor: "owner",

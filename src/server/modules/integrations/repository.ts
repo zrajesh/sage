@@ -124,8 +124,9 @@ export async function markAccount(
     where provider = ${provider}`;
 }
 
-export async function deleteAccount(tx: Tx, provider: IntegrationProviderId): Promise<boolean> {
-  const rows = await tx`delete from integration_accounts where provider = ${provider} returning id`;
+/** Deletes the account by ID, so an account connected again meanwhile is never removed. */
+export async function deleteAccount(tx: Tx, accountId: string): Promise<boolean> {
+  const rows = await tx`delete from integration_accounts where id = ${accountId} returning id`;
   return rows.length === 1;
 }
 
