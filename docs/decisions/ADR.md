@@ -1064,3 +1064,24 @@ workflow only adds the wait and the wake, and an unanswered request cannot hold 
 
 **Revisit** when notifications for approvals arrive with the first background assistant (6.1): the
 owner should be told that a run is waiting for them.
+
+## ADR-055: Waking running work, abandoned runs, Cancel and lanes for background runs (Accepted 2026-12-05)
+
+**Decision.** (1) Waking work whose attempt is still running sets `is_wake_requested` on its
+workflow record instead of doing nothing; when that attempt ends as a wait, the work is due at once
+and the flag is cleared (every claim clears it too). An approval decided while the slice that asked
+for it is still finishing is therefore seen at once rather than after the request has expired.
+(2) The dispatcher takes per-kind `onBuried` handlers that run in the same transaction that buries
+work whose last attempt's worker stopped; for agent runs it ends the run as `cancelled` when the
+owner had asked for that, otherwise `failed` with `lease_expired`. (3) The owner's Cancel ends a
+background run that is queued, waiting for quota or waiting for an approval at once, expires the
+run's open approval requests, and makes its workflow record due now; a running run with no live
+worker is then settled (cancelled at its first step) at the next dispatch. (4) The in-process
+dispatcher drains two lanes independently: agent runs, and every other kind, so a slice of up to
+four minutes never delays memory extraction, indexing, automations or notifications.
+
+**Why.** Each case otherwise left a run showing Running or Waiting long after nothing could finish
+it, or let an approval answer be lost. A flag column is additive and keeps the wake and the wait in
+the record that the dispatcher already fences by attempt.
+
+**Revisit** if more workflow kinds need cleanup of their subjects when buried.

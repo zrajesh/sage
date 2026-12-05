@@ -5,7 +5,8 @@
  * from the last finished step; a worker that lost its lease stops without writing. When every model
  * is at its limit the run waits for the reset time without using up an attempt; a run that reaches
  * its slice time is handed to a fresh attempt at once. Input is the run's id only.
- * Public: createAgentRunHandler(deps), runAgentWork.
+ * A run whose last worker stopped without finishing ends with its buried work (`agentRunBuried`).
+ * Public: createAgentRunHandler(deps), runAgentWork, agentRunBuried.
  */
 import { z } from "zod";
 import { createAgentLoop, type AgentPorts } from "@/server/agent/loop";
@@ -28,6 +29,7 @@ import {
 } from "@/server/modules/tools/service";
 import {
   beginRunSlice,
+  endAbandonedRun,
   endRunSlice,
   failUnfinishedRun,
   isRunCancelRequested,
@@ -37,6 +39,7 @@ import {
 } from "@/server/modules/usage/service";
 import {
   PermanentWorkflowError,
+  type BuriedHandlers,
   type WorkflowHandler,
   type WorkflowJob,
 } from "@/server/modules/workflows/service";
@@ -261,4 +264,15 @@ export const runAgentWork: WorkflowHandler = async (job) => {
     });
   }
   await shared(job);
+};
+
+/**
+ * Ends the run of buried agent work: its last worker stopped without finishing, so no attempt
+ * follows. Cancelled when the owner asked for that, otherwise failed.
+ */
+export const agentRunBuried: NonNullable<BuriedHandlers["agent_run"]> = async (tx, job) => {
+  const { success, data } = inputSchema.safeParse(job.input);
+  if (success) {
+    await endAbandonedRun(tx, data.runId);
+  }
 };

@@ -1,8 +1,10 @@
 /**
  * Run detail. Responsibility: read one run's header (status, timing, tokens, models, taint) and
- * mark an unfinished run for cancellation. Public: getRunHeader, requestRunCancel.
+ * mark an unfinished run for cancellation. Public: getRunHeader, requestRunCancel, cancelRun.
  * Takes a transaction from withOwner(), so another owner's run is simply not found.
  */
+import { expireRunApprovals } from "@/server/modules/approvals/service";
+import { wakeWorkflow } from "@/server/modules/workflows/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import { UNFINISHED_RUN_STATUSES } from "./run-list";
@@ -94,19 +96,34 @@ export async function getRunHeader(tx: Tx, runId: string): Promise<RunHeader> {
 /**
  * Asks an unfinished run to stop. The run's driver checks the flag between steps (architecture
  * 04, cancellation), so the run ends as cancelled at its next checkpoint. A background run that is
- * not working (queued or waiting for quota) ends at once; its next attempt finds it ended
- * (ADR-052). Repeating the request is harmless. Throws not found for a missing or foreign run and conflict for a finished one.
+ * not working (queued, waiting for quota or for an approval) ends at once; its next attempt finds it
+ * ended (ADR-052). The caller closes the run's open approval requests in the same transaction.
+ * Repeating the request is harmless. Throws not found for a missing or foreign run and conflict for
+ * a finished one.
  */
 export async function requestRunCancel(tx: Tx, runId: string): Promise<void> {
   const unfinished: string[] = [...UNFINISHED_RUN_STATUSES];
   const updated = await tx`
     update agent_runs set cancel_requested = true, updated_at = now(), version = version + 1,
-      status = case when driver = 'workflow' and status in ('queued', 'awaiting_quota')
+      status = case when driver = 'workflow'
+          and status in ('queued', 'awaiting_quota', 'awaiting_approval')
         then 'cancelled' else status end,
-      resume_at = case when driver = 'workflow' and status in ('queued', 'awaiting_quota')
+      resume_at = case when driver = 'workflow'
+          and status in ('queued', 'awaiting_quota', 'awaiting_approval')
         then null else resume_at end
     where id = ${runId} and status = any(${unfinished}::text[]) returning id`;
   if (updated.length === 1) return;
   await getRunHeader(tx, runId);
   throw errors.conflict("run_finished", "This run has already finished.");
+}
+
+/**
+ * The owner's Cancel: marks the run (`requestRunCancel`), closes its open approval requests, and
+ * makes its background work due now, so a waiting run, or one whose worker stopped, is settled at
+ * the next dispatch rather than when its wait ends. The caller kicks the dispatcher after commit.
+ */
+export async function cancelRun(tx: Tx, runId: string, now: Date): Promise<void> {
+  await requestRunCancel(tx, runId);
+  await expireRunApprovals(tx, runId, now);
+  await wakeWorkflow(tx, { kind: "agent_run", subjectId: runId });
 }

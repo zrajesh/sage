@@ -12,8 +12,9 @@ import { errors } from "@/server/platform/http/api-error";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { parsePage } from "@/server/platform/http/pagination";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
-import { getRunHeader, requestRunCancel } from "./run-detail";
+import { kickDispatcher } from "@/workflows/dispatcher";
 import { z } from "zod";
+import { cancelRun, getRunHeader } from "./run-detail";
 import { RUN_FILTERS, listRuns, type RunFilter, type RunNarrowing } from "./run-list";
 import { listRunSteps } from "./service";
 
@@ -110,6 +111,7 @@ export async function cancelRunResponse(input: {
     windowSeconds: 600,
   });
   const runId = runIdOf(id);
-  await withOwner(getDb(), userId, (tx) => requestRunCancel(tx, runId));
+  await withOwner(getDb(), userId, (tx) => cancelRun(tx, runId, new Date()));
+  kickDispatcher();
   return new Response(null, { status: 204 });
 }

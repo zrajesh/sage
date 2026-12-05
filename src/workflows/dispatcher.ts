@@ -6,14 +6,21 @@
  * loads nudge the dispatcher too (`nudgeDispatcher`, at most once a minute per process), so retries,
  * lapsed leases and taken-over work run without waiting for new work (architecture 07 section 2).
  * The daily reconciler also runs on a nudge at most once an hour per process, so automation runs are
- * planned even when the platform cron is missed (ADR-043).
- * Public: WORKFLOW_HANDLERS, kickDispatcher, nudgeDispatcher, reconcileAndDispatch.
+ * planned even when the platform cron is missed (ADR-043). Agent runs have a lane of their own
+ * (ADR-055), so a long run never delays other work.
+ * Public: WORKFLOW_HANDLERS, WORKFLOW_BURIED_HANDLERS, kickDispatcher, nudgeDispatcher,
+ * reconcileAndDispatch.
  */
 import { reconcileAll } from "@/server/modules/automations/service";
-import { dispatchDue, type WorkflowHandlers } from "@/server/modules/workflows/service";
+import {
+  dispatchDue,
+  type BuriedHandlers,
+  type DispatchLane,
+  type WorkflowHandlers,
+} from "@/server/modules/workflows/service";
 import { getDb } from "@/server/platform/db/client";
 import { log } from "@/server/platform/http/logger";
-import { runAgentWork } from "./agent-run";
+import { agentRunBuried, runAgentWork } from "./agent-run";
 import { runAutomation } from "./automation-run";
 import { indexDocumentVersion } from "./document-indexing";
 import { extractMemories } from "./memory-extraction";
@@ -27,38 +34,65 @@ export const WORKFLOW_HANDLERS: WorkflowHandlers = {
   agent_run: runAgentWork,
 };
 
+/** Kinds whose subject must be ended when its work is buried after a stopped last attempt. */
+export const WORKFLOW_BURIED_HANDLERS: BuriedHandlers = { agent_run: agentRunBuried };
+
 const NUDGE_INTERVAL_MS = 60_000;
 const RECONCILE_INTERVAL_MS = 3_600_000;
 
-let isDispatching = false;
-let kicks = 0;
 let lastNudgeAt = Number.NEGATIVE_INFINITY;
 let lastReconcileAt = Number.NEGATIVE_INFINITY;
 
-async function drain(): Promise<void> {
-  isDispatching = true;
-  try {
-    let seen: number;
-    do {
-      seen = kicks;
-      await dispatchDue(getDb(), { handlers: WORKFLOW_HANDLERS });
-    } while (kicks !== seen);
-  } finally {
-    isDispatching = false;
-  }
+/**
+ * A lane of the dispatcher: drains due work of its kinds in this process, one pass at a time; a
+ * kick during a pass makes it look again. Returns the lane's kick.
+ */
+function createLane(lane: DispatchLane): () => void {
+  let isDispatching = false;
+  let kicks = 0;
+  const drain = async (): Promise<void> => {
+    isDispatching = true;
+    try {
+      let seen: number;
+      do {
+        seen = kicks;
+        await dispatchDue(getDb(), {
+          handlers: WORKFLOW_HANDLERS,
+          onBuried: WORKFLOW_BURIED_HANDLERS,
+          lane,
+        });
+      } while (kicks !== seen);
+    } finally {
+      isDispatching = false;
+    }
+  };
+  return () => {
+    kicks += 1;
+    if (isDispatching) {
+      return;
+    }
+    void drain().catch((error: unknown) => {
+      log("error", "workflow.dispatch_failed", {
+        causeName: error instanceof Error ? error.name : typeof error,
+      });
+    });
+  };
 }
 
-/** Starts dispatching due work in the background; a kick during a run makes it look again. */
+/**
+ * Agent run slices can take minutes, so they run in a lane of their own, drained independently: a
+ * long run never holds up memory extraction, indexing, automations or notifications behind it.
+ */
+const LANE_KICKS = [
+  createLane({ kinds: ["agent_run"], isExcept: false }),
+  createLane({ kinds: ["agent_run"], isExcept: true }),
+];
+
+/** Starts dispatching due work in the background, in every lane. Never throws or waits. */
 export function kickDispatcher(): void {
-  kicks += 1;
-  if (isDispatching) {
-    return;
+  for (const kick of LANE_KICKS) {
+    kick();
   }
-  void drain().catch((error: unknown) => {
-    log("error", "workflow.dispatch_failed", {
-      causeName: error instanceof Error ? error.name : typeof error,
-    });
-  });
 }
 
 /** Plans automation runs, then runs due work. Used by the daily cron and by nudges. */

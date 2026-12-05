@@ -9,6 +9,7 @@ import { uuidv7 } from "@/server/platform/db/ids";
 import type { Tx } from "@/server/platform/db/tx";
 export {
   beginRunSlice,
+  endAbandonedRun,
   endRunSlice,
   failUnfinishedRun,
   isRunCancelRequested,

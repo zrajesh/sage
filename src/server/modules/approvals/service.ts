@@ -2,7 +2,7 @@
  * Approvals service (TOOL-4, TOOL-5). An approval is valid once, only for the exact action, and
  * only until it expires; anything else executes nothing.
  * Public: requestApproval, listPendingApprovals, listRunApprovals, listApprovalHistory,
- * decideApproval, consumeApproval, expireApprovals, actionApprovalState.
+ * decideApproval, consumeApproval, expireApprovals, expireRunApprovals, actionApprovalState.
  * Every function takes a transaction from withOwner(), so the owner comes from row-level security.
  */
 import type { Tx } from "@/server/platform/db/tx";
@@ -108,6 +108,14 @@ export async function consumeApproval(
 
 export async function expireApprovals(tx: Tx, now: Date): Promise<number> {
   return await repository.expireOverdue(tx, now);
+}
+
+/**
+ * Closes a cancelled run's open requests, so they leave the approvals sheet and can never be
+ * approved or used afterwards. Returns how many were closed.
+ */
+export async function expireRunApprovals(tx: Tx, runId: string, now: Date): Promise<number> {
+  return await repository.expireForRun(tx, runId, now);
 }
 
 export type RunApprovalView = {

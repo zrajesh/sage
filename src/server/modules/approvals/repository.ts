@@ -98,6 +98,14 @@ export async function expireOverdue(tx: Tx, now: Date): Promise<number> {
   return rows.length;
 }
 
+/** Expires a run's open requests (the run was cancelled). Returns how many changed. */
+export async function expireForRun(tx: Tx, runId: string, now: Date): Promise<number> {
+  const rows = await tx`
+    update approval_requests set status = 'expired', updated_at = ${now}
+    where run_id = ${runId} and status in ('pending', 'approved') returning id`;
+  return rows.length;
+}
+
 export type RunApprovalRow = {
   id: string;
   tool_id: string;

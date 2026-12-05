@@ -1,10 +1,5 @@
 /** Agent run state and results (architecture 04, section 5). State is plain data so any driver can resume it. */
-import type {
-  ChatMessage,
-  DataClass,
-  ToolCall,
-  ToolDefinition,
-} from "@/server/platform/llm/types";
+import type { ChatMessage, DataClass, ToolCall, ToolDefinition } from "@/server/platform/llm/types";
 
 export type AgentLimits = {
   maxIterations: number;

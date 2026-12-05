@@ -7,7 +7,8 @@
  * Work that the queuing request runs itself (`runWorkflowNow`) is queued with a delay, so the
  * dispatcher only takes it over when that request stopped before finishing.
  * A handler can extend its lease while it works and end an attempt as a wait (`resumeAt`), which
- * queues the work again without counting the attempt (ADR-052).
+ * queues the work again without counting the attempt (ADR-052). Work whose last worker stopped
+ * without finishing is buried, and its kind's `onBuried` ends the subject in the same transaction.
  * Public: enqueueWorkflow, runWorkflowNow, dispatchDue, listDeadLetters, retryDeadLetter,
  * backoffSeconds.
  */
@@ -18,6 +19,7 @@ import { log } from "@/server/platform/http/logger";
 import * as repository from "./repository";
 import {
   PermanentWorkflowError,
+  type BuriedHandlers,
   type WorkflowHandler,
   type WorkflowHandlers,
   type WorkflowKind,
@@ -25,7 +27,13 @@ import {
 } from "./types";
 
 export { PermanentWorkflowError } from "./types";
-export type { WorkflowHandler, WorkflowHandlers, WorkflowJob, WorkflowKind } from "./types";
+export type {
+  BuriedHandlers,
+  WorkflowHandler,
+  WorkflowHandlers,
+  WorkflowJob,
+  WorkflowKind,
+} from "./types";
 
 const DEFAULT_MAX_ATTEMPTS = 5;
 const BASE_DELAY_SECONDS = 30;
@@ -152,13 +160,24 @@ async function runClaimed(
 async function runOne(
   db: Db,
   due: repository.DueRow,
-  options: { handlers: WorkflowHandlers; leaseSeconds: number },
+  options: { handlers: WorkflowHandlers; leaseSeconds: number; onBuried?: BuriedHandlers },
 ): Promise<RunResult> {
   const { id, user_id: userId } = due;
-  const { handlers, leaseSeconds } = options;
+  const { handlers, leaseSeconds, onBuried = {} } = options;
   const claimed = await withOwner(db, userId, (tx) => repository.claim(tx, id, leaseSeconds));
   if (claimed === null) {
-    const isBuried = await withOwner(db, userId, (tx) => repository.buryLapsed(tx, id));
+    const isBuried = await withOwner(db, userId, async (tx) => {
+      const buried = await repository.buryLapsed(tx, id);
+      if (buried === null) {
+        return false;
+      }
+      const { kind, input } = buried;
+      await onBuried[kind]?.(tx, { userId, input });
+      return true;
+    });
+    if (isBuried) {
+      log("warn", "workflow.lease_expired", { workflowId: id });
+    }
     return isBuried ? "dead" : "skipped";
   }
   const handler = handlers[claimed.kind];
@@ -191,6 +210,9 @@ export async function runWorkflowNow(
 }
 
 export type DispatchSummary = Record<RunResult, number>;
+export type DispatchLane = repository.Lane;
+
+const ALL_KINDS: repository.Lane = { kinds: [], isExcept: true };
 
 /**
  * Runs every piece of work that is due, a batch at a time, until none is left or `maxBatches` is
@@ -200,18 +222,22 @@ export async function dispatchDue(
   db: Db,
   options: {
     handlers: WorkflowHandlers;
+    /** Ends the subject of work whose last worker stopped without finishing. */
+    onBuried?: BuriedHandlers;
+    /** The kinds this call takes (a lane); all kinds when left out. */
+    lane?: repository.Lane;
     batchSize?: number;
     maxBatches?: number;
     leaseSeconds?: number;
   },
 ): Promise<DispatchSummary> {
-  const { handlers, batchSize = 10, maxBatches = 10 } = options;
+  const { handlers, onBuried = {}, batchSize = 10, maxBatches = 10, lane = ALL_KINDS } = options;
   const { leaseSeconds = DEFAULT_LEASE_SECONDS } = options;
   const summary: DispatchSummary = { succeeded: 0, retrying: 0, waiting: 0, dead: 0, skipped: 0 };
   for (let batch = 0; batch < maxBatches; batch += 1) {
-    const due = await repository.listDue(db, batchSize);
+    const due = await repository.listDue(db, { limit: batchSize, lane });
     for (const row of due) {
-      summary[await runOne(db, row, { handlers, leaseSeconds })] += 1;
+      summary[await runOne(db, row, { handlers, leaseSeconds, onBuried })] += 1;
     }
     if (due.length < batchSize) {
       break;
