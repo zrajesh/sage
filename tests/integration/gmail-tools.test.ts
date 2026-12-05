@@ -1,13 +1,14 @@
 import postgres from "postgres";
 import { z } from "zod";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { GmailDeps } from "@/server/modules/gmail/service";
+import { searchMail, type GmailDeps } from "@/server/modules/gmail/service";
 import { createGmailTools, GMAIL_TOOL_IDS } from "@/server/modules/gmail/tools";
 import {
   connectAccount,
   disconnectIntegration,
   getAccessToken,
   isSourceEnabled,
+  markFailure,
   type IntegrationDeps,
 } from "@/server/modules/integrations/service";
 import {
@@ -167,6 +168,21 @@ describe("Gmail reads", () => {
       reason: "source_off",
     });
     await disconnectIntegration(integration(owner));
+    expect(await executor.execute(call("gmail.search", { query: "invoice" }))).toEqual({
+      status: "refused",
+      reason: "source_off",
+    });
+  });
+
+  it("a revoked answer from Gmail marks Google for reconnecting and stops its tools (INT)", async () => {
+    const revokedDeps: GmailDeps = {
+      ...deps(owner),
+      accessToken: () => Promise.resolve({ status: "ok", accessToken: "revoked-at-google" }),
+      onRevoked: () => markFailure(integration(owner), "revoked"),
+    };
+    await expect(searchMail(revokedDeps, { query: "invoice", limit: 5 })).rejects.toMatchObject({
+      code: "integration_unavailable",
+    });
     expect(await executor.execute(call("gmail.search", { query: "invoice" }))).toEqual({
       status: "refused",
       reason: "source_off",

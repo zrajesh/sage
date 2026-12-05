@@ -27,6 +27,8 @@ export type CalendarDeps = {
   api: CalendarApi;
   /** The Google integration's current access token (refreshed when needed), or why there is none. */
   accessToken: () => Promise<AccessResult>;
+  /** Records that the provider refused the credential (PRD INT: the connection then needs reconnecting). */
+  onRevoked?: () => Promise<void>;
   now: () => Date;
 };
 
@@ -47,8 +49,8 @@ async function tokenOf(deps: CalendarDeps): Promise<string> {
   return await tokenOrThrow(deps.accessToken, MESSAGES);
 }
 
-function provider<T>(call: Promise<T>): Promise<T> {
-  return callProvider(call, MESSAGES);
+function provider<T>(deps: CalendarDeps, call: Promise<T>): Promise<T> {
+  return callProvider(call, MESSAGES, deps.onRevoked);
 }
 
 function checkRange(range: Range): void {
@@ -63,7 +65,7 @@ function checkRange(range: Range): void {
 export async function listEvents(deps: CalendarDeps, range: Range): Promise<CalendarEvent[]> {
   checkRange(range);
   const token = await tokenOf(deps);
-  const events = await provider(deps.api.listEvents({ token, ...range }));
+  const events = await provider(deps, deps.api.listEvents({ token, ...range }));
   return events.filter(({ status }) => status !== "cancelled");
 }
 
@@ -96,7 +98,7 @@ async function writeToken(deps: CalendarDeps): Promise<string> {
 /** Creates exactly `event`. Callers reach this only through an approved tool call (ACT-3). */
 export async function createEvent(deps: CalendarDeps, event: EventInput): Promise<CalendarEvent> {
   const token = await writeToken(deps);
-  return await provider(deps.api.createEvent({ token, event }));
+  return await provider(deps, deps.api.createEvent({ token, event }));
 }
 
 /** Applies exactly `changes` to the version `etag` of the event; a newer version is refused. */
@@ -105,7 +107,7 @@ export async function updateEvent(
   input: { id: string; etag: string; changes: EventChanges },
 ): Promise<CalendarEvent> {
   const token = await writeToken(deps);
-  return await provider(deps.api.updateEvent({ token, ...input }));
+  return await provider(deps, deps.api.updateEvent({ token, ...input }));
 }
 
 export async function cancelEvent(
@@ -113,5 +115,5 @@ export async function cancelEvent(
   input: { id: string; etag: string },
 ): Promise<void> {
   const token = await writeToken(deps);
-  await provider(deps.api.cancelEvent({ token, ...input }));
+  await provider(deps, deps.api.cancelEvent({ token, ...input }));
 }

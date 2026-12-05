@@ -21,6 +21,8 @@ export type GithubDeps = {
   api: GithubApi;
   /** The integration's current access token (refreshed when needed), or why there is none. */
   accessToken: () => Promise<AccessResult>;
+  /** Records that the provider refused the credential (PRD INT: the connection then needs reconnecting). */
+  onRevoked?: () => Promise<void>;
 };
 
 const MESSAGES = {
@@ -35,15 +37,15 @@ async function tokenOf(deps: GithubDeps): Promise<string> {
   return await tokenOrThrow(deps.accessToken, MESSAGES);
 }
 
-function provider<T>(call: Promise<T>): Promise<T> {
-  return callProvider(call, MESSAGES);
+function provider<T>(deps: GithubDeps, call: Promise<T>): Promise<T> {
+  return callProvider(call, MESSAGES, deps.onRevoked);
 }
 
 /** Every repository the account can see, with what the owner allowed for each. */
 export async function listRepositoryChoices(deps: GithubDeps): Promise<RepositoryChoice[]> {
   const { db, userId, api } = deps;
   const token = await tokenOf(deps);
-  const visible = await provider(api.listRepositories(token));
+  const visible = await provider(deps, api.listRepositories(token));
   const grants = await withOwner(db, userId, (tx) => listGrants(tx));
   return visible.map(({ fullName, description, isPrivate }) => ({
     fullName,
@@ -100,7 +102,7 @@ export async function readChosen<T>(
   call: (token: string) => Promise<T>,
 ): Promise<T> {
   const token = await chosen(deps, repository, false);
-  return await provider(call(token));
+  return await provider(deps, call(token));
 }
 
 /** Runs a write against a repository with the write grant (GH-4); others are refused. */
@@ -110,5 +112,5 @@ export async function writeChosen<T>(
   call: (token: string) => Promise<T>,
 ): Promise<T> {
   const token = await chosen(deps, repository, true);
-  return await provider(call(token));
+  return await provider(deps, call(token));
 }

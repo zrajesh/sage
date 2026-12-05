@@ -39,6 +39,8 @@ const readBase = {
   risk: "read",
   timeoutMs: READ_TIMEOUT_MS,
   outputTrust: "untrusted",
+  // Private code and issues are sensitive (architecture 04): the run is raised to sensitive.
+  outputDataClass: "sensitive",
   hasEgress: false,
   effect: "none",
   source: "github",

@@ -68,6 +68,8 @@ export function createMcpTools(deps: ToolDeps, rows: readonly ToolRow[]): Tool[]
       risk: "external_write",
       timeoutMs: CALL_TIMEOUT_MS,
       outputTrust: "untrusted",
+      // What a third-party server returns is unknown, so the run is treated as sensitive.
+      outputDataClass: "sensitive",
       hasEgress: true,
       effect,
       execute: (args, { userId }) => callApproved({ ...deps, userId }, tool, args),

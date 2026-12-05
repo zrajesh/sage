@@ -98,7 +98,7 @@ describe("GitHub tools", () => {
     const outcome = await executor.execute(
       call("github.list_issues", { repository, state: "open" }),
     );
-    expect(outcome).toMatchObject({ status: "ok", trust: "untrusted" });
+    expect(outcome).toMatchObject({ status: "ok", trust: "untrusted", dataClass: "sensitive" });
     const output: unknown = Reflect.get(outcome, "output");
     const numbers = z.array(z.object({ number: z.number() })).parse(output);
     expect(numbers.map(({ number }) => number)).toContain(HOSTILE_ISSUE_NUMBER);

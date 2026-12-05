@@ -28,7 +28,15 @@ export async function tokenOrThrow(
   throw errors.conflict("integration_unavailable", messages.reconnect);
 }
 
-export async function callProvider<T>(call: Promise<T>, messages: ProviderMessages): Promise<T> {
+/**
+ * Awaits a provider call. A "revoked" answer is recorded through `onRevoked` (the integration then
+ * needs reconnecting and its tools stop, PRD INT) before the owner is told to connect again.
+ */
+export async function callProvider<T>(
+  call: Promise<T>,
+  messages: ProviderMessages,
+  onRevoked?: () => Promise<void>,
+): Promise<T> {
   try {
     return await call;
   } catch (error) {
@@ -44,6 +52,7 @@ export async function callProvider<T>(call: Promise<T>, messages: ProviderMessag
       throw errors.conflict(code, message);
     }
     if (error.code === "revoked") {
+      await onRevoked?.();
       throw errors.conflict("integration_unavailable", reconnect);
     }
     throw errors.unavailable();

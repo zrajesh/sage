@@ -38,6 +38,7 @@ import {
 export {
   checkIntegrationHealth,
   getAccessToken,
+  markFailure,
   type AccessResult,
   type IntegrationDeps,
 } from "./access-token";

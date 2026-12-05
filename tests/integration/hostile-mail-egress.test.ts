@@ -82,7 +82,7 @@ describe("hostile mail cannot leave through other integrations", () => {
     const { executor, call, notesSearch, writes } = fixture;
     await fixture.chooseAutomaticEverywhere();
     const outcome = await executor.execute(call(notesSearch, { q: "groceries" }));
-    expect(outcome).toMatchObject({ status: "ok", trust: "untrusted" });
+    expect(outcome).toMatchObject({ status: "ok", trust: "untrusted", dataClass: "sensitive" });
     expect(writes()).toEqual(["mcp.callTool"]);
   });
 

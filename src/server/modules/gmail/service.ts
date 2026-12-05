@@ -27,6 +27,8 @@ export type GmailDeps = {
   api: GmailApi;
   /** The Google integration's current access token (refreshed when needed), or why there is none. */
   accessToken: () => Promise<AccessResult>;
+  /** Records that the provider refused the credential (PRD INT: the connection then needs reconnecting). */
+  onRevoked?: () => Promise<void>;
   now: () => Date;
 };
 
@@ -39,8 +41,8 @@ async function tokenOf(deps: GmailDeps): Promise<string> {
   return await tokenOrThrow(deps.accessToken, MESSAGES);
 }
 
-function provider<T>(call: Promise<T>): Promise<T> {
-  return callProvider(call, MESSAGES);
+function provider<T>(deps: GmailDeps, call: Promise<T>): Promise<T> {
+  return callProvider(call, MESSAGES, deps.onRevoked);
 }
 
 export async function searchMail(
@@ -48,25 +50,26 @@ export async function searchMail(
   input: { query: string; limit: number },
 ): Promise<MailSummary[]> {
   const token = await tokenOf(deps);
-  return await provider(deps.api.searchMessages({ token, ...input }));
+  return await provider(deps, deps.api.searchMessages({ token, ...input }));
 }
 
 export async function readMessage(deps: GmailDeps, id: string): Promise<MailMessage> {
   const token = await tokenOf(deps);
-  return await provider(deps.api.getMessage({ token, id }));
+  return await provider(deps, deps.api.getMessage({ token, id }));
 }
 
 export async function readThread(deps: GmailDeps, id: string): Promise<MailThread> {
   const token = await tokenOf(deps);
-  return await provider(deps.api.getThread({ token, id }));
+  return await provider(deps, deps.api.getThread({ token, id }));
 }
 
 /** Threads from the last two weeks that wait for the owner's reply (finding them drafts nothing). */
 export async function listNeedsReply(deps: GmailDeps): Promise<NeedsReplyItem[]> {
   const { api, now } = deps;
   const token = await tokenOf(deps);
-  const { email } = await provider(api.getProfile({ token }));
+  const { email } = await provider(deps, api.getProfile({ token }));
   const messages = await provider(
+    deps,
     api.searchMessages({
       token,
       query: `newer_than:${String(NEEDS_REPLY_WINDOW_DAYS)}d`,
@@ -113,5 +116,5 @@ export async function sendMail(
     throw errors.conflict("send_not_granted", "Connect Google again and allow sending mail.");
   }
   const token = await tokenOf(deps);
-  return await provider(api.sendMessage({ token, mail }));
+  return await provider(deps, api.sendMessage({ token, mail }));
 }
