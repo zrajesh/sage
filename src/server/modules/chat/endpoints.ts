@@ -5,7 +5,6 @@
 import { sendMessageBodySchema } from "@/contracts/chat";
 import {
   appendMessage,
-  chatRunOf,
   getConversation,
   removeFromMessage,
 } from "@/server/modules/conversations/service";
@@ -26,7 +25,7 @@ import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import type { ChatMessage } from "@/server/platform/llm/types";
 import { openProjectNames } from "@/server/modules/projects/service";
 import { uuidv7 } from "@/server/platform/db/ids";
-import { isBackgroundActive, readsSensitiveDocument, startChatHandoff } from "./handoff";
+import { assertNoBackgroundAnswer, readsSensitiveDocument, startChatHandoff } from "./handoff";
 import { replyEvents, toEventStream, type ReplyPorts } from "./reply";
 import { chatTools } from "./tools";
 import { createProviders } from "@/server/platform/providers";
@@ -94,6 +93,7 @@ function portsFor(input: { userId: string; conversationId: string }): {
     model: getChatModel(),
     prepare: async (content, editMessageId) => {
       const prepared = await withOwner(db, userId, async (tx) => {
+        await assertNoBackgroundAnswer(tx, conversationId);
         if (editMessageId !== undefined) {
           await removeFromMessage(tx, { conversationId, messageId: editMessageId });
         }
@@ -159,17 +159,8 @@ export async function sendMessageResponse(input: {
   if (!success) {
     throw errors.invalidInput("The message is empty or too long.");
   }
-  await withOwner(getDb(), userId, async (tx) => {
-    const conversation = await getConversation(tx, conversationId);
-    // A background run answers the last message: a new or edited message would put its answer
-    // after the wrong question.
-    if (isBackgroundActive(await chatRunOf(tx, conversation))) {
-      throw errors.conflict(
-        "background_answer_pending",
-        "Sage is answering this chat in the background. Wait for the answer or cancel the run.",
-      );
-    }
-  });
+  // Checked here for a plain 409, and again where the message is written (`prepare`).
+  await withOwner(getDb(), userId, (tx) => assertNoBackgroundAnswer(tx, conversationId));
   if (activeReplies.has(conversationId)) {
     throw errors.conflict(
       "reply_in_progress",

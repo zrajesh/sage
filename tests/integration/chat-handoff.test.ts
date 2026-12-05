@@ -5,7 +5,7 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentPorts } from "@/server/agent/loop";
-import { startChatHandoff } from "@/server/modules/chat/handoff";
+import { assertNoBackgroundAnswer, startChatHandoff } from "@/server/modules/chat/handoff";
 import {
   appendMessage,
   chatRunOf,
@@ -125,6 +125,15 @@ describe("chat handoff to a background run", () => {
       ["assistant", "Done."],
     ]);
     expect(backgroundRun).toBeNull();
+    // Memory extraction is queued for the answered message, as for a streamed reply.
+    const [{ id: ownerMessageId } = { id: "" }] = messages;
+    const extraction = await as(
+      owner,
+      (tx) => tx`
+        select input from workflow_records
+        where kind = 'memory_extraction' and subject_id = ${ownerMessageId}`,
+    );
+    expect(extraction).toEqual([{ input: { conversationId, messageId: ownerMessageId } }]);
   });
 
   it("starts one run per unanswered message, even when asked twice at once", async () => {
@@ -182,6 +191,34 @@ describe("chat handoff limits", () => {
     });
     const open = await chatWith("Not yours.");
     await expect(handoff(other, open)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("refuses a message from another tab once a handoff holds the chat, writing nothing", async () => {
+    const conversationId = await chatWith("Answer this in the background.");
+    let commitHandoff: () => void = () => undefined;
+    const isHeld = new Promise<void>((resolve) => {
+      commitHandoff = resolve;
+    });
+    let isStarted: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => {
+      isStarted = resolve;
+    });
+    // Tab 1 starts the handoff and holds its transaction open; tab 2 writes a message meanwhile.
+    const tab1 = as(owner, async (tx) => {
+      await startChatHandoff(tx, { userId: owner, conversationId, embeddings });
+      isStarted();
+      await isHeld;
+    });
+    await started;
+    const tab2 = as(owner, async (tx) => {
+      await assertNoBackgroundAnswer(tx, conversationId);
+      await appendMessage(tx, { userId: owner, conversationId, role: "user", content: "Late." });
+    });
+    commitHandoff();
+    await tab1;
+    await expect(tab2).rejects.toMatchObject({ code: "background_answer_pending" });
+    const { messages } = await detail(conversationId);
+    expect(messages.map(({ content }) => content)).toEqual(["Answer this in the background."]);
   });
 
   it("completes quietly when the chat was deleted meanwhile", async () => {

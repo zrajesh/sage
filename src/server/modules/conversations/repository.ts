@@ -158,3 +158,15 @@ export async function lockConversation(tx: Tx, id: string): Promise<boolean> {
   const rows = await tx`select id from conversations where id = ${id} for update`;
   return rows.length === 1;
 }
+
+/** The id of the owner's newest message in a conversation, if any. */
+export async function findLastOwnerMessageId(
+  tx: Tx,
+  conversationId: string,
+): Promise<string | undefined> {
+  const rows = await tx<{ id: string }[]>`
+    select id from conversation_messages
+    where conversation_id = ${conversationId} and role = 'user'
+    order by created_at desc, id desc limit 1`;
+  return rows[0]?.id;
+}

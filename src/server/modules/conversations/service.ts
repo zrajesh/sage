@@ -25,6 +25,7 @@ import {
   type PageRequest,
 } from "@/server/platform/http/pagination";
 import { latestChatRun } from "@/server/modules/usage/service";
+import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import * as repository from "./repository";
 
 const DEFAULT_TITLE = "New chat";
@@ -194,18 +195,28 @@ export async function chatRunOf(
 }
 
 /**
- * Saves an answer that background work wrote for a chat (a run handed off from the chat). Returns
- * false, saving nothing, when the conversation was deleted meanwhile.
+ * Saves an answer that background work wrote for a chat (a run handed off from the chat) and queues
+ * memory extraction for the owner message it answers, as a streamed reply does (outbox, ADR-040).
+ * Returns false, saving nothing, when the conversation was deleted meanwhile.
  */
 export async function appendBackgroundAnswer(
   tx: Tx,
   input: { userId: string; conversationId: string; content: string },
 ): Promise<boolean> {
-  const { conversationId } = input;
+  const { userId, conversationId } = input;
   if ((await repository.findConversation(tx, conversationId)) === undefined) {
     return false;
   }
+  const ownerMessageId = await repository.findLastOwnerMessageId(tx, conversationId);
   await repository.insertMessage(tx, { ...input, role: "assistant" });
+  if (ownerMessageId !== undefined) {
+    await enqueueWorkflow(tx, {
+      userId,
+      kind: "memory_extraction",
+      subjectId: ownerMessageId,
+      input: { conversationId, messageId: ownerMessageId },
+    });
+  }
   return true;
 }
 

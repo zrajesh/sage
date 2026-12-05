@@ -6,7 +6,7 @@
  * the chat reply, but no new document passages (their citations could not be checked once the
  * chat has moved on); it routes as sensitive when the chat's document or any document a reply cited
  * is sensitive. One handoff per unanswered message: asking again returns the run already started.
- * Public: startChatHandoff, isBackgroundActive, readsSensitiveDocument.
+ * Public: startChatHandoff, isBackgroundActive, assertNoBackgroundAnswer, readsSensitiveDocument.
  */
 import {
   chatRunOf,
@@ -42,6 +42,22 @@ export async function readsSensitiveDocument(
 /** Whether a handed-off run is still answering (not completed, failed or cancelled). */
 export function isBackgroundActive(run: { status: string } | null): boolean {
   return run !== null && ACTIVE.has(run.status);
+}
+
+/**
+ * Locks the chat and refuses a new or edited owner message while a background run answers its last
+ * one: the answer would land after the wrong question. Called in the transaction that writes the
+ * message, so a handoff started from another tab meanwhile is seen (task 4.7 finding 7).
+ */
+export async function assertNoBackgroundAnswer(tx: Tx, conversationId: string): Promise<void> {
+  await lockConversation(tx, conversationId);
+  const conversation = await getConversation(tx, conversationId);
+  if (isBackgroundActive(await chatRunOf(tx, conversation))) {
+    throw errors.conflict(
+      "background_answer_pending",
+      "Sage is answering this chat in the background. Wait for the answer or cancel the run.",
+    );
+  }
 }
 
 /** Starts (or returns) the background run answering the chat's last owner message. */
