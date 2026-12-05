@@ -17,7 +17,7 @@ const STATUS = {
 } as const;
 
 const DESCRIPTIONS: Record<IntegrationSummary["provider"], string> = {
-  github: "Repositories, issues, pull requests and checks. Read only.",
+  github: "Repositories, issues, pull requests and checks. Read only unless you allow writes.",
   google: "Gmail and Calendar. Read only; nothing is sent without your approval.",
 };
 

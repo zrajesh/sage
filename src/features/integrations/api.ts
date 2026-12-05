@@ -1,7 +1,15 @@
 /**
  * Integration API calls from the browser, with validated responses (design 04 section 16).
- * Public: fetchIntegrations, connectUrl, checkHealth, disconnect.
+ * Public: fetchIntegrations, connectUrl, checkHealth, disconnect, fetchRepositories,
+ * fetchGithubEvents, saveRepositoryAccess.
  */
+import {
+  githubEventListSchema,
+  repositoryChoiceSchema,
+  repositoryListSchema,
+  type RepositoryAccessChoice,
+  type RepositoryChoice,
+} from "@/contracts/github";
 import {
   disconnectResultSchema,
   integrationListSchema,
@@ -40,6 +48,33 @@ export async function disconnect(
   );
   if (response?.ok !== true) return null;
   const { success, data } = disconnectResultSchema.safeParse(
+    await response.json().catch(() => undefined),
+  );
+  return success ? data : null;
+}
+
+const GITHUB = "/api/v1/github";
+
+export async function fetchRepositories() {
+  return await loadJson(`${GITHUB}/repositories`, repositoryListSchema);
+}
+
+export async function fetchGithubEvents() {
+  return await loadJson(`${GITHUB}/events`, githubEventListSchema);
+}
+
+/** Saves what Sage may do in one repository; null when the request failed. */
+export async function saveRepositoryAccess(
+  fullName: string,
+  access: RepositoryAccessChoice,
+): Promise<RepositoryChoice | null> {
+  const response = await apiFetch(`${GITHUB}/repositories`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ fullName, access }),
+  }).catch(() => undefined);
+  if (response?.ok !== true) return null;
+  const { success, data } = repositoryChoiceSchema.safeParse(
     await response.json().catch(() => undefined),
   );
   return success ? data : null;

@@ -38,6 +38,7 @@ export default defineConfig({
         AUTH_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
         ALLOWED_GITHUB_ID: "1001",
         ENABLE_TEST_SIGN_IN: "true",
+        GITHUB_WEBHOOK_SECRET: "e2e-only-webhook-secret",
       },
     },
   ],

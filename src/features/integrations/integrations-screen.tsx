@@ -16,6 +16,7 @@ import type {
 import { LoadView } from "@/features/shell/load-view";
 import { useLoad } from "@/features/shell/use-load";
 import { checkHealth, connectUrl, disconnect, fetchIntegrations } from "./api";
+import { GithubRepositories } from "./github-repositories";
 import { IntegrationCard } from "./integration-card";
 
 const CONNECT_ERRORS: Record<ConnectError, string> = {
@@ -120,6 +121,11 @@ export function IntegrationsScreen(props: { outcome: ConnectOutcome }) {
                     Connected
                   </h2>
                   <div className="grid gap-3 md:grid-cols-2">{connected.map(cardFor)}</div>
+                  {connected.some(
+                    ({ provider, status }) => provider === "github" && status === "connected",
+                  ) ? (
+                    <GithubRepositories />
+                  ) : null}
                 </section>
               )}
               {available.length === 0 ? null : (

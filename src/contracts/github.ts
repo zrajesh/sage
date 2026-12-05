@@ -33,3 +33,25 @@ export type GithubEventSummary = {
   title: string;
   receivedAt: string;
 };
+
+export const repositoryChoiceSchema = z.object({
+  fullName: z.string(),
+  description: z.string(),
+  isPrivate: z.boolean(),
+  access: z.enum(REPOSITORY_ACCESS_VALUES),
+}) satisfies z.ZodType<RepositoryChoice>;
+
+export const repositoryListSchema = z.object({ repositories: z.array(repositoryChoiceSchema) });
+
+export const githubEventListSchema = z.object({
+  events: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.enum(["pull_request_opened", "issue_opened", "check_failed"]),
+      repository: z.string(),
+      number: z.number().nullable(),
+      title: z.string(),
+      receivedAt: z.string(),
+    }),
+  ),
+}) satisfies z.ZodType<{ events: GithubEventSummary[] }>;
