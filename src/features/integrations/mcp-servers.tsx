@@ -5,7 +5,8 @@
  * Check again discovers the tools anew (changed tools switch off until reviewed); Remove asks first.
  * Public: McpServers.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
@@ -138,10 +139,24 @@ export function McpServers() {
   const { busy, check, review, remove } = useServerActions(reload);
   const [isAdding, setAdding] = useState(false);
   const [leaving, setLeaving] = useState<McpServerSummary | null>(null);
+  const [isLeavingPending, setLeavingPending] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const { id: leavingId, name: leavingName } = leaving ?? { id: null, name: "" };
+  // Progress stays in the dialog until the server is removed; its card (the trigger) is gone
+  // then, so focus moves to the section heading once the dialog has closed.
+  const confirmRemove = async () => {
+    if (leavingId === null) return;
+    setLeavingPending(true);
+    await remove(leavingId);
+    flushSync(() => {
+      setLeavingPending(false);
+      setLeaving(null);
+    });
+    headingRef.current?.focus();
+  };
   return (
     <section aria-labelledby="mcp-heading" className="flex flex-col gap-3">
-      <h2 id="mcp-heading" className="text-lg font-semibold">
+      <h2 ref={headingRef} id="mcp-heading" tabIndex={-1} className="text-lg font-semibold">
         MCP servers
       </h2>
       <Card
@@ -194,10 +209,8 @@ export function McpServers() {
         description="Sage deletes the stored access token and the review list. Its tools stop working at once."
         confirmLabel="Remove"
         destructive
-        onConfirm={() => {
-          if (leavingId !== null) void remove(leavingId);
-          setLeaving(null);
-        }}
+        pending={isLeavingPending}
+        onConfirm={() => void confirmRemove()}
       />
     </section>
   );

@@ -5,7 +5,8 @@
  * Manage opens the sheet with health, tool permissions and history; Disconnect asks first and says
  * what will be deleted. Public: IntegrationsScreen.
  */
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Banner } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
@@ -159,8 +160,24 @@ export function IntegrationsScreen(props: { outcome: ConnectOutcome }) {
   const { view, reload } = useLoad(load);
   const { checking, check, remove } = useIntegrationActions(reload);
   const [leaving, setLeaving] = useState<IntegrationSummary | null>(null);
+  const [isLeavingPending, setLeavingPending] = useState(false);
   const [managing, setManaging] = useState<IntegrationProviderId | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const { provider: leavingProvider, name: leavingName } = leaving ?? { provider: null, name: "" };
+
+  // The dialog stays open with progress until the disconnect settles; its trigger (in the sheet)
+  // is gone by then, so focus moves to the page heading once the dialog has closed.
+  const confirmDisconnect = async () => {
+    if (leavingProvider === null) return;
+    clear();
+    setLeavingPending(true);
+    await remove(leavingProvider);
+    flushSync(() => {
+      setLeavingPending(false);
+      setLeaving(null);
+    });
+    headingRef.current?.focus();
+  };
 
   const cardFor = (integration: IntegrationSummary) => (
     <IntegrationCard
@@ -177,7 +194,9 @@ export function IntegrationsScreen(props: { outcome: ConnectOutcome }) {
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
-      <h1 className="text-2xl font-semibold">Integrations</h1>
+      <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold">
+        Integrations
+      </h1>
       <OutcomeBanner outcome={outcome} />
       <LoadView view={view} what="integrations" onRetry={() => void reload()}>
         {({ integrations }) => (
@@ -205,11 +224,8 @@ export function IntegrationsScreen(props: { outcome: ConnectOutcome }) {
         title={`Disconnect ${leavingName}?`}
         description="Sage revokes its access and deletes the stored credentials. Its tools stop working until you connect again."
         confirmLabel="Disconnect"
-        onConfirm={() => {
-          clear();
-          if (leavingProvider !== null) void remove(leavingProvider);
-          setLeaving(null);
-        }}
+        pending={isLeavingPending}
+        onConfirm={() => void confirmDisconnect()}
       />
     </div>
   );

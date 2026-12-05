@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { holdDeletes } from "../helpers/hold-deletes";
 
 const BASE = "http://localhost:3201";
 const WEBHOOK_SECRET = "e2e-only-webhook-secret";
@@ -37,9 +38,10 @@ const cardIn = (page: Page, section: "Connected" | "Available", name: string) =>
 test("connects an integration, checks it and disconnects it", async ({ page }, testInfo) => {
   const { mobile, desktop } = PROVIDERS;
   const { id, name, source } = testInfo.project.name === "mobile" ? mobile : desktop;
+  const { request, keyboard } = page;
   await signIn(page);
   // Start from a clean state if an earlier run stopped half way.
-  await page.request.delete(`/api/v1/integrations/${id}`, { headers: { origin: BASE } });
+  await request.delete(`/api/v1/integrations/${id}`, { headers: { origin: BASE } });
 
   await page.goto("/integrations");
   await expect(page.getByRole("heading", { name: "Integrations", level: 1 })).toBeVisible();
@@ -82,8 +84,19 @@ test("connects an integration, checks it and disconnects it", async ({ page }, t
   await sheet.getByRole("button", { name: "Disconnect" }).click();
   const dialog = page.getByRole("dialog", { name: `Disconnect ${name}?` });
   await expect(dialog.getByText("deletes the stored credentials")).toBeVisible();
+  const release = await holdDeletes(page);
   await dialog.getByRole("button", { name: "Disconnect" }).click();
+  // Progress shows in the dialog, which cannot be dismissed until the request settles.
+  await expect(dialog.getByRole("button", { name: "Disconnect" })).toHaveAttribute(
+    "aria-busy",
+    "true",
+  );
+  await keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  release();
   await expect(page.getByText("Disconnected and access revoked")).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Integrations", level: 1 })).toBeFocused();
   await expect(banner).toHaveCount(0);
   await expect(cardIn(page, "Available", name).getByText("Not connected")).toBeVisible();
 });

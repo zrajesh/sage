@@ -87,10 +87,12 @@ export function Dialog(props: OverlayProps) {
   );
 }
 
-type ConfirmProps = Omit<OverlayProps, "footer" | "children"> & {
+type ConfirmProps = Omit<OverlayProps, "footer" | "children" | "isDismissible"> & {
   confirmLabel: string;
   onConfirm: () => void;
   destructive?: boolean;
+  /** True while the confirmed action runs: the confirm button shows progress, nothing closes it. */
+  pending?: boolean;
 };
 
 /** Cancel is focused by default; the confirm label names the outcome ("Delete project"). */
@@ -98,22 +100,28 @@ export function ConfirmDialog({
   confirmLabel,
   onConfirm,
   destructive = true,
+  pending = false,
   ...rest
 }: ConfirmProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const { open } = rest;
+  const { open, onClose } = rest;
   useEffect(() => {
     if (open) cancelRef.current?.focus();
   }, [open]);
   return (
     <Dialog
       {...rest}
+      isDismissible={!pending}
       footer={
         <>
-          <Button ref={cancelRef} onClick={rest.onClose}>
+          <Button ref={cancelRef} onClick={onClose} disabled={pending}>
             Cancel
           </Button>
-          <Button variant={destructive ? "destructive" : "primary"} onClick={onConfirm}>
+          <Button
+            variant={destructive ? "destructive" : "primary"}
+            onClick={onConfirm}
+            loading={pending}
+          >
             {confirmLabel}
           </Button>
         </>

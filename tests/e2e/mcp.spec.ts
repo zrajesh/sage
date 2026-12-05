@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { z } from "zod";
+import { holdDeletes } from "../helpers/hold-deletes";
 
 const BASE = "http://localhost:3201";
 const SERVERS = "/api/v1/integrations/mcp/servers";
@@ -88,7 +89,14 @@ test("adds an MCP server, reviews a tool and removes the server", async ({ page 
   await expect(page.getByText("Tools checked")).toBeVisible();
   await card.getByRole("button", { name: "Remove" }).click();
   const confirm = page.getByRole("dialog", { name: `Remove ${name}?` });
+  const release = await holdDeletes(page);
   await confirm.getByRole("button", { name: "Remove" }).click();
+  await expect(confirm.getByRole("button", { name: "Remove" })).toHaveAttribute(
+    "aria-busy",
+    "true",
+  );
+  release();
   await expect(page.getByText("Server removed")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "MCP servers" })).toBeFocused();
   await expect(tools).toHaveCount(0);
 });
