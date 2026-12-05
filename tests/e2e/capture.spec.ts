@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { z } from "zod";
 
 const BASE = "http://localhost:3201";
 test.use({ baseURL: BASE });
@@ -61,6 +62,8 @@ test("a share from another app fills the capture field", async ({ page }) => {
   await expect(page.getByRole("textbox", { name: "Message from another app" })).toHaveValue(
     "Shared article\nWorth reading later\nhttps://example.test/article",
   );
+  // The shared text leaves the address at once, so it is not kept in the browser history.
+  await expect(page).toHaveURL(`${BASE}/capture`);
   const manifest: unknown = await (await page.request.get("/manifest.webmanifest")).json();
   expect(manifest).toMatchObject({
     share_target: { action: "/capture", method: "get", params: { text: "text", url: "url" } },
@@ -138,26 +141,63 @@ test("offline captures wait on this device and sync when back online", async ({
   await expect.poll(() => documentTitles(page)).toContain(note);
 });
 
-test("a capture the server refuses stays with the reason until discarded", async ({ page }) => {
+const queueOf = (raw: string) => z.array(z.record(z.string(), z.unknown())).parse(JSON.parse(raw));
+
+async function storeQueue(page: Page, value: string): Promise<void> {
+  await page.evaluate((raw) => {
+    window.localStorage.setItem("sage-capture-queue", raw);
+  }, value);
+}
+
+/** Saves a capture while offline and returns the queue as stored, to change it for a test. */
+async function keepOffline(page: Page, context: BrowserContext, text: string): Promise<string> {
+  await page.goto("/capture");
+  await page.waitForLoadState("networkidle");
+  await context.setOffline(true);
+  await page.getByRole("textbox", { name: "Capture" }).fill(text);
+  await page.getByRole("radio", { name: "Task" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved on this device")).toBeVisible();
+  return await page.evaluate(() => window.localStorage.getItem("sage-capture-queue") ?? "[]");
+}
+
+test("a capture the server refuses stays with the reason until discarded", async ({
+  page,
+  context,
+}) => {
   await signIn(page);
-  await page.goto("/");
-  await page.evaluate(() => {
-    const refused = {
-      id: crypto.randomUUID(),
-      kind: "task",
-      text: "Synthetic refused task",
-      projectId: null,
-      at: new Date().toISOString(),
-      failure: "That project does not exist.",
-    };
-    window.localStorage.setItem("sage-capture-queue", JSON.stringify([refused]));
-  });
+  const stored = await keepOffline(page, context, "Synthetic refused task");
+  const refused = queueOf(stored).map((item) => ({
+    ...item,
+    failure: "That project does not exist.",
+  }));
+  await storeQueue(page, JSON.stringify(refused));
+  await context.setOffline(false);
   await page.goto("/capture");
   const waiting = page.getByRole("list", { name: "Captures on this device" });
   await expect(waiting.getByText("That project does not exist.")).toBeVisible();
   await expect(waiting.getByText("Not saved")).toBeVisible();
   await waiting.getByRole("button", { name: "Discard" }).click();
   await expect(waiting).toHaveCount(0);
+});
+
+test("a capture another account kept on this device is neither shown nor sent", async ({
+  page,
+  context,
+}) => {
+  await signIn(page);
+  const stored = await keepOffline(page, context, "Synthetic other account task");
+  // The same capture, but written by someone else signed in on this device before.
+  const foreign = JSON.stringify(
+    queueOf(stored).map((item) => ({ ...item, ownerId: crypto.randomUUID() })),
+  );
+  await storeQueue(page, foreign);
+  await context.setOffline(false);
+  await page.goto("/capture");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("list", { name: "Captures on this device" })).toHaveCount(0);
+  const kept = await page.evaluate(() => window.localStorage.getItem("sage-capture-queue"));
+  expect(kept).toBe(foreign);
 });
 
 test("Ask Sage opens a new chat with the text in the composer, not sent", async ({ page }) => {

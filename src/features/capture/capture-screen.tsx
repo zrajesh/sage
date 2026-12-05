@@ -7,12 +7,14 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/surface";
+import { useEffect } from "react";
 import { CaptureForm } from "./capture-form";
+import { useCaptureOwner } from "./owner";
 import { sharedText, type CaptureItem } from "./queue";
 import { discardCapture, useQueuedCaptures } from "./sync";
 
 function WaitingItem({ item }: { item: CaptureItem }) {
-  const { id, kind, text, failure } = item;
+  const { id, ownerId, kind, text, failure } = item;
   return (
     <li className="flex flex-col gap-2 border-b border-border py-3 last:border-b-0">
       <div className="flex items-center gap-2">
@@ -31,7 +33,7 @@ function WaitingItem({ item }: { item: CaptureItem }) {
             size="sm"
             variant="destructive-ghost"
             onClick={() => {
-              discardCapture(id);
+              discardCapture({ ownerId, id });
             }}
           >
             Discard
@@ -42,25 +44,28 @@ function WaitingItem({ item }: { item: CaptureItem }) {
   );
 }
 
+/**
+ * Drops what another app shared from the address as soon as the screen has it, so the shared text
+ * does not stay in the address bar and browser history (task 4.7 finding 12). History only: a
+ * navigation would need the network, and capturing works offline.
+ */
+function useClearSharedAddress(hasShared: boolean): void {
+  useEffect(() => {
+    if (hasShared) window.history.replaceState(null, "", "/capture");
+  }, [hasShared]);
+}
+
 export function CaptureScreen({ shared }: { shared: readonly (string | undefined)[] }) {
-  const waiting = useQueuedCaptures();
+  const waiting = useQueuedCaptures(useCaptureOwner());
   const initialText = sharedText(shared);
+  useClearSharedAddress(initialText !== "");
   return (
     <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col gap-6">
       <header>
         <h1 className="text-xl font-semibold">Quick capture</h1>
         <p className="text-muted">Write it down now, sort it out later.</p>
       </header>
-      <CaptureForm
-        layout="page"
-        initialText={initialText}
-        isMessage={initialText !== ""}
-        onDone={() => {
-          // Drop what was shared from the address, so a reload does not fill the field again.
-          // History only: a navigation would need the network, and saving works offline.
-          window.history.replaceState(null, "", "/capture");
-        }}
-      />
+      <CaptureForm layout="page" initialText={initialText} isMessage={initialText !== ""} />
       {waiting.length === 0 ? null : (
         <Card title="On this device" description="Sent as soon as Sage can be reached.">
           <ul aria-label="Captures on this device">

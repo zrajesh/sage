@@ -15,6 +15,7 @@ import { Icon } from "./icon";
 import { MORE_NAV } from "./nav-config";
 import { OverlayProvider, type OverlayName } from "./overlay-context";
 import { CommandPalette } from "./palette";
+import { CaptureOwnerProvider, useCaptureOwner } from "@/features/capture/owner";
 import { useCaptureSync } from "@/features/capture/sync";
 import { useHasUnread } from "@/features/notifications/use-unread";
 import { ApprovalsSheet, NotificationsSheet, QuickCapture, ShortcutHelp } from "./overlays";
@@ -134,7 +135,7 @@ function useOverlayState() {
   return { open, show, close };
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+function ShellFrame({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { theme, cycle } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
@@ -142,7 +143,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const hasUnread = useHasUnread(open !== undefined);
   const isOnline = useIsOnline();
   useServiceWorker();
-  useCaptureSync();
+  useCaptureSync(useCaptureOwner());
   // Phones capture full screen; offline the page cannot load, so the overlay is used instead.
   const phoneCapture = isOnline
     ? () => {
@@ -212,5 +213,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         theme={{ label: THEME_LABEL[theme], cycle }}
       />
     </ToastProvider>
+  );
+}
+
+/** The signed-in shell for this owner: captures kept on this device are theirs alone. */
+export function AppShell({ ownerId, children }: { ownerId: string; children: ReactNode }) {
+  return (
+    <CaptureOwnerProvider ownerId={ownerId}>
+      <ShellFrame>{children}</ShellFrame>
+    </CaptureOwnerProvider>
   );
 }
