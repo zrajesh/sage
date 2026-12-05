@@ -4,12 +4,13 @@
  * (revoke at the provider, then delete the stored credentials) and tell the tool executor which
  * sources are usable (ACT-4). Credentials are sealed before they reach the database and are never
  * returned. Public: listIntegrations, beginConnect, connectAccount, disconnectIntegration,
- * isSourceEnabled, hasGrantedScope; getAccessToken and checkIntegrationHealth come from
+ * isSourceEnabled, hasGrantedScope, integrationHistory; getAccessToken and checkIntegrationHealth come from
  * access-token.ts.
  */
 import {
   INTEGRATION_SOURCE_VALUES,
   type DisconnectResult,
+  type IntegrationHistoryEntry,
   type IntegrationProviderId,
   type IntegrationSource,
   type IntegrationSummary,
@@ -21,12 +22,13 @@ import { withOwner } from "@/server/platform/db/with-owner";
 import { REQUESTED_SCOPES, type IntegrationOAuth } from "@/server/platform/oauth/types";
 import { errors } from "@/server/platform/http/api-error";
 import { openTokens, sealTokens, withDeadline, type IntegrationDeps } from "./access-token";
-import { INTEGRATION_CATALOG, SOURCE_REQUIREMENTS, sourcesOf } from "./catalog";
+import { INTEGRATION_CATALOG, SOURCE_REQUIREMENTS, sourcesOf, TOOL_CATALOG } from "./catalog";
 import {
   deleteAccount,
   findAccount,
   listAccounts,
   readCredential,
+  listHistory,
   recordAudit,
   saveAccount,
   saveCredential,
@@ -199,4 +201,16 @@ export async function hasGrantedScope(
   }
   const { status, scopes } = account;
   return status === "active" && scopes.includes(scope);
+}
+
+const HISTORY_LIMIT = 20;
+
+/** The newest events of a provider and of its tools, for the Manage sheet (PRD INT history). */
+export async function integrationHistory(
+  tx: Tx,
+  provider: IntegrationProviderId,
+): Promise<IntegrationHistoryEntry[]> {
+  const toolIds = TOOL_CATALOG[provider].map(({ id }) => id);
+  const rows = await listHistory(tx, { provider, toolIds, limit: HISTORY_LIMIT });
+  return rows.map(({ at, ...rest }) => ({ ...rest, at: at.toISOString() }));
 }

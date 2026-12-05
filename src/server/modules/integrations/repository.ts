@@ -145,3 +145,16 @@ export async function recordAudit(
     insert into audit_logs (id, user_id, actor, action, target, details)
     values (${uuidv7()}, ${userId}, ${actor}, ${action}, ${provider}, ${tx.json(details)})`;
 }
+
+/** The newest history of a provider: its own events and the calls and permission changes of its tools. */
+export async function listHistory(
+  tx: Tx,
+  input: { provider: IntegrationProviderId; toolIds: readonly string[]; limit: number },
+): Promise<{ id: string; at: Date; action: string; target: string }[]> {
+  const { provider, toolIds, limit } = input;
+  return await tx<{ id: string; at: Date; action: string; target: string }[]>`
+    select id, created_at as at, action, target from audit_logs
+    where target = ${provider} or target = any(${[...toolIds]})
+    order by created_at desc, id desc
+    limit ${limit}`;
+}

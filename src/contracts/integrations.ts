@@ -75,3 +75,41 @@ export const disconnectResultSchema = z.object({
   provider: integrationProviderSchema,
   isRevokedAtProvider: z.boolean(),
 }) satisfies z.ZodType<DisconnectResult>;
+
+/** A tool's permission (design 04 section 16): off, ask every time, or automatic where allowed. */
+export const TOOL_PERMISSION_MODE_VALUES = ["off", "ask", "allow"] as const;
+export type ToolPermissionMode = (typeof TOOL_PERMISSION_MODE_VALUES)[number];
+
+export const TOOL_RISK_VALUES = ["read", "internal_write", "external_write", "sensitive"] as const;
+
+const integrationToolSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  risk: z.enum(TOOL_RISK_VALUES),
+  mode: z.enum(TOOL_PERMISSION_MODE_VALUES),
+  /** False for sensitive tools and tools that act outside Sage: they always ask (ACT-3). */
+  canAllow: z.boolean(),
+});
+
+export type IntegrationTool = z.infer<typeof integrationToolSchema>;
+
+const historyEntrySchema = z.object({
+  id: z.string(),
+  at: z.string(),
+  action: z.string(),
+  target: z.string(),
+});
+
+export type IntegrationHistoryEntry = z.infer<typeof historyEntrySchema>;
+
+/** What the Manage sheet shows besides the summary: tool permissions and recent history. */
+export const integrationManageSchema = z.object({
+  tools: z.array(integrationToolSchema),
+  history: z.array(historyEntrySchema),
+});
+
+export type IntegrationManage = z.infer<typeof integrationManageSchema>;
+
+export const toolPermissionInputSchema = z.object({ mode: z.enum(TOOL_PERMISSION_MODE_VALUES) });
+
+export const integrationToolResultSchema = z.object({ tool: integrationToolSchema });

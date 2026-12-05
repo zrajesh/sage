@@ -3,10 +3,18 @@
  * provider's consent with a signed state held in a per-provider cookie; the callback requires the
  * same state, stores the account and returns the browser to the Integrations page with
  * `?connected=` or `?error=`. Writes need the same origin and share a per-owner limit.
- * Public: one `...Response` function per route.
+ * The Manage sheet reads each tool's permission and the provider's history; a permission change is
+ * a write like the others. Public: one `...Response` function per route.
  */
-import { integrationProviderSchema, type ConnectError } from "@/contracts/integrations";
+import {
+  integrationProviderSchema,
+  toolPermissionInputSchema,
+  type ConnectError,
+  type IntegrationProviderId,
+  type IntegrationTool,
+} from "@/contracts/integrations";
 import { OAUTH_STATE_TTL_MS, verifyOAuthState } from "@/server/modules/access/service";
+import { canAllow, setToolMode, toolModes } from "@/server/modules/tools/service";
 import { getConfig } from "@/server/platform/config/config";
 import { createKeyring } from "@/server/platform/crypto/secret-box";
 import { getDb } from "@/server/platform/db/client";
@@ -23,11 +31,13 @@ import { log } from "@/server/platform/http/logger";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { integrationOAuth } from "@/server/platform/oauth/integration-oauth";
+import { TOOL_CATALOG } from "./catalog";
 import {
   beginConnect,
   checkIntegrationHealth,
   connectAccount,
   disconnectIntegration,
+  integrationHistory,
   listIntegrations,
   type IntegrationDeps,
 } from "./service";
@@ -155,4 +165,49 @@ export async function disconnectResponse(input: ProviderRoute): Promise<Response
   assertSameOrigin(request, getConfig().appUrl);
   await limitWrites(userId);
   return Response.json(await disconnectIntegration(depsFor(userId, provider)));
+}
+
+type ToolRoute = ProviderRoute & { toolId: string };
+
+async function toolsOf(
+  userId: string,
+  provider: IntegrationProviderId,
+): Promise<IntegrationTool[]> {
+  const catalog = TOOL_CATALOG[provider];
+  const modes = await withOwner(getDb(), userId, (tx) => toolModes(tx, catalog));
+  return catalog.map((tool) => {
+    const { id, label, risk } = tool;
+    return { id, label, risk, mode: modes.get(id) ?? "ask", canAllow: canAllow(tool) };
+  });
+}
+
+export async function manageIntegrationResponse(input: ProviderRoute): Promise<Response> {
+  const { userId } = input;
+  const provider = parseProvider(input.provider);
+  const tools = await toolsOf(userId, provider);
+  const history = await withOwner(getDb(), userId, (tx) => integrationHistory(tx, provider));
+  return Response.json({ tools, history });
+}
+
+export async function setToolPermissionResponse(input: ToolRoute): Promise<Response> {
+  const { request, userId, toolId } = input;
+  const provider = parseProvider(input.provider);
+  assertSameOrigin(request, getConfig().appUrl);
+  await limitWrites(userId);
+  const tool = TOOL_CATALOG[provider].find(({ id }) => id === toolId);
+  if (tool === undefined) {
+    throw errors.notFound();
+  }
+  const body: unknown = await request.json().catch(() => undefined);
+  const { success, data } = toolPermissionInputSchema.safeParse(body);
+  if (!success) {
+    throw errors.invalidInput("Choose off, ask every time or automatic.");
+  }
+  const { mode } = data;
+  const isSaved = await withOwner(getDb(), userId, (tx) => setToolMode(tx, { userId, tool, mode }));
+  if (!isSaved) {
+    throw errors.conflict("tool_always_asks", "This tool always asks before it runs.");
+  }
+  const saved = (await toolsOf(userId, provider)).find(({ id }) => id === toolId);
+  return Response.json({ tool: saved });
 }
