@@ -2,22 +2,25 @@
 /**
  * Integrations page (design 04 section 16): Connected and Available sections of integration cards.
  * The connect callback returns here with `?connected=` or `?error=`, shown once as a banner.
- * Disconnect asks first and lists what will be deleted. Public: IntegrationsScreen.
+ * Manage opens the sheet with health, tool permissions and history; Disconnect asks first and says
+ * what will be deleted. Public: IntegrationsScreen.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Banner } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
 import type {
   ConnectError,
+  IntegrationList,
   IntegrationProviderId,
   IntegrationSummary,
 } from "@/contracts/integrations";
 import { LoadView } from "@/features/shell/load-view";
-import { useLoad } from "@/features/shell/use-load";
+import { useLoad, type LoadView as LoadViewState } from "@/features/shell/use-load";
 import { checkHealth, connectUrl, disconnect, fetchIntegrations } from "./api";
 import { GithubRepositories } from "./github-repositories";
 import { IntegrationCard } from "./integration-card";
+import { ManageSheet } from "./manage-sheet";
 import { McpServers } from "./mcp-servers";
 
 const CONNECT_ERRORS: Record<ConnectError, string> = {
@@ -69,6 +72,73 @@ function useIntegrationActions(reload: () => Promise<void>) {
   return { checking, check, remove };
 }
 
+/** The managed integration while it is still connected; the sheet closes once it is not. */
+function managedOf(
+  view: LoadViewState<IntegrationList>,
+  provider: IntegrationProviderId | null,
+): IntegrationSummary | null {
+  if (provider === null || view.kind !== "loaded") return null;
+  const { value } = view;
+  const found = value.integrations.find((entry) => entry.provider === provider);
+  return found === undefined || found.status === "not_connected" ? null : found;
+}
+
+function ManagedSheet(props: {
+  integration: IntegrationSummary | null;
+  isChecking: boolean;
+  onCheck: (provider: IntegrationProviderId) => Promise<void>;
+  onClose: () => void;
+  onDisconnect: (integration: IntegrationSummary) => void;
+}) {
+  const { integration, isChecking, onCheck, onClose, onDisconnect } = props;
+  return (
+    <ManageSheet
+      integration={integration}
+      isChecking={isChecking}
+      onCheck={() => {
+        if (integration !== null) void onCheck(integration.provider);
+      }}
+      onClose={onClose}
+      onDisconnect={() => {
+        if (integration !== null) onDisconnect(integration);
+      }}
+    />
+  );
+}
+
+function IntegrationSections(props: {
+  integrations: IntegrationSummary[];
+  cardFor: (integration: IntegrationSummary) => ReactNode;
+}) {
+  const { integrations, cardFor } = props;
+  const connected = integrations.filter(({ status }) => status !== "not_connected");
+  const available = integrations.filter(({ status }) => status === "not_connected");
+  const isGithubConnected = connected.some(
+    ({ provider, status }) => provider === "github" && status === "connected",
+  );
+  return (
+    <>
+      {connected.length === 0 ? null : (
+        <section aria-labelledby="connected-heading" className="flex flex-col gap-3">
+          <h2 id="connected-heading" className="text-lg font-semibold">
+            Connected
+          </h2>
+          <div className="grid gap-3 md:grid-cols-2">{connected.map(cardFor)}</div>
+          {isGithubConnected ? <GithubRepositories /> : null}
+        </section>
+      )}
+      {available.length === 0 ? null : (
+        <section aria-labelledby="available-heading" className="flex flex-col gap-3">
+          <h2 id="available-heading" className="text-lg font-semibold">
+            Available
+          </h2>
+          <div className="grid gap-3 md:grid-cols-2">{available.map(cardFor)}</div>
+        </section>
+      )}
+    </>
+  );
+}
+
 const NO_OUTCOME: ConnectOutcome = { connected: null, error: null };
 
 /** Shows the callback's outcome once: the query is dropped so a reload or later action hides it. */
@@ -89,19 +159,18 @@ export function IntegrationsScreen(props: { outcome: ConnectOutcome }) {
   const { view, reload } = useLoad(load);
   const { checking, check, remove } = useIntegrationActions(reload);
   const [leaving, setLeaving] = useState<IntegrationSummary | null>(null);
+  const [managing, setManaging] = useState<IntegrationProviderId | null>(null);
   const { provider: leavingProvider, name: leavingName } = leaving ?? { provider: null, name: "" };
 
   const cardFor = (integration: IntegrationSummary) => (
     <IntegrationCard
       key={integration.provider}
       integration={integration}
-      isBusy={checking === integration.provider}
       onConnect={() => {
         window.location.assign(connectUrl(integration.provider));
       }}
-      onCheck={() => void check(integration.provider)}
-      onDisconnect={() => {
-        setLeaving(integration);
+      onManage={() => {
+        setManaging(integration.provider);
       }}
     />
   );
@@ -111,37 +180,23 @@ export function IntegrationsScreen(props: { outcome: ConnectOutcome }) {
       <h1 className="text-2xl font-semibold">Integrations</h1>
       <OutcomeBanner outcome={outcome} />
       <LoadView view={view} what="integrations" onRetry={() => void reload()}>
-        {({ integrations }) => {
-          const connected = integrations.filter(({ status }) => status !== "not_connected");
-          const available = integrations.filter(({ status }) => status === "not_connected");
-          return (
-            <>
-              {connected.length === 0 ? null : (
-                <section aria-labelledby="connected-heading" className="flex flex-col gap-3">
-                  <h2 id="connected-heading" className="text-lg font-semibold">
-                    Connected
-                  </h2>
-                  <div className="grid gap-3 md:grid-cols-2">{connected.map(cardFor)}</div>
-                  {connected.some(
-                    ({ provider, status }) => provider === "github" && status === "connected",
-                  ) ? (
-                    <GithubRepositories />
-                  ) : null}
-                </section>
-              )}
-              {available.length === 0 ? null : (
-                <section aria-labelledby="available-heading" className="flex flex-col gap-3">
-                  <h2 id="available-heading" className="text-lg font-semibold">
-                    Available
-                  </h2>
-                  <div className="grid gap-3 md:grid-cols-2">{available.map(cardFor)}</div>
-                </section>
-              )}
-            </>
-          );
-        }}
+        {({ integrations }) => (
+          <IntegrationSections integrations={integrations} cardFor={cardFor} />
+        )}
       </LoadView>
       <McpServers />
+      <ManagedSheet
+        integration={managedOf(view, managing)}
+        isChecking={checking !== null && checking === managing}
+        onCheck={check}
+        onClose={() => {
+          setManaging(null);
+        }}
+        onDisconnect={(integration) => {
+          setManaging(null);
+          setLeaving(integration);
+        }}
+      />
       <ConfirmDialog
         open={leaving !== null}
         onClose={() => {

@@ -1,7 +1,7 @@
 /**
  * Integration API calls from the browser, with validated responses (design 04 section 16).
  * Public: fetchIntegrations, connectUrl, checkHealth, disconnect, fetchRepositories,
- * fetchGithubEvents, saveRepositoryAccess.
+ * fetchGithubEvents, saveRepositoryAccess, fetchManage, saveToolMode.
  */
 import {
   githubEventListSchema,
@@ -13,6 +13,10 @@ import {
 import {
   disconnectResultSchema,
   integrationListSchema,
+  integrationManageSchema,
+  integrationToolResultSchema,
+  type IntegrationTool,
+  type ToolPermissionMode,
   type DisconnectResult,
   type IntegrationList,
   type IntegrationProviderId,
@@ -78,4 +82,27 @@ export async function saveRepositoryAccess(
     await response.json().catch(() => undefined),
   );
   return success ? data : null;
+}
+
+export async function fetchManage(provider: IntegrationProviderId) {
+  return await loadJson(`${BASE}/${provider}/manage`, integrationManageSchema);
+}
+
+/** Saves one tool's permission; null when the request failed or the mode is not allowed. */
+export async function saveToolMode(
+  provider: IntegrationProviderId,
+  toolId: string,
+  mode: ToolPermissionMode,
+): Promise<IntegrationTool | null> {
+  const url = `${BASE}/${provider}/tools/${encodeURIComponent(toolId)}`;
+  const response = await apiFetch(url, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ mode }),
+  }).catch(() => undefined);
+  if (response?.ok !== true) return null;
+  const { success, data } = integrationToolResultSchema.safeParse(
+    await response.json().catch(() => undefined),
+  );
+  return success ? data.tool : null;
 }

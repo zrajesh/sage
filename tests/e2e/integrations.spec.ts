@@ -55,10 +55,26 @@ test("connects an integration, checks it and disconnects it", async ({ page }, t
   await expect(connected.getByText(`${source}: available`)).toBeVisible();
   await expectCleanPage(page);
 
-  await connected.getByRole("button", { name: "Check now" }).click();
-  await expect(connected.getByText("Connected", { exact: true })).toBeVisible();
+  await connected.getByRole("button", { name: "Manage" }).click();
+  const sheet = page.getByRole("dialog", { name: `Manage ${name}` });
+  await expect(sheet.getByRole("list", { name: "Granted scopes" })).toBeVisible();
+  await sheet.getByRole("button", { name: "Check now" }).click();
+  await expect(page.getByText("Could not check now")).toHaveCount(0);
+  const permissions = sheet.getByRole("list", { name: "Tool permissions" });
+  const locked = permissions.getByRole("listitem").filter({ hasText: "Always asks" }).first();
+  await expect(locked.getByRole("radio", { name: "Automatic" })).toHaveCount(0);
+  const reading = permissions.getByRole("listitem").filter({ hasText: "Read" }).first();
+  await reading.getByRole("radio", { name: "Off" }).click();
+  await expect(reading.getByRole("radio", { name: "Off" })).toHaveAttribute("aria-checked", "true");
+  await expect(sheet.getByRole("list", { name: "History" })).toContainText("Permission changed");
+  await expectCleanPage(page);
+  await reading.getByRole("radio", { name: "Automatic" }).click();
+  await expect(reading.getByRole("radio", { name: "Automatic" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
 
-  await connected.getByRole("button", { name: "Disconnect" }).click();
+  await sheet.getByRole("button", { name: "Disconnect" }).click();
   const dialog = page.getByRole("dialog", { name: `Disconnect ${name}?` });
   await expect(dialog.getByText("deletes the stored credentials")).toBeVisible();
   await dialog.getByRole("button", { name: "Disconnect" }).click();
