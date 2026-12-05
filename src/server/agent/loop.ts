@@ -8,7 +8,12 @@
  */
 import { canonicalJson } from "@/server/platform/crypto/action-hash";
 import type { RouteOutcome } from "@/server/platform/llm/router";
-import type { ModelRequest, ToolCall } from "@/server/platform/llm/types";
+import {
+  DATA_CLASSES,
+  type DataClass,
+  type ModelRequest,
+  type ToolCall,
+} from "@/server/platform/llm/types";
 import type { ToolOutcome } from "@/server/modules/tools/service";
 import type { AgentOutcome, AgentRunInput, RunState } from "./types";
 
@@ -57,6 +62,18 @@ function isUntrustedResult(outcome: ToolOutcome): boolean {
   return trust === "untrusted";
 }
 
+/** The run's data class after reading `outcome`: raised, never lowered (architecture 04). */
+function raisedDataClass(current: DataClass, outcome: ToolOutcome): DataClass {
+  if (outcome.status !== "ok") {
+    return current;
+  }
+  const { dataClass } = outcome;
+  if (dataClass === undefined) {
+    return current;
+  }
+  return DATA_CLASSES.indexOf(dataClass) > DATA_CLASSES.indexOf(current) ? dataClass : current;
+}
+
 function withoutHead(state: RunState): RunState {
   const [, ...rest] = state.pending;
   return { ...state, pending: rest };
@@ -85,7 +102,7 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
   const { maxToolCalls, maxIdenticalCalls } = limits;
   const { pending, toolCallCount, callCounts, messages, summaries, userId, runId, isTainted } =
     state;
-  const { explicitRequest } = state;
+  const { explicitRequest, dataClass: runDataClass } = state;
   const [call] = pending;
   if (call === undefined) {
     return { state, stop: undefined };
@@ -116,6 +133,7 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
     callCounts: { ...callCounts, [key]: repeats + 1 },
     toolCallCount: toolCallCount + 1,
     isTainted: isTainted || isUntrustedResult(outcome),
+    dataClass: raisedDataClass(runDataClass, outcome),
     messages: [...messages, { role: "tool", toolCallId: id, content: toolMessage(name, outcome) }],
     summaries: [...summaries, { toolId: name, status: outcome.status }],
   };

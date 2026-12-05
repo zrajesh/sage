@@ -9,6 +9,7 @@
  */
 import { actionHash } from "@/server/platform/crypto/action-hash";
 import type { Db } from "@/server/platform/db/tx";
+import type { DataClass } from "@/server/platform/llm/types";
 import type { Risk, Tool } from "./define-tool";
 import { postgresPorts } from "./postgres-ports";
 import type { ToolRegistry } from "./registry";
@@ -40,7 +41,13 @@ export type ApprovalReason =
 export type RefusalReason = "not_requested" | "source_off";
 
 export type ToolOutcome =
-  | { status: "ok"; output: unknown; trust: "trusted" | "untrusted" }
+  | {
+      status: "ok";
+      output: unknown;
+      trust: "trusted" | "untrusted";
+      /** Present when the output is above the run's data class (the run is raised to it). */
+      dataClass?: DataClass;
+    }
   | { status: "unknown_tool" }
   | { status: "invalid_input"; fields: string[] }
   | { status: "denied" }
@@ -184,7 +191,9 @@ export function createToolExecutor(ports: ExecutorPorts) {
     try {
       const raw = await runWithTimeout(tool, input, call);
       try {
-        return { status: "ok", output: tool.parseOutput(raw), trust: tool.outputTrust };
+        const { outputDataClass, outputTrust } = tool;
+        const ok = { status: "ok" as const, output: tool.parseOutput(raw), trust: outputTrust };
+        return outputDataClass === undefined ? ok : { ...ok, dataClass: outputDataClass };
       } catch {
         return { status: "failed", category: "invalid_output" };
       }

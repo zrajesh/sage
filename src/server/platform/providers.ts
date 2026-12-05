@@ -13,6 +13,8 @@ import type { EmbeddingProvider } from "./embeddings/types";
 import { ProviderNotConfiguredError } from "./errors";
 import { createSimulatedGithub, createSimulatedGithubApi } from "./github/simulated-github";
 import type { GithubApi, GithubProvider } from "./github/types";
+import { createSimulatedGmailApi } from "./gmail/simulated-gmail";
+import type { GmailApi } from "./gmail/types";
 import { createSimulatedGoogle } from "./google/simulated-google";
 import type { GoogleProvider } from "./google/types";
 import { createSimulatedModel } from "./llm/simulated-model";
@@ -36,16 +38,25 @@ export type Providers = {
   /** The GitHub REST API used by the integration (GH), called with the integration token. */
   githubApi: GithubApi;
   google: GoogleProvider;
+  /** The Gmail API used by the Gmail integration (GML), called with the Google integration token. */
+  gmailApi: GmailApi;
   files: FileStore;
   web: PageFetcher;
 };
 
 let githubApiSimulator: GithubApi | undefined;
+let gmailApiSimulator: GmailApi | undefined;
 
 /** One GitHub simulator per process, so a change made by one request is seen by the next. */
 function sharedGithubApi(): GithubApi {
   githubApiSimulator ??= createSimulatedGithubApi();
   return githubApiSimulator;
+}
+
+/** One Gmail simulator per process, so mail sent by one request is seen by the next. */
+function sharedGmailApi(): GmailApi {
+  gmailApiSimulator ??= createSimulatedGmailApi();
+  return gmailApiSimulator;
 }
 
 /** Real adapters are not built yet, and production must never silently serve simulated data. */
@@ -77,6 +88,7 @@ export function createProviders(
     github: pick(config, { mode: github, name: "github" }, createSimulatedGithub),
     githubApi: pick(config, { mode: github, name: "github" }, sharedGithubApi),
     google: pick(config, { mode: google, name: "google" }, createSimulatedGoogle),
+    gmailApi: pick(config, { mode: google, name: "google" }, sharedGmailApi),
     files: pick(config, { mode: files, name: "files" }, () =>
       createSimulatedFileStore(fileStoreDir),
     ),

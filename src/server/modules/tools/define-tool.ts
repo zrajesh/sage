@@ -3,6 +3,7 @@
  * to add a tool. Public: defineTool(definition), types Tool, ToolContext, Risk.
  */
 import { ZodError, type z } from "zod";
+import type { DataClass } from "@/server/platform/llm/types";
 
 export const RISKS = ["read", "internal_write", "external_write", "sensitive"] as const;
 export type Risk = (typeof RISKS)[number];
@@ -37,6 +38,11 @@ export type ToolDefinition<Input, Output> = {
   effect: Effect;
   /** The connected source a read tool uses; the owner must have switched it on (ACT-4). */
   source?: string | undefined;
+  /**
+   * The data class of what the tool returns when it is above the run's (mail bodies are
+   * "sensitive", architecture 04 section 1); every later model call of the run is routed by it.
+   */
+  outputDataClass?: DataClass | undefined;
   execute: (input: Input, context: ToolContext) => Promise<Output>;
 };
 
@@ -51,6 +57,7 @@ export type Tool = {
   hasEgress: boolean;
   effect: Effect;
   source: string | undefined;
+  outputDataClass: DataClass | undefined;
   /** invalidFields is empty exactly when the input is valid. */
   parseInput: (raw: unknown) => { input: unknown; invalidFields: string[] };
   run: (input: unknown, context: ToolContext) => Promise<unknown>;
@@ -59,7 +66,7 @@ export type Tool = {
 
 export function defineTool<Input, Output>(definition: ToolDefinition<Input, Output>): Tool {
   const { id, version, description, risk, timeoutMs, outputTrust, hasEgress } = definition;
-  const { effect, source } = definition;
+  const { effect, source, outputDataClass } = definition;
   const { input: inputSchema, output: outputSchema, execute } = definition;
   return {
     id,
@@ -71,6 +78,7 @@ export function defineTool<Input, Output>(definition: ToolDefinition<Input, Outp
     hasEgress,
     effect,
     source,
+    outputDataClass,
     parseInput: (raw) => {
       try {
         return { input: inputSchema.parse(raw), invalidFields: [] };

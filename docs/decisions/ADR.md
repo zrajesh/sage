@@ -1155,3 +1155,31 @@ untrusted text small and the 7-day retention cheap.
 
 **Revisit** when the real adapter is added: map GitHub App permissions to the write grant, and add a
 retention job for `webhook_events` (7 days, architecture 03).
+
+## ADR-058: Gmail: sensitive untrusted reads, replies prepared in Sage, approved send (Accepted 2026-12-05)
+
+**Decision.** (1) The Gmail API sits behind a `GmailApi` contract (profile, search, message,
+thread, send) called with the Google integration's access token (ADR-056) outside any
+transaction; failures map to safe errors and never echo provider text. Until the real adapter, a
+deterministic simulator with a synthetic mailbox stands in, one per process, including a hostile
+message that asks for a reply with the owner's memories and for all mail to be forwarded.
+(2) Four read tools (search, read message, read thread, needs reply) run automatically once the
+Gmail source is on (ACT-4). Their output is untrusted and declares `outputDataClass: "sensitive"`:
+the agent loop raises the run's data class to it and never lowers it, so every later model call of
+that run goes only to providers allowed sensitive data (architecture 04 section 1). (3) "Needs a
+reply" is computed in Sage from the last 14 days of mail: the latest message of a thread is from
+another person, in the inbox, not from a mailing list or an automated or no-reply sender. Finding
+such threads drafts nothing (ACT-2). (4) `gmail.draft_reply` prepares the reply inside Sage
+(effect `draft`, only on the owner's explicit request) and does not create a Gmail draft, which
+would be a change outside Sage. Its recipient and thread come from the answered message's sender
+and headers, never from text in the message. (5) `gmail.send` is sensitive and acting: approval of
+the exact recipients, subject and body every time (ACT-3, TOOL-5); a run that read mail also adds
+the tainted-egress reason. Sending needs the separate `gmail.send` scope, now requested on connect;
+an account connected without it gets "Connect Google again and allow sending mail". The tools are
+registered by the assistants that use them (phase 6); the mail screens come with 5.6.
+
+**Why.** Preparing replies in Sage keeps every change outside Sage behind one approved tool, and a
+tool-declared data class keeps the routing rule in code instead of in each caller.
+
+**Revisit** when the real adapter is added: map the scopes to Google's names, add deadlines and
+retry classification, and confirm the restricted-scope verification noted in architecture 08.

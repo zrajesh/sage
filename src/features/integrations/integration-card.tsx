@@ -18,7 +18,7 @@ const STATUS = {
 
 const DESCRIPTIONS: Record<IntegrationSummary["provider"], string> = {
   github: "Repositories, issues, pull requests and checks. Read only unless you allow writes.",
-  google: "Gmail and Calendar. Read only; nothing is sent without your approval.",
+  google: "Gmail and Calendar. Sage reads; nothing is sent or changed without your approval.",
 };
 
 function formatChecked(value: string | null): string {

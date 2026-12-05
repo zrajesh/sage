@@ -4,7 +4,8 @@
  * (revoke at the provider, then delete the stored credentials) and tell the tool executor which
  * sources are usable (ACT-4). Credentials are sealed before they reach the database and are never
  * returned. Public: listIntegrations, beginConnect, connectAccount, disconnectIntegration,
- * isSourceEnabled; getAccessToken and checkIntegrationHealth come from access-token.ts.
+ * isSourceEnabled, hasGrantedScope; getAccessToken and checkIntegrationHealth come from
+ * access-token.ts.
  */
 import {
   INTEGRATION_SOURCE_VALUES,
@@ -184,4 +185,18 @@ export async function isSourceEnabled(tx: Tx, source: string): Promise<boolean> 
     return false;
   }
   return isUsable(await findAccount(tx, SOURCE_REQUIREMENTS[known].provider), known);
+}
+
+/** Whether the provider is connected, active and granted `scope` (for example "gmail.send"). */
+export async function hasGrantedScope(
+  tx: Tx,
+  grant: { provider: IntegrationProviderId; scope: string },
+): Promise<boolean> {
+  const { provider, scope } = grant;
+  const account = await findAccount(tx, provider);
+  if (account === undefined) {
+    return false;
+  }
+  const { status, scopes } = account;
+  return status === "active" && scopes.includes(scope);
 }
