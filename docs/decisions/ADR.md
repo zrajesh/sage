@@ -1121,3 +1121,37 @@ two requests race.
 
 **Revisit** when real adapters are added: map provider scopes and errors to these codes, and move
 the simulator registry out of process memory if the app runs on more than one instance.
+
+## ADR-057: GitHub: chosen repositories, signed webhooks, approved writes (Accepted 2026-12-05)
+
+**Decision.** (1) Connecting GitHub makes nothing readable by itself (GH-1): the owner chooses
+repositories one by one in `github_repositories` with access `read` or `write`; every read and
+write goes through the service, which answers "not found" for a repository that is not chosen (as
+for a missing one) and "forbidden" for a write without the write grant. Choices are audited and
+only repositories the account can see can be chosen. (2) The REST API sits behind a `GithubApi`
+contract called with the integration's access token (refreshed by the framework, ADR-056) outside
+any transaction; provider failures map to safe errors (not found, `github_conflict`,
+`integration_unavailable`, unavailable) and never echo provider text. Until the real adapter, a
+deterministic simulator with synthetic repositories and a hostile issue stands in, one per process
+so a change made by one request is seen by the next. (3) Webhooks arrive at
+`/api/v1/webhooks/github`, need a valid `X-Hub-Signature-256` over the raw body (constant-time
+HMAC-SHA256; without `GITHUB_WEBHOOK_SECRET` every delivery is refused) and a delivery ID. Only
+three events are kept: pull request opened, issue opened, check run completed with failure or
+timeout; others are acknowledged and dropped. Owners are found by repository name through a
+row-level-security policy that matches only the name set in the transaction, and each delivery is
+stored once per owner in `webhook_events` (unique owner, source, delivery ID) with a summary only
+(kind, repository, number, title cut to 300 characters, untrusted), never the raw payload. Turning
+events into notifications, automation triggers and briefing items comes with those features.
+(4) Tools: five reads (entries, file, issues, pull requests, check runs) are automatic once the
+source is on and return untrusted output; creating an issue, branch or pull request is an external
+write; merging and deleting a branch are sensitive (approval every time, not relaxable). All writes
+are `effect: act`, so they need the owner's explicit request and never run from a tainted run on
+their own initiative. Pushing commits and deployments are not offered in release 1. The tools are
+registered by the engineering agent (6.2).
+
+**Why.** Per-repository choice is the narrowest grant the PRD allows and works the same with a
+GitHub App installation limited to chosen repositories. Storing summaries rather than payloads keeps
+untrusted text small and the 7-day retention cheap.
+
+**Revisit** when the real adapter is added: map GitHub App permissions to the write grant, and add a
+retention job for `webhook_events` (7 days, architecture 03).

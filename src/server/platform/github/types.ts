@@ -57,8 +57,10 @@ export type GithubApi = {
   readonly id: string;
   listRepositories(token: string): Promise<GithubRepository[]>;
   /** Entries directly under `path` ("" is the root) at `ref` (default branch when absent). */
-  listEntries(input: RepositoryRef & { path: string; ref?: string }): Promise<GithubEntry[]>;
-  readFile(input: RepositoryRef & { path: string; ref?: string }): Promise<GithubFile>;
+  listEntries(
+    input: RepositoryRef & { path: string; ref?: string | undefined },
+  ): Promise<GithubEntry[]>;
+  readFile(input: RepositoryRef & { path: string; ref?: string | undefined }): Promise<GithubFile>;
   listIssues(input: RepositoryRef & { state: GithubItemState }): Promise<GithubIssue[]>;
   listPullRequests(input: RepositoryRef & { state: GithubItemState }): Promise<GithubPullRequest[]>;
   listCheckRuns(input: RepositoryRef & { ref: string }): Promise<GithubCheckRun[]>;

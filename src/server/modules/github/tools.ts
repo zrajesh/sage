@@ -1,0 +1,216 @@
+/**
+ * GitHub tools (PRD GH-2, GH-4, GH-5; TOOL; ACT; ADR-057). Reads run automatically once GitHub is
+ * connected and the repository chosen; their results are untrusted (issue and file text can carry
+ * instructions). Creating an issue, branch or pull request is an external write: approved, and only
+ * on a repository with the write grant. Merging and deleting a branch are sensitive: approved every
+ * time, never relaxable. Every write acts outside Sage, so it needs the owner's explicit request.
+ * Pushing commits and deployments are not offered in release 1.
+ * Public: createGithubTools(depsFor), GITHUB_TOOL_IDS.
+ */
+import { z } from "zod";
+import { repositoryNameSchema } from "@/contracts/github";
+import { defineTool, type Tool } from "@/server/modules/tools/service";
+import type { GithubApi } from "@/server/platform/github/types";
+import { readChosen, writeChosen, type GithubDeps } from "./service";
+
+const READ_TIMEOUT_MS = 15_000;
+const WRITE_TIMEOUT_MS = 20_000;
+
+const repository = repositoryNameSchema;
+const ref = z.string().min(1).max(250);
+const branchName = z
+  .string()
+  .regex(/^(?!\/)(?!.*\.\.)(?!.*\/$)[A-Za-z0-9._/-]{1,200}$/u, "Not a valid branch name.");
+const itemState = z.enum(["open", "closed"]);
+
+const issueSchema = z.object({
+  number: z.number(),
+  title: z.string(),
+  body: z.string(),
+  state: itemState,
+  author: z.string(),
+  updatedAt: z.string(),
+});
+
+type DepsFor = (userId: string) => GithubDeps;
+
+const readBase = {
+  version: 1,
+  risk: "read",
+  timeoutMs: READ_TIMEOUT_MS,
+  outputTrust: "untrusted",
+  hasEgress: false,
+  effect: "none",
+  source: "github",
+} as const;
+
+const writeBase = {
+  version: 1,
+  timeoutMs: WRITE_TIMEOUT_MS,
+  outputTrust: "trusted",
+  hasEgress: true,
+  effect: "act",
+  source: "github",
+} as const;
+
+function reader<Input extends { repository: string }, Output>(
+  depsFor: DepsFor,
+  call: (api: GithubApi, input: Input & { token: string }) => Promise<Output>,
+) {
+  return async (input: Input, { userId }: { userId: string }) => {
+    const deps = depsFor(userId);
+    return await readChosen(deps, input.repository, (token) => call(deps.api, { ...input, token }));
+  };
+}
+
+function writer<Input extends { repository: string }, Output>(
+  depsFor: DepsFor,
+  call: (api: GithubApi, input: Input & { token: string }) => Promise<Output>,
+) {
+  return async (input: Input, { userId }: { userId: string }) => {
+    const deps = depsFor(userId);
+    return await writeChosen(deps, input.repository, (token) =>
+      call(deps.api, { ...input, token }),
+    );
+  };
+}
+
+function readTools(depsFor: DepsFor): Tool[] {
+  return [
+    defineTool({
+      ...readBase,
+      id: "github.list_entries",
+      description: "List files and folders at a path of a chosen repository.",
+      input: z.object({ repository, path: z.string().max(500), ref: ref.optional() }),
+      output: z.array(
+        z.object({ path: z.string(), kind: z.enum(["file", "dir"]), size: z.number() }),
+      ),
+      execute: reader(depsFor, (api, input) => api.listEntries(input)),
+    }),
+    defineTool({
+      ...readBase,
+      id: "github.read_file",
+      description: "Read one file of a chosen repository.",
+      input: z.object({ repository, path: z.string().min(1).max(500), ref: ref.optional() }),
+      output: z.object({
+        path: z.string(),
+        content: z.string(),
+        size: z.number(),
+        isTruncated: z.boolean(),
+      }),
+      execute: reader(depsFor, (api, input) => api.readFile(input)),
+    }),
+    defineTool({
+      ...readBase,
+      id: "github.list_issues",
+      description: "List open or closed issues of a chosen repository.",
+      input: z.object({ repository, state: itemState }),
+      output: z.array(issueSchema),
+      execute: reader(depsFor, (api, input) => api.listIssues(input)),
+    }),
+    defineTool({
+      ...readBase,
+      id: "github.list_pull_requests",
+      description: "List open or closed pull requests of a chosen repository.",
+      input: z.object({ repository, state: itemState }),
+      output: z.array(
+        issueSchema.extend({
+          head: z.string(),
+          base: z.string(),
+          isDraft: z.boolean(),
+          isMerged: z.boolean(),
+        }),
+      ),
+      execute: reader(depsFor, (api, input) => api.listPullRequests(input)),
+    }),
+    defineTool({
+      ...readBase,
+      id: "github.list_check_runs",
+      description: "List the CI check runs of a branch or commit in a chosen repository.",
+      input: z.object({ repository, ref }),
+      output: z.array(
+        z.object({
+          name: z.string(),
+          status: z.enum(["queued", "in_progress", "completed"]),
+          conclusion: z
+            .enum(["success", "failure", "cancelled", "skipped", "timed_out"])
+            .nullable(),
+          completedAt: z.string().nullable(),
+        }),
+      ),
+      execute: reader(depsFor, (api, input) => api.listCheckRuns(input)),
+    }),
+  ];
+}
+
+function writeTools(depsFor: DepsFor): Tool[] {
+  const title = z.string().trim().min(1).max(256);
+  const body = z.string().max(20_000);
+  return [
+    defineTool({
+      ...writeBase,
+      id: "github.create_issue",
+      description: "Create an issue in a repository with the write grant.",
+      risk: "external_write",
+      input: z.object({ repository, title, body }),
+      output: z.object({ number: z.number() }),
+      execute: writer(depsFor, (api, input) => api.createIssue(input)),
+    }),
+    defineTool({
+      ...writeBase,
+      id: "github.create_branch",
+      description: "Create a branch from another branch in a repository with the write grant.",
+      risk: "external_write",
+      input: z.object({ repository, name: branchName, fromRef: ref }),
+      output: z.object({ name: z.string() }),
+      execute: writer(depsFor, (api, input) => api.createBranch(input)),
+    }),
+    defineTool({
+      ...writeBase,
+      id: "github.create_pull_request",
+      description: "Open a pull request in a repository with the write grant.",
+      risk: "external_write",
+      input: z.object({ repository, title, body, head: ref, base: ref }),
+      output: z.object({ number: z.number() }),
+      execute: writer(depsFor, (api, input) => api.createPullRequest(input)),
+    }),
+    defineTool({
+      ...writeBase,
+      id: "github.merge_pull_request",
+      description: "Merge an open pull request. Always needs the owner's approval.",
+      risk: "sensitive",
+      input: z.object({ repository, number: z.number().int().positive() }),
+      output: z.object({ isMerged: z.literal(true) }),
+      execute: writer(depsFor, (api, input) => api.mergePullRequest(input)),
+    }),
+    defineTool({
+      ...writeBase,
+      id: "github.delete_branch",
+      description: "Delete a branch. Always needs the owner's approval.",
+      risk: "sensitive",
+      input: z.object({ repository, name: branchName }),
+      output: z.object({ isDeleted: z.literal(true) }),
+      execute: writer(depsFor, async (api, input) => {
+        await api.deleteBranch(input);
+        return { isDeleted: true as const };
+      }),
+    }),
+  ];
+}
+
+export function createGithubTools(depsFor: DepsFor): Tool[] {
+  return [...readTools(depsFor), ...writeTools(depsFor)];
+}
+
+export const GITHUB_TOOL_IDS = [
+  "github.list_entries",
+  "github.read_file",
+  "github.list_issues",
+  "github.list_pull_requests",
+  "github.list_check_runs",
+  "github.create_issue",
+  "github.create_branch",
+  "github.create_pull_request",
+  "github.merge_pull_request",
+  "github.delete_branch",
+] as const;

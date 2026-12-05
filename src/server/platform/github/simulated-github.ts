@@ -174,7 +174,7 @@ function readOperations(state: SimState) {
         checkToken(token);
         return state.repositories.map(summary);
       }),
-    listEntries: (input: RepositoryRef & { path: string; ref?: string }) =>
+    listEntries: (input: RepositoryRef & { path: string; ref?: string | undefined }) =>
       settle(() => {
         const { path, ref } = input;
         const repository = find(state, input);
@@ -185,7 +185,7 @@ function readOperations(state: SimState) {
         }
         return entries;
       }),
-    readFile: (input: RepositoryRef & { path: string; ref?: string }) =>
+    readFile: (input: RepositoryRef & { path: string; ref?: string | undefined }) =>
       settle(() => {
         const { path, ref } = input;
         const repository = find(state, input);
