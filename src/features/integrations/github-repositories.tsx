@@ -42,7 +42,12 @@ function RepositoryRow(props: {
           <span className="font-medium break-all">{fullName}</span>
           {isPrivate ? <Badge tone="neutral">Private</Badge> : null}
         </div>
-        {description === "" ? null : <p className="text-sm text-muted">{description}</p>}
+        {description === "" ? null : (
+          <p className="text-sm break-words text-muted">
+            <span className="text-xs">From external content: </span>
+            {description}
+          </p>
+        )}
       </div>
       <div className="shrink-0">
         <SegmentedControl
@@ -72,20 +77,23 @@ function RecentEvents() {
             appear here.
           </p>
         ) : (
-          <ul className="flex flex-col gap-2 text-sm" aria-label="Recent GitHub events">
-            {events.slice(0, 5).map(({ id, kind, repository, number, title }) => (
-              <li key={id} className="flex flex-wrap items-center gap-2">
-                <Badge tone={kind === "check_failed" ? "warning" : "info"}>
-                  {EVENT_LABELS[kind]}
-                </Badge>
-                <span className="text-muted">
-                  {repository}
-                  {number === null ? "" : ` #${String(number)}`}
-                </span>
-                <span className="break-words">{title}</span>
-              </li>
-            ))}
-          </ul>
+          <>
+            <p className="text-xs text-muted">From external content</p>
+            <ul className="flex flex-col gap-2 text-sm" aria-label="Recent GitHub events">
+              {events.slice(0, 5).map(({ id, kind, repository, number, title }) => (
+                <li key={id} className="flex flex-wrap items-center gap-2">
+                  <Badge tone={kind === "check_failed" ? "warning" : "info"}>
+                    {EVENT_LABELS[kind]}
+                  </Badge>
+                  <span className="text-muted">
+                    {repository}
+                    {number === null ? "" : ` #${String(number)}`}
+                  </span>
+                  <span className="break-words">{title}</span>
+                </li>
+              ))}
+            </ul>
+          </>
         )
       }
     </LoadView>

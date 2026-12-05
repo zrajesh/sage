@@ -107,10 +107,12 @@ export function McpToolRow(props: {
         {stateBadge(tool)}
       </div>
       {description === "" ? null : (
-        <p className="text-sm break-words whitespace-pre-wrap text-muted">
-          <span className="sr-only">Description from the server: </span>
-          {description}
-        </p>
+        <div className="flex flex-col gap-1">
+          <p className="text-xs text-muted">From external content</p>
+          <blockquote className="border-l-2 border-border pl-3 text-sm break-words whitespace-pre-wrap text-muted">
+            {description}
+          </blockquote>
+        </div>
       )}
       <details className="text-sm" open={reviewState === "changed"}>
         <summary className="min-h-[44px] cursor-pointer content-center text-muted hover:text-text sm:min-h-0">

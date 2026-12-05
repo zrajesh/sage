@@ -20,9 +20,11 @@ export function Card({
   return (
     <section className="rounded-md border border-border bg-surface p-4 sm:p-5">
       <header className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold">{title}</h2>
-          {description === undefined ? null : <p className="text-sm text-muted">{description}</p>}
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold break-words">{title}</h2>
+          {description === undefined ? null : (
+            <p className="text-sm break-words text-muted">{description}</p>
+          )}
         </div>
         {actions}
       </header>
