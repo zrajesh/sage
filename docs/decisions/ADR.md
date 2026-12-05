@@ -1254,3 +1254,17 @@ use the simulator.
 **Alternatives.** The combined v1 SDK (pulls in server frameworks Sage does not use); a hand-written
 JSON-RPC client (the architecture names the official SDK, and protocol negotiation is subtle);
 keeping one session open per server (serverless functions cannot hold it).
+
+## ADR-062: Integration tools join the assistants' registries in phase 6 (Accepted 2026-12-05)
+
+**Decision.** The GitHub, Gmail, Calendar and MCP tools (phase 5) are built, tested on the real
+executor ports and covered by the hostile-mail egress suite, but no chat or background registry
+loads them yet. Each assistant in phase 6 adds the tools it needs (`createGithubTools`,
+`createGmailTools`, `createCalendarTools`, `loadMcpTools`) with the `onRevoked` hook wired to
+`markFailure`, so tools reach the model together with the assistant prompts, evaluation cases and
+screens that use them. Runs that read GitHub or MCP output are raised to the sensitive data class.
+
+**Alternatives.** Registering every tool in the general chat now (the model would be offered 20+
+tools with no prompts or evaluation cases for them, and the router offers at most 8 per step).
+
+**Revisit** when the phase 6 assistants land: each one's registry must pass the hostile-mail suite.
