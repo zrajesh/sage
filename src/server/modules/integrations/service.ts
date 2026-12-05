@@ -32,7 +32,12 @@ import {
   type AccountRow,
 } from "./repository";
 
-export { checkIntegrationHealth, getAccessToken, type IntegrationDeps } from "./access-token";
+export {
+  checkIntegrationHealth,
+  getAccessToken,
+  type AccessResult,
+  type IntegrationDeps,
+} from "./access-token";
 
 function isUsable(account: AccountRow | undefined, source: IntegrationSource): boolean {
   if (account === undefined) {

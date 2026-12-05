@@ -204,6 +204,13 @@
       "when": 1796487142032,
       "tag": "0028_integrations",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796494418142,
+      "tag": "0029_github",
+      "breakpoints": true
     }
   ]
 }
