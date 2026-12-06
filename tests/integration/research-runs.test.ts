@@ -190,3 +190,55 @@ describe("finished research", () => {
     expect(notes).toEqual([{ type: "research_done", link: `/knowledge/${documentId}` }]);
   });
 });
+
+describe("the collection chosen at start", () => {
+  it("files the report in the collection chosen at start", async () => {
+    const chosen = uuidv7();
+    await as(
+      owner,
+      (tx) =>
+        tx`insert into knowledge_collections (id, user_id, name) values (${chosen}, ${owner}, 'Releases')`,
+    );
+    const id = await as(owner, (tx) =>
+      startResearch(tx, {
+        userId: owner,
+        input: {
+          topic: "Which weekday are releases shipped?",
+          depth: "quick",
+          monitorWeekly: false,
+          collectionId: chosen,
+        },
+      }),
+    );
+    expect(await slice([...RESEARCH_SCRIPT], id)).toBe("done");
+    const { documentId } = await as(owner, (tx) => getResearch(tx, id));
+    const [document] = await as(
+      owner,
+      (tx) => tx<{ collectionId: string }[]>`
+        select collection_id as "collectionId" from documents where id = ${documentId}`,
+    );
+    expect(document).toEqual({ collectionId: chosen });
+  });
+
+  it("refuses another owner's collection", async () => {
+    const theirs = uuidv7();
+    await as(
+      other,
+      (tx) =>
+        tx`insert into knowledge_collections (id, user_id, name) values (${theirs}, ${other}, 'Theirs')`,
+    );
+    await expect(
+      as(owner, (tx) =>
+        startResearch(tx, {
+          userId: owner,
+          input: {
+            topic: "A private topic",
+            depth: "quick",
+            monitorWeekly: false,
+            collectionId: theirs,
+          },
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+});

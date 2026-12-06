@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { Button } from "@/components/ui/button";
 import { EmptyState, Skeleton } from "@/components/ui/surface";
+import { useOverlays } from "@/features/shell/overlay-context";
 import { useToast } from "@/components/ui/toast";
 import type { ConversationDetail } from "@/contracts/chat";
 import { deleteConversation, patchConversation } from "./api";
@@ -30,9 +32,25 @@ function ScopeLine({ scope }: { scope: Scope }) {
   );
 }
 
+/** Starters for an empty chat; "Research…" opens the research start dialog (design 04, 13). */
+function StarterChips() {
+  const { show } = useOverlays();
+  return (
+    <div className="flex flex-wrap justify-center gap-2">
+      <Button size="sm" onClick={show("research")}>
+        Research…
+      </Button>
+    </div>
+  );
+}
+
 function EmptyChat({ scope }: { scope: Scope }) {
   return scope === null ? (
-    <EmptyState title="What can I help with?" description="Ask a question or describe a task." />
+    <EmptyState
+      title="What can I help with?"
+      description="Ask a question or describe a task."
+      action={<StarterChips />}
+    />
   ) : (
     <EmptyState
       title={`Ask about ${scope.title}`}

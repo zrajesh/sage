@@ -18,6 +18,7 @@ import { CommandPalette } from "./palette";
 import { CaptureOwnerProvider, useCaptureOwner } from "@/features/capture/owner";
 import { useCaptureSync } from "@/features/capture/sync";
 import { useHasUnread } from "@/features/notifications/use-unread";
+import { ResearchStartDialog } from "@/features/research/start-dialog";
 import { ApprovalsSheet, NotificationsSheet, QuickCapture, ShortcutHelp } from "./overlays";
 import { signOut } from "./sign-out";
 import { useShortcuts } from "./use-shortcuts";
@@ -91,28 +92,30 @@ function SidebarFooter(props: { collapsed: boolean; label: string; onTheme: () =
 
 type ShellOverlaysProps = {
   open: OverlayName | undefined;
-  close: () => void;
+  hide: (name: OverlayName) => () => void;
   show: (name: OverlayName) => () => void;
   theme: { label: string; cycle: () => void };
 };
 
-function ShellOverlays({ open, close, show, theme }: ShellOverlaysProps) {
+function ShellOverlays({ open, hide, show, theme }: ShellOverlaysProps) {
   const { label, cycle } = theme;
   return (
     <>
       <CommandPalette
         open={open === "palette"}
-        onClose={close}
+        onClose={hide("palette")}
         onCapture={show("capture")}
+        onResearch={show("research")}
         onTheme={cycle}
       />
-      <QuickCapture open={open === "capture"} onClose={close} />
-      <ShortcutHelp open={open === "help"} onClose={close} />
-      <ApprovalsSheet open={open === "approvals"} onClose={close} />
-      <NotificationsSheet open={open === "notifications"} onClose={close} />
+      <ResearchStartDialog open={open === "research"} onClose={hide("research")} />
+      <QuickCapture open={open === "capture"} onClose={hide("capture")} />
+      <ShortcutHelp open={open === "help"} onClose={hide("help")} />
+      <ApprovalsSheet open={open === "approvals"} onClose={hide("approvals")} />
+      <NotificationsSheet open={open === "notifications"} onClose={hide("notifications")} />
       <MoreSheet
         open={open === "more"}
-        onClose={close}
+        onClose={hide("more")}
         onTheme={cycle}
         onNotifications={show("notifications")}
         themeLabel={label}
@@ -129,17 +132,22 @@ function useOverlayState() {
     },
     [],
   );
-  const close = useCallback(() => {
-    setOpen(undefined);
-  }, []);
-  return { open, show, close };
+  // A dialog's native close event arrives after the click that opened the next overlay, so each
+  // overlay closes only itself (the palette's "Start research" must not close the new dialog).
+  const hide = useCallback(
+    (name: OverlayName) => () => {
+      setOpen((current) => (current === name ? undefined : current));
+    },
+    [],
+  );
+  return { open, show, hide };
 }
 
 function ShellFrame({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { theme, cycle } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
-  const { open, show, close } = useOverlayState();
+  const { open, show, hide } = useOverlayState();
   const hasUnread = useHasUnread(open !== undefined);
   const isOnline = useIsOnline();
   useServiceWorker();
@@ -208,7 +216,7 @@ function ShellFrame({ children }: { children: ReactNode }) {
       <BottomBar onCapture={phoneCapture} onMore={show("more")} />
       <ShellOverlays
         open={open}
-        close={close}
+        hide={hide}
         show={show}
         theme={{ label: THEME_LABEL[theme], cycle }}
       />

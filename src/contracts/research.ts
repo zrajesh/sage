@@ -10,6 +10,8 @@ export const startResearchSchema = z.object({
   topic: z.string().trim().min(3).max(MAX_TOPIC_LENGTH),
   depth: z.enum(RESEARCH_DEPTH_VALUES).default("standard"),
   monitorWeekly: z.boolean().default(false),
+  /** The Knowledge collection for the report; without one it goes to "Research reports". */
+  collectionId: z.uuid().optional(),
 });
 export type StartResearchInput = z.infer<typeof startResearchSchema>;
 

@@ -10,7 +10,11 @@
 import type { Collection, IngestResult, ProjectDocuments } from "@/contracts/knowledge";
 import type { Tx } from "@/server/platform/db/tx";
 import { ensureProjectCollection, projectDocuments, saveProjectText } from "./project-collection";
-import { findDocument, hasSensitiveDocument } from "./repository";
+import {
+  collectionExists as hasCollection,
+  findDocument,
+  hasSensitiveDocument,
+} from "./repository";
 import { spendKnowledgeBudget } from "./limits";
 import { saveResearchText } from "./research-collection";
 import { knowledgeOwner } from "./runtime";
@@ -67,6 +71,11 @@ export async function saveToProject(
 ): Promise<IngestResult> {
   await spendKnowledgeBudget(userId, "upload");
   return await saveProjectText(knowledgeOwner(userId), input);
+}
+
+/** Whether one of the owner's collections has this id (another owner's never counts). */
+export async function collectionExists(tx: Tx, id: string): Promise<boolean> {
+  return await hasCollection(tx, id);
 }
 
 /** Files a finished research report in the chosen collection, else in "Research reports". */

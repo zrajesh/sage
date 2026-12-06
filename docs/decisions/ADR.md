@@ -1357,3 +1357,23 @@ view, and Knowledge search then finds reports for free); notifying from the work
 ended (a crash between the two would lose or repeat the notification).
 
 **Revisit** when Knowledge renders Markdown links, so source URLs can become links.
+
+## ADR-067: Research starts from a shell dialog and shows progress at `/knowledge/research/[id]` (Accepted 2026-12-06)
+
+**Decision.** The research start dialog (design 04, section 13) is a shell overlay, opened from the
+command palette ("Start research") and from the "Research…" starter in an empty chat, so both entry
+points share one form. It asks for topic, depth, the Knowledge collection for the report (default
+"Research reports"; the server refuses a collection that is not the owner's) and the weekly
+monitor, and shows the estimate for the chosen depth before anything starts. One Idempotency-Key per
+opening makes a double submit start one run. The progress view lives at `/knowledge/research/[id]`
+(inside Knowledge, where the report lands): a plan card with the five steps, sources found, the
+current step and "Cancel research" (confirmed), polled every 3 seconds while the run is going; when a
+run the owner is watching finishes, the report opens in the Document view. Shell overlays now close
+only themselves, because a dialog's native close event arrives after the click that opened the
+next overlay.
+
+**Alternatives.** A plan card inside the chat stream (needs a chat message type for background
+runs, which chat does not have yet); a separate `/research` section in the navigation (the design
+places research inside Chat and Knowledge).
+
+**Revisit** when chat gets message types for background work, so progress can also show inline.

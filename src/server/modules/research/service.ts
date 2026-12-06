@@ -12,6 +12,7 @@ import {
   type ResearchView,
   type StartResearchInput,
 } from "@/contracts/research";
+import { collectionExists } from "@/server/modules/knowledge/service";
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import { uuidv7 } from "@/server/platform/db/ids";
 import type { Tx } from "@/server/platform/db/tx";
@@ -33,12 +34,15 @@ export async function startResearch(
   tx: Tx,
   { userId, input }: { userId: string; input: StartResearchInput },
 ): Promise<string> {
-  const { topic, depth, monitorWeekly } = input;
+  const { topic, depth, monitorWeekly, collectionId } = input;
+  if (collectionId !== undefined && !(await collectionExists(tx, collectionId))) {
+    throw errors.invalidInput("That collection does not exist.", { fields: ["collectionId"] });
+  }
   const id = uuidv7();
   const { tokens: estimatedTokens } = estimateResearch(depth);
   const state = initialState(topic, depth);
   const report = { id, userId, topic, depth, state, estimatedTokens, monitorWeekly };
-  await repository.insertReport(tx, { ...report, collectionId: undefined });
+  await repository.insertReport(tx, { ...report, collectionId });
   await enqueueWorkflow(tx, {
     userId,
     kind: "research_run",
