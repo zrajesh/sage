@@ -127,3 +127,27 @@ test("the research dialog opens with a fresh form each time (F11)", async ({ pag
     second.getByRole("checkbox", { name: "Check this topic again every week" }),
   ).not.toBeChecked();
 });
+
+test("a failed research says why in plain words (F9)", async ({ page }) => {
+  await signIn(page);
+  const id = "0b8e7a52-3c1d-4f6e-9a2b-1c3d5e7f9a0b";
+  await page.route(`**/api/v1/research/${id}`, (route) =>
+    route.fulfill({
+      json: {
+        ...{ id, topic: "Tide tables", depth: "quick", status: "failed", step: "failed" },
+        ...{ questions: [], sourcesFound: 0, estimatedTokens: 1000, resumeAt: null },
+        ...{ failureCode: "no_sources", documentId: null, monitorWeekly: false },
+        ...{ createdAt: "2026-12-06T09:00:00.000Z", finishedAt: "2026-12-06T09:01:00.000Z" },
+        report: null,
+      },
+    }),
+  );
+  await page.goto(`/knowledge/research/${id}`);
+  await expect(
+    page.getByText(
+      "This research stopped before it finished. No source could be found or read for this topic.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByText("no_sources")).toHaveCount(0);
+  await expectClean(page);
+});

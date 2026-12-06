@@ -66,12 +66,22 @@ function resumeText(resumeAt: string | null): string {
   return `All models for this task are at today's limit. Resumes at ${time}.`;
 }
 
+/** Plain words for each stored failure code; an unknown code gets the general sentence only. */
+const FAILURE_TEXT: Readonly<Record<string, string>> = {
+  no_sources: "No source could be found or read for this topic.",
+  no_model: "No model allowed for this task is available.",
+  bad_model_output: "The model's answers could not be checked.",
+  unreadable_state: "Its saved progress could not be read.",
+  retries_exhausted: "It failed several times in a row.",
+};
+
 function Outcome({ run }: { run: ResearchView }) {
   const { status, documentId, resumeAt, failureCode } = run;
   if (status === "awaiting_quota") return <Banner>{resumeText(resumeAt)}</Banner>;
   if (status === "failed") {
-    const detail = failureCode === null ? "" : ` (${failureCode.replaceAll("_", " ")})`;
-    return <Banner tone="danger">{`This research stopped before it finished${detail}.`}</Banner>;
+    const detail = FAILURE_TEXT[failureCode ?? ""];
+    const text = `This research stopped before it finished.${detail === undefined ? "" : ` ${detail}`}`;
+    return <Banner tone="danger">{text}</Banner>;
   }
   if (status === "cancelled") return <Banner tone="warning">This research was cancelled.</Banner>;
   if (status === "done" && documentId !== null) {
