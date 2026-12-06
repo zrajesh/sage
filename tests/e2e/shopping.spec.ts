@@ -157,6 +157,9 @@ test("watching a compared product's price makes one daily automation", async ({ 
   await page.getByRole("button", { name: "Watch price of Aurel Quiet Buds 2" }).first().click();
   const watching = page.getByRole("link", { name: /^Watching price for Aurel Quiet Buds 2/ });
   await expect(watching.first()).toBeVisible();
+  // The button became a link: focus follows it, and a toast says what happened.
+  await expect(watching.first()).toBeFocused();
+  await expect(page.getByRole("status").filter({ hasText: "Watching the price of" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Watch price of Aurel Quiet Buds 2" })).toHaveCount(
     0,
   );
@@ -172,5 +175,31 @@ test("watching a compared product's price makes one daily automation", async ({ 
     "href",
     `/knowledge/shopping/${id}`,
   );
+  await expectClean(page);
+});
+
+test("cancelling a running research keeps focus on the page and says so", async ({ page }) => {
+  await signIn(page);
+  const { id } = await finishedRun(page);
+  // The simulators finish too fast to cancel for real: show the run as running until cancelled.
+  let isCancelled = false;
+  await page.route(`**/api/v1/shopping/${id}/cancel`, async (route) => {
+    isCancelled = true;
+    await route.fulfill({ status: 200, json: {} });
+  });
+  await page.route(`**/api/v1/shopping/${id}`, async (route) => {
+    const response = await route.fetch();
+    const run = z.record(z.string(), z.unknown()).parse(await response.json());
+    const status = isCancelled ? "cancelled" : "running";
+    await route.fulfill({ response, json: { ...run, status, report: null, documentId: null } });
+  });
+  await page.goto(`/knowledge/shopping/${id}`);
+  await page.getByRole("button", { name: "Cancel research" }).click();
+  const confirm = page.getByRole("dialog", { name: "Cancel this research?" });
+  await confirm.getByRole("button", { name: "Cancel research" }).click();
+  await expect(page.getByText("This research was cancelled.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cancel research" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  await expect(page.getByRole("status").filter({ hasText: "Research cancelled" })).toBeVisible();
   await expectClean(page);
 });

@@ -6,7 +6,7 @@
  * Knowledge. Public: ShoppingRunView.
  */
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { StatusPill, type RunStatus } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
@@ -77,7 +77,9 @@ function Outcome({ run }: { run: ShoppingView }) {
   }
 }
 
-function CancelButton({ id, onCancelled }: { id: string; onCancelled: () => void }) {
+/** `onCancelled` reloads the run; the button is gone afterwards, so the caller moves focus. */
+function CancelButton(props: { id: string; onCancelled: () => Promise<void> }) {
+  const { id, onCancelled } = props;
   const toast = useToast();
   const [isAsking, setIsAsking] = useState(false);
   const [isPending, setIsPending] = useState(false);
@@ -86,8 +88,9 @@ function CancelButton({ id, onCancelled }: { id: string; onCancelled: () => void
     const isCancelled = await cancelShopping(id);
     setIsPending(false);
     setIsAsking(false);
-    if (!isCancelled) toast({ title: "Could not cancel the research", tone: "danger" });
-    onCancelled();
+    if (isCancelled) toast({ title: "Research cancelled", tone: "success" });
+    else toast({ title: "Could not cancel the research", tone: "danger" });
+    await onCancelled();
   };
   return (
     <>
@@ -113,8 +116,13 @@ function CancelButton({ id, onCancelled }: { id: string; onCancelled: () => void
   );
 }
 
-function RunBody({ run, onChanged }: { run: ShoppingDetail; onChanged: () => void }) {
+function RunBody({ run, onChanged }: { run: ShoppingDetail; onChanged: () => Promise<void> }) {
   const { id, request, status, report, watches } = run;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const afterCancel = async () => {
+    await onChanged();
+    headingRef.current?.focus();
+  };
   const watchSlot = (product: ComparedProduct) => (
     <WatchPrice
       runId={id}
@@ -128,7 +136,13 @@ function RunBody({ run, onChanged }: { run: ShoppingDetail; onChanged: () => voi
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm text-muted">Shopping research</p>
-          <h1 className="text-2xl font-semibold break-words">{request}</h1>
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className="text-2xl font-semibold break-words focus:outline-none"
+          >
+            {request}
+          </h1>
         </div>
         <StatusPill status={STATUS[status]} />
       </header>
@@ -137,7 +151,7 @@ function RunBody({ run, onChanged }: { run: ShoppingDetail; onChanged: () => voi
         <Card
           title="Progress"
           description={stepText(run)}
-          actions={<CancelButton id={id} onCancelled={onChanged} />}
+          actions={<CancelButton id={id} onCancelled={afterCancel} />}
         />
       ) : null}
       {report === null ? null : <ShoppingReportView report={report} watchSlot={watchSlot} />}
@@ -160,7 +174,7 @@ export function ShoppingRunView({ id }: { id: string }) {
         Back to Knowledge
       </Link>
       <LoadView view={view} what="this shopping research" onRetry={refresh}>
-        {(value) => <RunBody run={value} onChanged={refresh} />}
+        {(value) => <RunBody run={value} onChanged={reload} />}
       </LoadView>
     </div>
   );

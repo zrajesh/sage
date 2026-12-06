@@ -6,7 +6,7 @@
  * with retry, none chosen (with the way to Integrations), and loaded. Public: EngineeringDialog.
  */
 import Link from "next/link";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select, TextInput } from "@/components/ui/field";
@@ -35,8 +35,11 @@ function useChosenRepositories(open: boolean) {
   return { view, reload, names: repositories.map(({ fullName }) => fullName) };
 }
 
+/** What the owner picked; kept so "Ask another" starts from the last question. */
+type Choice = { repository: string; kind: EngineeringKind; number: string };
+
 /** The request body, or the message saying what is missing. */
-function bodyOf(choice: { repository: string; kind: EngineeringKind; number: string }) {
+function bodyOf(choice: Choice) {
   const { repository, kind, number } = choice;
   if (kind === "analysis") return { repository, kind } satisfies EngineeringInput;
   const parsed = Number(number.trim());
@@ -72,10 +75,21 @@ function useAsk() {
   const [isAsking, setIsAsking] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<EngineeringResult | undefined>(undefined);
+  const controllerRef = useRef<AbortController | undefined>(undefined);
+  const cancel = useCallback(() => {
+    controllerRef.current?.abort();
+    controllerRef.current = undefined;
+    setIsAsking(false);
+  }, []);
+  useEffect(() => cancel, [cancel]);
   const ask = async (body: EngineeringInput) => {
+    const controller = new AbortController();
+    controllerRef.current = controller;
     setIsAsking(true);
     setError("");
-    const outcome = await askEngineering(body);
+    const outcome = await askEngineering(body, controller.signal);
+    if (outcome.kind === "cancelled" || controllerRef.current !== controller) return;
+    controllerRef.current = undefined;
     setIsAsking(false);
     if (outcome.kind === "failed") {
       const { message } = outcome;
@@ -85,27 +99,28 @@ function useAsk() {
     const { result: answered } = outcome;
     setResult(answered);
   };
-  return { ask, isAsking, error, setError, result, setResult };
+  return { ask, cancel, isAsking, error, setError, result, setResult };
 }
 
 type FormProps = {
   names: string[];
-  initialRepository: string;
+  initial: Choice;
   isAsking: boolean;
   error: string;
   setError: (message: string) => void;
-  onAsk: (body: EngineeringInput) => void;
+  onAsk: (choice: Choice, body: EngineeringInput) => void;
   onCancel: () => void;
 };
 
 function TaskForm(props: FormProps) {
-  const { names, initialRepository, isAsking, error, setError, onAsk, onCancel } = props;
+  const { names, initial, isAsking, error, setError, onAsk, onCancel } = props;
   const repositoryId = useId();
   const kindId = useId();
   const numberId = useId();
+  const { repository: initialRepository, kind: initialKind, number: initialNumber } = initial;
   const [picked, setPicked] = useState(initialRepository);
-  const [kind, setKind] = useState<EngineeringKind>("review");
-  const [number, setNumber] = useState("");
+  const [kind, setKind] = useState<EngineeringKind>(initialKind);
+  const [number, setNumber] = useState(initialNumber);
   const repository = names.includes(picked) ? picked : (names[0] ?? "");
   const hasError = error !== "";
   return (
@@ -114,9 +129,10 @@ function TaskForm(props: FormProps) {
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        const body = bodyOf({ repository, kind, number });
+        const choice = { repository, kind, number };
+        const body = bodyOf(choice);
         if (typeof body === "string") setError(body);
-        else onAsk(body);
+        else onAsk(choice, body);
       }}
     >
       <Field id={repositoryId} label="Repository">
@@ -152,21 +168,30 @@ function TaskForm(props: FormProps) {
         </p>
       ) : null}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button onClick={onCancel} disabled={isAsking}>
-          Cancel
-        </Button>
+        <Button onClick={onCancel}>Cancel</Button>
         <Button type="submit" variant="primary" loading={isAsking}>
           Ask
         </Button>
       </div>
+      <p role="status" className="sr-only">
+        {isAsking ? "Sage is reading the code. This can take a minute." : ""}
+      </p>
     </form>
   );
 }
 
+/** Focus moves to the answer when it arrives, so keyboard and screen reader users land on it. */
 function Answered(props: { result: EngineeringResult; onClose: () => void; onAgain: () => void }) {
   const { result, onClose, onAgain } = props;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
   return (
     <div className="flex flex-col gap-4">
+      <h3 ref={headingRef} tabIndex={-1} className="text-base font-semibold focus:outline-none">
+        Answer
+      </h3>
       <EngineeringResultView result={result} />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button onClick={onClose}>Close</Button>
@@ -185,19 +210,26 @@ function stateOf(kind: "loading" | "failed" | "loaded", count: number) {
 
 export function EngineeringDialog({ open, repository = "", onClose }: Props) {
   const { view, reload, names } = useChosenRepositories(open);
-  const { ask, isAsking, error, setError, result, setResult } = useAsk();
+  const { ask, cancel, isAsking, error, setError, result, setResult } = useAsk();
+  const fresh: Choice = { repository, kind: "review", number: "" };
+  const [last, setLast] = useState<Choice | undefined>(undefined);
   useEffect(() => {
     if (!open) {
+      cancel();
       setError("");
       setResult(undefined);
     }
-  }, [open, setError, setResult]);
+  }, [open, cancel, setError, setResult]);
+  const close = () => {
+    cancel();
+    setLast(undefined);
+    onClose();
+  };
   const state = stateOf(view.kind, names.length);
   return (
     <Dialog
       open={open}
-      onClose={onClose}
-      isDismissible={!isAsking}
+      onClose={close}
       title="Ask about code"
       description="Sage reads the files it needs and cites file and line. It names the files it did not read."
     >
@@ -206,7 +238,7 @@ export function EngineeringDialog({ open, repository = "", onClose }: Props) {
       ) : result !== undefined ? (
         <Answered
           result={result}
-          onClose={onClose}
+          onClose={close}
           onAgain={() => {
             setResult(undefined);
           }}
@@ -214,12 +246,15 @@ export function EngineeringDialog({ open, repository = "", onClose }: Props) {
       ) : (
         <TaskForm
           names={names}
-          initialRepository={repository}
+          initial={last ?? fresh}
           isAsking={isAsking}
           error={error}
           setError={setError}
-          onAsk={(body) => void ask(body)}
-          onCancel={onClose}
+          onAsk={(choice, body) => {
+            setLast(choice);
+            void ask(body);
+          }}
+          onCancel={close}
         />
       )}
     </Dialog>

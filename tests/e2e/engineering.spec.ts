@@ -84,9 +84,14 @@ test("asks about a pull request from the palette and shows cited findings", asyn
     "docs/very-long-architecture-notes-that-did-not-fit-the-budget.md",
   );
   expect(sent).toEqual({ repository: "sim-owner/notes-app", kind: "review", number: 4 });
+  // Focus lands on the answer so keyboard and screen reader users find it.
+  await expect(dialog.getByRole("heading", { name: "Answer" })).toBeFocused();
   await expectClean(page);
 
+  // Ask another starts from the last question.
   await dialog.getByRole("button", { name: "Ask another" }).click();
+  await expect(dialog.getByRole("combobox", { name: "Task" })).toHaveValue("review");
+  await expect(dialog.getByRole("textbox", { name: "Pull request number" })).toHaveValue("4");
   await dialog.getByRole("combobox", { name: "Task" }).selectOption("analysis");
   await expect(dialog.getByRole("textbox", { name: "Pull request number" })).toBeHidden();
 });
@@ -103,4 +108,32 @@ test("without a chosen repository the dialog points to Integrations", async ({ p
     "/integrations",
   );
   await expectClean(page);
+});
+
+test("Cancel stops a slow question and closes the dialog", async ({ page }) => {
+  await signIn(page);
+  await page.route("**/api/v1/github/repositories", (route) =>
+    route.fulfill({ json: REPOSITORIES }),
+  );
+  let asked = 0;
+  // The answer never arrives on its own; the owner must be able to leave.
+  await page.route("**/api/v1/engineering", () => {
+    asked += 1;
+  });
+  const dialog = await openDialog(page);
+  await dialog.getByRole("combobox", { name: "Task" }).selectOption("analysis");
+  await dialog.getByRole("button", { name: "Ask" }).click();
+  await expect(dialog.getByRole("status")).toHaveText(
+    "Sage is reading the code. This can take a minute.",
+  );
+  expect(asked).toBe(1);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+
+  // Opening again starts a fresh question.
+  const again = await openDialog(page);
+  await expect(again.getByRole("combobox", { name: "Task" })).toHaveValue("review");
+  await expect(again.getByRole("button", { name: "Ask" })).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(again).toBeHidden();
 });
