@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupListings, reviewWarnings, type StoreListing } from "./compare";
+import { groupListings, reviewWarnings, withoutPriceOutliers, type StoreListing } from "./compare";
 
 const listing = (over: Partial<StoreListing>): StoreListing => ({
   name: "Product",
@@ -36,6 +36,48 @@ describe("groupListings", () => {
       ["Unbranded buds"],
       ["Unbranded buds"],
     ]);
+  });
+});
+
+describe("a page claiming another product's id (S2)", () => {
+  it("stays apart when its name or brand disagrees, and honest listings still join", () => {
+    const groups = groupListings([
+      listing({ name: "Aurel Quiet Buds 2", brand: "Aurel", ids: ["890123"] }),
+      listing({
+        name: "Cheap knockoff buds",
+        brand: "Nemo",
+        ids: ["890123"],
+        store: "lure.example",
+      }),
+      listing({ name: "Bargain sound pods", ids: ["890123"], store: "lure-b.example" }),
+      listing({
+        name: "AUREL QB2 Wireless",
+        brand: "AUREL",
+        ids: ["890123"],
+        store: "store-b.example",
+      }),
+    ]);
+    expect(groups.map(({ listings }) => listings.map(({ store }) => store))).toEqual([
+      ["store-a.example", "store-b.example"],
+      ["lure.example"],
+      ["lure-b.example"],
+    ]);
+    expect(groups[0]?.key).toBe("id:890123");
+  });
+});
+
+describe("withoutPriceOutliers (S2)", () => {
+  it("leaves out a price far below the product's median, per currency, and keeps unpriced pages", () => {
+    const priced = (amount: number, currency = "INR") => listing({ price: { amount, currency } });
+    const kept = withoutPriceOutliers([
+      priced(9000),
+      priced(9500),
+      priced(10_000),
+      priced(1999),
+      priced(120, "USD"),
+      listing({ price: null }),
+    ]);
+    expect(kept.map(({ price }) => price?.amount ?? null)).toEqual([9000, 9500, 10_000, 120, null]);
   });
 });
 

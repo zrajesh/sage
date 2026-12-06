@@ -54,6 +54,19 @@ describe("priceWatchFor", () => {
     expect(watch?.pages).toEqual([{ url: listing().url, name: "Aurel Quiet Buds 2" }]);
   });
 
+  it("does not watch a lure page priced far below the product's other stores (S2)", () => {
+    const pages = [
+      listing({ price: { amount: 9000, currency: "INR" } }),
+      listing({ url: "https://store-b.example/p", price: { amount: 9400, currency: "INR" } }),
+      listing({ url: "https://lure.example/p", price: { amount: 1500, currency: "INR" } }),
+    ];
+    const watch = priceWatchFor(product({ listings: pages }), RUN_ID);
+    expect(watch?.pages.map(({ url }) => url)).toEqual([
+      "https://store-a.example/p/1",
+      "https://store-b.example/p",
+    ]);
+  });
+
   it("gives nothing for a product without a price or with a price the watch cannot hold", () => {
     expect(priceWatchFor(product({ lowestPrice: null }), RUN_ID)).toBeUndefined();
     const free = { amount: 0, currency: "INR", store: "Store A", url: listing().url };

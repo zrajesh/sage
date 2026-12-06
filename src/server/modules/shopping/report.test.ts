@@ -102,3 +102,18 @@ describe("review counts in a stored comparison (B2)", () => {
     }
   });
 });
+
+describe("the lowest price (S2)", () => {
+  it("is never a lure page's price far below the product's other stores", () => {
+    const at = (store: string, amount: number): StoreListing => ({
+      ...listing("Aurel Quiet Buds 2", "111"),
+      ...{ store, url: `https://${store}/p`, price: { amount, currency: "INR" } },
+    });
+    const state = stateWith(
+      [at("a.example", 9000), at("b.example", 9400), at("lure.example", 900)],
+      [],
+    );
+    const [product] = buildShoppingReport(state)?.products ?? [];
+    expect(product?.lowestPrice).toMatchObject({ amount: 9000, url: "https://a.example/p" });
+  });
+});

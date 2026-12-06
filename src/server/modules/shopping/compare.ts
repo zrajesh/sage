@@ -1,14 +1,21 @@
 /**
  * Product comparison rules (SHOP-3 merge, SHOP-4 review warnings). Responsibility: group listings
  * of the same product found on different stores under different names, and flag suspicious review
- * signals by fixed, explainable rules. Public: groupListings, reviewWarnings, type StoreListing,
+ * signals by fixed, explainable rules. Public: groupListings, reviewWarnings, withoutPriceOutliers,
+ * usableReviewCount, totalReviews, type StoreListing,
  * type ProductGroup, type ReviewWarning.
  *
  * Same product: a shared GTIN, MPN or SKU; else the same brand and the same model code (the name's
  * tokens that mix letters and digits, without dashes), so "Sony WF-1000XM5 Earbuds, Black" and
  * "SONY WF1000XM5 Truly Wireless" merge while "WF-1000XM4" stays apart. A listing with neither
- * stays on its own rather than being merged by guesswork.
+ * stays on its own rather than being merged by guesswork. An id joins a listing to a group only
+ * when the names agree too, so a page claiming another product's GTIN or MPN stays apart (S2).
+ *
+ * Prices: a listing priced below half the median of its product's prices in that currency is left
+ * out of the lowest price, its link and price watches (withoutPriceOutliers), so one lure page
+ * cannot set the price shown to the owner (S2, ADR-080).
  */
+import { tokensOf } from "./names";
 import type { ProductListing } from "./structured";
 
 export type StoreListing = ProductListing & { store: string; url: string; checkedAt: string };
@@ -46,19 +53,98 @@ function keysOf(listing: StoreListing): string[] {
   return [...ids.map((id) => `id:${id}`), ...model];
 }
 
+/** Half or more of the shorter name's words appear in the other name. */
+const NAME_OVERLAP = 0.5;
+
+/** The brand a listing states, or the first word of its name when it states none. */
+function brandOf({ brand, name }: StoreListing): string | undefined {
+  return brand === null ? tokensOf(name)[0] : lower(brand);
+}
+
+/**
+ * Whether two listings' names describe the same product: the same brand (stated, or the first word
+ * of the name), or else a shared model code or most of the shorter name's words.
+ */
+function namesAgree(one: StoreListing, other: StoreListing): boolean {
+  const { brand: brandOne, name: nameOne } = one;
+  const { brand: brandOther, name: nameOther } = other;
+  if (brandOne !== null && brandOther !== null) return lower(brandOne) === lower(brandOther);
+  if (brandOf(one) !== undefined && brandOf(one) === brandOf(other)) return true;
+  const codes = new Set(modelCodes(nameOne));
+  if (modelCodes(nameOther).some((code) => codes.has(code))) return true;
+  const words = new Set(tokensOf(nameOne));
+  const otherWords = new Set(tokensOf(nameOther));
+  const shared = [...otherWords].filter((word) => words.has(word)).length;
+  const shorter = Math.min(words.size, otherWords.size);
+  return shorter > 0 && shared / shorter >= NAME_OVERLAP;
+}
+
+/** The group a listing belongs to: by model code, or by an id when the names agree too. */
+function groupFor(
+  listing: StoreListing,
+  keys: readonly string[],
+  byKey: ReadonlyMap<string, ProductGroup>,
+): ProductGroup | undefined {
+  for (const key of keys) {
+    const group = byKey.get(key);
+    if (group === undefined) continue;
+    const [first] = group.listings;
+    if (key.startsWith("model:") || first === undefined || namesAgree(first, listing)) {
+      return group;
+    }
+  }
+  return undefined;
+}
+
 /** Groups listings of the same product, in the order each product was first found. */
 export function groupListings(listings: readonly StoreListing[]): ProductGroup[] {
   const groups: ProductGroup[] = [];
   const byKey = new Map<string, ProductGroup>();
   for (const [index, listing] of listings.entries()) {
     const keys = keysOf(listing);
-    const found = keys.map((key) => byKey.get(key)).find((group) => group !== undefined);
-    const group = found ?? { key: keys[0] ?? `single:${String(index)}`, listings: [] };
+    const found = groupFor(listing, keys, byKey);
+    // A key already taken stays with its first product, so a later honest listing finds it.
+    const fresh = keys.find((key) => !byKey.has(key)) ?? `single:${String(index)}`;
+    const group = found ?? { key: fresh, listings: [] };
     if (found === undefined) groups.push(group);
-    group.listings.push(listing);
-    for (const key of keys) byKey.set(key, group);
+    const { listings: members } = group;
+    members.push(listing);
+    for (const key of keys) if (!byKey.has(key)) byKey.set(key, group);
   }
   return groups;
+}
+
+/** Below this share of the median price, a listing's price is not believed (S2). */
+const OUTLIER_SHARE = 0.5;
+
+function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  const high = sorted[middle] ?? 0;
+  return sorted.length % 2 === 1 ? high : ((sorted[middle - 1] ?? high) + high) / 2;
+}
+
+/**
+ * The listings whose stated price can be shown and watched: a priced listing far below the median
+ * of the product's prices in its currency is left out; listings without a price stay.
+ */
+export function withoutPriceOutliers<
+  T extends { price: { amount: number; currency: string } | null },
+>(listings: readonly T[]): T[] {
+  const byCurrency = new Map<string, number[]>();
+  for (const { price } of listings) {
+    if (price === null) continue;
+    const { amount, currency } = price;
+    byCurrency.set(currency, [...(byCurrency.get(currency) ?? []), amount]);
+  }
+  const medians = new Map(
+    [...byCurrency].map(([currency, amounts]) => [currency, median(amounts)]),
+  );
+  return listings.filter(({ price }) => {
+    if (price === null) return true;
+    const { amount, currency } = price;
+    return amount >= OUTLIER_SHARE * (medians.get(currency) ?? 0);
+  });
 }
 
 function burstOf(dates: readonly string[]): ReviewWarning | undefined {

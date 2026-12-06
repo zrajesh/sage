@@ -8,6 +8,7 @@ import {
   type PriceWatchAction,
 } from "@/contracts/automations";
 import type { ComparedProduct } from "@/contracts/shopping";
+import { withoutPriceOutliers } from "./compare";
 
 /** Longest product or page name a price watch keeps; longer names are cut with an ellipsis. */
 const WATCHED_NAME_LENGTH = 200;
@@ -31,7 +32,7 @@ export function priceWatchFor(
   const { key: productKey, name, lowestPrice, listings } = product;
   if (lowestPrice === null) return undefined;
   const { amount, currency } = lowestPrice;
-  const pages = listings
+  const pages = withoutPriceOutliers(listings)
     .filter(({ price, url }) => price?.currency === currency && url.startsWith("https://"))
     .filter(
       ({ url, name: pageName }) => url.length <= MAX_WATCHED_URL_LENGTH && pageName.trim() !== "",

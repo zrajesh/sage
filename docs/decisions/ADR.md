@@ -1664,3 +1664,29 @@ missed price reading is retried the next day, while a false drop notification mi
 
 **Alternatives.** Fuzzy similarity scores (hard to explain, still confuse model numbers); asking the
 model to assign opinions (costs tokens and lets page text steer the answer).
+
+## ADR-080: An id merges listings only when names agree, and lure prices are not shown (Accepted 2026-12-06)
+
+**Context.** The phase 6 security review (S2) found that a store page claiming another product's
+GTIN or MPN joined that product's group in the comparison, so it could supply the lowest price shown
+to the owner, the recommendation's store link and a page of the price watch (SHOP-3, SHOP-7,
+SHOP-8). The same audit found handed-off automation work never counted towards the auto-pause (B4).
+
+**Decision.** A shared id joins a listing to a product only when the names agree too: both stated
+brands are the same, or (with a brand missing) the first words of the names are the same brand, or
+the names share a model code or at least half of the shorter name's words. A key already held by a
+product stays with it, so a later honest listing still finds that product. When choosing the lowest
+price, its link and the pages of a price watch, a listing priced below half the median of that
+product's prices in the same currency is left out (`withoutPriceOutliers`); it still appears in the
+listings with its stated price. A listing's few reviews alone do not exclude it, since many honest
+store pages state no review count. Briefing and price-check work report their outcome to the
+automation run that queued them: success ends the run of failures, and a last failed attempt (or a
+buried attempt) marks the run failed with `work_failed` and counts once towards AUT-5's auto-pause.
+
+**Why.** A lure price is the main harm of a planted page, and a median rule is fixed and
+explainable. An honest store that names the product very differently still merges through its
+brand.
+
+**Alternatives.** Dropping id merges (loses SHOP-3 merges across differently named stores); using
+the model to judge sameness (costs tokens and lets page text steer it); excluding listings with few
+reviews (excludes honest stores that state no count).

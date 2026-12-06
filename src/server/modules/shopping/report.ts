@@ -13,6 +13,7 @@ import {
   reviewWarnings,
   totalReviews,
   usableReviewCount,
+  withoutPriceOutliers,
   type ProductGroup,
   type StoreListing,
 } from "./compare";
@@ -48,7 +49,7 @@ function opinionsByGroup(
 }
 
 function lowestPriceOf(listings: readonly StoreListing[]): ComparedProduct["lowestPrice"] {
-  const buyable = listings.filter(({ price, availability }) => {
+  const buyable = withoutPriceOutliers(listings).filter(({ price, availability }) => {
     return price !== null && availability !== "out_of_stock";
   });
   const [lowest] = buyable.sort((a, b) => (a.price?.amount ?? 0) - (b.price?.amount ?? 0));
