@@ -30,6 +30,7 @@ export type RunStatus =
   | "running"
   | "waiting_approval"
   | "waiting_quota"
+  | "needs_input"
   | "completed"
   | "failed"
   | "cancelled"
@@ -39,6 +40,7 @@ const STATUS: Record<RunStatus, { label: string; tone: BadgeTone; mark: string }
   running: { label: "Running", tone: "info", mark: "●" },
   waiting_approval: { label: "Waiting for approval", tone: "warning", mark: "◐" },
   waiting_quota: { label: "Waiting for quota", tone: "warning", mark: "◔" },
+  needs_input: { label: "Needs your answer", tone: "warning", mark: "?" },
   completed: { label: "Completed", tone: "success", mark: "✓" },
   failed: { label: "Failed", tone: "danger", mark: "✕" },
   cancelled: { label: "Cancelled", tone: "neutral", mark: "–" },

@@ -33,6 +33,11 @@ const EngineeringDialog = dynamic(
   { ssr: false },
 );
 
+const ShoppingStartDialog = dynamic(
+  () => import("@/features/shopping/start-dialog").then((module) => module.ShoppingStartDialog),
+  { ssr: false },
+);
+
 const THEME_LABEL = {
   system: "Theme: system",
   light: "Theme: light",
@@ -115,10 +120,12 @@ function ShellOverlays({ open, hide, show, repository, theme }: ShellOverlaysPro
         onClose={hide("palette")}
         onCapture={show("capture")}
         onResearch={show("research")}
+        onShopping={show("shopping")}
         onEngineering={show("engineering")}
         onTheme={cycle}
       />
       <ResearchStartDialog open={open === "research"} onClose={hide("research")} />
+      {open === "shopping" ? <ShoppingStartDialog open onClose={hide("shopping")} /> : null}
       {open === "engineering" ? (
         <EngineeringDialog open repository={repository} onClose={hide("engineering")} />
       ) : null}

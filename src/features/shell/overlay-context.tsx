@@ -9,6 +9,7 @@ import { createContext, useContext, type ReactNode } from "react";
 
 export type OverlayName =
   | "palette"
+  | "shopping"
   | "capture"
   | "help"
   | "approvals"

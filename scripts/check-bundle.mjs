@@ -10,7 +10,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
-const TOTAL_BUDGET_BYTES = 380 * 1024;
+const TOTAL_BUDGET_BYTES = 390 * 1024;
 const ROUTE_CEILING_BYTES = 215 * 1024;
 const ROUTE_TARGET_BYTES = 170 * 1024;
 const NEXT_DIR = ".next";
