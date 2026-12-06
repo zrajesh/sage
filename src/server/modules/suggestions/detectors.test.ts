@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { evidenceSchema } from "@/contracts/suggestions";
 import {
   detectDeadlines,
   detectInactiveProjects,
@@ -29,7 +30,7 @@ describe("detectDeadlines", () => {
       evidence: [
         { label: "Send the draft", detail: "Due 2026-12-03", href: "/tasks/t1", external: false },
       ],
-      facts: { dueDate: "2026-12-03", status: "overdue" },
+      facts: { dueDate: "2026-12-03", overdue: "yes" },
     });
     expect(finding?.evidence).toHaveLength(1);
   });
@@ -126,5 +127,32 @@ describe("detectTopicChanges", () => {
       "The latest check of this topic cites 5 new sources that the check of 2026-11-29 did not.",
     );
     expect(facts.sources).toEqual(newSources.map(({ url }) => url).toSorted());
+  });
+});
+
+describe("outside text longer than the contract allows", () => {
+  it("is shortened so every finding passes the suggestion contract", () => {
+    const long = "x".repeat(5000);
+    const mail = detectUnansweredMail([
+      { threadId: "t", messageId: "m", subject: long, from: long, waitingDays: 3 },
+    ]);
+    const topics = detectTopicChanges([
+      {
+        topic: "İ".repeat(500),
+        latestReportId: "r2",
+        previousFinishedOn: "2026-11-29",
+        newSources: [
+          { url: `https://example.test/${long}`, title: long },
+          { url: `https://example.test/?q=${"y".repeat(400)}`, title: long },
+        ],
+      },
+    ]);
+    for (const { evidence, title, subjectKey } of [...mail, ...topics]) {
+      expect(evidence.every((item) => evidenceSchema.safeParse(item).success)).toBe(true);
+      expect(title.length).toBeLessThanOrEqual(300);
+      expect(subjectKey.length).toBeLessThanOrEqual(500);
+    }
+    // A URL too long to link is left out of the evidence; the rest still shows.
+    expect(topics[0]?.evidence.map(({ href }) => href.length < 2000)).toEqual([true, true]);
   });
 });

@@ -7,6 +7,30 @@
  */
 import type { Evidence, SuggestionKind } from "@/contracts/suggestions";
 
+/** Text limits of the suggestion contract and table; outside text (subjects, titles) can be longer. */
+const TEXT_LIMIT = 300;
+const SUBJECT_LIMIT = 500;
+const HREF_LIMIT = 2000;
+
+const clip = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max - 1)}…` : text;
+
+/** Keeps a finding within the contract, so one long mail subject or URL cannot break the list. */
+function fit(finding: Finding): Finding {
+  const { title, reason, subjectKey, evidence } = finding;
+  return {
+    ...finding,
+    title: clip(title, TEXT_LIMIT),
+    reason: clip(reason, TEXT_LIMIT * 2),
+    subjectKey: subjectKey.slice(0, SUBJECT_LIMIT),
+    evidence: evidence.map(({ label, detail, ...rest }) => ({
+      ...rest,
+      label: clip(label, TEXT_LIMIT),
+      detail: clip(detail, TEXT_LIMIT),
+    })),
+  };
+}
+
 export type Finding = {
   kind: SuggestionKind;
   subjectKey: string;
@@ -93,7 +117,7 @@ export function detectDeadlines(tasks: readonly OpenTaskFact[], today: string): 
     const blocked = status === "blocked" ? " and is blocked" : "";
     const base = isOverdue ? 60 + Math.min(-days, 10) * 2 : 45 - days * 5;
     return [
-      {
+      fit({
         kind: "deadline_at_risk",
         subjectKey: id,
         title: `"${title}" ${dueWords(days)}`,
@@ -102,52 +126,57 @@ export function detectDeadlines(tasks: readonly OpenTaskFact[], today: string): 
           { label: title, detail: `Due ${dueDate}`, href: `/tasks/${id}`, external: false },
         ],
         weight: clampWeight(base + PRIORITY_WEIGHT[priority]),
-        facts: { dueDate, status: isOverdue ? "overdue" : status },
-      },
+        // Not the status: accepting moves an inbox task to planned, which must not reopen it.
+        facts: { dueDate, overdue: isOverdue ? "yes" : "no" },
+      }),
     ];
   });
 }
 
 /** Active projects with no activity on them or their tasks for the stale period (ADR-028). */
 export function detectInactiveProjects(projects: readonly StaleProjectFact[]): Finding[] {
-  return projects.map(({ id, name, idleDays, lastActivityOn }) => ({
-    kind: "inactive_project",
-    subjectKey: id,
-    title: `"${name}" has had no activity for ${plural(idleDays, "day")}`,
-    reason: `Nothing on the project or its tasks has changed since ${lastActivityOn}. Plan a next step, or pause it.`,
-    evidence: [
-      {
-        label: name,
-        detail: `Last activity ${lastActivityOn}`,
-        href: `/projects/${id}`,
-        external: false,
-      },
-    ],
-    weight: clampWeight(25 + Math.min(idleDays - 14, 30)),
-    facts: { lastActivityOn },
-  }));
+  return projects.map(({ id, name, idleDays, lastActivityOn }) =>
+    fit({
+      kind: "inactive_project",
+      subjectKey: id,
+      title: `"${name}" has had no activity for ${plural(idleDays, "day")}`,
+      reason: `Nothing on the project or its tasks has changed since ${lastActivityOn}. Plan a next step, or pause it.`,
+      evidence: [
+        {
+          label: name,
+          detail: `Last activity ${lastActivityOn}`,
+          href: `/projects/${id}`,
+          external: false,
+        },
+      ],
+      weight: clampWeight(25 + Math.min(idleDays - 14, 30)),
+      facts: { lastActivityOn },
+    }),
+  );
 }
 
 /** Mail that has waited for a reply for two days or more (the needs-reply rules, ADR-058). */
 export function detectUnansweredMail(mail: readonly WaitingMailFact[]): Finding[] {
   return mail
     .filter(({ waitingDays }) => waitingDays >= MAIL_WAIT_DAYS)
-    .map(({ threadId, messageId, subject, from, waitingDays }) => ({
-      kind: "unanswered_mail",
-      subjectKey: threadId,
-      title: `Reply to ${from}`,
-      reason: `Their message has waited ${plural(waitingDays, "day")} for a reply.`,
-      evidence: [
-        {
-          label: subject || "(no subject)",
-          detail: `From ${from}`,
-          href: `https://mail.google.com/mail/u/0/#inbox/${encodeURIComponent(threadId)}`,
-          external: true,
-        },
-      ],
-      weight: clampWeight(35 + Math.min(waitingDays, 10) * 3),
-      facts: { messageId },
-    }));
+    .map(({ threadId, messageId, subject, from, waitingDays }) =>
+      fit({
+        kind: "unanswered_mail",
+        subjectKey: threadId,
+        title: `Reply to ${from}`,
+        reason: `Their message has waited ${plural(waitingDays, "day")} for a reply.`,
+        evidence: [
+          {
+            label: subject || "(no subject)",
+            detail: `From ${from}`,
+            href: `https://mail.google.com/mail/u/0/#inbox/${encodeURIComponent(threadId)}`,
+            external: true,
+          },
+        ],
+        weight: clampWeight(35 + Math.min(waitingDays, 10) * 3),
+        facts: { messageId },
+      }),
+    );
 }
 
 /** Monitored topics whose latest finished report cites sources the one before it did not. */
@@ -156,11 +185,14 @@ export function detectTopicChanges(topics: readonly TopicFact[]): Finding[] {
     .filter(({ newSources }) => newSources.length > 0)
     .map(({ topic, latestReportId, previousFinishedOn, newSources }) => {
       const href = `/knowledge/research/${latestReportId}`;
-      const sources = newSources.slice(0, EVIDENCE_LIMIT - 1).map(({ title, url }) => ({
+      const linkable = newSources.filter(
+        ({ url }) => url.startsWith("https://") && url.length <= HREF_LIMIT,
+      );
+      const sources = linkable.slice(0, EVIDENCE_LIMIT - 1).map(({ title, url }) => ({
         ...{ label: title || url, detail: url, href: url, external: true },
       }));
       const count = plural(newSources.length, "new source");
-      return {
+      return fit({
         kind: "topic_changed",
         subjectKey: topic.toLowerCase(),
         title: `New on "${topic}"`,
@@ -168,6 +200,6 @@ export function detectTopicChanges(topics: readonly TopicFact[]): Finding[] {
         evidence: [{ label: `Report: ${topic}`, detail: count, href, external: false }, ...sources],
         weight: clampWeight(30 + Math.min(newSources.length, 5) * 2),
         facts: { latestReportId, sources: newSources.map(({ url }) => url).toSorted() },
-      };
+      });
     });
 }

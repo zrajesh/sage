@@ -84,16 +84,24 @@ export type ScanSummary = { found: number; resolved: number; skipped: string[]; 
 async function actAutomatically(tx: Tx, input: { userId: string; at: Date }): Promise<number> {
   const { userId, at } = input;
   if ((await getAutonomy(tx)) !== "act_low_risk") return 0;
-  const rows = await repository.listByStatus(tx, { status: "open", limit: LIST_LIMIT });
+  const rows = await repository.lockOpen(tx, { limit: LIST_LIMIT });
   const chosen = rows.filter(({ kind }) => isLowRisk(kind)).slice(0, AUTO_ACT_LIMIT);
+  let acted = 0;
   for (const row of chosen) {
-    const taskId = await actOn(tx, { userId, row });
-    await repository.recordDecision(tx, {
-      ...{ id: row.id, status: "accepted", at },
-      ...{ actedBy: "sage", taskId },
-    });
+    // A savepoint per action: a task deleted meanwhile skips that one, not the whole scan.
+    const isDone = await tx
+      .savepoint(async (sp) => {
+        const taskId = await actOn(sp, { userId, row });
+        await repository.recordDecision(sp, {
+          ...{ id: row.id, status: "accepted", at },
+          ...{ actedBy: "sage", taskId },
+        });
+        return true;
+      })
+      .catch(() => false);
+    if (isDone) acted += 1;
   }
-  return chosen.length;
+  return acted;
 }
 
 /**
@@ -122,22 +130,28 @@ export async function runScan(deps: ScanDeps, scanId?: string): Promise<ScanSumm
       const keep = findings.map(({ subjectKey }) => subjectKey);
       summary.resolved += await repository.resolveMissing(tx, { kind, keep, at });
     }
-    summary.acted = await actAutomatically(tx, { userId, at });
-    if (scanId !== undefined) {
-      await repository.finishScan(tx, { id: scanId, at });
-    }
+    // A retried attempt of a scan that already finished does not act again (at most 3 a scan).
+    const isFirstFinish =
+      scanId === undefined || (await repository.finishScan(tx, { id: scanId, at }));
+    if (isFirstFinish) summary.acted = await actAutomatically(tx, { userId, at });
     return summary;
   });
 }
 
-function viewOf(row: repository.SuggestionRow): Suggestion {
+function viewInput(row: repository.SuggestionRow): unknown {
   const { id, kind, title, reason, evidence, weight, status, detected_at } = row;
   const { acted_by: actedBy, task_id: taskId } = row;
-  return parseOutput(suggestionSchema, {
+  return {
     ...{ id, kind, title, reason, evidence, weight, status, taskId, actedBy },
     action: SUGGESTION_ACTION_LABELS[kind],
     detectedAt: detected_at.toISOString(),
-  });
+  };
+}
+
+/** A row that no longer fits the contract is left out, so it cannot break the whole list. */
+function listedView(row: repository.SuggestionRow): Suggestion[] {
+  const { success, data } = suggestionSchema.safeParse(viewInput(row));
+  return success ? [data] : [];
 }
 
 /** Open (or muted) suggestions, ranked: most urgent first, kinds mixed on Home (PRO-2). */
@@ -146,7 +160,7 @@ export async function listSuggestions(
   input: { status: "open" | "muted" } = { status: "open" },
 ): Promise<Suggestion[]> {
   const rows = await repository.listByStatus(tx, { status: input.status, limit: LIST_LIMIT });
-  return rankSuggestions(rows.map(viewOf));
+  return rankSuggestions(rows.flatMap(listedView));
 }
 
 export async function listOpenSuggestions(tx: Tx): Promise<Suggestion[]> {

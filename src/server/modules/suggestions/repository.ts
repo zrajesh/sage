@@ -2,7 +2,7 @@
  * Suggestion and scan rows (ADR-083). Every query runs in an owner transaction (row-level security)
  * except `listScanOwners`, which reads owner ids alone in the reconciler's read-only mode.
  * Public: listScanOwners, insertScan, finishScan, upsertFinding, resolveMissing, listByStatus,
- * lockSuggestion, recordDecision, type SuggestionRow.
+ * lockOpen, lockSuggestion, recordDecision, type SuggestionRow.
  */
 import type { Evidence, SuggestionKind } from "@/contracts/suggestions";
 import { uuidv7 } from "@/server/platform/db/ids";
@@ -56,9 +56,13 @@ export async function insertScan(
   return { id: existing.id, isNew: false };
 }
 
-export async function finishScan(tx: Tx, input: { id: string; at: Date }): Promise<void> {
+/** Marks the scan finished; false when a previous attempt of it already finished it. */
+export async function finishScan(tx: Tx, input: { id: string; at: Date }): Promise<boolean> {
   const { id, at } = input;
-  await tx`update suggestion_scans set finished_at = ${at} where id = ${id}`;
+  const rows = await tx`
+    update suggestion_scans set finished_at = ${at}
+    where id = ${id} and finished_at is null returning id`;
+  return rows.count > 0;
 }
 
 export type FindingRow = {
@@ -129,6 +133,19 @@ export async function listByStatus(
     select ${tx.unsafe(COLUMNS)} from suggestions
     where status = ${status}
     order by weight desc, detected_at desc, id limit ${limit}`;
+}
+
+/**
+ * Open suggestions locked for Sage's own decisions. Rows the owner is deciding right now are
+ * skipped, and the status is checked again after the lock, so the owner's choice always wins.
+ */
+export async function lockOpen(tx: Tx, input: { limit: number }): Promise<SuggestionRow[]> {
+  const { limit } = input;
+  return await tx<SuggestionRow[]>`
+    select ${tx.unsafe(COLUMNS)} from suggestions
+    where status = 'open'
+    order by weight desc, detected_at desc, id limit ${limit}
+    for update skip locked`;
 }
 
 /** Row lock so two decisions on one suggestion apply one after the other. */

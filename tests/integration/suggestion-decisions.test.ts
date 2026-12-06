@@ -113,6 +113,28 @@ describe("owner decisions", () => {
     expect(await taskRow(id)).toMatchObject({ priority: "high", status: "planned" });
   });
 
+  it("an accepted deadline stays accepted on the next scan", async () => {
+    await seedTask("File taxes", 1);
+    await runScan(deps());
+    await decide((await onlySuggestion()).id, "accept");
+    await runScan(deps());
+    expect(await open()).toEqual([]);
+    const [row] = await as((tx) => tx<{ status: string }[]>`select status from suggestions`);
+    expect(row?.status).toBe("accepted");
+  });
+
+  it("a stored row that breaks the contract is left out instead of failing the list", async () => {
+    await seedTask("Order parts", 1);
+    await seedTask("Fix gate", 1);
+    await runScan(deps());
+    await as(
+      (tx) => tx`update suggestions set evidence = jsonb_build_array(jsonb_build_object(
+        'label', repeat('x', 400), 'detail', '', 'href', 'javascript:alert(1)', 'external', true))
+        where title like '%Order parts%'`,
+    );
+    expect((await open()).map(({ title }) => title)).toEqual(['"Fix gate" is due tomorrow']);
+  });
+
   it("a muted subject stays quiet when its facts change, until unmuted", async () => {
     const id = await seedTask("Book venue", 1);
     await runScan(deps());
@@ -167,6 +189,47 @@ describe("autonomy levels", () => {
       true,
     );
     expect(await open()).toHaveLength(1);
+  });
+
+  it("a retried attempt of a finished scan does not act again", async () => {
+    await as((tx) => setAutonomy(tx, { userId: owner, level: "act_low_risk" }));
+    for (const day of [0, 1, 1, 2, 2]) await seedTask(`Due in ${String(day)}`, day);
+    const [scan] = await as(
+      (tx) => tx<{ id: string }[]>`
+        insert into suggestion_scans (id, user_id, scan_date)
+        values (${uuidv7()}, ${owner}, ${isoDay(0)}) returning id`,
+    );
+    if (scan === undefined) throw new Error("Expected a scan row");
+
+    expect((await runScan(deps(), scan.id)).acted).toBe(3);
+    expect((await runScan(deps(), scan.id)).acted).toBe(0);
+    expect(await open()).toHaveLength(2);
+  });
+
+  it("the owner's decision made during a scan wins over Sage's", async () => {
+    await as((tx) => setAutonomy(tx, { userId: owner, level: "act_low_risk" }));
+    await seedTask("Water plants", 1);
+    await runScan(deps());
+    const [row] = await as((tx) => tx<{ id: string }[]>`select id from suggestions`);
+    if (row === undefined) throw new Error("Expected a suggestion");
+    await as((tx) => tx`update suggestions set status = 'open', acted_by = null, task_id = null`);
+
+    // The owner is deciding (holds the row) when a scan starts; the scan acts after that decision.
+    const owners = as(async (tx) => {
+      await tx`select id from suggestions where id = ${row.id} for update`;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await tx`update suggestions set status = 'dismissed' where id = ${row.id}`;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const { acted } = await runScan(deps());
+    await owners;
+
+    expect(acted).toBe(0);
+    const [after] = await as(
+      (tx) => tx<{ status: string; acted_by: string | null }[]>`
+        select status, acted_by from suggestions`,
+    );
+    expect(after).toEqual({ status: "dismissed", acted_by: null });
   });
 
   it("never approves a pending sensitive action, whatever the level", async () => {

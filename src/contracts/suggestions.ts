@@ -33,7 +33,10 @@ export const evidenceSchema = z.object({
   label: z.string().min(1).max(300),
   detail: z.string().max(300),
   /** The record behind it: a Sage page, or the provider's page for outside records. */
-  href: z.string().max(2000),
+  href: z
+    .string()
+    .max(2000)
+    .regex(/^(?:\/(?![/\\])|https:\/\/)/u, "A Sage path or an https link"),
   external: z.boolean(),
 });
 
