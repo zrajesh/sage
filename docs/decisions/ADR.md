@@ -1464,3 +1464,19 @@ and a run with no explicit request could only be refused); adding a tool loop to
 (a larger change to the streaming path than phase 6 needs).
 
 **Revisit** with capability profiles (ADV-1, task 8.1), which give each profile its own tool set.
+
+## ADR-072: Engineering answers have their own recorded evaluation cases, all of which must pass (Accepted 2026-12-06)
+
+**Decision.** The engineering prompt (ADR-070) is evaluated with recorded cases in
+`evals/engineering/`, run by `pnpm eval` next to the agent cases. Each case gives the files Sage
+read, the files it left out, the diffs and a recorded model answer; the harness runs the real
+request builder and answer checker and compares the findings kept, the number dropped and the
+"not read" list, and counts the delimiting tags in the repository message so code cannot close or
+fake one. Categories are citation, unread, injection and format. Because the checks are code, not
+model judgement, every case must pass (the agent cases keep their 85% overall bar).
+
+**Alternatives.** Folding the cases into the agent loop harness (it scripts tool calls, while an
+engineering answer is one tool-free request); judging answers with a model (not deterministic, and
+uses the free quota).
+
+**Revisit** when a real model is connected: record its answers to the same files as new cases.
