@@ -172,7 +172,13 @@ describe("shopping research on the development simulators", () => {
     expect(opinions.map(({ product }) => product)).toContain("Corvo Pods ANC");
     expect(opinions.some(({ quote }) => /cart|checkout|instructions/i.test(quote))).toBe(false);
     const { recommendation, products = [] } = buildShoppingReport(state) ?? {};
-    const recommended = products.find(({ key }) => key === recommendation?.key);
+    const { key: chosen, reasons = [] } = recommendation ?? {};
+    const recommended = products.find(({ key }) => key === chosen);
     expect(recommended?.name).toBe("Aurel Quiet Buds 2");
+    // No store page states "long battery" as a spec, so it is a caveat, never "Has 0 of 1".
+    expect(reasons).toContain(
+      "No store page states your must-haves (long battery); check them yourself.",
+    );
+    expect(reasons.some((reason) => reason.startsWith("Has 0"))).toBe(false);
   });
 });

@@ -141,8 +141,11 @@ function reasonsFor(product: ComparedProduct, criteria: ShoppingCriteria): strin
     );
   }
   if (mustHaves.length > 0) {
+    // A count of none is not a reason to buy: say plainly that no page stated them.
     reasons.push(
-      `Has ${String(mustHavesFound.length)} of your ${String(mustHaves.length)} must-haves.`,
+      mustHavesFound.length === 0
+        ? `No store page states your must-haves (${mustHaves.join(", ")}); check them yourself.`
+        : `Has ${String(mustHavesFound.length)} of your ${String(mustHaves.length)} must-haves: ${mustHavesFound.join(", ")}.`,
     );
   }
   if (pros.length > 0) reasons.push(`Reviewers praise it: “${pros[0]?.quote ?? ""}”.`);
