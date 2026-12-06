@@ -106,14 +106,15 @@ type FormProps = {
   names: string[];
   initial: Choice;
   isAsking: boolean;
-  error: string;
-  setError: (message: string) => void;
+  /** The server's answer when asking failed; shown apart from field errors (F10). */
+  failure: string;
   onAsk: (choice: Choice, body: EngineeringInput) => void;
   onCancel: () => void;
 };
 
 function TaskForm(props: FormProps) {
-  const { names, initial, isAsking, error, setError, onAsk, onCancel } = props;
+  const { names, initial, isAsking, failure, onAsk, onCancel } = props;
+  const [error, setError] = useState("");
   const repositoryId = useId();
   const kindId = useId();
   const numberId = useId();
@@ -167,6 +168,11 @@ function TaskForm(props: FormProps) {
           {error}
         </p>
       ) : null}
+      {failure === "" ? null : (
+        <p role="alert" className="text-sm text-danger">
+          {failure}
+        </p>
+      )}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button onClick={onCancel}>Cancel</Button>
         <Button type="submit" variant="primary" loading={isAsking}>
@@ -248,8 +254,7 @@ export function EngineeringDialog({ open, repository = "", onClose }: Props) {
           names={names}
           initial={last ?? fresh}
           isAsking={isAsking}
-          error={error}
-          setError={setError}
+          failure={error}
           onAsk={(choice, body) => {
             setLast(choice);
             void ask(body);

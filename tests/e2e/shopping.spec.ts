@@ -203,3 +203,20 @@ test("cancelling a running research keeps focus on the page and says so", async 
   await expect(page.getByRole("status").filter({ hasText: "Research cancelled" })).toBeVisible();
   await expectClean(page);
 });
+
+test("closing the purchase dialog gives focus back instead of dropping it (F8)", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/");
+  const search = page.getByRole("button", { name: /^Search/ }).first();
+  await search.click();
+  const palette = page.getByRole("dialog", { name: "Search or ask" });
+  await palette.getByLabel("Search commands").fill("purchase");
+  await palette.getByRole("button", { name: "Research a purchase" }).click();
+  const dialog = page.getByRole("dialog", { name: "Research a purchase" });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
+  await expect(search).toBeFocused();
+});

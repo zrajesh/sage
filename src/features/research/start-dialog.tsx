@@ -5,7 +5,7 @@
  * starts, then start one run and point to its progress. Public: ResearchStartDialog.
  */
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox, SegmentedControl } from "@/components/ui/controls";
 import { Dialog } from "@/components/ui/dialog";
@@ -63,17 +63,17 @@ function useStart(onClose: () => void) {
   const router = useRouter();
   const toast = useToast();
   const [isStarting, setIsStarting] = useState(false);
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState("");
   // One key per dialog opening: a double submit or a retry after a lost answer starts one run.
   const [key, setKey] = useState(() => crypto.randomUUID());
   const start = async (body: Parameters<typeof startResearch>[0]) => {
     setIsStarting(true);
-    setError("");
+    setFailure("");
     const outcome = await startResearch(body, key);
     setIsStarting(false);
     if (outcome.kind === "failed") {
       const { message } = outcome;
-      setError(message);
+      setFailure(message);
       return;
     }
     const { id } = outcome;
@@ -94,7 +94,7 @@ function useStart(onClose: () => void) {
       },
     });
   };
-  return { start, isStarting, error, setError };
+  return { start, isStarting, failure };
 }
 
 type Choices = { depth: ResearchDepth; collection: string; monitorWeekly: boolean };
@@ -157,10 +157,10 @@ export function ResearchStartDialog({ open, onClose, monitorWeekly: isWeekly = f
   const [topic, setTopic] = useState("");
   const [choices, setChoices] = useState<Choices>({ ...INITIAL_CHOICES, monitorWeekly: isWeekly });
   const { depth, collection, monitorWeekly } = choices;
-  const { start, isStarting, error, setError } = useStart(onClose);
-  useEffect(() => {
-    if (!open) setError("");
-  }, [open, setError]);
+  // A field error is about what the owner typed; a failure is the server's answer (F10).
+  const [error, setError] = useState("");
+  // The shell mounts this dialog for each opening, so both start empty every time (F11).
+  const { start, isStarting, failure } = useStart(onClose);
   const trimmed = topic.trim();
   const isTooShort = trimmed.length < MIN_TOPIC;
   const submit = () => {
@@ -208,6 +208,11 @@ export function ResearchStartDialog({ open, onClose, monitorWeekly: isWeekly = f
         </Field>
         <ResearchChoices open={open} choices={choices} onChange={setChoices} />
         {open ? <EstimateText depth={depth} /> : null}
+        {failure === "" ? null : (
+          <p role="alert" className="text-sm text-danger">
+            {failure}
+          </p>
+        )}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button onClick={onClose} disabled={isStarting}>
             Cancel

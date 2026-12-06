@@ -1,6 +1,6 @@
 /**
  * Research wording (design 04, section 13). Responsibility: the estimate line shown before a run
- * starts and the text for the step a run is on. Public: estimateLine, stepLabel, currentStepText, isRunning, PLAN_STEPS.
+ * starts and the text for the step a run is on. Public: estimateLine, stepLabel, currentStepText, isRunning, progressAnnouncement, PLAN_STEPS.
  */
 import type { ResearchEstimate, ResearchView } from "@/contracts/research";
 
@@ -44,4 +44,15 @@ export function currentStepText({ step }: Pick<ResearchView, "step">): string {
 
 export function isRunning({ status }: Pick<ResearchView, "status">): boolean {
   return status === "queued" || status === "running" || status === "awaiting_quota";
+}
+
+const ENDED_TEXT: Readonly<Record<string, string>> = {
+  done: "Research finished",
+  failed: "Research stopped",
+};
+
+/** What the live region says: the current step while running, then how the run ended
+ * (F12). A cancel is announced by its own toast, so it is not said twice. */
+export function progressAnnouncement(run: Pick<ResearchView, "status" | "step">): string {
+  return isRunning(run) ? currentStepText(run) : (ENDED_TEXT[run.status] ?? "");
 }

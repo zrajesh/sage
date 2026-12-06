@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateLine, parseBudget, splitList, stepText } from "./format";
+import { estimateLine, parseBudget, progressAnnouncement, splitList, stepText } from "./format";
 
 describe("shopping wording", () => {
   it("states the estimate as a worst case", () => {
@@ -24,6 +24,15 @@ describe("shopping wording", () => {
   it("counts pages while reading", () => {
     expect(stepText({ step: "read", pagesRead: 3, pagesFound: 9 })).toBe(
       "Reading store and review pages (3 of 9)",
+    );
+  });
+  it("announces the step while running and how the run ended", () => {
+    const counts = { pagesRead: 2, pagesFound: 5 };
+    expect(progressAnnouncement({ status: "running", step: "read", ...counts })).toBe(
+      "Reading store and review pages (2 of 5)",
+    );
+    expect(progressAnnouncement({ status: "done", step: "done", ...counts })).toBe(
+      "Comparison finished",
     );
   });
 });

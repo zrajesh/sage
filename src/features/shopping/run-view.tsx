@@ -17,7 +17,7 @@ import { LoadView } from "@/features/shell/load-view";
 import { loadedValue, useLoad } from "@/features/shell/use-load";
 import { usePollWhile } from "@/features/shell/use-poll-while";
 import { cancelShopping, fetchShopping } from "./api";
-import { isRunning, stepText } from "./format";
+import { isRunning, progressAnnouncement, stepText } from "./format";
 import { ShoppingReportView } from "./report-view";
 import { WatchPrice } from "./watch-price";
 
@@ -146,6 +146,9 @@ function RunBody({ run, onChanged }: { run: ShoppingDetail; onChanged: () => Pro
         </div>
         <StatusPill status={STATUS[status]} />
       </header>
+      <p role="status" className="sr-only">
+        {progressAnnouncement(run)}
+      </p>
       <Outcome run={run} />
       {isRunning(run) ? (
         <Card

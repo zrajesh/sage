@@ -1,7 +1,7 @@
 /**
  * Shopping research wording (design 04, section 13a). Responsibility: the estimate line shown before
  * a run starts, the text for the step a run is on, the budget read from the form, and short labels
- * for availability and check times. Public: estimateLine, stepText, isRunning, parseBudget,
+ * for availability and check times. Public: estimateLine, stepText, isRunning, progressAnnouncement, parseBudget,
  * availabilityText, checkedText, splitList.
  */
 import type { ComparedProduct, ShoppingEstimate, ShoppingView } from "@/contracts/shopping";
@@ -27,6 +27,20 @@ export function stepText(run: Pick<ShoppingView, "step" | "pagesRead" | "pagesFo
 
 export function isRunning({ status }: Pick<ShoppingView, "status">): boolean {
   return status === "queued" || status === "running" || status === "awaiting_quota";
+}
+
+const ENDED_TEXT: Readonly<Record<string, string>> = {
+  done: "Comparison finished",
+  needs_input: "Sage needs more detail",
+  failed: "Shopping research stopped",
+};
+
+/** What the live region says: the current step while running, then how the run ended
+ * (F12). A cancel is announced by its own toast, so it is not said twice. */
+export function progressAnnouncement(
+  run: Pick<ShoppingView, "status" | "step" | "pagesRead" | "pagesFound">,
+): string {
+  return isRunning(run) ? stepText(run) : (ENDED_TEXT[run.status] ?? "");
 }
 
 /**

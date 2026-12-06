@@ -18,14 +18,34 @@ type OverlayProps = {
   isDismissible?: boolean;
 };
 
+/** Focus goes back to `opener` when it is still on the page and focus was left inside or nowhere. */
+function returnFocus(opener: HTMLElement | null, dialog: HTMLDialogElement) {
+  const { activeElement } = document;
+  const isLost =
+    activeElement === null || activeElement === document.body || dialog.contains(activeElement);
+  if (opener?.isConnected === true && isLost) opener.focus();
+}
+
 function useNativeDialog(open: boolean, onClose: () => void) {
   const ref = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const el = ref.current;
     if (el === null) return;
-    if (open && !el.open) el.showModal();
+    if (open && !el.open) {
+      const { activeElement } = document;
+      opener.current = activeElement instanceof HTMLElement ? activeElement : null;
+      el.showModal();
+    }
     if (!open && el.open) el.close();
   }, [open]);
+  useEffect(() => {
+    const el = ref.current;
+    // A dialog removed while open is never closed, so the browser does not return focus (F8).
+    return () => {
+      if (el?.open === true) returnFocus(opener.current, el);
+    };
+  }, []);
   useEffect(() => {
     const el = ref.current;
     if (el === null) return;

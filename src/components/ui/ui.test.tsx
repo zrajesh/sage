@@ -6,6 +6,7 @@ import { Button } from "./button";
 import { Switch, Tabs } from "./controls";
 import { Field, Select, TextInput } from "./field";
 import { QuotaMeter, quotaTone } from "./progress";
+import { SourceChip } from "./source-chip";
 
 const noop = () => undefined;
 
@@ -139,5 +140,21 @@ describe("choice controls", () => {
     expect(html).toContain('role="tablist"');
     expect(html.match(/tabindex="0"/g)).toHaveLength(1);
     expect(html.match(/tabindex="-1"/g)).toHaveLength(1);
+  });
+});
+
+describe("SourceChip", () => {
+  it("opens an outside page in a new tab and says so, but keeps Sage links in place", () => {
+    const outside = renderToStaticMarkup(
+      <SourceChip kind="page" title="Store" href="https://shop.example.test/item" />,
+    );
+    expect(outside).toContain('target="_blank"');
+    expect(outside).toContain('rel="noopener noreferrer"');
+    expect(outside).toContain("(opens in a new tab)");
+    const inside = renderToStaticMarkup(
+      <SourceChip kind="document" title="Notes" href="/knowledge/documents/1" />,
+    );
+    expect(inside).not.toContain("target=");
+    expect(inside).not.toContain("new tab");
   });
 });

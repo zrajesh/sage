@@ -17,7 +17,7 @@ import { LoadView } from "@/features/shell/load-view";
 import { loadedValue, useLoad } from "@/features/shell/use-load";
 import { usePollWhile } from "@/features/shell/use-poll-while";
 import { cancelResearch, fetchResearch } from "./api";
-import { currentStepText, isRunning, PLAN_STEPS, stepLabel } from "./format";
+import { currentStepText, isRunning, PLAN_STEPS, progressAnnouncement, stepLabel } from "./format";
 
 const POLL_MS = 3000;
 
@@ -177,6 +177,9 @@ function ResearchBody({ run, onChanged }: { run: ResearchView; onChanged: () => 
         </div>
         <StatusPill status={STATUS[status]} />
       </header>
+      <p role="status" className="sr-only">
+        {progressAnnouncement(run)}
+      </p>
       <Outcome run={run} />
       <PlanCard run={run} onChanged={onChanged} />
     </>

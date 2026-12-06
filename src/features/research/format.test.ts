@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { currentStepText, estimateLine, isRunning, stepLabel } from "./format";
+import {
+  currentStepText,
+  estimateLine,
+  isRunning,
+  progressAnnouncement,
+  stepLabel,
+} from "./format";
 
 const estimate = {
   depth: "standard" as const,
@@ -40,5 +46,12 @@ describe("research wording", () => {
   it("treats queued, running and quota waits as still running", () => {
     expect(isRunning({ status: "awaiting_quota" })).toBe(true);
     expect(isRunning({ status: "cancelled" })).toBe(false);
+  });
+  it("announces the step while running and how the run ended", () => {
+    expect(progressAnnouncement({ status: "running", step: "read" })).toBe(
+      "Reading sources and taking checked facts",
+    );
+    expect(progressAnnouncement({ status: "failed", step: "read" })).toBe("Research stopped");
+    expect(progressAnnouncement({ status: "cancelled", step: "read" })).toBe("");
   });
 });

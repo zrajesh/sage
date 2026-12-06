@@ -61,10 +61,12 @@ export function SourceChip(props: {
   id?: string;
 }) {
   const { kind, title, href, number, detail, id } = props;
+  const isExternal = /^https?:\/\//iu.test(href);
   return (
     <Link
       id={id}
       href={href}
+      {...(isExternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}
       className="group inline-flex max-w-full items-center rounded-sm focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-[44px]"
     >
       <span className="inline-flex h-[20px] min-w-0 max-w-full items-center gap-1 rounded-sm bg-surface-2 px-1.5 text-xs text-muted group-hover:text-text">
@@ -86,6 +88,7 @@ export function SourceChip(props: {
         <span className="sr-only">{KIND_LABEL[kind]}: </span>
         <span className="truncate">{title}</span>
         {detail === undefined ? null : <span className="shrink-0">· {detail}</span>}
+        {isExternal ? <span className="sr-only"> (opens in a new tab)</span> : null}
       </span>
     </Link>
   );
