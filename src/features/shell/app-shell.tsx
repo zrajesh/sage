@@ -13,6 +13,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { BottomBar, Sidebar, TopBar } from "./chrome";
 import { Icon } from "./icon";
 import { MORE_NAV } from "./nav-config";
+import dynamic from "next/dynamic";
 import { OverlayProvider, type OverlayName } from "./overlay-context";
 import { CommandPalette } from "./palette";
 import { CaptureOwnerProvider, useCaptureOwner } from "@/features/capture/owner";
@@ -24,6 +25,13 @@ import { signOut } from "./sign-out";
 import { useShortcuts } from "./use-shortcuts";
 import { useIsOnline, useServiceWorker } from "./use-installable";
 import { useTheme } from "./use-theme";
+
+// Loaded on first open so its code stays out of every route's first load (ADR-068).
+const EngineeringDialog = dynamic(
+  () =>
+    import("@/features/engineering/engineering-dialog").then((module) => module.EngineeringDialog),
+  { ssr: false },
+);
 
 const THEME_LABEL = {
   system: "Theme: system",
@@ -106,9 +114,11 @@ function ShellOverlays({ open, hide, show, theme }: ShellOverlaysProps) {
         onClose={hide("palette")}
         onCapture={show("capture")}
         onResearch={show("research")}
+        onEngineering={show("engineering")}
         onTheme={cycle}
       />
       <ResearchStartDialog open={open === "research"} onClose={hide("research")} />
+      {open === "engineering" ? <EngineeringDialog open onClose={hide("engineering")} /> : null}
       <QuickCapture open={open === "capture"} onClose={hide("capture")} />
       <ShortcutHelp open={open === "help"} onClose={hide("help")} />
       <ApprovalsSheet open={open === "approvals"} onClose={hide("approvals")} />

@@ -13,11 +13,12 @@ type PaletteProps = {
   onClose: () => void;
   onCapture: () => void;
   onResearch: () => void;
+  onEngineering: () => void;
   onTheme: () => void;
 };
 
 export function CommandPalette(props: PaletteProps) {
-  const { open, onClose, onCapture, onResearch, onTheme } = props;
+  const { open, onClose, onCapture, onResearch, onEngineering, onTheme } = props;
   const router = useRouter();
   const [query, setQuery] = useState("");
   const inputId = useId();
@@ -33,6 +34,7 @@ export function CommandPalette(props: PaletteProps) {
     { id: "new-chat", label: "New chat", run: go("/chat") },
     { id: "capture", label: "Quick capture", run: onCapture },
     { id: "research", label: "Start research", run: onResearch },
+    { id: "engineering", label: "Ask about code", run: onEngineering },
     { id: "theme", label: "Toggle theme", run: onTheme },
     { id: "sign-out", label: "Sign out", run: () => void signOut() },
   ];

@@ -1,0 +1,224 @@
+"use client";
+/**
+ * Engineering dialog (ENG, ADR-070). Responsibility: pick a chosen repository and a task (analyse
+ * the repository, or summarize, review or trace the impact of a pull request), ask once, and show
+ * the checked answer in place. Shows the five data states for the repository list: loading, failed
+ * with retry, none chosen (with the way to Integrations), and loaded. Public: EngineeringDialog.
+ */
+import Link from "next/link";
+import { useCallback, useEffect, useId, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Field, Select, TextInput } from "@/components/ui/field";
+import type { EngineeringInput, EngineeringKind, EngineeringResult } from "@/contracts/engineering";
+import { fetchRepositories } from "@/features/integrations/api";
+import { loadedValue, useLoad } from "@/features/shell/use-load";
+import { askEngineering } from "./api";
+import { EngineeringResultView } from "./result-view";
+
+const KINDS: readonly { value: EngineeringKind; label: string }[] = [
+  { value: "review", label: "Review a pull request" },
+  { value: "pr_summary", label: "Summarize a pull request" },
+  { value: "impact", label: "Impact of a pull request" },
+  { value: "analysis", label: "Analyse the repository" },
+];
+
+type Props = { open: boolean; onClose: () => void };
+
+function useChosenRepositories(open: boolean) {
+  const load = useCallback(() => fetchRepositories(), []);
+  const { view, reload } = useLoad(load, 0, open);
+  const repositories = (loadedValue(view)?.repositories ?? []).filter(
+    ({ access }) => access !== "none",
+  );
+  return { view, reload, names: repositories.map(({ fullName }) => fullName) };
+}
+
+/** The request body, or the message saying what is missing. */
+function bodyOf(choice: { repository: string; kind: EngineeringKind; number: string }) {
+  const { repository, kind, number } = choice;
+  if (kind === "analysis") return { repository, kind } satisfies EngineeringInput;
+  const parsed = Number(number.trim());
+  if (!Number.isInteger(parsed) || parsed < 1) return "Enter the pull request number.";
+  return { repository, kind, number: parsed } satisfies EngineeringInput;
+}
+
+function RepositoryState(props: { kind: "loading" | "failed" | "empty"; onRetry: () => void }) {
+  const { kind, onRetry } = props;
+  if (kind === "loading") return <p className="text-sm text-muted">Loading repositories…</p>;
+  if (kind === "failed") {
+    return (
+      <div role="alert" className="flex flex-col items-start gap-2 text-sm">
+        <p>Could not load your repositories.</p>
+        <Button size="sm" onClick={onRetry}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <p className="text-sm">
+      Sage has no repository to read yet. Choose one in{" "}
+      <Link href="/integrations" className="text-accent underline">
+        Integrations
+      </Link>
+      .
+    </p>
+  );
+}
+
+function useAsk() {
+  const [isAsking, setIsAsking] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<EngineeringResult | undefined>(undefined);
+  const ask = async (body: EngineeringInput) => {
+    setIsAsking(true);
+    setError("");
+    const outcome = await askEngineering(body);
+    setIsAsking(false);
+    if (outcome.kind === "failed") {
+      const { message } = outcome;
+      setError(message);
+      return;
+    }
+    const { result: answered } = outcome;
+    setResult(answered);
+  };
+  return { ask, isAsking, error, setError, result, setResult };
+}
+
+type FormProps = {
+  names: string[];
+  isAsking: boolean;
+  error: string;
+  setError: (message: string) => void;
+  onAsk: (body: EngineeringInput) => void;
+  onCancel: () => void;
+};
+
+function TaskForm(props: FormProps) {
+  const { names, isAsking, error, setError, onAsk, onCancel } = props;
+  const repositoryId = useId();
+  const kindId = useId();
+  const numberId = useId();
+  const [picked, setPicked] = useState("");
+  const [kind, setKind] = useState<EngineeringKind>("review");
+  const [number, setNumber] = useState("");
+  const repository = names.includes(picked) ? picked : (names[0] ?? "");
+  const hasError = error !== "";
+  return (
+    <form
+      noValidate
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const body = bodyOf({ repository, kind, number });
+        if (typeof body === "string") setError(body);
+        else onAsk(body);
+      }}
+    >
+      <Field id={repositoryId} label="Repository">
+        <Select
+          id={repositoryId}
+          value={repository}
+          options={names.map((name) => ({ value: name, label: name }))}
+          onChange={setPicked}
+          className="w-full"
+        />
+      </Field>
+      <Field id={kindId} label="Task">
+        <Select id={kindId} value={kind} options={KINDS} onChange={setKind} className="w-full" />
+      </Field>
+      {kind === "analysis" ? null : (
+        <Field id={numberId} label="Pull request number" {...(hasError ? { error } : {})}>
+          <TextInput
+            id={numberId}
+            inputMode="numeric"
+            value={number}
+            invalid={hasError}
+            aria-describedby={hasError ? `${numberId}-message` : undefined}
+            onChange={(event) => {
+              setNumber(event.target.value);
+              setError("");
+            }}
+          />
+        </Field>
+      )}
+      {kind === "analysis" && hasError ? (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button onClick={onCancel} disabled={isAsking}>
+          Cancel
+        </Button>
+        <Button type="submit" variant="primary" loading={isAsking}>
+          Ask
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function Answered(props: { result: EngineeringResult; onClose: () => void; onAgain: () => void }) {
+  const { result, onClose, onAgain } = props;
+  return (
+    <div className="flex flex-col gap-4">
+      <EngineeringResultView result={result} />
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button onClick={onClose}>Close</Button>
+        <Button variant="primary" onClick={onAgain}>
+          Ask another
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function stateOf(kind: "loading" | "failed" | "loaded", count: number) {
+  if (kind === "loaded") return count === 0 ? "empty" : undefined;
+  return kind;
+}
+
+export function EngineeringDialog({ open, onClose }: Props) {
+  const { view, reload, names } = useChosenRepositories(open);
+  const { ask, isAsking, error, setError, result, setResult } = useAsk();
+  useEffect(() => {
+    if (!open) {
+      setError("");
+      setResult(undefined);
+    }
+  }, [open, setError, setResult]);
+  const state = stateOf(view.kind, names.length);
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      isDismissible={!isAsking}
+      title="Ask about code"
+      description="Sage reads the files it needs and cites file and line. It names the files it did not read."
+    >
+      {state !== undefined ? (
+        <RepositoryState kind={state} onRetry={() => void reload()} />
+      ) : result !== undefined ? (
+        <Answered
+          result={result}
+          onClose={onClose}
+          onAgain={() => {
+            setResult(undefined);
+          }}
+        />
+      ) : (
+        <TaskForm
+          names={names}
+          isAsking={isAsking}
+          error={error}
+          setError={setError}
+          onAsk={(body) => void ask(body)}
+          onCancel={onClose}
+        />
+      )}
+    </Dialog>
+  );
+}

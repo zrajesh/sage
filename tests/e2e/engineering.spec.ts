@@ -1,0 +1,106 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+const BASE = "http://localhost:3201";
+test.use({ baseURL: BASE });
+
+// Other specs connect GitHub for the same test owner at the same time, so the repository list
+// and the answer are fixed here; the real path is covered by the API and integration tests.
+const REPOSITORIES = {
+  repositories: [
+    { fullName: "sim-owner/notes-app", description: "", isPrivate: true, access: "read" },
+    { fullName: "sim-owner/website", description: "", isPrivate: false, access: "none" },
+  ],
+};
+const ANSWER = {
+  status: "ok",
+  answer: {
+    summary: "The pull request adds search over saved notes.",
+    findings: [
+      {
+        text: "Search scans every note on each key press.",
+        severity: "medium",
+        path: "src/search.ts",
+        line: 6,
+      },
+    ],
+    droppedFindings: 1,
+    unread: ["docs/very-long-architecture-notes-that-did-not-fit-the-budget.md"],
+  },
+};
+
+async function signIn(page: Page) {
+  const response = await page.request.post("/api/v1/auth/test-sign-in", {
+    headers: { origin: BASE },
+  });
+  expect(response.status()).toBe(200);
+}
+
+async function expectClean(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(scrollWidth).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+}
+
+async function openDialog(page: Page) {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: /^Search/ })
+    .first()
+    .click();
+  const palette = page.getByRole("dialog", { name: "Search or ask" });
+  await palette.getByLabel("Search commands").fill("code");
+  await palette.getByRole("button", { name: "Ask about code" }).click();
+  return page.getByRole("dialog", { name: "Ask about code" });
+}
+
+test("asks about a pull request from the palette and shows cited findings", async ({ page }) => {
+  await signIn(page);
+  await page.route("**/api/v1/github/repositories", (route) =>
+    route.fulfill({ json: REPOSITORIES }),
+  );
+  let sent: unknown;
+  await page.route("**/api/v1/engineering", async (route) => {
+    sent = route.request().postDataJSON();
+    await route.fulfill({ json: ANSWER });
+  });
+  const dialog = await openDialog(page);
+  // Only chosen repositories are offered.
+  await expect(dialog.getByRole("combobox", { name: "Repository" })).toHaveValue(
+    "sim-owner/notes-app",
+  );
+  await expect(dialog.getByRole("option")).toHaveCount(5);
+  await dialog.getByRole("button", { name: "Ask" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Enter the pull request number.");
+  await expectClean(page);
+
+  await dialog.getByRole("textbox", { name: "Pull request number" }).fill("4");
+  await dialog.getByRole("button", { name: "Ask" }).click();
+  const findings = dialog.getByRole("list", { name: "Findings" });
+  await expect(findings.getByText("src/search.ts:6")).toBeVisible();
+  await expect(dialog.getByText("1 finding was left out")).toBeVisible();
+  await expect(dialog.getByRole("region", { name: "Files not read" })).toContainText(
+    "docs/very-long-architecture-notes-that-did-not-fit-the-budget.md",
+  );
+  expect(sent).toEqual({ repository: "sim-owner/notes-app", kind: "review", number: 4 });
+  await expectClean(page);
+
+  await dialog.getByRole("button", { name: "Ask another" }).click();
+  await dialog.getByRole("combobox", { name: "Task" }).selectOption("analysis");
+  await expect(dialog.getByRole("textbox", { name: "Pull request number" })).toBeHidden();
+});
+
+test("without a chosen repository the dialog points to Integrations", async ({ page }) => {
+  await signIn(page);
+  await page.route("**/api/v1/github/repositories", (route) =>
+    route.fulfill({ json: { repositories: [] } }),
+  );
+  const dialog = await openDialog(page);
+  await expect(dialog.getByText("Sage has no repository to read yet.")).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Integrations" })).toHaveAttribute(
+    "href",
+    "/integrations",
+  );
+  await expectClean(page);
+});

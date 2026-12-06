@@ -7,7 +7,14 @@
 import { createContext, useContext, type ReactNode } from "react";
 
 export type OverlayName =
-  "palette" | "capture" | "help" | "approvals" | "notifications" | "more" | "research";
+  | "palette"
+  | "capture"
+  | "help"
+  | "approvals"
+  | "notifications"
+  | "more"
+  | "research"
+  | "engineering";
 
 type Overlays = { open: OverlayName | undefined; show: (name: OverlayName) => () => void };
 
