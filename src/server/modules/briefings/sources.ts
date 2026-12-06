@@ -21,6 +21,7 @@ import { listRuns } from "@/server/modules/usage/service";
 import type { CalendarEvent } from "@/server/platform/calendar/types";
 import type { Db, Tx } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
+import { withinTime } from "@/server/platform/time/time-limit";
 import type { DailyInput } from "./daily";
 import type { EventInput, RepoInput, RunInput, Source, TaskInput } from "./items";
 import type { WeeklyInput } from "./weekly";
@@ -50,30 +51,6 @@ const RUN_LIMIT = 20;
 /** The ISO date `days` after `date` (negative goes back). */
 export function addDays(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
-}
-
-/**
- * Runs `work` with a time limit. On time-out the signal is aborted so the work stops at its next
- * check instead of running on unseen (database reads also carry a statement time-out).
- */
-async function withinTime<T>(
-  limitMs: number,
-  work: (signal: AbortSignal) => Promise<T>,
-): Promise<T> {
-  const controller = new AbortController();
-  let timer: NodeJS.Timeout | undefined;
-  const deadline = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
-      const error = new Error("Briefing source did not answer in time");
-      controller.abort(error);
-      reject(error);
-    }, limitMs);
-  });
-  try {
-    return await Promise.race([work(controller.signal), deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 /** Sage's own reads for one source: in the owner's transaction, cancelled by Postgres on time-out. */

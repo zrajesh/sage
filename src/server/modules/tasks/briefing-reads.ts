@@ -2,7 +2,7 @@
  * Task reads for briefings and reviews (BRF-1, BRF-2, ADR-073). Responsibility: the owner's tasks
  * a briefing or a weekly review lists, each read narrowed to the period so a review holds only
  * that period's activity. Dates are owner-local; completion instants are turned into owner-local
- * dates with the owner's time zone. Public: dueTasks, completedTasks, slippedTasks, upcomingTasks,
+ * dates with the owner's time zone. Public: dueTasks, openTasksDueBy, completedTasks, slippedTasks, upcomingTasks,
  * projectMovement, type BriefingTask, type ProjectMovement. Takes a transaction from withOwner().
  */
 import type { Tx } from "@/server/platform/db/tx";
@@ -29,6 +29,17 @@ const OPEN = `t.status not in ('completed', 'cancelled', 'archived')`;
 export async function dueTasks(tx: Tx, date: string): Promise<BriefingTask[]> {
   return await tx<BriefingTask[]>`
     select ${tx.unsafe(COLUMNS)} from tasks t
+    where ${tx.unsafe(OPEN)} and t.due_date <= ${date}::date
+    order by t.due_date, t.id limit ${READ_LIMIT}`;
+}
+
+/** Open tasks due on the date or before it, with their status, for the detectors (PRO-1). */
+export async function openTasksDueBy(
+  tx: Tx,
+  date: string,
+): Promise<(BriefingTask & { status: string; dueDate: string })[]> {
+  return await tx<(BriefingTask & { status: string; dueDate: string })[]>`
+    select ${tx.unsafe(COLUMNS)}, t.status from tasks t
     where ${tx.unsafe(OPEN)} and t.due_date <= ${date}::date
     order by t.due_date, t.id limit ${READ_LIMIT}`;
 }

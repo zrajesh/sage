@@ -12,6 +12,7 @@
  * reconcileAndDispatch.
  */
 import { reconcileAll } from "@/server/modules/automations/service";
+import { planScans } from "@/server/modules/suggestions/service";
 import {
   dispatchDue,
   type BuriedHandlers,
@@ -30,6 +31,7 @@ import { extractMemories } from "./memory-extraction";
 import { deliverNotificationWork } from "./notification-delivery";
 import { researchRunBuried, runResearchWork } from "./research-run";
 import { runShoppingWork, shoppingRunBuried } from "./shopping-run";
+import { runSuggestionScan } from "./suggestion-scan";
 
 export const WORKFLOW_HANDLERS: WorkflowHandlers = {
   memory_extraction: extractMemories,
@@ -41,6 +43,7 @@ export const WORKFLOW_HANDLERS: WorkflowHandlers = {
   briefing: runBriefingWork,
   shopping_run: runShoppingWork,
   price_check: runPriceCheckWork,
+  suggestion_scan: runSuggestionScan,
 };
 
 /** Kinds whose subject must be ended when its work is buried after a stopped last attempt. */
@@ -110,9 +113,15 @@ export function kickDispatcher(): void {
   }
 }
 
-/** Plans automation runs, then runs due work. Used by the daily cron and by nudges. */
+/** Plans automation runs and today's suggestion scans, then runs due work. Used by the daily cron and by nudges. */
 export async function reconcileAndDispatch(): Promise<{ owners: number; planned: number }> {
   const summary = await reconcileAll(getDb());
+  // Today's suggestion scans (ADR-083); a failure here never stops automation planning.
+  await planScans(getDb()).catch((error: unknown) => {
+    log("error", "suggestions.plan_failed", {
+      causeName: error instanceof Error ? error.name : typeof error,
+    });
+  });
   kickDispatcher();
   return summary;
 }

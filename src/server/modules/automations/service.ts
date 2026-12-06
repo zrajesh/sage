@@ -119,6 +119,17 @@ export async function createResearchMonitor(
   return id;
 }
 
+/** Topics of the owner's active research monitors (RSH-5), for the topic detector (PRO-1). */
+export async function monitoredTopics(tx: Tx): Promise<string[]> {
+  const rows = await repository.listActive(tx);
+  return rows.flatMap(({ action }) => {
+    const { success, data } = automationActionSchema.safeParse(action);
+    if (!success || data.type !== "research") return [];
+    const { topic } = data;
+    return [topic];
+  });
+}
+
 export type PriceWatch = { automationId: string; productKey: string; isActive: boolean };
 
 function priceWatchOf(row: {

@@ -4,7 +4,7 @@
  * and may write only while the row still holds it, so a worker that lost its lease writes nothing.
  * Cancelling also takes a new fence number, so a slice that is still working stops at its next step.
  * Public: insertReport, beginSlice, saveCheckpoint, endSlice, findReport, listReports, requestCancel,
- * failUnfinished, holdsFence, isCancelled.
+ * failUnfinished, holdsFence, isCancelled, latestFinishedPairs.
  */
 import type { Tx } from "@/server/platform/db/tx";
 import type { ResearchState } from "./state";
@@ -180,4 +180,21 @@ export async function holdsFence(tx: Tx, fence: { id: string; seq: number }): Pr
 export async function isCancelled(tx: Tx, id: string): Promise<boolean> {
   const rows = await tx`select 1 from research_reports where id = ${id} and status = 'cancelled'`;
   return rows.length === 1;
+}
+
+/** The two latest finished reports of each topic (matched without case), newest first. */
+export async function latestFinishedPairs(
+  tx: Tx,
+  topics: readonly string[],
+): Promise<{ topic: string; id: string; state: unknown; finished_at: Date }[]> {
+  return await tx<{ topic: string; id: string; state: unknown; finished_at: Date }[]>`
+    select topic, id, state, finished_at from (
+      select topic, id, state, finished_at, row_number() over (
+        partition by lower(topic) order by finished_at desc, id desc) as position
+      from research_reports
+      where status = 'done' and finished_at is not null
+        and lower(topic) = any(${topics.map((topic) => topic.toLowerCase())}::text[])
+    ) ranked
+    where position <= 2
+    order by lower(topic), position`;
 }

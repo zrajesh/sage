@@ -36,6 +36,7 @@ export { openTaskCounts, projectTaskReader, projectTaskSignals } from "./project
 export {
   completedTasks,
   dueTasks,
+  openTasksDueBy,
   projectMovement,
   slippedTasks,
   upcomingTasks,

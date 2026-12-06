@@ -2,8 +2,8 @@
  * Research module's surface (RSH-1 to RSH-6, ADR-065). Responsibility: start a research run (row
  * plus queued work in one transaction), show runs and reports, cancel, and run one slice of a run
  * for the workflow. Public: estimateFor, startResearch, listResearch, getResearch, cancelResearch,
- * failUnfinishedResearch, runResearchSlice, type ResearchSliceDeps, type SaveReport,
- * type RemoveReport.
+ * failUnfinishedResearch, topicChanges, runResearchSlice, type ResearchSliceDeps, type SaveReport,
+ * type RemoveReport, type TopicChange.
  * Every function runs in an owner transaction; nothing here reads another owner's rows.
  */
 import {
@@ -38,6 +38,43 @@ export {
   type ResearchSliceDeps,
   type SaveReport,
 } from "./slice";
+
+export type TopicChange = {
+  topic: string;
+  latestReportId: string;
+  previousFinishedAt: Date;
+  newSources: { url: string; title: string }[];
+};
+
+function sourcesOf(state: unknown): { url: string; title: string }[] {
+  const { success, data } = researchStateSchema.safeParse(state);
+  return success ? data.sources.map(({ url, title }) => ({ url, title })) : [];
+}
+
+/**
+ * For each topic with two finished reports, the sources the latest one cites that the one before
+ * it did not (PRO-1, ADR-083). A topic with fewer than two finished reports has nothing to compare.
+ */
+export async function topicChanges(tx: Tx, topics: readonly string[]): Promise<TopicChange[]> {
+  if (topics.length === 0) return [];
+  const rows = await repository.latestFinishedPairs(tx, topics);
+  const changes: TopicChange[] = [];
+  for (let index = 0; index + 1 < rows.length; index += 1) {
+    const latest = rows[index];
+    const previous = rows[index + 1];
+    if (latest === undefined || previous === undefined) continue;
+    const { topic, id, state } = latest;
+    const { topic: previousTopic, state: previousState, finished_at } = previous;
+    if (topic.toLowerCase() !== previousTopic.toLowerCase()) continue;
+    const seen = new Set(sourcesOf(previousState).map(({ url }) => url));
+    changes.push({
+      ...{ topic, latestReportId: id, previousFinishedAt: finished_at },
+      newSources: sourcesOf(state).filter(({ url }) => !seen.has(url)),
+    });
+    index += 1;
+  }
+  return changes;
+}
 
 export function estimateFor(depth: ResearchDepth): ResearchEstimate {
   return estimateResearch(depth);

@@ -1,7 +1,7 @@
 /**
  * Projects service (PRJ-1 to PRJ-3, PRJ-5). Responsibility: project records and their health, with
  * an activity row written in the same transaction as every change it describes. Public: validId,
- * createProject, listProjectItems, projectOverview, openProjectNames, getProjectDetail, updateProjectFields, removeProject,
+ * createProject, listProjectItems, projectOverview, inactiveProjects, openProjectNames, getProjectDetail, updateProjectFields, removeProject,
  * projectName, projectNames, ensureProject, addProjectMilestone, projectStatusReport. Functions take a transaction from withOwner();
  * milestones, decisions and risks live in items.ts, and list cards are built in cards.ts.
  * Reads that show task counts take a ProjectTaskReader from the caller (the tasks module provides
@@ -108,6 +108,24 @@ export async function projectOverview(
   const rows = await repository.listProjects(tx, { status: "active", limit: LIST_LIMIT });
   const items = await overviewFor(tx, { rows, tasks });
   return { items: items.slice(0, OVERVIEW_LIMIT), total: items.length };
+}
+
+/** Active projects with nothing changed on them or their tasks since `before` (PRO-1, ADR-083). */
+export async function inactiveProjects(
+  tx: Tx,
+  input: { tasks: ProjectTaskReader; before: Date },
+): Promise<{ id: string; name: string; lastActivityAt: Date }[]> {
+  const { tasks, before } = input;
+  const rows = await repository.listProjects(tx, { status: "active", limit: LIST_LIMIT });
+  const signals = await tasks.projectTaskSignals(
+    tx,
+    rows.map(({ id }) => id),
+  );
+  return rows.flatMap(({ id, name, last_activity_at }) => {
+    const taskActivity = signals.get(id)?.lastActivityAt?.getTime() ?? 0;
+    const lastActivityAt = new Date(Math.max(last_activity_at.getTime(), taskActivity));
+    return lastActivityAt < before ? [{ id, name, lastActivityAt }] : [];
+  });
 }
 
 /** Names of the owner's projects that are not archived, for the chat prompt (TSK-6). */

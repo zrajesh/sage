@@ -59,6 +59,7 @@ function dispatch(ports: ReturnType<typeof simulate>["ports"]) {
       briefing: idle,
       shopping_run: idle,
       price_check: idle,
+      suggestion_scan: idle,
     },
     onBuried: WORKFLOW_BURIED_HANDLERS,
   });

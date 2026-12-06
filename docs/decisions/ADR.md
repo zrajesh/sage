@@ -1730,3 +1730,35 @@ the run page says so with "Open in Knowledge". A second save would only make a d
 
 **Alternatives.** A "Save to knowledge" button that opens the filed document (same as the banner
 link, twice on one screen); keeping cards stacked on phones (long scroll past five products).
+
+## ADR-083: Detectors run in one daily scan per owner and keep one suggestion per subject (Accepted 2026-12-06)
+
+**Context.** PRO-1 asks Sage to notice deadlines at risk, inactive projects, unanswered mail and
+changes on monitored topics without a prompt; PRO-2 asks for evidence and PRO-5 says a dismissed
+suggestion must not return unless its facts change. The data model lists a `suggestions` table.
+
+**Decision.** (1) Four detectors with fixed rules and no model: an open task past its due date, or
+due within two days and not in progress; an active project with no change on it or its tasks for
+14 days (the stale period of ADR-028, whatever its other health reasons); mail on Gmail's
+needs-reply list that has waited two days or more, read only while Gmail is connected and on; a
+topic of an active research monitor whose latest finished report cites sources the one before it
+did not. Each finding has a title, a reason built from stored facts, 1 to 5 evidence items (a
+Sage page, or the provider's page marked external) and a weight from 0 to 100 that ranking (7.2)
+reads. (2) `suggestions` (migration 0040, forced row-level security) holds one row per owner,
+kind and subject with a SHA-256 fingerprint of the deciding facts (a task's due date and status, a
+project's last activity date, the latest message of a thread, the latest report and its new
+sources). The same facts keep a dismissed or accepted status; new facts open it again; an open
+suggestion that is no longer found is resolved, while a dismissed one keeps its dismissal so it
+cannot come back with the same facts after a gap. A detector whose source fails or exceeds 10 s
+changes nothing of its kind. (3) The reconciler (daily cron, and at most hourly on page loads)
+queues one `suggestion_scan` workflow per owner and owner-local date, keyed by a
+`suggestion_scans` row; listing owners reads ids from `users` under a read-only reconciler policy.
+(4) `GET /api/v1/suggestions` lists open suggestions by weight. Calendar's "starting soon" warning
+(ADR-059) needs minute-level timing and stays with notification rules, not this daily scan.
+
+**Why.** Grounded, free and repeatable: every suggestion traces to stored records, a retry records
+the same rows once, and a failing provider never wipes or resurrects suggestions.
+
+**Alternatives.** A model writing suggestions from a context dump (costs tokens and can invent
+evidence); scanning on every page load (repeated provider reads); deleting rows on dismissal
+(loses the fingerprint PRO-5 needs).
