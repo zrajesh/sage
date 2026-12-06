@@ -114,18 +114,21 @@ export async function projectOverview(
 export async function inactiveProjects(
   tx: Tx,
   input: { tasks: ProjectTaskReader; before: Date },
-): Promise<{ id: string; name: string; lastActivityAt: Date }[]> {
+): Promise<{ projects: { id: string; name: string; lastActivityAt: Date }[]; complete: boolean }> {
   const { tasks, before } = input;
-  const rows = await repository.listProjects(tx, { status: "active", limit: LIST_LIMIT });
-  const signals = await tasks.projectTaskSignals(
-    tx,
-    rows.map(({ id }) => id),
-  );
-  return rows.flatMap(({ id, name, last_activity_at }) => {
+  // Least recently active first: those are the candidates, so a cap never hides them.
+  const rows = await repository.listProjects(tx, {
+    ...{ status: "active", limit: LIST_LIMIT },
+    order: "oldest",
+  });
+  const ids = rows.map(({ id }) => id);
+  const signals = await tasks.projectTaskSignals(tx, ids);
+  const projects = rows.flatMap(({ id, name, last_activity_at }) => {
     const taskActivity = signals.get(id)?.lastActivityAt?.getTime() ?? 0;
     const lastActivityAt = new Date(Math.max(last_activity_at.getTime(), taskActivity));
     return lastActivityAt < before ? [{ id, name, lastActivityAt }] : [];
   });
+  return { projects, complete: rows.length < LIST_LIMIT };
 }
 
 /** Names of the owner's projects that are not archived, for the chat prompt (TSK-6). */

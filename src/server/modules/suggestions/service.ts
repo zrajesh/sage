@@ -114,7 +114,7 @@ export async function runScan(deps: ScanDeps, scanId?: string): Promise<ScanSumm
   const at = now();
   return await withOwner(db, userId, async (tx) => {
     const summary: ScanSummary = { found: 0, resolved: 0, skipped: [], acted: 0 };
-    for (const { kind, findings } of results) {
+    for (const { kind, findings, complete } of results) {
       if (findings === undefined) {
         summary.skipped.push(kind);
         continue;
@@ -127,6 +127,8 @@ export async function runScan(deps: ScanDeps, scanId?: string): Promise<ScanSumm
         });
       }
       summary.found += findings.length;
+      // A read that reached its limit may have missed a subject, so nothing of its kind resolves.
+      if (!complete) continue;
       const keep = findings.map(({ subjectKey }) => subjectKey);
       summary.resolved += await repository.resolveMissing(tx, { kind, keep, at });
     }

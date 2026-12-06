@@ -36,8 +36,17 @@ export type ScanDeps = {
   sourceTimeoutMs?: number;
 };
 
-/** The findings of one detector, or undefined when its source could not be read. */
-export type KindFindings = { kind: SuggestionKind; findings: Finding[] | undefined };
+/**
+ * The findings of one detector, or undefined when its source could not be read. `complete` is false
+ * when a read reached its limit: then a suggestion that was not found may still apply.
+ */
+export type KindFindings = {
+  kind: SuggestionKind;
+  findings: Finding[] | undefined;
+  complete: boolean;
+};
+
+type Read = { findings: Finding[]; complete: boolean };
 
 const SOURCE_TIMEOUT_MS = 10_000;
 const DAY_MS = 86_400_000;
@@ -59,8 +68,8 @@ function limitOf(deps: ScanDeps): number {
 /** One source read; a failure or time-out gives undefined, never an error for the scan. */
 async function read(
   deps: ScanDeps,
-  work: (signal: AbortSignal) => Promise<Finding[]>,
-): Promise<Finding[] | undefined> {
+  work: (signal: AbortSignal) => Promise<Read>,
+): Promise<Read | undefined> {
   try {
     return await withinTime(limitOf(deps), work);
   } catch {
@@ -69,10 +78,7 @@ async function read(
 }
 
 /** Sage's own reads: in the owner's transaction, cancelled by Postgres on time-out. */
-function ownRead(
-  deps: ScanDeps,
-  work: (tx: Tx) => Promise<Finding[]>,
-): Promise<Finding[] | undefined> {
+function ownRead(deps: ScanDeps, work: (tx: Tx) => Promise<Read>): Promise<Read | undefined> {
   const { db, userId } = deps;
   return read(deps, () =>
     withOwner(db, userId, async (tx) => {
@@ -82,43 +88,50 @@ function ownRead(
   );
 }
 
-async function deadlines(tx: Tx, clock: Clock): Promise<Finding[]> {
+async function deadlines(tx: Tx, clock: Clock): Promise<Read> {
   const { today } = clock;
-  const tasks = await openTasksDueBy(tx, addDays(today, DEADLINE_DAYS));
-  return detectDeadlines(tasks, today);
+  const { tasks, complete } = await openTasksDueBy(tx, {
+    ...{ today, by: addDays(today, DEADLINE_DAYS) },
+  });
+  return { findings: detectDeadlines(tasks, today), complete };
 }
 
-async function projects(tx: Tx, clock: Clock): Promise<Finding[]> {
+async function projects(tx: Tx, clock: Clock): Promise<Read> {
   const { now, timeZone } = clock;
   const before = new Date(now.getTime() - STALE_DAYS * DAY_MS);
-  const rows = await inactiveProjects(tx, { tasks: projectTaskReader, before });
-  return detectInactiveProjects(
+  const { projects: rows, complete } = await inactiveProjects(tx, {
+    ...{ tasks: projectTaskReader, before },
+  });
+  const findings = detectInactiveProjects(
     rows.map(({ id, name, lastActivityAt }) => ({
       ...{ id, name, lastActivityOn: localDate(lastActivityAt, timeZone) },
       idleDays: Math.floor((now.getTime() - lastActivityAt.getTime()) / DAY_MS),
     })),
   );
+  return { findings, complete };
 }
 
-async function topics(tx: Tx): Promise<Finding[]> {
+async function topics(tx: Tx): Promise<Read> {
   const changes = await topicChanges(tx, await monitoredTopics(tx));
-  return detectTopicChanges(
+  const findings = detectTopicChanges(
     changes.map(({ topic, latestReportId, previousFinishedAt, newSources }) => ({
       ...{ topic, latestReportId, newSources },
       previousFinishedOn: previousFinishedAt.toISOString().slice(0, 10),
     })),
   );
+  return { findings, complete: true };
 }
 
-async function mail(deps: ScanDeps): Promise<Finding[] | undefined> {
+async function mail(deps: ScanDeps): Promise<Read | undefined> {
   const { db, userId } = deps;
   const enabled = await withOwner(db, userId, (tx) => isSourceEnabled(tx, "gmail")).catch(
     () => undefined,
   );
   if (enabled === undefined) return undefined;
-  if (!enabled) return [];
-  return await read(deps, async (signal) =>
-    detectUnansweredMail(
+  if (!enabled) return { findings: [], complete: true };
+  return await read(deps, async (signal) => ({
+    complete: true,
+    findings: detectUnansweredMail(
       (await deps.needsReply(signal)).map(
         ({ threadId, messageId, subject, from: { name, email }, waitingDays }) => ({
           ...{ threadId, messageId, subject, waitingDays },
@@ -126,7 +139,7 @@ async function mail(deps: ScanDeps): Promise<Finding[] | undefined> {
         }),
       ),
     ),
-  );
+  }));
 }
 
 /** What every detector finds for the owner now, each read on its own. */
@@ -137,10 +150,14 @@ export async function gatherFindings(deps: ScanDeps): Promise<KindFindings[]> {
     timeZone: await ownerTimeZone(tx),
     now: now(),
   }));
-  return [
-    { kind: "deadline_at_risk", findings: await ownRead(deps, (tx) => deadlines(tx, clock)) },
-    { kind: "inactive_project", findings: await ownRead(deps, (tx) => projects(tx, clock)) },
-    { kind: "unanswered_mail", findings: await mail(deps) },
-    { kind: "topic_changed", findings: await ownRead(deps, topics) },
+  const reads: [SuggestionKind, Read | undefined][] = [
+    ["deadline_at_risk", await ownRead(deps, (tx) => deadlines(tx, clock))],
+    ["inactive_project", await ownRead(deps, (tx) => projects(tx, clock))],
+    ["unanswered_mail", await mail(deps)],
+    ["topic_changed", await ownRead(deps, topics)],
   ];
+  return reads.map(([kind, result]) => ({
+    kind,
+    ...(result ?? { findings: undefined, complete: false }),
+  }));
 }

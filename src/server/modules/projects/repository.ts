@@ -106,13 +106,15 @@ export async function lockProject(tx: Tx, id: string): Promise<ProjectRow | unde
 
 export async function listProjects(
   tx: Tx,
-  input: { status: string | undefined; limit: number },
+  input: { status: string | undefined; limit: number; order?: "recent" | "oldest" },
 ): Promise<ProjectRow[]> {
-  const { status = null, limit } = input;
+  const { status = null, limit, order = "recent" } = input;
+  const orderBy =
+    order === "oldest" ? "last_activity_at asc, id asc" : "last_activity_at desc, id desc";
   return await tx<ProjectRow[]>`
     select ${tx.unsafe(PROJECT_COLUMNS)} from projects
     where (${status}::text is null or status = ${status})
-    order by last_activity_at desc, id desc limit ${limit}`;
+    order by ${tx.unsafe(orderBy)} limit ${limit}`;
 }
 
 export type ProjectChanges = Partial<{

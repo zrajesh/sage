@@ -33,15 +33,31 @@ export async function dueTasks(tx: Tx, date: string): Promise<BriefingTask[]> {
     order by t.due_date, t.id limit ${READ_LIMIT}`;
 }
 
-/** Open tasks due on the date or before it, with their status, for the detectors (PRO-1). */
+type DetectorTask = BriefingTask & { status: string; dueDate: string };
+
+/**
+ * Open tasks for the deadline detector (PRO-1), read in two parts so a long overdue backlog cannot
+ * hide upcoming deadlines: overdue tasks (most recently due first) and tasks due from `today` to
+ * `by`. `complete` is false when either part reached its limit, so the caller must not treat a
+ * missing task as resolved.
+ */
 export async function openTasksDueBy(
   tx: Tx,
-  date: string,
-): Promise<(BriefingTask & { status: string; dueDate: string })[]> {
-  return await tx<(BriefingTask & { status: string; dueDate: string })[]>`
+  input: { today: string; by: string },
+): Promise<{ tasks: DetectorTask[]; complete: boolean }> {
+  const { today, by } = input;
+  const overdue = await tx<DetectorTask[]>`
     select ${tx.unsafe(COLUMNS)}, t.status from tasks t
-    where ${tx.unsafe(OPEN)} and t.due_date <= ${date}::date
+    where ${tx.unsafe(OPEN)} and t.due_date < ${today}::date
+    order by t.due_date desc, t.id limit ${READ_LIMIT}`;
+  const upcoming = await tx<DetectorTask[]>`
+    select ${tx.unsafe(COLUMNS)}, t.status from tasks t
+    where ${tx.unsafe(OPEN)} and t.due_date between ${today}::date and ${by}::date
     order by t.due_date, t.id limit ${READ_LIMIT}`;
+  return {
+    tasks: [...overdue, ...upcoming],
+    complete: overdue.length < READ_LIMIT && upcoming.length < READ_LIMIT,
+  };
 }
 
 /** Tasks completed within the period, by the owner-local completion date. */
