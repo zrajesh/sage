@@ -53,16 +53,16 @@ export async function insertReport(
 export async function beginSlice(
   tx: Tx,
   id: string,
-): Promise<{ seq: number; state: unknown } | undefined> {
-  const rows = await tx<{ checkpoint_seq: number; state: unknown }[]>`
+): Promise<{ seq: number; state: unknown; collectionId: string | null } | undefined> {
+  const rows = await tx<{ checkpoint_seq: number; state: unknown; collection_id: string | null }[]>`
     update research_reports
     set status = 'running', resume_at = null, checkpoint_seq = checkpoint_seq + 1, updated_at = now()
     where id = ${id} and status in ('queued', 'running', 'awaiting_quota')
-    returning checkpoint_seq, state`;
+    returning checkpoint_seq, state, collection_id`;
   const [row] = rows;
   if (row === undefined) return undefined;
-  const { checkpoint_seq: seq, state } = row;
-  return { seq, state };
+  const { checkpoint_seq: seq, state, collection_id: collectionId } = row;
+  return { seq, state, collectionId };
 }
 
 /** Saves the state if this slice still holds the fence. False: stop without writing more. */

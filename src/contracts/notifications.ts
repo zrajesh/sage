@@ -12,7 +12,7 @@ export type NotificationPriority = (typeof NOTIFICATION_PRIORITY_VALUES)[number]
 export const NOTIFICATION_CHANNEL_VALUES = ["push", "email"] as const;
 export type NotificationChannel = (typeof NOTIFICATION_CHANNEL_VALUES)[number];
 
-export const NOTIFICATION_TYPE_VALUES = ["automation_paused", "test"] as const;
+export const NOTIFICATION_TYPE_VALUES = ["automation_paused", "research_done", "test"] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPE_VALUES)[number];
 
 export const NOTIFICATION_STATUS_VALUES = ["unread", "read", "dismissed"] as const;
@@ -58,6 +58,19 @@ export const NOTIFICATION_TYPES: Record<NotificationType, TypeInfo> = {
       email: true,
       minPriority: "normal",
       cooldownMinutes: 1440,
+      isMuted: false,
+    },
+  },
+  research_done: {
+    label: "Research finished",
+    description: "A research report you started is ready in Knowledge.",
+    publicTitle: "Your Sage research is ready",
+    defaults: {
+      inApp: true,
+      push: true,
+      email: false,
+      minPriority: "normal",
+      cooldownMinutes: 1,
       isMuted: false,
     },
   },

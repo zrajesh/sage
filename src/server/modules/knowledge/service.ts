@@ -3,7 +3,8 @@
  * from outside). Public: documentLabel, anySensitiveDocument, the project collection functions (projectDocumentsOf,
  * projectCollectionOf, saveToProject), and the chat citation functions from citations.ts:
  * knowledgeSources, knowledgeRules, knowledgeData, knowledgeDataClass, resolveCitations, citationsIn, type KnowledgeSource,
- * and htmlToText for reading fetched web pages (the research agent).
+ * htmlToText for reading fetched web pages and saveResearchReport for finished reports (the research
+ * agent).
  * Project collection writes spend the same per-owner budgets as the Knowledge routes (limits.ts).
  */
 import type { Collection, IngestResult, ProjectDocuments } from "@/contracts/knowledge";
@@ -11,6 +12,7 @@ import type { Tx } from "@/server/platform/db/tx";
 import { ensureProjectCollection, projectDocuments, saveProjectText } from "./project-collection";
 import { findDocument, hasSensitiveDocument } from "./repository";
 import { spendKnowledgeBudget } from "./limits";
+import { saveResearchText } from "./research-collection";
 import { knowledgeOwner } from "./runtime";
 
 export {
@@ -65,4 +67,12 @@ export async function saveToProject(
 ): Promise<IngestResult> {
   await spendKnowledgeBudget(userId, "upload");
   return await saveProjectText(knowledgeOwner(userId), input);
+}
+
+/** Files a finished research report in the chosen collection, else in "Research reports". */
+export async function saveResearchReport(
+  userId: string,
+  input: { fileName: string; text: string; collectionId: string | null },
+): Promise<IngestResult> {
+  return await saveResearchText(knowledgeOwner(userId), input);
 }

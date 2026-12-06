@@ -16,6 +16,7 @@ import {
   type BuriedHandlers,
   type WorkflowHandler,
 } from "@/server/modules/workflows/service";
+import { saveResearchReport } from "@/server/modules/knowledge/service";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -52,7 +53,10 @@ let shared: ResearchSliceDeps | undefined;
 export const runResearchWork: WorkflowHandler = createResearchRunHandler(() => {
   if (shared === undefined) {
     const { search, web } = createProviders(getConfig());
-    shared = { db: getDb(), model: getChatModel(), search, web, now: () => new Date() };
+    shared = {
+      ...{ db: getDb(), model: getChatModel(), search, web, now: () => new Date() },
+      saveReport: async (userId, input) => (await saveResearchReport(userId, input)).document.id,
+    };
   }
   return shared;
 });

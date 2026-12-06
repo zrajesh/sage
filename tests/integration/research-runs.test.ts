@@ -2,16 +2,19 @@
  * Research runs on real Postgres (task 6.1, ADR-065): start queues the work in the same
  * transaction, a slice runs the pipeline to a checked report, a quota wait resumes where it stopped,
  * cancelling ends a waiting run at once, a stale worker writes nothing, and owners are isolated.
+ * A finished report is filed in Knowledge ("Research reports") and the owner is notified once.
  * The model, search and pages are simulated at their ports.
  */
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { saveResearchReport } from "@/server/modules/knowledge/service";
 import {
   cancelResearch,
   getResearch,
   listResearch,
   runResearchSlice,
   startResearch,
+  type SaveReport,
 } from "@/server/modules/research/service";
 import type { WorkflowJob } from "@/server/modules/workflows/service";
 import { uuidv7 } from "@/server/platform/db/ids";
@@ -40,8 +43,15 @@ function jobFor(userId: string, reportId: string) {
   return { job, waits };
 }
 
+const saveReport: SaveReport = async (userId, input) =>
+  (await saveResearchReport(userId, input)).document.id;
+
 const slice = (outcomes: RouteOutcome[], reportId: string, user = owner) =>
-  runResearchSlice({ db: sql, ...researchDeps(outcomes) }, jobFor(user, reportId).job, reportId);
+  runResearchSlice(
+    { db: sql, saveReport, ...researchDeps(outcomes) },
+    jobFor(user, reportId).job,
+    reportId,
+  );
 
 const start = (topic = "When do we release?") =>
   as(owner, (tx) =>
@@ -127,7 +137,11 @@ describe("research runs", () => {
         return await generate(...args);
       },
     };
-    const result = await runResearchSlice({ db: sql, ...deps }, jobFor(owner, id).job, id);
+    const result = await runResearchSlice(
+      { db: sql, saveReport, ...deps },
+      jobFor(owner, id).job,
+      id,
+    );
     expect(result).toBe("lease_lost");
     const { status, step } = await as(owner, (tx) => getResearch(tx, id));
     expect({ status, step }).toEqual({ status: "cancelled", step: "plan" });
@@ -140,5 +154,39 @@ describe("research runs", () => {
     );
     await expect(as(other, (tx) => getResearch(tx, id))).rejects.toMatchObject({ status: 404 });
     expect(await slice([...RESEARCH_SCRIPT], id, other)).toBe("not_running");
+  });
+});
+
+describe("finished research", () => {
+  it("files the report in Research reports and notifies the owner once", async () => {
+    const id = await start("Which day do releases go out?");
+    expect(await slice([...RESEARCH_SCRIPT], id)).toBe("done");
+    const { documentId } = await as(owner, (tx) => getResearch(tx, id));
+    expect(documentId).not.toBeNull();
+    const [document] = await as(
+      owner,
+      (tx) => tx<{ title: string; collection: string }[]>`
+        select d.title, k.name as collection from documents d
+        join knowledge_collections k on k.id = d.collection_id where d.id = ${documentId}`,
+    );
+    expect(document).toEqual({
+      title: "Research: Which day do releases go out?",
+      collection: "Research reports",
+    });
+    const [text] = await as(
+      owner,
+      (tx) => tx<{ content: string }[]>`
+        select string_agg(p.content, ' ' order by p.position) as content
+        from document_versions v join document_chunks p on p.version_id = v.id
+        where v.document_id = ${documentId}`,
+    );
+    expect(text?.content).toContain("Sources");
+    expect(text?.content).toContain("published 2026-03-02");
+    const notes = await as(
+      owner,
+      (tx) => tx<{ type: string; link: string }[]>`
+        select type, link from notifications where dedupe_key = ${`research_done:${id}`}`,
+    );
+    expect(notes).toEqual([{ type: "research_done", link: `/knowledge/${documentId}` }]);
   });
 });

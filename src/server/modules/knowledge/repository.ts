@@ -276,6 +276,13 @@ export async function insertCollection(
   return rows.length === 0 ? undefined : id;
 }
 
+/** The owner's collection with this name (any letter case), if there is one. */
+export async function collectionIdByName(tx: Tx, name: string): Promise<string | undefined> {
+  const rows = await tx<{ id: string }[]>`
+    select id from knowledge_collections where lower(name) = lower(${name})`;
+  return rows[0]?.id;
+}
+
 /** Removes every search vector of the document, in all versions and models. */
 export async function deleteDocumentVectors(tx: Tx, documentId: string): Promise<void> {
   await tx`delete from document_embeddings e using document_chunks c, document_versions v

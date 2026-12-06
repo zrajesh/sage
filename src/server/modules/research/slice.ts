@@ -3,38 +3,85 @@
  * Responsibility: take the run's fence, move the pipeline step by step from its stored state,
  * checkpoint after every step (renewing the work's lease), and end the slice as done, failed, a
  * wait for the quota reset, or a handoff to a fresh attempt when the slice time is used up.
- * A worker that lost its fence or lease stops without writing (`lease_lost`).
- * Public: runResearchSlice(deps, job, reportId), type ResearchSliceDeps, type SliceResult.
+ * A finished report is filed in Knowledge before the run ends as done, and the owner is notified in
+ * the same transaction that ends it (RSH-5, design 04 section 13). Filing again after a crash finds
+ * the same document. A worker that lost its fence or lease stops without writing (`lease_lost`).
+ * Public: runResearchSlice(deps, job, reportId), type ResearchSliceDeps, type SaveReport,
+ * type SliceResult.
  */
+import { notify } from "@/server/modules/notifications/service";
 import type { WorkflowJob } from "@/server/modules/workflows/service";
 import type { Db } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { advance, type ResearchDeps } from "./pipeline";
+import { reportFileName, reportMarkdown } from "./report-markdown";
 import * as repository from "./repository";
 import { researchStateSchema, type ResearchState } from "./state";
 
 /** A slice ends well inside the work's five-minute lease. */
 const SLICE_MS = 4 * 60 * 1000;
 
-export type ResearchSliceDeps = ResearchDeps & { db: Db; sliceMs?: number; nowMs?: () => number };
+/** Files the report text in Knowledge and returns the document's id. */
+export type SaveReport = (
+  userId: string,
+  input: { fileName: string; text: string; collectionId: string | null },
+) => Promise<string>;
+
+export type ResearchSliceDeps = ResearchDeps & {
+  db: Db;
+  saveReport: SaveReport;
+  sliceMs?: number;
+  nowMs?: () => number;
+};
 
 export type SliceResult =
   "not_running" | "lease_lost" | "unreadable_state" | "done" | "failed" | "waiting" | "handoff";
 
-type Fence = { userId: string; id: string; seq: number };
+type Fence = { userId: string; id: string; seq: number; collectionId: string | null };
+
+/** Files a finished report in Knowledge (the run then ends as done); undefined if not finished. */
+async function filedReport(
+  deps: ResearchSliceDeps,
+  { fence, state }: { fence: Fence; state: ResearchState },
+): Promise<string | undefined> {
+  const { phase, topic, report, sources, facts } = state;
+  if (phase !== "done" || report === undefined) return undefined;
+  const { userId, collectionId } = fence;
+  const text = reportMarkdown({ topic, report, sources, facts });
+  return await deps.saveReport(userId, { fileName: reportFileName(topic), text, collectionId });
+}
 
 function endOf(
   state: ResearchState,
+  documentId: string | undefined,
 ): Extract<repository.SliceEnd, { status: "done" | "failed" }> | undefined {
   const { phase, failure = "bad_model_output" } = state;
-  if (phase === "done") return { status: "done", documentId: undefined };
+  if (phase === "done") return { status: "done", documentId };
   if (phase === "failed") return { status: "failed", failureCode: failure };
   return undefined;
 }
 
-async function end(db: Db, fence: Fence, outcome: repository.SliceEnd): Promise<boolean> {
+async function end(
+  db: Db,
+  { fence, outcome, topic }: { fence: Fence; outcome: repository.SliceEnd; topic?: string },
+): Promise<boolean> {
   const { userId, id, seq } = fence;
-  return await withOwner(db, userId, (tx) => repository.endSlice(tx, { id, seq, outcome }));
+  return await withOwner(db, userId, async (tx) => {
+    const isEnded = await repository.endSlice(tx, { id, seq, outcome });
+    if (isEnded && outcome.status === "done") {
+      const { documentId } = outcome;
+      await notify(tx, {
+        userId,
+        type: "research_done",
+        priority: "normal",
+        title: `Research report ready: ${topic ?? "your research"}`,
+        reason: "You started this research.",
+        link: documentId === undefined ? "/knowledge" : `/knowledge/${documentId}`,
+        dedupeKey: `research_done:${id}`,
+      });
+    }
+    return isEnded;
+  });
 }
 
 async function checkpoint(deps: ResearchSliceDeps, fence: Fence, state: ResearchState) {
@@ -53,18 +100,22 @@ async function steps(
   const deadline = nowMs() + sliceMs;
   let state = start;
   for (;;) {
-    const finalEnd = endOf(state);
+    const finalEnd = endOf(state, await filedReport(deps, { fence, state }));
     if (finalEnd !== undefined) {
-      return (await end(db, fence, finalEnd)) ? finalEnd.status : "lease_lost";
+      const { topic } = state;
+      return (await end(db, { fence, outcome: finalEnd, topic })) ? finalEnd.status : "lease_lost";
     }
     if (nowMs() >= deadline) {
       job.resumeAt(new Date(nowMs()));
-      return (await end(db, fence, { status: "running" })) ? "handoff" : "lease_lost";
+      return (await end(db, { fence, outcome: { status: "running" } })) ? "handoff" : "lease_lost";
     }
     const step = await advance(state, deps);
     if (step.kind === "wait") {
       const { resetAt } = step;
-      const isEnded = await end(db, fence, { status: "awaiting_quota", resumeAt: resetAt });
+      const isEnded = await end(db, {
+        fence,
+        outcome: { status: "awaiting_quota", resumeAt: resetAt },
+      });
       if (!isEnded) return "lease_lost";
       job.resumeAt(resetAt);
       return "waiting";
@@ -87,11 +138,11 @@ export async function runResearchSlice(
     // Ended while it waited (cancelled, or finished by an earlier attempt): nothing to do.
     return "not_running";
   }
-  const { seq, state: stored } = begun;
-  const fence = { userId, id, seq };
+  const { seq, state: stored, collectionId } = begun;
+  const fence = { userId, id, seq, collectionId };
   const { success, data } = researchStateSchema.safeParse(stored);
   if (!success) {
-    await end(deps.db, fence, { status: "failed", failureCode: "unreadable_state" });
+    await end(deps.db, { fence, outcome: { status: "failed", failureCode: "unreadable_state" } });
     return "unreadable_state";
   }
   return await steps(deps, { fence, job, start: data });

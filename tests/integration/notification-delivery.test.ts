@@ -196,7 +196,7 @@ describe("settings", () => {
       dailyLimit: 10,
       emailAddress: null,
     });
-    expect(rulesBefore.map(({ type }) => type)).toEqual(["automation_paused", "test"]);
+    expect(rulesBefore.map(({ type }) => type)).toEqual(["automation_paused", "research_done", "test"]);
     await setPreferences({ dailyLimit: 3 });
     await as(owner, (tx) =>
       updateNotificationRule(tx, { userId: owner, type: "test", body: { push: false } }),
