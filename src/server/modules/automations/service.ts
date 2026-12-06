@@ -6,8 +6,8 @@
  * (the automation is active and its schedule still has this instant), then its action and the run's
  * completion commit together, so a retried run never acts twice. A failed action is recorded on the
  * run, and the third failure in a row pauses the automation (AUT-5).
- * Public: reconcileAll, planOwner, queueManualRun, runOccurrence, type ActionRunner,
- * PLANNING_HORIZON_HOURS.
+ * Public: reconcileAll, planOwner, queueManualRun, runOccurrence, createResearchMonitor,
+ * type ActionRunner, PLANNING_HORIZON_HOURS.
  */
 import {
   AUTO_PAUSE_FAILURES,
@@ -22,7 +22,7 @@ import type { Db, Tx } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { log } from "@/server/platform/http/logger";
 import * as repository from "./repository";
-import { isTimeZone, occurrencesBetween } from "@/server/platform/time/schedule";
+import { isTimeZone, occurrencesBetween, weeklySlotAt } from "@/server/platform/time/schedule";
 
 /** A day plus the cron's hour of imprecision and a margin, so no occurrence falls between two plans. */
 export const PLANNING_HORIZON_HOURS = 26;
@@ -89,6 +89,32 @@ export async function queueManualRun(
     delaySeconds: MANUAL_TAKEOVER_SECONDS,
   });
   return runId;
+}
+
+const MAX_NAME_LENGTH = 120;
+
+/**
+ * A weekly topic monitor for research the owner asked to repeat (RSH-5, ADR-069): an active
+ * automation named "Watch: topic" that runs at this weekday and minute in the owner's time zone,
+ * so the first repeat is a week from now. Returns the automation's id.
+ */
+export async function createResearchMonitor(
+  tx: Tx,
+  input: { userId: string; action: Extract<AutomationAction, { type: "research" }>; now: Date },
+): Promise<string> {
+  const { userId, action, now } = input;
+  const { topic } = action;
+  const { day, time } = weeklySlotAt(now, zoneOrUtc(await ownerTimeZone(tx)));
+  const name = `Watch: ${topic}`;
+  const id = await repository.insertDefinition(tx, {
+    userId,
+    name: name.length > MAX_NAME_LENGTH ? `${name.slice(0, MAX_NAME_LENGTH - 1)}…` : name,
+    trigger: { type: "schedule", schedule: { frequency: "weekly", time, days: [day] } },
+    action,
+  });
+  await repository.setDefinitionStatus(tx, id, "active");
+  await planOwner(tx, { userId, from: now });
+  return id;
 }
 
 /** The daily reconciler: plans every owner's runs. Safe to repeat and to run in several processes. */

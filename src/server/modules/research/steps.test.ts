@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateResearch } from "./estimate";
+import { estimateResearch } from "@/contracts/research-estimate";
 import {
   crossCheckRequest,
   extractRequest,

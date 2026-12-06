@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 import { RESEARCH_DEPTH_VALUES, startResearchSchema } from "@/contracts/research";
+import { createResearchMonitor } from "@/server/modules/automations/service";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -72,6 +73,12 @@ export async function startResearchResponse({ request, userId }: Owner): Promise
       return Response.json(stored, { status: statusCode });
     }
     const stored = { id: await startResearch(tx, { userId, input }) };
+    if (input.monitorWeekly) {
+      // The monitor is made with the run, so a replayed start never makes a second one (ADR-069).
+      const { topic, depth, collectionId } = input;
+      const action = { type: "research", topic, depth, collectionId } as const;
+      await createResearchMonitor(tx, { userId, action, now: new Date() });
+    }
     await completeIdempotent(tx, { userId, key, requestHash, statusCode: 201, response: stored });
     return Response.json(stored, { status: 201 });
   });

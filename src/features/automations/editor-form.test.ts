@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { checkForm, EMPTY_FORM, scheduleOfForm, type EditorForm } from "./editor-form";
+import type { AutomationDetail } from "@/contracts/automations";
+import {
+  checkForm,
+  EMPTY_FORM,
+  formFromDetail,
+  scheduleOfForm,
+  type EditorForm,
+} from "./editor-form";
 
 const filled: EditorForm = { ...EMPTY_FORM, name: "Morning plan", taskTitle: "Plan the day" };
 
@@ -50,5 +57,27 @@ describe("automation editor form", () => {
       days: [3, 5],
     });
     expect(scheduleOfForm({ ...filled, time: "25:00" })).toBeUndefined();
+  });
+
+  it("keeps a research monitor's action and edits only its name and schedule", () => {
+    const action = { type: "research", topic: "Heat pumps", depth: "deep" } as const;
+    const schedule = { frequency: "weekly", time: "09:30", days: [2] } as const;
+    const detail: AutomationDetail = {
+      ...{ id: "a1", name: "Watch: Heat pumps", status: "active", pausedReason: null },
+      ...{ schedulePreview: "", actionPreview: "", nextRunAt: null, lastRun: null },
+      ...{ trigger: { type: "schedule", schedule: { ...schedule, days: [2] } }, action },
+      ...{ nextRuns: [], consecutiveFailures: 0, createdAt: "", updatedAt: "" },
+      estimate: { runsPerMonth: 4, workflowEventsPerMonth: 12, modelTokensPerRun: 1 },
+    };
+    const form = formFromDetail(detail);
+    expect(form).toMatchObject({ taskTitle: "", research: action, days: [2], time: "09:30" });
+    expect(checkForm({ ...form, name: "Heat pump watch", time: "10:00" })).toEqual({
+      kind: "valid",
+      body: {
+        name: "Heat pump watch",
+        trigger: { type: "schedule", schedule: { ...schedule, days: [2], time: "10:00" } },
+        action,
+      },
+    });
   });
 });

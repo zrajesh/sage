@@ -6,6 +6,7 @@
 import {
   createAutomationBodySchema,
   wallTimeSchema,
+  type AutomationAction,
   type AutomationDetail,
   type CreateAutomationBody,
   type Schedule,
@@ -20,7 +21,14 @@ export type EditorForm = {
   /** Used when the frequency is "weekly"; 0 is Sunday. */
   days: readonly number[];
   taskTitle: string;
+  /**
+   * A research monitor's action, kept as it is: research monitors are made from the research
+   * dialog, and the editor changes only their name and schedule (ADR-069).
+   */
+  research?: ResearchAction;
 };
+
+export type ResearchAction = Extract<AutomationAction, { type: "research" }>;
 
 export type FormErrors = Partial<Record<"name" | "time" | "days" | "taskTitle", string>>;
 
@@ -32,13 +40,17 @@ export const EMPTY_FORM: EditorForm = {
   taskTitle: "",
 };
 
+const taskTitleOf = ({ title }: { title: string }) => title;
+
 export function formFromDetail(detail: AutomationDetail): EditorForm {
   const { name, trigger, action } = detail;
   const { schedule } = trigger;
   const { frequency, time } = schedule;
-  const { title } = action;
   const days = "days" in schedule ? schedule.days : EMPTY_FORM.days;
-  return { name, frequency, time, days, taskTitle: title };
+  const base = { name, frequency, time, days };
+  return action.type === "research"
+    ? { ...base, taskTitle: "", research: action }
+    : { ...base, taskTitle: taskTitleOf(action) };
 }
 
 /** The schedule the form describes, or undefined while the time or days are not valid. */
@@ -50,12 +62,13 @@ export function scheduleOfForm(form: EditorForm): Schedule | undefined {
 }
 
 function errorsOf(form: EditorForm): FormErrors {
-  const { name, time, frequency, days, taskTitle } = form;
+  const { name, time, frequency, days, taskTitle, research } = form;
   const errors: FormErrors = {};
   if (name.trim() === "") errors.name = "Give the automation a name.";
   else if (name.trim().length > 120) errors.name = "Keep the name under 120 characters.";
   if (!wallTimeSchema.safeParse(time).success) errors.time = "Choose a time, such as 08:00.";
   if (frequency === "weekly" && days.length === 0) errors.days = "Choose at least one day.";
+  if (research !== undefined) return errors;
   if (taskTitle.trim() === "") errors.taskTitle = "Say what the task should be called.";
   else if (taskTitle.trim().length > 200) errors.taskTitle = "Keep the title under 200 characters.";
   return errors;
@@ -69,11 +82,11 @@ export function checkForm(form: EditorForm): FormCheck {
   const errors = errorsOf(form);
   const schedule = scheduleOfForm(form);
   if (Object.keys(errors).length > 0 || schedule === undefined) return { kind: "invalid", errors };
-  const { name, taskTitle } = form;
+  const { name, taskTitle, research } = form;
   const parsed = createAutomationBodySchema.safeParse({
     name,
     trigger: { type: "schedule", schedule },
-    action: { type: "create_task", title: taskTitle },
+    action: research ?? { type: "create_task", title: taskTitle },
   });
   const { success, data } = parsed;
   return success

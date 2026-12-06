@@ -3,6 +3,7 @@
  * A time trigger runs at a wall-clock time in the owner's time zone. Decisions: ADR-042.
  */
 import { z } from "zod";
+import { MAX_TOPIC_LENGTH, RESEARCH_DEPTH_VALUES } from "@/contracts/research";
 
 export const SCHEDULE_FREQUENCY_VALUES = ["daily", "weekdays", "weekly"] as const;
 
@@ -77,9 +78,19 @@ export const automationTriggerSchema = z.discriminatedUnion("type", [
 
 export type AutomationTrigger = z.infer<typeof automationTriggerSchema>;
 
-/** What an automation does on each run. Agent, briefing and notify actions join this union. */
+/**
+ * What an automation does on each run. A research action is a weekly topic monitor (RSH-5,
+ * ADR-069): each run starts a new research run whose report is filed in Knowledge. Briefing and
+ * notify actions join this union.
+ */
 export const automationActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("create_task"), title: z.string().trim().min(1).max(200) }),
+  z.object({
+    type: z.literal("research"),
+    topic: z.string().trim().min(3).max(MAX_TOPIC_LENGTH),
+    depth: z.enum(RESEARCH_DEPTH_VALUES),
+    collectionId: z.uuid().optional(),
+  }),
 ]);
 
 export type AutomationAction = z.infer<typeof automationActionSchema>;
@@ -181,5 +192,10 @@ export type RunNowResult = z.infer<typeof runNowResultSchema>;
 
 /** What an action does, in the owner's words ("Creates the task “Weekly review”."). */
 export function describeAction(action: AutomationAction): string {
-  return `Creates the task “${action.title}”.`;
+  if (action.type === "research") {
+    const { topic, depth } = action;
+    return `Researches “${topic}” (${depth}) and files the report in Knowledge.`;
+  }
+  const { title } = action;
+  return `Creates the task “${title}”.`;
 }

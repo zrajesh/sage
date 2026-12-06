@@ -13,7 +13,7 @@ import type { ChatModel } from "@/server/platform/llm/chat-model";
 import type { ModelRequest } from "@/server/platform/llm/types";
 import type { PageFetcher } from "@/server/platform/net/guarded-fetch";
 import type { SearchProvider } from "@/server/platform/search/types";
-import { DEPTH_PLANS } from "./estimate";
+import { DEPTH_PLANS } from "@/contracts/research-estimate";
 import type { ResearchState } from "./state";
 import * as steps from "./steps";
 

@@ -1,5 +1,6 @@
 /**
- * Research quota and duration estimate (RSH-6, architecture 04 section 4). Responsibility: say,
+ * Research quota and duration estimate (RSH-6, architecture 04 section 4), shared by the research
+ * module and automations that run research (ADR-069). Responsibility: say,
  * before a run starts, how many questions and sources a depth means, roughly how many tokens and
  * search credits it uses, and how long it may take when it has to wait for free daily limits.
  * Public: DEPTH_PLANS, estimateResearch(depth, options).

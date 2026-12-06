@@ -82,6 +82,9 @@ function useStart(onClose: () => void) {
     toast({
       title: "Research started",
       tone: "success",
+      ...(body.monitorWeekly
+        ? { description: "Sage checks this topic again every week. Change it in Automations." }
+        : {}),
       action: {
         label: "View progress",
         run: () => {

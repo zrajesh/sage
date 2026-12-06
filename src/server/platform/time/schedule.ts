@@ -5,7 +5,7 @@
  * Rules: a wall time skipped by a spring-forward change runs the same amount later (02:30 becomes
  * 03:30); a wall time that happens twice in a fall-back change runs once, at the first. Pure: no
  * clock, no database. Public: occurrencesBetween, nextOccurrences, isTimeZone (also used for quiet
- * hours, ADR-047). The readable text is
+ * hours, ADR-047), weeklySlotAt. The readable text is
  * `describeSchedule` in the contracts, shared with the editor.
  */
 import { scheduleDays, type Schedule } from "@/contracts/automations";
@@ -55,6 +55,16 @@ function wallClockMs(instant: number, timeZone: string): number {
   }
   const { year = 0, month = 1, day = 1, hour = 0, minute = 0, second = 0 } = parts;
   return Date.UTC(year, month - 1, day, hour, minute, second);
+}
+
+/** The weekday (0 is Sunday) and "HH:MM" wall time in `timeZone` at `instant`, for a weekly schedule. */
+export function weeklySlotAt(instant: Date, timeZone: string): { day: number; time: string } {
+  const wall = new Date(wallClockMs(instant.getTime(), timeZone));
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return {
+    day: wall.getUTCDay(),
+    time: `${pad(wall.getUTCHours())}:${pad(wall.getUTCMinutes())}`,
+  };
 }
 
 /** How far the zone's wall clock is ahead of UTC at `instant`. */

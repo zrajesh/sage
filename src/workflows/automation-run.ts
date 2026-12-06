@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 import { runOccurrence, type ActionRunner } from "@/server/modules/automations/service";
+import { startResearch } from "@/server/modules/research/service";
 import { createTask } from "@/server/modules/tasks/service";
 import { createTaskBodySchema } from "@/contracts/tasks";
 import { getDb } from "@/server/platform/db/client";
@@ -14,11 +15,18 @@ import { PermanentWorkflowError, type WorkflowHandler } from "@/server/modules/w
 
 const inputSchema = z.object({ runId: z.uuid() });
 
-/** The actions an automation can take, each through its module's service. */
+/**
+ * The actions an automation can take, each through its module's service. A research monitor
+ * starts a new research run in the run's transaction, so a retried run never starts two (ADR-069).
+ */
 export const runAutomationAction: ActionRunner = async (tx, { userId, action }) => {
-  // One action kind so far; the assistants of phase 6 (briefings, research) add their cases here.
-  const body = createTaskBodySchema.parse({ title: action.title });
-  return await createTask(tx, { userId, body });
+  if (action.type === "research") {
+    const { topic, depth, collectionId } = action;
+    const input = { topic, depth, monitorWeekly: false, collectionId };
+    return await startResearch(tx, { userId, input });
+  }
+  const { title } = action;
+  return await createTask(tx, { userId, body: createTaskBodySchema.parse({ title }) });
 };
 
 export const runAutomation: WorkflowHandler = async ({ userId, input }) => {

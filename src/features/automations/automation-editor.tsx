@@ -16,7 +16,7 @@ import type { AutomationDetail } from "@/contracts/automations";
 import { LoadView } from "@/features/shell/load-view";
 import { AutomationRuns } from "./automation-runs";
 import { EditorActions, SummaryBar, SummaryCard } from "./editor-summary";
-import type { EditorForm, FormErrors } from "./editor-form";
+import type { EditorForm, FormErrors, ResearchAction } from "./editor-form";
 import { ScheduleFields } from "./schedule-fields";
 import { useAutomationEditor } from "./use-automation-editor";
 
@@ -51,13 +51,39 @@ function Step({ number, title, children }: { number: number; title: string; chil
   );
 }
 
+const DEPTH_LABEL: Record<ResearchAction["depth"], string> = {
+  quick: "Quick",
+  standard: "Standard",
+  deep: "Deep",
+};
+
+/** A research monitor's action is shown, not edited: its topic and depth come from the research dialog. */
+function ResearchThen({ action }: { action: ResearchAction }) {
+  const { topic, depth } = action;
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+      <dt className="text-muted">Action</dt>
+      <dd>Research a topic</dd>
+      <dt className="text-muted">Topic</dt>
+      <dd className="font-medium [overflow-wrap:anywhere]">{topic}</dd>
+      <dt className="text-muted">Depth</dt>
+      <dd>{DEPTH_LABEL[depth]}</dd>
+      <dd className="col-span-2 text-muted">
+        Each run files a new report in Knowledge. To change the topic or depth, start a new research
+        and choose to monitor it weekly.
+      </dd>
+    </dl>
+  );
+}
+
 function ThenFields(props: {
   form: EditorForm;
   errors: FormErrors;
   onChange: (change: Partial<EditorForm>) => void;
 }) {
   const { form, errors, onChange } = props;
-  const { taskTitle } = form;
+  const { taskTitle, research } = form;
+  if (research !== undefined) return <ResearchThen action={research} />;
   return (
     <>
       <Field id="automation-action" label="Action">
@@ -112,6 +138,9 @@ function PausedBanner({
 
 type Editor = ReturnType<typeof useAutomationEditor>;
 
+const resultKindOf = (detail: AutomationDetail | undefined) =>
+  detail?.action.type === "research" ? "research" : "task";
+
 function SetupPanel({ editor }: { editor: Editor }) {
   const { detail, form, errors, isDirty, change, testPreview } = editor;
   const { name } = form;
@@ -163,7 +192,11 @@ function EditorBody({
       {isSaved ? <Tabs label="Automation" options={TABS} value={tab} onChange={setTab} /> : null}
       {tab === "runs" && automationId !== undefined ? (
         <div role="tabpanel" aria-label="Runs">
-          <AutomationRuns key={editor.runsVersion} automationId={automationId} />
+          <AutomationRuns
+            key={editor.runsVersion}
+            automationId={automationId}
+            resultKind={resultKindOf(detail)}
+          />
         </div>
       ) : (
         <div

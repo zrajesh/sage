@@ -26,7 +26,17 @@ const OUTCOMES: Record<string, string> = {
 
 const REASON_LABEL = { schedule: "Scheduled", test: "Test run", manual: "Run by you" } as const;
 
-function RunRow({ run, onRetry }: { run: AutomationRunItem; onRetry: () => void }) {
+/** What a run's result is: a task, or the research run a monitor started (ADR-069). */
+export type RunResultKind = "task" | "research";
+
+const RESULT_LINKS: Record<RunResultKind, { href: (id: string) => string; label: string }> = {
+  task: { href: (id) => `/tasks/${id}`, label: "Open the task it created" },
+  research: { href: (id) => `/knowledge/research/${id}`, label: "Open the research it started" },
+};
+
+function RunRow(props: { run: AutomationRunItem; resultKind: RunResultKind; onRetry: () => void }) {
+  const { run, resultKind, onRetry } = props;
+  const link = RESULT_LINKS[resultKind];
   const { reason, status, outcomeCode, scheduledFor, resultId } = run;
   const outcome = outcomeCode === null ? undefined : OUTCOMES[outcomeCode];
   return (
@@ -43,15 +53,16 @@ function RunRow({ run, onRetry }: { run: AutomationRunItem; onRetry: () => void 
       </div>
       {outcome === undefined ? null : <p className="text-sm text-muted">{outcome}</p>}
       {resultId === null ? null : (
-        <Link href={`/tasks/${resultId}`} className="text-sm text-accent hover:underline">
-          Open the task it created
+        <Link href={link.href(resultId)} className="text-sm text-accent hover:underline">
+          {link.label}
         </Link>
       )}
     </li>
   );
 }
 
-export function AutomationRuns({ automationId }: { automationId: string }) {
+export function AutomationRuns(props: { automationId: string; resultKind: RunResultKind }) {
+  const { automationId, resultKind } = props;
   const { view, reload } = useLoad(
     useCallback(() => fetchAutomationRuns(automationId), [automationId]),
   );
@@ -78,7 +89,12 @@ export function AutomationRuns({ automationId }: { automationId: string }) {
           ) : (
             <ul aria-label="Runs" className="flex flex-col">
               {runs.map((run) => (
-                <RunRow key={run.id} run={run} onRetry={() => void retry()} />
+                <RunRow
+                  key={run.id}
+                  run={run}
+                  resultKind={resultKind}
+                  onRetry={() => void retry()}
+                />
               ))}
             </ul>
           )

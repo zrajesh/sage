@@ -22,7 +22,10 @@ function EstimateList({ detail }: { detail: AutomationDetail | undefined }) {
     { label: "Background events a month", value: String(workflowEventsPerMonth) },
     {
       label: "Model use per run",
-      value: modelTokensPerRun === 0 ? "None" : `About ${String(modelTokensPerRun)} tokens`,
+      value:
+        modelTokensPerRun === 0
+          ? "None"
+          : `About ${modelTokensPerRun.toLocaleString("en-US")} tokens`,
     },
   ];
   return (

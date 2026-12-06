@@ -68,3 +68,35 @@ test("an empty chat offers Research… which opens the start dialog", async ({ p
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
 });
+
+test("weekly monitoring makes a research automation that shows its topic", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: /^Search/ })
+    .first()
+    .click();
+  const palette = page.getByRole("dialog", { name: "Search or ask" });
+  await palette.getByLabel("Search commands").fill("research");
+  await palette.getByRole("button", { name: "Start research" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Start research" });
+  const topic = `Battery recycling ${unique()}`;
+  await dialog.getByRole("textbox", { name: "Topic" }).fill(topic);
+  await dialog.getByRole("radio", { name: "Quick" }).click();
+  await dialog.getByRole("checkbox", { name: "Check this topic again every week" }).check();
+  await dialog.getByRole("button", { name: "Start research" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByText("Sage checks this topic again every week.", { exact: false }),
+  ).toBeVisible();
+
+  await page.goto("/automations");
+  await page.getByRole("link", { name: `Watch: ${topic}` }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("Research a topic")).toBeVisible();
+  await expect(page.getByText(topic, { exact: true })).toBeVisible();
+  // The summary shows a research run's tokens per run (a side card, or a collapsed bar on phones).
+  await expect(page.getByText(/About [\d,]+ tokens/).first()).toBeAttached();
+  await expectClean(page);
+});

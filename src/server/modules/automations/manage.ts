@@ -16,6 +16,7 @@ import {
   describeAction,
   AUTOMATION_RUN_STATUS_VALUES,
   AUTOMATION_STATUS_VALUES,
+  type AutomationAction,
   type AutomationDetail,
   type AutomationRunItem,
   type AutomationRunStatus,
@@ -24,6 +25,7 @@ import {
   type CreateAutomationBody,
   type UpdateAutomationBody,
 } from "@/contracts/automations";
+import { estimateResearch } from "@/contracts/research-estimate";
 import { ownerTimeZone } from "@/server/modules/access/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
@@ -61,6 +63,13 @@ function parsed(row: repository.DefinitionRow) {
     trigger: automationTriggerSchema.parse(trigger),
     action: automationActionSchema.parse(action),
   };
+}
+
+/** Model tokens one run is expected to use (AUT-6): a research monitor's run is a whole research. */
+function tokensPerRun(action: AutomationAction): number {
+  if (action.type !== "research") return 0;
+  const { depth } = action;
+  return estimateResearch(depth).tokens;
 }
 
 function summaryOf(row: repository.DefinitionRow): AutomationSummary {
@@ -114,7 +123,7 @@ export async function getAutomation(
     estimate: {
       runsPerMonth: month.length,
       workflowEventsPerMonth: month.length * EVENTS_PER_RUN,
-      modelTokensPerRun: 0,
+      modelTokensPerRun: tokensPerRun(action),
     },
     createdAt: created_at.toISOString(),
     updatedAt: updated_at.toISOString(),

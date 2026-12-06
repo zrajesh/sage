@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { describeSchedule, scheduleSchema, type Schedule } from "@/contracts/automations";
-import { isTimeZone, nextOccurrences, occurrencesBetween } from "./schedule";
+import { isTimeZone, nextOccurrences, occurrencesBetween, weeklySlotAt } from "./schedule";
 
 const at = (iso: string) => new Date(iso);
 const iso = (dates: Date[]) => dates.map((date) => date.toISOString());
@@ -170,5 +170,15 @@ describe("schedule input", () => {
     ).toBe(false);
     expect(isTimeZone("Europe/London")).toBe(true);
     expect(isTimeZone("Mars/Olympus_Mons")).toBe(false);
+  });
+});
+
+describe("weeklySlotAt", () => {
+  it("reads the weekday and minute on the owner's wall clock", () => {
+    // Sunday 2026-12-06 22:45 UTC is Monday 04:15 in Kolkata and Sunday 14:45 in Los Angeles.
+    const instant = new Date("2026-12-06T22:45:30Z");
+    expect(weeklySlotAt(instant, "UTC")).toEqual({ day: 0, time: "22:45" });
+    expect(weeklySlotAt(instant, "Asia/Kolkata")).toEqual({ day: 1, time: "04:15" });
+    expect(weeklySlotAt(instant, "America/Los_Angeles")).toEqual({ day: 0, time: "14:45" });
   });
 });

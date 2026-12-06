@@ -17,7 +17,7 @@ import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import { uuidv7 } from "@/server/platform/db/ids";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
-import { estimateResearch } from "./estimate";
+import { estimateResearch } from "@/contracts/research-estimate";
 import { initialState } from "./pipeline";
 import * as repository from "./repository";
 import { researchStateSchema, type ResearchState } from "./state";

@@ -1397,3 +1397,23 @@ not measure what users download); leaving the Next.js no-module polyfill out of 
 but it hides the change in the number instead of explaining it).
 
 **Revisit** in task 9.5, when the ceiling is lowered to 170 KB.
+
+## ADR-069: A weekly research monitor is an automation with a research action (Accepted 2026-12-06)
+
+**Decision.** "Check this topic again every week" in the research dialog (RSH-5) makes an active
+automation named "Watch: topic", created by the research start endpoint in the same transaction
+as the run (so a replayed start makes no second one). Its trigger is weekly at the weekday and minute
+the owner started the research, in their time zone, so the first repeat is a week later. Its action
+is `{ type: "research", topic, depth, collectionId? }`; each run starts a new research run through
+the research service in the automation run's transaction, and the run's result links to its progress
+view. The automation editor changes only the name and schedule of a monitor and shows its topic and
+depth read-only; the summary shows a research run's token estimate per run. The research estimate
+moved to `src/contracts/research-estimate.ts`, so automations can show it without depending on the
+research module (research depends on automations through its endpoint).
+
+**Alternatives.** A schedule column on research reports with its own planner (a second scheduler
+beside automations); editing topic and depth in the automation editor (a second research form to
+keep in step with the dialog).
+
+**Revisit** when automations get a template for "Watch a topic" (design 04 section 14), which can
+reuse this action.
