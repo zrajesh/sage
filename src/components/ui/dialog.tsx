@@ -79,8 +79,14 @@ function Body({ title, description, children, footer }: Omit<OverlayProps, "open
   );
 }
 
-export function Dialog(props: OverlayProps) {
-  const { open, onClose, isDismissible = true, ...bodyProps } = props;
+const DIALOG_BOX =
+  "m-auto w-[min(480px,calc(100vw-32px))] rounded-lg border border-border bg-surface text-text shadow-3 backdrop:bg-overlay";
+/** Below 640 px a long form takes the whole screen (design 06); wider screens keep the dialog. */
+const FULL_ON_PHONE =
+  "max-sm:m-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-screen max-sm:max-w-none max-sm:rounded-none max-sm:border-0";
+
+export function Dialog(props: OverlayProps & { isFullScreenOnPhone?: boolean }) {
+  const { open, onClose, isDismissible = true, isFullScreenOnPhone = false, ...bodyProps } = props;
   const ref = useNativeDialog(open, onClose);
   useEffect(() => {
     const el = ref.current;
@@ -100,7 +106,7 @@ export function Dialog(props: OverlayProps) {
       ref={ref}
       aria-label={props.title}
       onClick={isDismissible ? closeOnBackdrop : undefined}
-      className="m-auto w-[min(480px,calc(100vw-32px))] rounded-lg border border-border bg-surface text-text shadow-3 backdrop:bg-overlay"
+      className={isFullScreenOnPhone ? `${DIALOG_BOX} ${FULL_ON_PHONE}` : DIALOG_BOX}
     >
       <Body {...bodyProps} />
     </dialog>

@@ -1712,3 +1712,21 @@ unreachable pages.
 
 **Alternatives.** Keeping a fixed limit of 50 (still sends every report); cancelling the HTTP
 request itself (the provider contracts take no signal yet; the real adapters should pass it on).
+
+## ADR-082: Shopping comparisons on phones and the "Save to knowledge" action (Accepted 2026-12-06)
+
+**Context.** Design 04 section 13a asks for swipeable product cards on phones and a `secondary sm`
+"Save to knowledge" action; design 06 asks for a full-screen research start form on phones. The
+phase 6 audit (F15) found none of them built.
+
+**Decision.** Below 1024 px the product cards form a horizontal scroll-snap row (each card 85% wide,
+the row keyboard-focusable and named by its heading, with "Swipe to see each product"); from
+1024 px they stay a list under the comparison table. The research and shopping start dialogs take
+the whole screen below 640 px (`Dialog isFullScreenOnPhone`). There is no "Save to knowledge"
+button: every finished comparison is already filed in Knowledge when the run ends (ADR-077), and
+the run page says so with "Open in Knowledge". A second save would only make a duplicate.
+
+**Why.** The automatic filing already meets SHOP-5; a button that saves again would mislead.
+
+**Alternatives.** A "Save to knowledge" button that opens the filed document (same as the banner
+link, twice on one screen); keeping cards stacked on phones (long scroll past five products).

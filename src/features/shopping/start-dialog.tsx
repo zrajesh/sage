@@ -229,6 +229,7 @@ export function ShoppingStartDialog({ open, onClose }: Props) {
       open={open}
       onClose={close}
       isDismissible={!isStarting}
+      isFullScreenOnPhone
       title="Research a purchase"
       description="Sage reads store and review pages and compares products with sources. It never buys."
     >

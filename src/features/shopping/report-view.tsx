@@ -6,7 +6,7 @@
  * linked to the page it came from with the time it was checked. "Open product page" opens the store
  * in a new tab: Sage never buys. "Watch price" sits beside it (`watchSlot`). Public: ShoppingReportView.
  */
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { SourceChip } from "@/components/ui/source-chip";
 import { Card } from "@/components/ui/surface";
@@ -121,7 +121,7 @@ type CardProps = { product: ComparedProduct; isPick: boolean; watchSlot: WatchSl
 function ProductCard({ product, isPick, watchSlot }: CardProps) {
   const { name, isWithinBudget } = product;
   return (
-    <li className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-surface p-4">
+    <li className="flex min-w-0 shrink-0 basis-[85%] snap-start flex-col gap-2 rounded-md border border-border bg-surface p-4 lg:basis-auto">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="min-w-0 font-semibold break-words">{name}</h3>
         {isPick ? <Badge tone="success">Recommended</Badge> : null}
@@ -246,6 +246,7 @@ function NotRead({ report }: { report: ShoppingReport }) {
 export function ShoppingReportView(props: { report: ShoppingReport; watchSlot: WatchSlot }) {
   const { report, watchSlot } = props;
   const { products, recommendation } = report;
+  const productsId = useId();
   return (
     <div className="flex flex-col gap-4">
       <Recommendation report={report} watchSlot={watchSlot} />
@@ -253,8 +254,20 @@ export function ShoppingReportView(props: { report: ShoppingReport; watchSlot: W
         Sage compares and never buys. Open a product page to buy it yourself.
       </p>
       <ComparisonTable report={report} />
-      <h2 className="text-lg font-semibold">Products and sources</h2>
-      <ul className="flex flex-col gap-3">
+      <h2 id={productsId} className="text-lg font-semibold">
+        Products and sources
+      </h2>
+      {products.length > 1 ? (
+        <p className="-mt-2 text-sm text-muted lg:hidden">Swipe to see each product.</p>
+      ) : null}
+      {/* Swipeable cards on phones and tablets, a list beside the table on wide screens (13a). */}
+      <ul
+        aria-labelledby={productsId}
+        // A scroll area must be reachable by keyboard to be scrolled without a pointer.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+        className="relative -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 pb-2 focus-visible:outline-2 focus-visible:outline-ring lg:mx-0 lg:snap-none lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0"
+      >
         {products.map((product) => (
           <ProductCard
             key={product.key}

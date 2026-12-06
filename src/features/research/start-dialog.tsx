@@ -180,6 +180,7 @@ export function ResearchStartDialog({ open, onClose, monitorWeekly: isWeekly = f
       open={open}
       onClose={onClose}
       isDismissible={!isStarting}
+      isFullScreenOnPhone
       title="Start research"
       description="Sage searches, reads sources and writes a cited report into Knowledge."
     >
