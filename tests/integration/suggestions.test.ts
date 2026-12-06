@@ -207,7 +207,9 @@ describe("suggestion scan", () => {
     await runScan(deps(owner));
     expect(await open()).toEqual([]);
   });
+});
 
+describe("suggestion sources", () => {
   it("compares the two latest reports of an actively monitored topic", async () => {
     await seedMonitor("Heat pumps");
     await seedReport({ topic: "Heat pumps", urls: ["https://a.test/1"], finishedDaysAgo: 8 });

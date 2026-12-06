@@ -23,12 +23,15 @@ describe("detectDeadlines", () => {
       [task({ dueDate: "2026-12-03", status: "in_progress" })],
       today,
     );
-    expect(finding?.title).toBe('"Send the draft" was due 3 days ago');
-    expect(finding?.reason).toBe("The task is due 2026-12-03 and is in progress.");
-    expect(finding?.evidence).toEqual([
-      { label: "Send the draft", detail: "Due 2026-12-03", href: "/tasks/t1", external: false },
-    ]);
-    expect(finding?.facts).toEqual({ dueDate: "2026-12-03", status: "overdue" });
+    expect(finding).toMatchObject({
+      title: '"Send the draft" was due 3 days ago',
+      reason: "The task is due 2026-12-03 and is in progress.",
+      evidence: [
+        { label: "Send the draft", detail: "Due 2026-12-03", href: "/tasks/t1", external: false },
+      ],
+      facts: { dueDate: "2026-12-03", status: "overdue" },
+    });
+    expect(finding?.evidence).toHaveLength(1);
   });
 
   it("flags a task due within two days only while nobody has started it", () => {
@@ -113,13 +116,15 @@ describe("detectTopicChanges", () => {
     const [finding] = detectTopicChanges([
       { topic: "Heat Pumps", latestReportId: "r2", previousFinishedOn: "2026-11-29", newSources },
     ]);
-    expect(finding?.subjectKey).toBe("heat pumps");
-    expect(finding?.evidence).toHaveLength(5);
-    expect(finding?.evidence[0]).toMatchObject({ href: "/knowledge/research/r2", external: false });
-    expect(finding?.evidence[1]).toMatchObject({ label: "Source e", external: true });
-    expect(finding?.reason).toBe(
+    if (finding === undefined) throw new Error("Expected one finding");
+    const { subjectKey, evidence, reason, facts } = finding;
+    expect(subjectKey).toBe("heat pumps");
+    expect(evidence).toHaveLength(5);
+    expect(evidence[0]).toMatchObject({ href: "/knowledge/research/r2", external: false });
+    expect(evidence[1]).toMatchObject({ label: "Source e", external: true });
+    expect(reason).toBe(
       "The latest check of this topic cites 5 new sources that the check of 2026-11-29 did not.",
     );
-    expect(finding?.facts.sources).toEqual(newSources.map(({ url }) => url).toSorted());
+    expect(facts.sources).toEqual(newSources.map(({ url }) => url).toSorted());
   });
 });
