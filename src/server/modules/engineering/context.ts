@@ -5,6 +5,7 @@
  * type EngineeringTask, type RepositoryReader, type EngineeringContext, MAX_FILES, MAX_CONTEXT_CHARS.
  * Reads go through `RepositoryReader`, which the caller binds to one chosen repository and token.
  */
+import { ProviderError } from "@/server/platform/errors";
 import type { GithubChangedFile, GithubEntry, GithubFile } from "@/server/platform/github/types";
 
 export const MAX_FILES = 12;
@@ -75,6 +76,12 @@ function mentionsAny(lines: readonly string[], stems: readonly string[]): boolea
 
 type Budget = { chars: number };
 
+/** A file that vanished (or cannot be read as text) is unread; any other failure ends the task. */
+function missingOnly(error: unknown): undefined {
+  if (error instanceof ProviderError && error.code === "not_found") return undefined;
+  throw error;
+}
+
 async function readWithin(
   reader: RepositoryReader,
   path: string,
@@ -99,7 +106,7 @@ async function readInOrder(
   for (const path of paths) {
     const file =
       files.length < MAX_FILES
-        ? await readWithin(reader, path, budget).catch(() => undefined)
+        ? await readWithin(reader, path, budget).catch(missingOnly)
         : undefined;
     if (file === undefined) unread.push(path);
     else files.push(file);

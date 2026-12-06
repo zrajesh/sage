@@ -7,9 +7,11 @@
  * a message holds labelled passages (<passage id="S1" …>) it quotes the first one and cites
  * its label, like a real model answering from documents. A request that offers `tasks.create`
  * for a message that reads as a task gets one task call (simulated-tasks.ts), and the research
- * prompts get well-formed research answers (simulated-research.ts).
+ * prompts get well-formed research answers (simulated-research.ts), and the engineering prompt a
+ * checked-citation answer (simulated-engineering.ts).
  */
 import { ProviderError, ProviderTimeoutError, RateLimitError } from "../errors";
+import { simulatedEngineeringReply } from "./simulated-engineering";
 import { simulatedResearchReply } from "./simulated-research";
 import { simulatedTaskCall } from "./simulated-tasks";
 import type { ModelProvider, ModelRequest, ModelResult, ModelStreamEvent, ToolCall } from "./types";
@@ -94,6 +96,13 @@ function resultFor(step: SimulatedStep, request: ModelRequest): ModelResult {
   };
 }
 
+/** Research and engineering prompts get well-formed answers; anything else is echoed. */
+function scriptedReply(request: ModelRequest): string {
+  return (
+    simulatedResearchReply(request) ?? simulatedEngineeringReply(request) ?? echoReply(request)
+  );
+}
+
 export function createSimulatedModel({
   id = "simulated",
   script = [],
@@ -107,7 +116,7 @@ export function createSimulatedModel({
     const taskCall = simulatedTaskCall(request);
     const unscripted: SimulatedStep =
       taskCall === undefined
-        ? { kind: "text", text: simulatedResearchReply(request) ?? echoReply(request) }
+        ? { kind: "text", text: scriptedReply(request) }
         : { kind: "tool_calls", calls: [taskCall] };
     return pending.shift() ?? unscripted;
   }
