@@ -119,5 +119,14 @@ describe("research pipeline", () => {
   it("reads publication dates only from the page's own metadata", () => {
     expect(publishedDateOf(`<time datetime="2025-11-30">x</time>`)).toBe("2025-11-30");
     expect(publishedDateOf(`<p>Published 2025-11-30</p>`)).toBeUndefined();
+    expect(publishedDateOf(`<meta name='date' content='2024-05-06'>`)).toBe("2024-05-06");
+    expect(publishedDateOf(`<meta content="2024-05-06" name="author">`)).toBeUndefined();
+  });
+
+  it("reads a hostile page of unclosed date tags in linear time", () => {
+    const started = performance.now();
+    expect(publishedDateOf('<meta name="date" '.repeat(11_000))).toBeUndefined();
+    expect(publishedDateOf("<time datetime=".repeat(12_000) + ">")).toBeUndefined();
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });

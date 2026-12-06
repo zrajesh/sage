@@ -153,7 +153,10 @@ export function ShoppingRunView({ id }: { id: string }) {
   usePollWhile(refresh, run !== undefined && isRunning(run), POLL_MS);
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
-      <Link href="/knowledge" className="text-sm text-accent underline-offset-2 hover:underline">
+      <Link
+        href="/knowledge"
+        className="inline-flex items-center self-start text-sm text-accent underline-offset-2 hover:underline [@media(pointer:coarse)]:min-h-[44px]"
+      >
         Back to Knowledge
       </Link>
       <LoadView view={view} what="this shopping research" onRetry={refresh}>

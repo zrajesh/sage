@@ -41,7 +41,10 @@ function PriceWatchThen({ action }: { action: PriceWatchAction }) {
       <dt className="text-muted">Action</dt>
       <dd>Watch a price</dd>
       <dt className="text-muted">Product</dt>
-      <dd className="font-medium [overflow-wrap:anywhere]">{product}</dd>
+      <dd className="font-medium [overflow-wrap:anywhere]">
+        {product}
+        <span className="block text-xs font-normal text-muted">From external content</span>
+      </dd>
       <dt className="text-muted">Price when watched</dt>
       <dd className="tabular-nums">{formatPrice(price)}</dd>
       <dt className="text-muted">Stores</dt>

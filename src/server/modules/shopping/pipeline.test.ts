@@ -228,3 +228,26 @@ describe("shopping research on the development simulators", () => {
     expect(recommendation?.key).not.toBe(hostile?.key);
   });
 });
+
+describe("shopping search results", () => {
+  it("drops a malformed search result instead of failing the run", async () => {
+    const search = createSimulatedSearch();
+    const deps: ShoppingDeps = {
+      ...depsWith(scriptedModel()),
+      search: {
+        ...search,
+        search: async (query, options) => [
+          { url: "https://[x", title: "Broken", snippet: "" },
+          ...(await search.search(query, options)),
+        ],
+      },
+    };
+    const { state } = await runToEnd(
+      initialShoppingState(input("earbuds", { stores: ["shopverse.example.test"] })),
+      deps,
+    );
+    const { phase, candidates } = state;
+    expect(phase).toBe("done");
+    expect(candidates.some(({ url }) => url === "https://[x")).toBe(false);
+  });
+});

@@ -53,6 +53,7 @@ export function EngineeringResultView({ result }: { result: EngineeringResult })
   const { summary, findings, droppedFindings, unread } = answer;
   return (
     <div className="flex flex-col gap-4">
+      <p className="text-xs text-muted">From external content</p>
       <p className="text-sm">{summary}</p>
       {findings.length === 0 ? (
         <p className="text-sm text-muted">No findings.</p>

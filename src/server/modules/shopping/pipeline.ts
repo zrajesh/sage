@@ -104,7 +104,9 @@ async function criteriaStep(state: ShoppingState, deps: ShoppingDeps): Promise<S
   };
 }
 
+/** A result Sage may read: a well-formed https address on a chosen store (any store when none). */
 function isChosenStore(url: string, stores: readonly string[]): boolean {
+  if (!URL.canParse(url) || !url.startsWith("https://")) return false;
   if (stores.length === 0) return true;
   const { hostname } = new URL(url);
   return stores.some((store) => hostname === store || hostname.endsWith(`.${store}`));
@@ -119,8 +121,7 @@ async function searchStep(state: ShoppingState, deps: ShoppingDeps): Promise<Sho
   const known = new Set(candidates.map(({ url }) => url));
   const results = await deps.search.search(query, { maxResults: RESULTS_PER_SEARCH });
   const fresh = results
-    .filter(({ url }) => !known.has(url) && url.startsWith("https://"))
-    .filter(({ url }) => isChosenStore(url, input.stores))
+    .filter(({ url }) => !known.has(url) && isChosenStore(url, input.stores))
     .map(({ url, title }) => ({ url, title }));
   const merged = [...candidates, ...fresh].slice(0, MAX_CANDIDATES);
   return { ...state, cursor: cursor + 1, candidates: merged };

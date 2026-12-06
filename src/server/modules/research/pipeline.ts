@@ -107,16 +107,50 @@ async function searchStep(state: ResearchState, deps: ResearchDeps): Promise<Res
   return { ...state, cursor: cursor + 1, candidates: [...candidates, ...fresh] };
 }
 
-const PUBLISHED = [
-  /<meta[^>]+(?:property|name)=["'](?:article:published_time|date|datePublished)["'][^>]+content=["']([^"']{8,40})["']/i,
-  /<time[^>]+datetime=["']([^"']{8,40})["']/i,
-];
+const SCAN_LIMIT = 200_000;
+const MAX_TAG_LENGTH = 1_000;
+const DATE_NAMES = new Set(["article:published_time", "date", "datepublished"]);
+
+/** Each `<name ...>` tag in the text, at most MAX_TAG_LENGTH long: one forward scan, no backtracking. */
+function* tagsNamed(html: string, name: string): Generator<string> {
+  const lower = html.toLowerCase();
+  const open = `<${name}`;
+  let at = lower.indexOf(open);
+  while (at !== -1) {
+    const end = lower.indexOf(">", at);
+    if (end === -1) return;
+    if (end - at <= MAX_TAG_LENGTH) yield html.slice(at, end);
+    at = lower.indexOf(open, end);
+  }
+}
+
+/** An attribute's quoted value within one short tag. */
+function attributeOf(tag: string, attribute: string): string | undefined {
+  const pattern = new RegExp(`\\s${attribute}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i");
+  const [, double, single] = pattern.exec(tag) ?? [];
+  return double ?? single;
+}
+
+function statedDates(html: string): string[] {
+  const text = html.slice(0, SCAN_LIMIT);
+  const dates: string[] = [];
+  for (const tag of tagsNamed(text, "meta")) {
+    const label = (attributeOf(tag, "property") ?? attributeOf(tag, "name"))?.toLowerCase();
+    const content = attributeOf(tag, "content");
+    if (label !== undefined && DATE_NAMES.has(label) && content !== undefined) dates.push(content);
+  }
+  for (const tag of tagsNamed(text, "time")) {
+    const datetime = attributeOf(tag, "datetime");
+    if (datetime !== undefined) dates.push(datetime);
+  }
+  return dates;
+}
 
 /** The page's own publication date when it states one (ISO date only), else undefined. */
 export function publishedDateOf(html: string): string | undefined {
-  for (const pattern of PUBLISHED) {
-    const [, raw] = pattern.exec(html.slice(0, 200_000)) ?? [];
-    const date = raw === undefined ? Number.NaN : Date.parse(raw);
+  for (const raw of statedDates(html)) {
+    if (raw.length < 8 || raw.length > 40) continue;
+    const date = Date.parse(raw);
     if (!Number.isNaN(date)) return new Date(date).toISOString().slice(0, 10);
   }
   return undefined;

@@ -134,6 +134,7 @@ function ProductCard({ product, isPick, watchSlot }: CardProps) {
       <Warnings product={product} />
       <Listings product={product} />
       <Opinions product={product} />
+      <p className="text-xs text-muted">From external content</p>
       <ProductActions product={product} watchSlot={watchSlot} />
     </li>
   );
@@ -220,6 +221,7 @@ function Recommendation({ report, watchSlot }: { report: ShoppingReport; watchSl
           <li key={reason}>{reason}</li>
         ))}
       </ul>
+      <p className="mt-2 text-xs text-muted">From external content</p>
     </Card>
   );
 }
