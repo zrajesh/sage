@@ -1629,7 +1629,7 @@ price and currency, the comparison's id and product key). Watching the same prod
 comparison again returns that automation. Each run queues a `price_check` workflow keyed by the
 run, with the run id as its only input. The check reads the pages GET-only through the guarded
 fetcher and uses only their structured product data (no model call, no tokens): the listing with
-the watched name, or the only one on the page, in stock and in the watched currency. A blocked
+the watched name, or the only one on the page when its name still names the product (ADR-079), in stock and in the watched currency. A blocked
 page is counted and never retried another way. One `price_checks` row per run (migration 0038,
 forced row-level security) holds the lowest price or `no_price`; when the lowest price is below
 the last priced check (or, before any, the comparison's price) by at least one minor unit, the
@@ -1643,3 +1643,24 @@ check free, exact and impossible for page text to steer; one row per run makes r
 **Alternatives.** Re-running the whole shopping comparison each day (tokens and search credits for
 one number); model extraction on pages without structured data (costs tokens, and a price watch
 only needs pages that already gave a structured price).
+
+## ADR-079: Product names are matched word by word, and an unclear opinion is left out (Accepted 2026-12-06)
+
+**Context.** The shopping comparison attached review opinions to every product whose listing name
+contained the reviewed name after dropping short words and plural endings, so "Aurel Quiet Buds 2"
+lost its "2" and its opinions also appeared under "Aurel Quiet Buds Max" (SHOP-4, SHOP-5). The
+price watch took the only product on a watched page whatever its name, so a page that now shows
+another product, or a planted deal page, could report a false drop (SHOP-6, SHOP-8).
+
+**Decision.** One shared rule (`shopping/names.ts`) compares names as lower-case words and numbers,
+keeping short words: the same words are the same name; a name of two words or more found as
+consecutive whole words inside a longer listing name ("Corvo Pods ANC" in "Corvo Pods ANC,
+CRV-ANC5") also names it. An opinion goes to the one product it fits best (same name before
+contained name); when two products fit equally it is left out. The price watch takes the only
+product on a page only when one of the two names names the other.
+
+**Why.** A missing pro or con is a smaller harm than one shown under the wrong product, and a
+missed price reading is retried the next day, while a false drop notification misleads.
+
+**Alternatives.** Fuzzy similarity scores (hard to explain, still confuse model numbers); asking the
+model to assign opinions (costs tokens and lets page text steer the answer).

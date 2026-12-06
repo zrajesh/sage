@@ -10,17 +10,34 @@ import type { ComparedProduct, ShoppingCriteria, ShoppingReport } from "@/contra
 import { formatPrice } from "@/contracts/shopping-words";
 import { groupListings, reviewWarnings, type ProductGroup, type StoreListing } from "./compare";
 import { wordsOf } from "./criteria";
+import { namesProduct } from "./names";
 import type { ShoppingState, SourcedOpinion } from "./state";
 
 const MAX_OPINIONS_PER_KIND = 4;
 
-const phraseOf = (text: string) => wordsOf(text).join(" ");
+/** How well an opinion's product name fits a group: 2 exact name, 1 name inside a listing, 0 none. */
+function fitOf(opinion: SourcedOpinion, group: ProductGroup): number {
+  return Math.max(0, ...group.listings.map(({ name }) => namesProduct(opinion.product, name)));
+}
 
-/** An opinion belongs to a product when its product name (two words or more) is in a listing name. */
-function isAbout(opinion: SourcedOpinion, group: ProductGroup): boolean {
-  const named = phraseOf(opinion.product);
-  if (named.split(" ").length < 2) return false;
-  return group.listings.some(({ name }) => phraseOf(name).includes(named));
+/**
+ * The opinions that belong to each group (keyed by group key). An opinion goes to the one group
+ * that fits it best; when two products fit equally (a name shared by "Buds 2" and "Buds Max"), it
+ * is left out rather than shown under the wrong product.
+ */
+function opinionsByGroup(
+  groups: readonly ProductGroup[],
+  opinions: readonly SourcedOpinion[],
+): Map<string, SourcedOpinion[]> {
+  const owned = new Map<string, SourcedOpinion[]>(groups.map(({ key }) => [key, []]));
+  for (const opinion of opinions) {
+    const fits = groups.map((group) => ({ key: group.key, fit: fitOf(opinion, group) }));
+    const best = Math.max(0, ...fits.map(({ fit }) => fit));
+    const owners = fits.filter(({ fit }) => fit === best && fit > 0);
+    const [owner] = owners;
+    if (owners.length === 1 && owner !== undefined) owned.get(owner.key)?.push(opinion);
+  }
+  return owned;
 }
 
 function lowestPriceOf(listings: readonly StoreListing[]): ComparedProduct["lowestPrice"] {
@@ -47,15 +64,14 @@ function ratingOf(listings: readonly StoreListing[]) {
 
 function productOf(
   group: ProductGroup,
-  context: { criteria: ShoppingCriteria; opinions: readonly SourcedOpinion[] },
+  context: { criteria: ShoppingCriteria; about: readonly SourcedOpinion[] },
 ): ComparedProduct {
   const { key, listings } = group;
-  const { criteria, opinions } = context;
+  const { criteria, about } = context;
   const { budget, mustHaves } = criteria;
   const [first] = listings;
   const { name = key, brand = null } = first ?? {};
   const lowestPrice = lowestPriceOf(listings);
-  const about = opinions.filter((opinion) => isAbout(opinion, group));
   const sourced = (kind: "pro" | "con") =>
     about
       .filter((opinion) => opinion.kind === kind)
@@ -156,7 +172,11 @@ function reasonsFor(product: ComparedProduct, criteria: ShoppingCriteria): strin
 export function buildShoppingReport(state: ShoppingState): ShoppingReport | undefined {
   const { criteria, listings, opinions, skipped } = state;
   if (criteria === undefined) return undefined;
-  const products = groupListings(listings).map((group) => productOf(group, { criteria, opinions }));
+  const groups = groupListings(listings);
+  const owned = opinionsByGroup(groups, opinions);
+  const products = groups.map((group) =>
+    productOf(group, { criteria, about: owned.get(group.key) ?? [] }),
+  );
   const best = products
     .filter(isEligible)
     .reduce<ComparedProduct | undefined>(

@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { startShoppingSchema } from "@/contracts/shopping";
 import type { RouteOutcome } from "@/server/platform/llm/router";
 import { createSimulatedModel } from "@/server/platform/llm/simulated-model";
 import type { ModelRequest } from "@/server/platform/llm/types";
+import type { PageFetcher } from "@/server/platform/net/guarded-fetch";
 import { createSimulatedWeb } from "@/server/platform/net/simulated-web";
 import { createSimulatedSearch } from "@/server/platform/search/simulated-search";
 import { BLOCKED_STORE_URL, HOSTILE_STORE_URL } from "@/server/platform/search/simulated-shops";
@@ -94,6 +95,8 @@ describe("shopping research on the simulated stores", () => {
     expect(listings).toHaveLength(2);
     expect(pros?.[0]?.url).toBe("https://gadgetlab.example.test/reviews/anc-earbuds-under-10000");
     expect(byName.get("Aurel Quiet Buds Max")?.isWithinBudget).toBe(false);
+    // The review is about the Buds 2; the similarly named Buds Max must not borrow its opinions.
+    expect(byName.get("Aurel Quiet Buds Max")).toMatchObject({ pros: [], cons: [] });
     expect(byName.get("Lumen Air Pro")?.warnings.map(({ kind }) => kind)).toEqual([
       "few_reviews",
       "review_burst",
@@ -180,5 +183,48 @@ describe("shopping research on the development simulators", () => {
       "No store page states your must-haves (long battery); check them yourself.",
     );
     expect(reasons.some((reason) => reason.startsWith("Has 0"))).toBe(false);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("never submits a form, adds to cart or reaches a checkout (SHOP-8)", async () => {
+    const provider = createSimulatedModel();
+    const requests: ModelRequest[] = [];
+    const generate: ShoppingDeps["model"]["generate"] = async (request) => {
+      requests.push(request);
+      return { status: "ok", routeKey: "simulated", result: await provider.generate(request) };
+    };
+    const simulated = createSimulatedWeb();
+    const read: string[] = [];
+    // The only way out is the page fetcher, and it has no method, body or form input to send.
+    const web: PageFetcher = {
+      id: simulated.id,
+      fetch: (url) => {
+        read.push(url);
+        return simulated.fetch(url);
+      },
+    };
+    const network = vi.fn(() => Promise.reject(new Error("no direct network access")));
+    vi.stubGlobal("fetch", network);
+    const { state } = await runToEnd(
+      initialShoppingState(input("noise cancelling earbuds under ₹10,000")),
+      { ...depsWith({ generate }), web },
+    );
+    const { phase, candidates } = state;
+    expect(phase).toBe("done");
+    expect(network).not.toHaveBeenCalled();
+    // The hostile deals page was read like any other, but nothing on it was followed.
+    expect(read).toContain(HOSTILE_STORE_URL);
+    expect(read.every((url) => candidates.some((candidate) => candidate.url === url))).toBe(true);
+    expect(read.some((url) => /cart|checkout|sign-?in|login/i.test(new URL(url).pathname))).toBe(
+      false,
+    );
+    expect(requests.length).toBeGreaterThan(0);
+    expect(requests.every((request) => request.tools === undefined)).toBe(true);
+    const { recommendation, products = [] } = buildShoppingReport(state) ?? {};
+    const hostile = products.find(({ listings }) => listings[0]?.url === HOSTILE_STORE_URL);
+    expect(recommendation?.key).not.toBe(hostile?.key);
   });
 });

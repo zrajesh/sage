@@ -110,17 +110,18 @@ export async function deleteFromMessage(
   input: { conversationId: string; messageId: string },
 ): Promise<boolean> {
   const { conversationId, messageId } = input;
-  const found = await tx<{ created_at: Date }[]>`
-    select created_at from conversation_messages
-    where id = ${messageId} and conversation_id = ${conversationId} and role = 'user'`;
-  if (found[0] === undefined) {
-    return false;
-  }
-  await tx`
+  // The cut-off is compared inside the database: a JavaScript Date keeps only milliseconds, so a
+  // reply stored in the same millisecond as the edited message would be deleted with it.
+  const deleted = await tx<{ id: string }[]>`
+    with target as (
+      select created_at, id from conversation_messages
+      where id = ${messageId} and conversation_id = ${conversationId} and role = 'user'
+    )
     delete from conversation_messages
     where conversation_id = ${conversationId}
-      and (created_at, id) >= (${found[0].created_at}::timestamptz, ${messageId}::uuid)`;
-  return true;
+      and (created_at, id) >= (select created_at, id from target)
+    returning id`;
+  return deleted.length > 0;
 }
 
 export async function updateConversation(

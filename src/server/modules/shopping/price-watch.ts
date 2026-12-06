@@ -12,6 +12,7 @@ import { notify } from "@/server/modules/notifications/service";
 import type { Tx } from "@/server/platform/db/tx";
 import type { PageFetcher } from "@/server/platform/net/guarded-fetch";
 import { skipReasonOf } from "./extraction";
+import { namesProduct } from "./names";
 import * as repository from "./repository";
 import { productsFromPage, type ProductListing } from "./structured";
 
@@ -22,15 +23,17 @@ export type PriceReading = {
   pagesBlocked: number;
 };
 
-const sameName = (a: string, b: string) =>
-  a.trim().toLowerCase().replace(/\s+/g, " ") === b.trim().toLowerCase().replace(/\s+/g, " ");
-
-/** The listing a page states for the watched product: the one with its name, or the only one. */
+/**
+ * The listing a page states for the watched product: the one with its name, or the only one when
+ * its name still names the product (a store adding "(Black)"). A page that now shows another
+ * product, or a deal page planted at the address, is never read as a price for the watched one.
+ */
 function watchedListing(found: ProductListing[], name: string): ProductListing | undefined {
-  const named = found.find((listing) => sameName(listing.name, name));
+  const named = found.find((listing) => namesProduct(listing.name, name) === 2);
   if (named !== undefined) return named;
   const [only, ...rest] = found;
-  return rest.length === 0 ? only : undefined;
+  if (only === undefined || rest.length > 0) return undefined;
+  return namesProduct(name, only.name) > 0 || namesProduct(only.name, name) > 0 ? only : undefined;
 }
 
 function priceOf(listing: ProductListing | undefined, currency: string): number | undefined {

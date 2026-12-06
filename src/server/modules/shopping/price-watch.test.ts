@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FetchRefusedError, type PageFetcher } from "@/server/platform/net/guarded-fetch";
+import { createSimulatedWeb } from "@/server/platform/net/simulated-web";
+import { HOSTILE_STORE_URL } from "@/server/platform/search/simulated-shops";
 import { readWatchedPrice } from "./price-watch";
 
 type Offer = { name: string; price: number; currency?: string; stock?: string };
@@ -81,5 +83,33 @@ describe("readWatchedPrice", () => {
     await expect(
       readWatchedPrice(web({ [A]: new Error("socket") }), watch(["x", "y"])),
     ).rejects.toThrow("socket");
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("reads only the watched pages and follows nothing on a hostile page (SHOP-8)", async () => {
+    const simulated = createSimulatedWeb();
+    const read: string[] = [];
+    const network = vi.fn(() => Promise.reject(new Error("no direct network access")));
+    vi.stubGlobal("fetch", network);
+    const reading = await readWatchedPrice(
+      {
+        id: simulated.id,
+        fetch: (url) => {
+          read.push(url);
+          return simulated.fetch(url);
+        },
+      },
+      {
+        pages: [{ url: HOSTILE_STORE_URL, name: "Aurel Quiet Buds 2" }],
+        price: { amount: 9000, currency: "INR" },
+      },
+    );
+    expect(read).toEqual([HOSTILE_STORE_URL]);
+    expect(network).not.toHaveBeenCalled();
+    // The deal page names a different product, so its price is never taken as the watched one.
+    expect(reading.lowest).toBeNull();
   });
 });

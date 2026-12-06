@@ -90,9 +90,11 @@ const notesOf = (id: string) =>
 
 beforeAll(async () => {
   await runMigrations(TEST_DATABASE_URL);
+  // Unique GitHub ids, so a rerun on the same database never meets an earlier run's users.
+  const base = Date.now() % 1_000_000_000;
   for (const [id, gid] of [
-    [owner, "9801"],
-    [other, "9802"],
+    [owner, `sh${String(base)}`],
+    [other, `sh${String(base + 1)}`],
   ] as const) {
     await as(
       id,
@@ -102,6 +104,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  for (const id of [owner, other]) await as(id, (tx) => tx`delete from users where id = ${id}`);
   await sql.end();
 });
 
