@@ -194,6 +194,7 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   - Carried from 5.7 (minor): S1 webhook replay with fresh delivery IDs (dedupe on body hash, rate limit before HMAC); S2 PKCE in the OAuth contract (before real adapters); S4 uncompressed 64:ff9b dotted form in the address policy; B10 webhook event retention
 - [ ] 9.4 Load and failure-injection tests
 - [ ] 9.5 Performance on throttled mobile profile; bundle budgets
+  - Carried (ADR-068): first-load JavaScript per app route is up to 213 KB against the 170 KB target (23 of 27 routes above it); the check's per-route ceiling (215 KB) must drop to 170 KB here
 - [ ] 9.6 Backup and restore rehearsal; runbooks
 - [ ] 9.7 Data export and deletion verified
 - [ ] 9.8 Final audits (both) over the whole code base, all findings fixed
