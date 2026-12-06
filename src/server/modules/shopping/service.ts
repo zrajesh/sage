@@ -8,8 +8,10 @@
  */
 import { estimateShopping } from "@/contracts/shopping-estimate";
 import {
+  shoppingSummarySchema,
   shoppingViewSchema,
   type ShoppingDetail,
+  type ShoppingSummary,
   type ShoppingView,
   type StartShoppingInput,
 } from "@/contracts/shopping";
@@ -34,8 +36,12 @@ export {
   type PriceReading,
 } from "./price-watch";
 import { parseOutput } from "@/server/platform/http/output";
-
-const LIST_LIMIT = 50;
+import {
+  createdBefore,
+  pageOf,
+  type Page,
+  type PageRequest,
+} from "@/server/platform/http/pagination";
 
 export async function startShopping(
   tx: Tx,
@@ -88,8 +94,18 @@ function toView(row: repository.RunRow): ShoppingView {
   });
 }
 
-export async function listShopping(tx: Tx): Promise<ShoppingView[]> {
-  return (await repository.listRuns(tx, LIST_LIMIT)).map(toView);
+/** One page of runs, newest first, without their reports (B6). */
+export async function listShopping(tx: Tx, page: PageRequest): Promise<Page<ShoppingSummary>> {
+  const { limit, position } = page;
+  const rows = await repository.listRuns(tx, { limit, before: createdBefore(position) });
+  const { items, nextCursor } = pageOf(rows, limit, ({ created_at, id }) => ({
+    at: created_at.toISOString(),
+    id,
+  }));
+  return {
+    nextCursor,
+    items: items.map((row) => parseOutput(shoppingSummarySchema, toView(row))),
+  };
 }
 
 export async function getShopping(tx: Tx, id: string): Promise<ShoppingDetail> {

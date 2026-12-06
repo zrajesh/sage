@@ -19,6 +19,7 @@ import {
 } from "@/server/platform/http/idempotency";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
+import { parsePage } from "@/server/platform/http/pagination";
 import { kickDispatcher } from "@/workflows/dispatcher";
 import { cancelResearch, estimateFor, getResearch, listResearch, startResearch } from "./service";
 
@@ -49,9 +50,10 @@ export function estimateResponse(input: { request: Request }): Response {
   return Response.json(estimateFor(data));
 }
 
-export async function listResearchResponse({ userId }: { userId: string }): Promise<Response> {
-  const items = await withOwner(getDb(), userId, (tx) => listResearch(tx));
-  return Response.json({ items });
+/** One page of runs, newest first, without reports (`?limit=` up to 100, `?cursor=`). */
+export async function listResearchResponse({ request, userId }: Owner): Promise<Response> {
+  const page = parsePage(new URL(request.url).searchParams);
+  return Response.json(await withOwner(getDb(), userId, (tx) => listResearch(tx, page)));
 }
 
 export async function getResearchResponse({ userId, id }: OneReport): Promise<Response> {

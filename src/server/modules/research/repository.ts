@@ -130,9 +130,18 @@ export async function findReport(tx: Tx, id: string): Promise<ReportRow | undefi
   return rows[0];
 }
 
-export async function listReports(tx: Tx, limit: number): Promise<ReportRow[]> {
+/** One page, newest first, continuing after `before`; reads `limit` + 1 rows to tell if more exist. */
+export async function listReports(
+  tx: Tx,
+  page: { limit: number; before: { at: string; id: string } | undefined },
+): Promise<ReportRow[]> {
+  const { limit, before } = page;
+  const { at = null, id = null } = before ?? {};
   return await tx<ReportRow[]>`
-    select ${tx.unsafe(COLUMNS)} from research_reports order by created_at desc, id desc limit ${limit}`;
+    select ${tx.unsafe(COLUMNS)} from research_reports
+    where ${at}::timestamptz is null
+      or (date_trunc('milliseconds', created_at), id) < (${at}::timestamptz, ${id}::uuid)
+    order by date_trunc('milliseconds', created_at) desc, id desc limit ${limit + 1}`;
 }
 
 /**

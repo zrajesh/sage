@@ -154,7 +154,7 @@ describe("weekly research monitors", () => {
       (tx) => tx<{ result_id: string | null }[]>`
         select result_id from automation_runs where id = ${runId}`,
     );
-    const runs = await as((tx) => listResearch(tx));
+    const { items: runs } = await as((tx) => listResearch(tx, { limit: 25, position: undefined }));
     const started = runs.find(({ id }) => id === run?.result_id);
     expect(started).toMatchObject({ topic: "Heat pump efficiency", depth: "standard" });
     expect(started?.monitorWeekly).toBe(false);

@@ -218,9 +218,8 @@ describe("ending and isolating shopping runs", () => {
 
   it("keeps each owner's shopping research to themselves", async () => {
     const id = await start("a private purchase of earbuds");
-    expect((await as(other, (tx) => listShopping(tx))).map(({ id: seen }) => seen)).not.toContain(
-      id,
-    );
+    const { items } = await as(other, (tx) => listShopping(tx, { limit: 25, position: undefined }));
+    expect(items.map(({ id: seen }) => seen)).not.toContain(id);
     await expect(as(other, (tx) => getShopping(tx, id))).rejects.toMatchObject({ status: 404 });
     await expect(as(other, (tx) => cancelShopping(tx, id))).rejects.toMatchObject({ status: 404 });
     expect(await slice(id, { user: other })).toBe("not_running");

@@ -156,6 +156,15 @@ export const shoppingViewSchema = z.object({
 });
 export type ShoppingView = z.infer<typeof shoppingViewSchema>;
 
+/** A run in the list: the view without its report (B6); open one run for the report. */
+export const shoppingSummarySchema = shoppingViewSchema.omit({ report: true });
+export type ShoppingSummary = z.infer<typeof shoppingSummarySchema>;
+
+export const shoppingPageSchema = z.object({
+  items: z.array(shoppingSummarySchema),
+  nextCursor: z.string().nullable(),
+});
+
 /** A product of the comparison whose price Sage watches (SHOP-6, ADR-078). */
 export const priceWatchSummarySchema = z.object({
   productKey: z.string(),

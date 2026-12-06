@@ -85,3 +85,12 @@ export const researchViewSchema = z.object({
     .nullable(),
 });
 export type ResearchView = z.infer<typeof researchViewSchema>;
+
+/** A run in the list: the view without its report (B6); open one run for the report. */
+export const researchSummarySchema = researchViewSchema.omit({ report: true });
+export type ResearchSummary = z.infer<typeof researchSummarySchema>;
+
+export const researchPageSchema = z.object({
+  items: z.array(researchSummarySchema),
+  nextCursor: z.string().nullable(),
+});

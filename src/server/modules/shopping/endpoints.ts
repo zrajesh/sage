@@ -19,6 +19,7 @@ import {
 } from "@/server/platform/http/idempotency";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
+import { parsePage } from "@/server/platform/http/pagination";
 import { kickDispatcher } from "@/workflows/dispatcher";
 import {
   cancelShopping,
@@ -55,9 +56,10 @@ export function shoppingEstimateResponse(): Response {
   return Response.json(estimateShopping());
 }
 
-export async function listShoppingResponse({ userId }: { userId: string }): Promise<Response> {
-  const items = await withOwner(getDb(), userId, (tx) => listShopping(tx));
-  return Response.json({ items });
+/** One page of runs, newest first, without reports (`?limit=` up to 100, `?cursor=`). */
+export async function listShoppingResponse({ request, userId }: Owner): Promise<Response> {
+  const page = parsePage(new URL(request.url).searchParams);
+  return Response.json(await withOwner(getDb(), userId, (tx) => listShopping(tx, page)));
 }
 
 export async function getShoppingResponse({ userId, id }: OneRun): Promise<Response> {

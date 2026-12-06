@@ -6,6 +6,7 @@
  * The model, search and pages are simulated at their ports.
  */
 import postgres from "postgres";
+import { parsePage } from "@/server/platform/http/pagination";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { removeResearchReport, saveResearchReport } from "@/server/modules/knowledge/service";
 import {
@@ -149,9 +150,8 @@ describe("research runs", () => {
 
   it("keeps each owner's research to themselves", async () => {
     const id = await start("A private topic");
-    expect((await as(other, (tx) => listResearch(tx))).map(({ id: seen }) => seen)).not.toContain(
-      id,
-    );
+    const { items } = await as(other, (tx) => listResearch(tx, { limit: 25, position: undefined }));
+    expect(items.map(({ id: seen }) => seen)).not.toContain(id);
     await expect(as(other, (tx) => getResearch(tx, id))).rejects.toMatchObject({ status: 404 });
     expect(await slice([...RESEARCH_SCRIPT], id, other)).toBe("not_running");
   });
@@ -268,5 +268,24 @@ describe("a research run cancelled while it files its report", () => {
     expect({ status, documentId }).toEqual({ status: "cancelled", documentId: null });
     const left = await as(owner, (tx) => tx`select id from documents where id = ${filed}`);
     expect(left).toHaveLength(0);
+  });
+});
+
+describe("research list", () => {
+  it("lists runs a page at a time, newest first, without their reports (B6)", async () => {
+    const ids = [await start("Paging topic one"), await start("Paging topic two")];
+    const third = await start("Paging topic three");
+    const { items, nextCursor } = await as(owner, (tx) =>
+      listResearch(tx, { limit: 2, position: undefined }),
+    );
+    expect(items.map(({ id }) => id)).toEqual([third, ids[1]]);
+    expect(items[0]).not.toHaveProperty("report");
+    expect(nextCursor).not.toBeNull();
+    const next = parsePage(new URLSearchParams({ limit: "2", cursor: nextCursor ?? "" }));
+    const second = await as(owner, (tx) => listResearch(tx, next));
+    expect(second.items[0]?.id).toBe(ids[0]);
+    await expect(
+      as(owner, (tx) => listResearch(tx, { limit: 2, position: { at: "soon", id: "x" } })),
+    ).rejects.toMatchObject({ status: 400 });
   });
 });

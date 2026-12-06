@@ -7,9 +7,11 @@
  * Every function runs in an owner transaction; nothing here reads another owner's rows.
  */
 import {
+  researchSummarySchema,
   researchViewSchema,
   type ResearchDepth,
   type ResearchEstimate,
+  type ResearchSummary,
   type ResearchView,
   type StartResearchInput,
 } from "@/contracts/research";
@@ -23,6 +25,12 @@ import { initialState } from "./pipeline";
 import * as repository from "./repository";
 import { researchStateSchema, type ResearchState } from "./state";
 import { parseOutput } from "@/server/platform/http/output";
+import {
+  createdBefore,
+  pageOf,
+  type Page,
+  type PageRequest,
+} from "@/server/platform/http/pagination";
 
 export {
   runResearchSlice,
@@ -30,8 +38,6 @@ export {
   type ResearchSliceDeps,
   type SaveReport,
 } from "./slice";
-
-const LIST_LIMIT = 50;
 
 export function estimateFor(depth: ResearchDepth): ResearchEstimate {
   return estimateResearch(depth);
@@ -82,8 +88,18 @@ function toView(row: repository.ReportRow): ResearchView {
   });
 }
 
-export async function listResearch(tx: Tx): Promise<ResearchView[]> {
-  return (await repository.listReports(tx, LIST_LIMIT)).map(toView);
+/** One page of runs, newest first, without their reports (B6). */
+export async function listResearch(tx: Tx, page: PageRequest): Promise<Page<ResearchSummary>> {
+  const { limit, position } = page;
+  const rows = await repository.listReports(tx, { limit, before: createdBefore(position) });
+  const { items, nextCursor } = pageOf(rows, limit, ({ created_at, id }) => ({
+    at: created_at.toISOString(),
+    id,
+  }));
+  return {
+    nextCursor,
+    items: items.map((row) => parseOutput(researchSummarySchema, toView(row))),
+  };
 }
 
 export async function getResearch(tx: Tx, id: string): Promise<ResearchView> {

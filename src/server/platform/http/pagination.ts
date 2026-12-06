@@ -1,6 +1,7 @@
 /**
  * Cursor pagination (architecture 02): opaque cursors, default page 25, maximum 100, never
- * unbounded. Public: parsePage(searchParams), encodeCursor(position), pageOf(rows, limit, cursorOf).
+ * unbounded. Public: parsePage(searchParams), encodeCursor(position), pageOf(rows, limit, cursorOf),
+ * createdBefore(position) for lists ordered newest first by creation time and id.
  * A cursor is base64url JSON of a position the repository understands; it is validated on decode.
  */
 import { z } from "zod";
@@ -83,4 +84,16 @@ export function pageOf<T>(
   const last = items.at(-1);
   const hasMore = rows.length > limit && last !== undefined;
   return { items, nextCursor: hasMore ? encodeCursor(cursorOf(last)) : null };
+}
+
+/** Where a newest-first page continues: the `{ at, id }` of the last item seen, checked. */
+export function createdBefore(
+  position: CursorPosition | undefined,
+): { at: string; id: string } | undefined {
+  const { at, id } = position ?? {};
+  const cursorAt = cursorTimestamp(at);
+  const cursorId = cursorUuid(id);
+  return cursorAt === undefined || cursorId === undefined
+    ? undefined
+    : { at: cursorAt, id: cursorId };
 }

@@ -128,9 +128,18 @@ export async function findRun(tx: Tx, id: string): Promise<RunRow | undefined> {
   return rows[0];
 }
 
-export async function listRuns(tx: Tx, limit: number): Promise<RunRow[]> {
+/** One page, newest first, continuing after `before`; reads `limit` + 1 rows to tell if more exist. */
+export async function listRuns(
+  tx: Tx,
+  page: { limit: number; before: { at: string; id: string } | undefined },
+): Promise<RunRow[]> {
+  const { limit, before } = page;
+  const { at = null, id = null } = before ?? {};
   return await tx<RunRow[]>`
-    select ${tx.unsafe(COLUMNS)} from shopping_runs order by created_at desc, id desc limit ${limit}`;
+    select ${tx.unsafe(COLUMNS)} from shopping_runs
+    where ${at}::timestamptz is null
+      or (date_trunc('milliseconds', created_at), id) < (${at}::timestamptz, ${id}::uuid)
+    order by date_trunc('milliseconds', created_at) desc, id desc limit ${limit + 1}`;
 }
 
 /** Cancels a run that has not ended. Returns false when the run had already ended. */

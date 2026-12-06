@@ -6,7 +6,9 @@ import { route } from "@/server/platform/http/handler";
 export const dynamic = "force-dynamic";
 
 export const GET = (request: Request) =>
-  route(async () => await listResearchResponse({ userId: await ownerOf(request) }))(request);
+  route(async () => await listResearchResponse({ request, userId: await ownerOf(request) }))(
+    request,
+  );
 
 export const POST = (request: Request) =>
   route(async () => await startResearchResponse({ request, userId: await ownerOf(request) }))(

@@ -1690,3 +1690,25 @@ brand.
 **Alternatives.** Dropping id merges (loses SHOP-3 merges across differently named stores); using
 the model to judge sameness (costs tokens and lets page text steer it); excluding listings with few
 reviews (excludes honest stores that state no count).
+
+## ADR-081: Run lists are paged summaries; slow briefing sources are stopped (Accepted 2026-12-06)
+
+**Context.** The phase 6 audit found that `GET /api/v1/research` and `GET /api/v1/shopping` returned
+up to 50 runs with their full reports (B6), that a briefing source past its 10 s limit kept running
+after the briefing moved on (B8), and that research page reading turned every error, including
+programming faults, into a skipped page (B9).
+
+**Decision.** Both list endpoints return `{ items, nextCursor }` with the cursor rules of
+architecture 02 (default 25, at most 100, newest first by creation time and id); an item is the
+run's view without `report`, which only `GET .../{id}` returns. A briefing source receives an
+`AbortSignal` that is aborted at its time limit: Gmail and Calendar make no further provider call
+once it is aborted, and Sage's own reads run with a statement time-out of the same length. Research
+skips a page only when the guarded fetch refuses or cannot read it (`FetchRefusedError`); any other
+error fails the step and is retried by the workflow like other faults.
+
+**Why.** Lists stay small whatever the number of runs. A stopped source no longer holds a
+connection or spends provider calls nobody will read. Faults stay visible instead of looking like
+unreachable pages.
+
+**Alternatives.** Keeping a fixed limit of 50 (still sends every report); cancelling the HTTP
+request itself (the provider contracts take no signal yet; the real adapters should pass it on).
