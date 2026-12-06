@@ -26,6 +26,7 @@ export const WORKFLOW_KINDS = [
   "automation_run",
   "notification_delivery",
   "agent_run",
+  "research_run",
 ] as const;
 export const WORKFLOW_STATUSES = ["queued", "running", "succeeded", "dead", "cancelled"] as const;
 

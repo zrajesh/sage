@@ -66,6 +66,7 @@ const run = (handler: WorkflowHandler) =>
       automation_run: handler,
       notification_delivery: handler,
       agent_run: handler,
+      research_run: handler,
     },
   });
 

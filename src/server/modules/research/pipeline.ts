@@ -3,7 +3,7 @@
  * run forward one step at a time — plan, search per question, read each source (guarded fetch and
  * a tool-free extraction), cross-check, synthesize — over a plain JSON state the workflow keeps as
  * its checkpoint, so a run resumes after a restart or a quota reset without repeating finished steps.
- * Public: initialState(topic, depth), advance(state, deps), type ResearchState, type ResearchDeps.
+ * Public: initialState(topic, depth), advance(state, deps), publishedDateOf(html), type ResearchDeps.
  * A step that meets an exhausted quota returns a wait instead of failing (RSH-6). A source that
  * cannot be fetched or yields no supported fact is skipped and listed, never invented.
  */
@@ -14,26 +14,8 @@ import type { ModelRequest } from "@/server/platform/llm/types";
 import type { PageFetcher } from "@/server/platform/net/guarded-fetch";
 import type { SearchProvider } from "@/server/platform/search/types";
 import { DEPTH_PLANS } from "./estimate";
+import type { ResearchState } from "./state";
 import * as steps from "./steps";
-
-export type Candidate = { url: string; title: string };
-export type ResearchState = {
-  phase: "plan" | "search" | "read" | "cross_check" | "synthesize" | "done" | "failed";
-  topic: string;
-  depth: ResearchDepth;
-  /** Next question to search, or next candidate to read. */
-  cursor: number;
-  /** Bad model answers in a row for the current step. */
-  badAnswers: number;
-  plan?: steps.Plan;
-  candidates: Candidate[];
-  sources: steps.Source[];
-  facts: steps.Fact[];
-  skipped: { url: string; reason: "unreachable" | "no_facts" }[];
-  disagreements: steps.Claim[];
-  report?: steps.Report;
-  failure?: "bad_model_output" | "no_model" | "no_sources";
-};
 
 export type ResearchDeps = {
   model: Pick<ChatModel, "generate">;
@@ -179,7 +161,10 @@ async function readStep(state: ResearchState, deps: ResearchDeps): Promise<Advan
     return { kind: "next", state: { ...next, skipped: [...skipped, { url, reason: "no_facts" }] } };
   }
   const accessedAt = deps.now().toISOString();
-  const source = { id: sourceId, url, title: title ?? listedTitle, accessedAt, publishedAt };
+  const source = {
+    ...{ id: sourceId, url, title: title ?? listedTitle, accessedAt },
+    ...(publishedAt === undefined ? {} : { publishedAt }),
+  };
   return {
     kind: "next",
     state: { ...next, sources: [...sources, source], facts: [...facts, ...found] },

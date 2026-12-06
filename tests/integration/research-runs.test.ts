@@ -1,0 +1,144 @@
+/**
+ * Research runs on real Postgres (task 6.1, ADR-065): start queues the work in the same
+ * transaction, a slice runs the pipeline to a checked report, a quota wait resumes where it stopped,
+ * cancelling ends a waiting run at once, a stale worker writes nothing, and owners are isolated.
+ * The model, search and pages are simulated at their ports.
+ */
+import postgres from "postgres";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  cancelResearch,
+  getResearch,
+  listResearch,
+  runResearchSlice,
+  startResearch,
+} from "@/server/modules/research/service";
+import type { WorkflowJob } from "@/server/modules/workflows/service";
+import { uuidv7 } from "@/server/platform/db/ids";
+import { runMigrations } from "@/server/platform/db/migrate";
+import { withOwner } from "@/server/platform/db/with-owner";
+import type { RouteOutcome } from "@/server/platform/llm/router";
+import { RESEARCH_SCRIPT, researchDeps } from "../helpers/research-sim";
+import { TEST_DATABASE_URL } from "../helpers/test-db";
+
+vi.stubEnv("DATABASE_URL", TEST_DATABASE_URL);
+
+const sql = postgres(TEST_DATABASE_URL, { max: 4 });
+const owner = uuidv7();
+const other = uuidv7();
+const as = <T>(user: string, work: Parameters<typeof withOwner<T>>[2]) =>
+  withOwner(sql, user, work);
+
+function jobFor(userId: string, reportId: string) {
+  const waits: Date[] = [];
+  const job: WorkflowJob = {
+    userId,
+    input: { reportId },
+    renewLease: () => Promise.resolve(true),
+    resumeAt: (at) => waits.push(at),
+  };
+  return { job, waits };
+}
+
+const slice = (outcomes: RouteOutcome[], reportId: string, user = owner) =>
+  runResearchSlice({ db: sql, ...researchDeps(outcomes) }, jobFor(user, reportId).job, reportId);
+
+const start = (topic = "When do we release?") =>
+  as(owner, (tx) =>
+    startResearch(tx, { userId: owner, input: { topic, depth: "quick", monitorWeekly: false } }),
+  );
+
+beforeAll(async () => {
+  await runMigrations(TEST_DATABASE_URL);
+  await sql`truncate users cascade`;
+  for (const [id, gid] of [
+    [owner, "9701"],
+    [other, "9702"],
+  ] as const) {
+    await as(
+      id,
+      (tx) => tx`insert into users (id, github_id, login) values (${id}, ${gid}, 'sim')`,
+    );
+  }
+});
+
+afterAll(async () => {
+  await sql.end();
+});
+
+describe("research runs", () => {
+  it("queues the run with its work and finishes with a cited report", async () => {
+    const id = await start();
+    const work = await as(
+      owner,
+      (tx) => tx<{ kind: string }[]>`select kind from workflow_records where subject_id = ${id}`,
+    );
+    expect(work).toEqual([{ kind: "research_run" }]);
+    expect(await slice([...RESEARCH_SCRIPT], id)).toBe("done");
+    const { status, sourcesFound, report, finishedAt } = await as(owner, (tx) =>
+      getResearch(tx, id),
+    );
+    expect({ status, sourcesFound }).toEqual({ status: "done", sourcesFound: 2 });
+    expect(finishedAt).not.toBeNull();
+    expect(report).toMatchObject({
+      findings: [{ text: "A says Thursday", factIds: ["F1"] }],
+      sources: [{ id: "R1", publishedAt: "2026-03-02" }, { id: "R2" }],
+    });
+  });
+
+  it("waits for the quota reset, then resumes at the step it stopped on", async () => {
+    const id = await start();
+    const resetAt = new Date(Date.now() + 3_600_000);
+    const [plan, ...rest] = RESEARCH_SCRIPT;
+    const quota: RouteOutcome = { status: "quota_exhausted", resetAt };
+    const first = [...(plan === undefined ? [] : [plan]), quota];
+    expect(await slice(first, id)).toBe("waiting");
+    const waiting = await as(owner, (tx) => getResearch(tx, id));
+    const { status, step, resumeAt } = waiting;
+    expect({ status, step, resumeAt }).toEqual({
+      status: "awaiting_quota",
+      step: "read",
+      resumeAt: resetAt.toISOString(),
+    });
+    // The plan is not asked again: the remaining script is exactly enough to finish.
+    expect(await slice([...rest], id)).toBe("done");
+  });
+
+  it("cancels a waiting run at once and refuses cancelling it twice", async () => {
+    const id = await start();
+    await as(owner, (tx) => cancelResearch(tx, id));
+    expect((await as(owner, (tx) => getResearch(tx, id))).status).toBe("cancelled");
+    expect(await slice([...RESEARCH_SCRIPT], id)).toBe("not_running");
+    await expect(as(owner, (tx) => cancelResearch(tx, id))).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("stops a worker whose run was cancelled under it without writing", async () => {
+    const id = await start();
+    const outcomes = [...RESEARCH_SCRIPT];
+    const deps = researchDeps(outcomes);
+    const { generate } = deps.model;
+    deps.model = {
+      generate: async (...args) => {
+        await sql.begin(async (tx) => {
+          await tx`select set_config('app.user_id', ${owner}, true)`;
+          await tx`update research_reports set status = 'cancelled', checkpoint_seq = checkpoint_seq + 1
+            where id = ${id}`;
+        });
+        return await generate(...args);
+      },
+    };
+    const result = await runResearchSlice({ db: sql, ...deps }, jobFor(owner, id).job, id);
+    expect(result).toBe("lease_lost");
+    const { status, step } = await as(owner, (tx) => getResearch(tx, id));
+    expect({ status, step }).toEqual({ status: "cancelled", step: "plan" });
+  });
+
+  it("keeps each owner's research to themselves", async () => {
+    const id = await start("A private topic");
+    expect((await as(other, (tx) => listResearch(tx))).map(({ id: seen }) => seen)).not.toContain(
+      id,
+    );
+    await expect(as(other, (tx) => getResearch(tx, id))).rejects.toMatchObject({ status: 404 });
+    expect(await slice([...RESEARCH_SCRIPT], id, other)).toBe("not_running");
+  });
+});

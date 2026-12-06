@@ -77,6 +77,7 @@ const dispatch = () =>
       automation_run: () => Promise.resolve(),
       notification_delivery: () => Promise.resolve(),
       agent_run: () => Promise.resolve(),
+      research_run: () => Promise.resolve(),
       document_indexing: async ({ input }) => {
         await indexDocument(owner, z.object({ documentId: z.string() }).parse(input).documentId);
       },

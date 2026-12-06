@@ -8,8 +8,8 @@ import {
   parsePlan,
   parseReport,
   planRequest,
-  type Fact,
 } from "./steps";
+import type { Fact } from "./state";
 
 const PAGE =
   "Releases go out on Thursdays after the review meeting.\nThe support rotation changes every Monday.";

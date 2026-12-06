@@ -2,7 +2,7 @@
  * Research steps: prompts and output checks (RSH-1 to RSH-4, architecture 04 section 9).
  * Responsibility: build each tool-free model request of a research run and turn its answer into
  * checked data. Public: planRequest/parsePlan, extractRequest/parseFacts, crossCheckRequest/
- * parseDisagreements, synthesisRequest/parseReport, and the types they share.
+ * parseDisagreements, synthesisRequest/parseReport. Types live in state.ts.
  * Rules: page text is delimited data and never an instruction; a fact is kept only when its quote
  * is found word for word in the page it came from; the report is written from extracted facts only
  * and every citation must name a fact that was supplied, or the claim is dropped and named as a gap.
@@ -10,29 +10,11 @@
 import { z } from "zod";
 import { neutralizeTags } from "@/server/platform/llm/delimit";
 import type { ModelRequest } from "@/server/platform/llm/types";
+import type { Claim, Fact, Plan, Report } from "./state";
 
 export const MAX_SOURCE_CHARS = 8_000;
 const MAX_FACTS_PER_SOURCE = 6;
 const MAX_ITEMS = 12;
-
-export type Plan = { objective: string; questions: string[] };
-export type Source = {
-  id: string;
-  url: string;
-  title: string;
-  accessedAt: string;
-  publishedAt: string | undefined;
-};
-export type Fact = { id: string; sourceId: string; statement: string; quote: string };
-export type Claim = { text: string; factIds: string[] };
-export type Report = {
-  objective: string;
-  summary: string;
-  findings: Claim[];
-  interpretation: Claim[];
-  disagreements: Claim[];
-  gaps: string[];
-};
 
 const text = (max: number) => z.string().trim().min(3).max(max);
 const planSchema = z.object({

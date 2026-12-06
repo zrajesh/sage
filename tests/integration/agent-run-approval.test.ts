@@ -70,6 +70,7 @@ function dispatch(outcomes: RouteOutcome[]) {
       automation_run: idle,
       notification_delivery: idle,
       agent_run: agentRun,
+      research_run: idle,
     },
   });
 }

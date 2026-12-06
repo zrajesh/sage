@@ -9,7 +9,6 @@ export const MAX_TOPIC_LENGTH = 500;
 export const startResearchSchema = z.object({
   topic: z.string().trim().min(3).max(MAX_TOPIC_LENGTH),
   depth: z.enum(RESEARCH_DEPTH_VALUES).default("standard"),
-  collectionId: z.uuid().optional(),
   monitorWeekly: z.boolean().default(false),
 });
 export type StartResearchInput = z.infer<typeof startResearchSchema>;
@@ -25,3 +24,62 @@ export const researchEstimateSchema = z.object({
   maxHours: z.number().nonnegative(),
 });
 export type ResearchEstimate = z.infer<typeof researchEstimateSchema>;
+
+export const RESEARCH_STATUS_VALUES = [
+  "queued",
+  "running",
+  "awaiting_quota",
+  "done",
+  "failed",
+  "cancelled",
+] as const;
+
+const claimSchema = z.object({ text: z.string(), factIds: z.array(z.string()) });
+
+/** A research run as the interface shows it: progress while it runs, the report when done. */
+export const researchViewSchema = z.object({
+  id: z.uuid(),
+  topic: z.string(),
+  depth: z.enum(RESEARCH_DEPTH_VALUES),
+  status: z.enum(RESEARCH_STATUS_VALUES),
+  /** The step in progress: plan, search, read, cross_check, synthesize, done or failed. */
+  step: z.string(),
+  questions: z.array(z.string()),
+  sourcesFound: z.number().int().nonnegative(),
+  estimatedTokens: z.number().int().positive(),
+  resumeAt: z.iso.datetime().nullable(),
+  failureCode: z.string().nullable(),
+  documentId: z.uuid().nullable(),
+  monitorWeekly: z.boolean(),
+  createdAt: z.iso.datetime(),
+  finishedAt: z.iso.datetime().nullable(),
+  report: z
+    .object({
+      objective: z.string(),
+      summary: z.string(),
+      findings: z.array(claimSchema),
+      interpretation: z.array(claimSchema),
+      disagreements: z.array(claimSchema),
+      gaps: z.array(z.string()),
+      facts: z.array(
+        z.object({
+          id: z.string(),
+          sourceId: z.string(),
+          statement: z.string(),
+          quote: z.string(),
+        }),
+      ),
+      sources: z.array(
+        z.object({
+          id: z.string(),
+          url: z.string(),
+          title: z.string(),
+          accessedAt: z.string(),
+          publishedAt: z.string().optional(),
+        }),
+      ),
+      skipped: z.array(z.object({ url: z.string(), reason: z.string() })),
+    })
+    .nullable(),
+});
+export type ResearchView = z.infer<typeof researchViewSchema>;

@@ -2,13 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { RouteOutcome } from "@/server/platform/llm/router";
 import type { PageFetcher } from "@/server/platform/net/guarded-fetch";
 import { createSimulatedSearch } from "@/server/platform/search/simulated-search";
-import {
-  advance,
-  initialState,
-  publishedDateOf,
-  type ResearchDeps,
-  type ResearchState,
-} from "./pipeline";
+import { advance, initialState, publishedDateOf, type ResearchDeps } from "./pipeline";
+import type { ResearchState } from "./state";
 
 const PAGES: Record<string, string> = {
   "https://a.example.test/releases": `<html><head><title>Release notes</title>
@@ -90,8 +85,9 @@ describe("research pipeline", () => {
         accessedAt: "2026-12-06T09:00:00.000Z",
         publishedAt: "2026-03-02",
       },
-      expect.objectContaining({ id: "R2", publishedAt: undefined }),
+      expect.objectContaining({ id: "R2" }),
     ]);
+    expect(sources[1]?.publishedAt).toBeUndefined();
     expect(facts.map(({ id, sourceId }) => `${id}:${sourceId}`)).toEqual(["F1:R1", "F2:R2"]);
     expect(skipped).toEqual([{ url: "https://c.example.test/missing", reason: "unreachable" }]);
     expect(report?.disagreements).toEqual([

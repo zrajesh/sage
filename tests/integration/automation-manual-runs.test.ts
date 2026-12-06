@@ -37,6 +37,7 @@ const dispatch = () =>
       automation_run: runAutomation,
       notification_delivery: idle,
       agent_run: idle,
+      research_run: idle,
     },
   });
 

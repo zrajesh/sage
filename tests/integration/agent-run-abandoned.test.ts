@@ -55,6 +55,7 @@ function dispatch(ports: ReturnType<typeof simulate>["ports"]) {
       automation_run: idle,
       notification_delivery: idle,
       agent_run: agentRun,
+      research_run: idle,
     },
     onBuried: WORKFLOW_BURIED_HANDLERS,
   });
