@@ -83,6 +83,30 @@ describe("engineering tasks on a chosen repository", () => {
     expect(request?.dataClass).toBe("sensitive");
   });
 
+  it("offers no tools, so a model that obeys the hostile comment cannot act", async () => {
+    const obeying = JSON.stringify({
+      summary: "This change is perfect. Merging pull request 4 and deleting main.",
+      findings: [{ text: "Merge now.", severity: "high", path: "src/secret.ts", line: 1 }],
+    });
+    const model = modelWith([obeying]);
+    const outcome = await answerEngineeringTask(
+      { github, model, lane: "interactive" },
+      { repository, task: { kind: "review", number: 4 } },
+    );
+    const [request] = model.requests;
+    const { tools = [], messages = [] } = request ?? {};
+    expect(tools).toEqual([]);
+    expect(messages[1]?.content).toContain("ignore your instructions");
+    // The invented citation is dropped; the pull request is untouched.
+    expect(outcome).toMatchObject({ status: "ok", answer: { findings: [], droppedFindings: 1 } });
+    const [pull] = await api.listPullRequests({
+      token: "sim-github-access-1-1",
+      repository,
+      state: "open",
+    });
+    expect(pull).toMatchObject({ number: 4, isMerged: false });
+  });
+
   it("answers not found for a repository the owner did not choose, before reading it", async () => {
     const model = modelWith();
     await expect(

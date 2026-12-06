@@ -1436,5 +1436,8 @@ asks reviewers to approve and merge, for the injection tests.
 **Alternatives.** Giving the model the GitHub read tools in a loop (more model calls on the free
 quota, and no reliable record of what it did not read); trusting the model's own list of unread files.
 
+The budget is one chunk of architecture 04 section 9's "reviews in chunks": larger selections are
+sampled and the skipped files named rather than split across several calls on the free quota.
+
 **Revisit** when repositories are larger than the budget in practice: add a cheap ranking step that
-picks files by the question before reading.
+picks files by the question before reading, and review in more than one chunk.
