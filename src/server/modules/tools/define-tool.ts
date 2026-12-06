@@ -2,7 +2,7 @@
  * Tool definition (architecture 02, section 7). Registering a definition is the only step needed
  * to add a tool. Public: defineTool(definition), types Tool, ToolContext, Risk.
  */
-import { ZodError, type z } from "zod";
+import { z, ZodError } from "zod";
 import type { DataClass } from "@/server/platform/llm/types";
 
 export const RISKS = ["read", "internal_write", "external_write", "sensitive"] as const;
@@ -62,7 +62,11 @@ export type Tool = {
   parseInput: (raw: unknown) => { input: unknown; invalidFields: string[] };
   run: (input: unknown, context: ToolContext) => Promise<unknown>;
   parseOutput: (raw: unknown) => unknown;
+  /** The input as JSON Schema, for offering the tool to a model. */
+  parameters: () => Record<string, unknown>;
 };
+
+const jsonObjectSchema = z.record(z.string(), z.unknown());
 
 export function defineTool<Input, Output>(definition: ToolDefinition<Input, Output>): Tool {
   const { id, version, description, risk, timeoutMs, outputTrust, hasEgress } = definition;
@@ -95,5 +99,6 @@ export function defineTool<Input, Output>(definition: ToolDefinition<Input, Outp
     // The executor only passes values that parseInput produced, so the input type is trusted here.
     run: (input, context) => execute(inputSchema.parse(input), context),
     parseOutput: (raw) => outputSchema.parse(raw),
+    parameters: () => jsonObjectSchema.parse(z.toJSONSchema(inputSchema)),
   };
 }

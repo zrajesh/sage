@@ -22,6 +22,8 @@ import {
   requestApproval,
 } from "@/server/modules/approvals/service";
 import { appendBackgroundAnswer } from "@/server/modules/conversations/service";
+import { githubDepsFor } from "@/server/modules/github/endpoints";
+import { createGithubReadTools, offeredGithubReads } from "@/server/modules/github/tools";
 import {
   createPostgresExecutor,
   createRegistry,
@@ -44,7 +46,7 @@ import {
   type WorkflowJob,
 } from "@/server/modules/workflows/service";
 import { getDb } from "@/server/platform/db/client";
-import type { Db } from "@/server/platform/db/tx";
+import type { Db, Tx } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { log } from "@/server/platform/http/logger";
 import { getChatModel } from "@/server/platform/llm/chat-model";
@@ -70,7 +72,8 @@ export type AgentRunDeps = {
   db: Db;
   generate: AgentPorts["generate"];
   executeTool: AgentPorts["executeTool"];
-  tools: ToolDefinition[];
+  /** The tools offered to the model: the same for every run, or chosen per owner at each slice. */
+  tools: ToolDefinition[] | ((tx: Tx) => Promise<ToolDefinition[]>);
   limits?: AgentLimits;
   sliceMs?: number;
   nowMs?: () => number;
@@ -193,10 +196,16 @@ async function runSlice(deps: AgentRunDeps, job: WorkflowJob, runId: string): Pr
     return;
   }
   const { state, conversationId } = stored;
+  const offered = typeof tools === "function" ? await withOwner(db, userId, tools) : tools;
   const { elapsedMs } = state;
   const sliceLimits = { ...limits, wallTimeMs: Math.min(limits.wallTimeMs, elapsedMs + sliceMs) };
   const loop = createAgentLoop(slicePorts(deps, { userId, runId, seq, job }));
-  const { outcome } = await loop.run({ state, tools, limits: sliceLimits, priority: "background" });
+  const { outcome } = await loop.run({
+    state,
+    tools: offered,
+    limits: sliceLimits,
+    priority: "background",
+  });
   const isHandoffAtTotal =
     outcome.status === "handoff" && sliceLimits.wallTimeMs >= limits.wallTimeMs;
   const final = isHandoffAtTotal
@@ -248,19 +257,22 @@ export function createAgentRunHandler(deps: AgentRunDeps): WorkflowHandler {
 let shared: WorkflowHandler | undefined;
 
 /**
- * The production handler. Background runs offer no tools yet: each assistant that starts one (the
- * research agent, task 6.1) brings its own registry.
+ * The production handler. A background run (a chat handed off) may read the owner's chosen GitHub
+ * repositories (ADR-062, ADR-071): the six reads, offered only while GitHub is usable, with a
+ * refused credential marking the connection for reconnecting. Their output is untrusted and raises
+ * the run to sensitive. No writes are offered; the research agent (task 6.1) has its own workflow.
  */
 export const runAgentWork: WorkflowHandler = async (job) => {
   if (shared === undefined) {
     const db = getDb();
     const model = getChatModel();
-    const executor = createPostgresExecutor({ db, registry: createRegistry([]) });
+    const githubReads = createGithubReadTools(githubDepsFor);
+    const executor = createPostgresExecutor({ db, registry: createRegistry(githubReads) });
     shared = createAgentRunHandler({
       db,
       generate: (request, priority) => model.generate(request, priority),
       executeTool: (call) => executor.execute(call),
-      tools: [],
+      tools: (tx) => offeredGithubReads(tx, githubReads),
     });
   }
   await shared(job);

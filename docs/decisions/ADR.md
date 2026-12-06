@@ -1441,3 +1441,26 @@ sampled and the skipped files named rather than split across several calls on th
 
 **Revisit** when repositories are larger than the budget in practice: add a cheap ranking step that
 picks files by the question before reading, and review in more than one chunk.
+
+## ADR-071: Background runs may read the owner's chosen GitHub repositories; chat replies stay tool-light (Accepted 2026-12-06)
+
+**Decision.** ADR-062 asked each assistant to register the integration tools it needs. A background
+agent run (a chat handed off, architecture 07) is offered the six GitHub reads (`list_entries`,
+`read_file`, `list_issues`, `list_check_runs`, `list_pull_requests`, `list_pull_request_files`),
+built with the production GitHub dependencies, so a refused credential marks the connection for
+reconnecting (`onRevoked`). They are offered per owner at each slice, and only while GitHub is
+connected, usable and has at least one chosen repository; each description names the chosen
+repositories so the model can address them. Their output is untrusted and sensitive, so a run that
+reads one is tainted and routed as sensitive from then on. No GitHub write is registered for
+background runs: they start without an explicit request (ACT rules), and writes come with the
+screens that ask for them. A tool's input JSON Schema now comes from its definition
+(`modelToolsOf`). The direct chat reply keeps only the task tool: it is a single model call whose
+reply is written from tool confirmations (ADR-035), so it has no step that could read a tool result;
+code questions in chat use the engineering dialog (ADR-070) or hand off. The Gmail, Calendar and MCP
+tools join with the briefing (6.3) and the capability profiles (8.1).
+
+**Alternatives.** Offering every GitHub tool, writes included (the router offers at most 8 per step,
+and a run with no explicit request could only be refused); adding a tool loop to the chat reply now
+(a larger change to the streaming path than phase 6 needs).
+
+**Revisit** with capability profiles (ADV-1, task 8.1), which give each profile its own tool set.

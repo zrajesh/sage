@@ -4,12 +4,12 @@
  * writes need the repository's write grant (GH-4) and, through the tool executor, the owner's
  * approval of the exact action (GH-5). Provider calls run outside transactions with the
  * integration's access token. Public: GithubDeps, listRepositoryChoices, setRepositoryAccess,
- * readChosen, writeChosen.
+ * readChosen, writeChosen, chosenRepositoryNames.
  */
 import type { RepositoryAccessChoice, RepositoryChoice } from "@/contracts/github";
 import { callProvider, tokenOrThrow } from "@/server/modules/integrations/provider-call";
 import type { AccessResult } from "@/server/modules/integrations/service";
-import type { Db } from "@/server/platform/db/tx";
+import type { Db, Tx } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
 import type { GithubApi } from "@/server/platform/github/types";
 import { errors } from "@/server/platform/http/api-error";
@@ -39,6 +39,12 @@ async function tokenOf(deps: GithubDeps): Promise<string> {
 
 function provider<T>(deps: GithubDeps, call: Promise<T>): Promise<T> {
   return callProvider(call, MESSAGES, deps.onRevoked);
+}
+
+/** The full names of the repositories the owner chose, in name order. */
+export async function chosenRepositoryNames(tx: Tx): Promise<string[]> {
+  const grants = await listGrants(tx);
+  return grants.map(({ fullName }) => fullName).sort((a, b) => a.localeCompare(b));
 }
 
 /** Every repository the account can see, with what the owner allowed for each. */

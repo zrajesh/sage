@@ -5,13 +5,18 @@
  * on a repository with the write grant. Merging and deleting a branch are sensitive: approved every
  * time, never relaxable. Every write acts outside Sage, so it needs the owner's explicit request.
  * Pushing commits and deployments are not offered in release 1.
- * Public: createGithubTools(depsFor), GITHUB_TOOL_IDS.
+ * Background agent runs are offered the reads only (ADR-071).
+ * Public: createGithubTools(depsFor), createGithubReadTools(depsFor), offeredGithubReads(tx, tools),
+ * GITHUB_TOOL_IDS.
  */
 import { z } from "zod";
 import { repositoryNameSchema } from "@/contracts/github";
-import { defineTool, type Tool } from "@/server/modules/tools/service";
+import { isSourceEnabled } from "@/server/modules/integrations/service";
+import { defineTool, modelToolsOf, type Tool } from "@/server/modules/tools/service";
+import type { Tx } from "@/server/platform/db/tx";
+import type { ToolDefinition } from "@/server/platform/llm/types";
 import type { GithubApi } from "@/server/platform/github/types";
-import { readChosen, writeChosen, type GithubDeps } from "./service";
+import { chosenRepositoryNames, readChosen, writeChosen, type GithubDeps } from "./service";
 
 const READ_TIMEOUT_MS = 15_000;
 const WRITE_TIMEOUT_MS = 20_000;
@@ -229,7 +234,32 @@ function writeTools(depsFor: DepsFor): Tool[] {
 }
 
 export function createGithubTools(depsFor: DepsFor): Tool[] {
-  return [...readTools(depsFor), ...pullRequestTools(depsFor), ...writeTools(depsFor)];
+  return [...createGithubReadTools(depsFor), ...writeTools(depsFor)];
+}
+
+/** The six reads: what a background agent run may use on the owner's chosen repositories. */
+export function createGithubReadTools(depsFor: DepsFor): Tool[] {
+  return [...readTools(depsFor), ...pullRequestTools(depsFor)];
+}
+
+/**
+ * The GitHub reads as a model is offered them: none unless GitHub is connected and usable and the
+ * owner chose a repository, so runs that cannot use them are not distracted by them. Each
+ * description names the chosen repositories (names GitHub allows: letters, digits, ".", "-", "_").
+ */
+export async function offeredGithubReads(
+  tx: Tx,
+  tools: readonly Tool[],
+): Promise<ToolDefinition[]> {
+  if (!(await isSourceEnabled(tx, "github"))) {
+    return [];
+  }
+  const names = await chosenRepositoryNames(tx);
+  if (names.length === 0) {
+    return [];
+  }
+  const chosen = ` Chosen repositories: ${names.join(", ")}.`;
+  return modelToolsOf(tools).map((tool) => ({ ...tool, description: tool.description + chosen }));
 }
 
 export const GITHUB_TOOL_IDS = [

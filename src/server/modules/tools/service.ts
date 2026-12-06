@@ -22,7 +22,7 @@ import { postgresPorts } from "./postgres-ports";
 import type { ToolRegistry } from "./registry";
 
 export { defineTool, type Risk, type Tool } from "./define-tool";
-export { createRegistry, type ToolRegistry } from "./registry";
+export { createRegistry, modelToolsOf, type ToolRegistry } from "./registry";
 export { defaultMode } from "./postgres-ports";
 export { memoryWriteLedger, type WriteLedger } from "./outside-writes";
 export { canAllow, setToolMode, toolModes, type PermissionTarget } from "./permissions";
