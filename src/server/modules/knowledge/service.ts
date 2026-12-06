@@ -3,8 +3,8 @@
  * from outside). Public: documentLabel, anySensitiveDocument, the project collection functions (projectDocumentsOf,
  * projectCollectionOf, saveToProject), and the chat citation functions from citations.ts:
  * knowledgeSources, knowledgeRules, knowledgeData, knowledgeDataClass, resolveCitations, citationsIn, type KnowledgeSource,
- * htmlToText for reading fetched web pages and saveResearchReport for finished reports (the research
- * agent).
+ * htmlToText for reading fetched web pages, saveResearchReport for finished reports (the research
+ * agent) and removeResearchReport for a report filed by a run that was cancelled meanwhile.
  * Project collection writes spend the same per-owner budgets as the Knowledge routes (limits.ts).
  */
 import type { Collection, IngestResult, ProjectDocuments } from "@/contracts/knowledge";
@@ -16,6 +16,7 @@ import {
   hasSensitiveDocument,
 } from "./repository";
 import { spendKnowledgeBudget } from "./limits";
+import { removeDocument } from "./library";
 import { saveResearchText } from "./research-collection";
 import { knowledgeOwner } from "./runtime";
 
@@ -84,4 +85,9 @@ export async function saveResearchReport(
   input: { fileName: string; text: string; collectionId: string | null },
 ): Promise<IngestResult> {
   return await saveResearchText(knowledgeOwner(userId), input);
+}
+
+/** Deletes a report a run filed just before it was cancelled (hard delete, like the owner's). */
+export async function removeResearchReport(userId: string, documentId: string): Promise<void> {
+  await removeDocument(knowledgeOwner(userId), documentId);
 }

@@ -4,7 +4,8 @@
  * write only while the row still holds it, so a worker that lost its lease writes nothing; cancelling
  * also takes a new number, so a slice that is still working stops at its next step.
  * Public: insertRun, beginSlice, saveCheckpoint, endSlice, findRun, listRuns, requestCancel,
- * failUnfinished, lastPricedCheck, insertPriceCheck, type RunRow, type SliceEnd.
+ * failUnfinished, lastPricedCheck, insertPriceCheck, holdsFence, isCancelled, type RunRow,
+ * type SliceEnd.
  */
 import { uuidv7 } from "@/server/platform/db/ids";
 import type { Tx } from "@/server/platform/db/tx";
@@ -193,5 +194,18 @@ export async function insertPriceCheck(
       ${currency}, ${url}, ${pagesRead}, ${pagesBlocked}, ${checkedAt})
     on conflict (run_id) do nothing
     returning id`;
+  return rows.length === 1;
+}
+
+/** True while the run still runs under this fence: a cancel or a newer attempt moves `seq`. */
+export async function holdsFence(tx: Tx, fence: { id: string; seq: number }): Promise<boolean> {
+  const { id, seq } = fence;
+  const rows = await tx`
+    select 1 from shopping_runs where id = ${id} and checkpoint_seq = ${seq} and status = 'running'`;
+  return rows.length === 1;
+}
+
+export async function isCancelled(tx: Tx, id: string): Promise<boolean> {
+  const rows = await tx`select 1 from shopping_runs where id = ${id} and status = 'cancelled'`;
   return rows.length === 1;
 }

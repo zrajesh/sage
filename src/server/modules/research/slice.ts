@@ -5,9 +5,10 @@
  * wait for the quota reset, or a handoff to a fresh attempt when the slice time is used up.
  * A finished report is filed in Knowledge before the run ends as done, and the owner is notified in
  * the same transaction that ends it (RSH-5, design 04 section 13). Filing again after a crash finds
- * the same document. A worker that lost its fence or lease stops without writing (`lease_lost`).
+ * the same document. A run cancelled before filing files nothing; one cancelled while its report
+ * was being filed has that document removed again, so a cancelled run leaves no report. A worker that lost its fence or lease stops without writing (`lease_lost`).
  * Public: runResearchSlice(deps, job, reportId), type ResearchSliceDeps, type SaveReport,
- * type SliceResult.
+ * type RemoveReport, type SliceResult.
  */
 import { notify } from "@/server/modules/notifications/service";
 import type { WorkflowJob } from "@/server/modules/workflows/service";
@@ -27,9 +28,13 @@ export type SaveReport = (
   input: { fileName: string; text: string; collectionId: string | null },
 ) => Promise<string>;
 
+/** Deletes a filed report document. */
+export type RemoveReport = (userId: string, documentId: string) => Promise<void>;
+
 export type ResearchSliceDeps = ResearchDeps & {
   db: Db;
   saveReport: SaveReport;
+  removeReport: RemoveReport;
   sliceMs?: number;
   nowMs?: () => number;
 };
@@ -46,7 +51,9 @@ async function filedReport(
 ): Promise<string | undefined> {
   const { phase, topic, report, sources, facts } = state;
   if (phase !== "done" || report === undefined) return undefined;
-  const { userId, collectionId } = fence;
+  const { userId, id, seq, collectionId } = fence;
+  const isHeld = await withOwner(deps.db, userId, (tx) => repository.holdsFence(tx, { id, seq }));
+  if (!isHeld) return undefined;
   const text = reportMarkdown({ topic, report, sources, facts });
   return await deps.saveReport(userId, { fileName: reportFileName(topic), text, collectionId });
 }
@@ -84,6 +91,18 @@ async function end(
   });
 }
 
+/** A report filed just as the run was cancelled is removed again. */
+async function discardIfCancelled(
+  deps: ResearchSliceDeps,
+  { fence, documentId }: { fence: Fence; documentId: string | undefined },
+): Promise<void> {
+  const { userId, id } = fence;
+  if (documentId === undefined) return;
+  if (await withOwner(deps.db, userId, (tx) => repository.isCancelled(tx, id))) {
+    await deps.removeReport(userId, documentId);
+  }
+}
+
 async function checkpoint(deps: ResearchSliceDeps, fence: Fence, state: ResearchState) {
   const { userId, id, seq } = fence;
   return await withOwner(deps.db, userId, (tx) =>
@@ -100,10 +119,13 @@ async function steps(
   const deadline = nowMs() + sliceMs;
   let state = start;
   for (;;) {
-    const finalEnd = endOf(state, await filedReport(deps, { fence, state }));
+    const documentId = await filedReport(deps, { fence, state });
+    const finalEnd = endOf(state, documentId);
     if (finalEnd !== undefined) {
       const { topic } = state;
-      return (await end(db, { fence, outcome: finalEnd, topic })) ? finalEnd.status : "lease_lost";
+      if (await end(db, { fence, outcome: finalEnd, topic })) return finalEnd.status;
+      await discardIfCancelled(deps, { fence, documentId });
+      return "lease_lost";
     }
     if (nowMs() >= deadline) {
       job.resumeAt(new Date(nowMs()));

@@ -4,7 +4,7 @@
  * and may write only while the row still holds it, so a worker that lost its lease writes nothing.
  * Cancelling also takes a new fence number, so a slice that is still working stops at its next step.
  * Public: insertReport, beginSlice, saveCheckpoint, endSlice, findReport, listReports, requestCancel,
- * failUnfinished.
+ * failUnfinished, holdsFence, isCancelled.
  */
 import type { Tx } from "@/server/platform/db/tx";
 import type { ResearchState } from "./state";
@@ -157,5 +157,18 @@ export async function failUnfinished(tx: Tx, id: string, failureCode: string): P
       updated_at = now(), checkpoint_seq = checkpoint_seq + 1
     where id = ${id} and status in ('queued', 'running', 'awaiting_quota')
     returning id`;
+  return rows.length === 1;
+}
+
+/** True while the run still runs under this fence: a cancel or a newer attempt moves `seq`. */
+export async function holdsFence(tx: Tx, fence: { id: string; seq: number }): Promise<boolean> {
+  const { id, seq } = fence;
+  const rows = await tx`
+    select 1 from research_reports where id = ${id} and checkpoint_seq = ${seq} and status = 'running'`;
+  return rows.length === 1;
+}
+
+export async function isCancelled(tx: Tx, id: string): Promise<boolean> {
+  const rows = await tx`select 1 from research_reports where id = ${id} and status = 'cancelled'`;
   return rows.length === 1;
 }

@@ -10,7 +10,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { automationActionSchema } from "@/contracts/automations";
 import { queueManualRun } from "@/server/modules/automations/service";
-import { saveResearchReport } from "@/server/modules/knowledge/service";
+import { removeResearchReport, saveResearchReport } from "@/server/modules/knowledge/service";
 import {
   getShopping,
   runShoppingSlice,
@@ -65,6 +65,7 @@ async function comparison() {
     },
     saveReport: async (userId: string, input: Parameters<typeof saveResearchReport>[1]) =>
       (await saveResearchReport(userId, input)).document.id,
+    removeReport: removeResearchReport,
   };
   expect(await runShoppingSlice(deps, job, id)).toBe("done");
   const { report } = await as(owner, (tx) => getShopping(tx, id));

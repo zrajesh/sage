@@ -2,7 +2,8 @@
  * Research module's surface (RSH-1 to RSH-6, ADR-065). Responsibility: start a research run (row
  * plus queued work in one transaction), show runs and reports, cancel, and run one slice of a run
  * for the workflow. Public: estimateFor, startResearch, listResearch, getResearch, cancelResearch,
- * failUnfinishedResearch, runResearchSlice, type ResearchSliceDeps, type SaveReport.
+ * failUnfinishedResearch, runResearchSlice, type ResearchSliceDeps, type SaveReport,
+ * type RemoveReport.
  * Every function runs in an owner transaction; nothing here reads another owner's rows.
  */
 import {
@@ -23,7 +24,12 @@ import * as repository from "./repository";
 import { researchStateSchema, type ResearchState } from "./state";
 import { parseOutput } from "@/server/platform/http/output";
 
-export { runResearchSlice, type ResearchSliceDeps, type SaveReport } from "./slice";
+export {
+  runResearchSlice,
+  type RemoveReport,
+  type ResearchSliceDeps,
+  type SaveReport,
+} from "./slice";
 
 const LIST_LIMIT = 50;
 

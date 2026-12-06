@@ -7,7 +7,7 @@
  */
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { saveResearchReport } from "@/server/modules/knowledge/service";
+import { removeResearchReport, saveResearchReport } from "@/server/modules/knowledge/service";
 import {
   cancelResearch,
   getResearch,
@@ -48,7 +48,7 @@ const saveReport: SaveReport = async (userId, input) =>
 
 const slice = (outcomes: RouteOutcome[], reportId: string, user = owner) =>
   runResearchSlice(
-    { db: sql, saveReport, ...researchDeps(outcomes) },
+    { db: sql, saveReport, removeReport: removeResearchReport, ...researchDeps(outcomes) },
     jobFor(user, reportId).job,
     reportId,
   );
@@ -138,7 +138,7 @@ describe("research runs", () => {
       },
     };
     const result = await runResearchSlice(
-      { db: sql, saveReport, ...deps },
+      { db: sql, saveReport, removeReport: removeResearchReport, ...deps },
       jobFor(owner, id).job,
       id,
     );
@@ -240,5 +240,33 @@ describe("the collection chosen at start", () => {
         }),
       ),
     ).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe("a research run cancelled while it files its report", () => {
+  it("removes the report again when the run is cancelled while it is filed", async () => {
+    const id = await start("Who files a cancelled report?");
+    let filed = "";
+    const cancelWhileFiling: SaveReport = async (userId, input) => {
+      filed = await saveReport(userId, input);
+      await as(owner, (tx) => cancelResearch(tx, id));
+      return filed;
+    };
+    const result = await runResearchSlice(
+      {
+        db: sql,
+        saveReport: cancelWhileFiling,
+        removeReport: removeResearchReport,
+        ...researchDeps([...RESEARCH_SCRIPT]),
+      },
+      jobFor(owner, id).job,
+      id,
+    );
+    expect(result).toBe("lease_lost");
+    expect(filed).not.toBe("");
+    const { status, documentId } = await as(owner, (tx) => getResearch(tx, id));
+    expect({ status, documentId }).toEqual({ status: "cancelled", documentId: null });
+    const left = await as(owner, (tx) => tx`select id from documents where id = ${filed}`);
+    expect(left).toHaveLength(0);
   });
 });

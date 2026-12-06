@@ -7,7 +7,7 @@
  */
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { saveResearchReport } from "@/server/modules/knowledge/service";
+import { removeResearchReport, saveResearchReport } from "@/server/modules/knowledge/service";
 import type { SaveReport } from "@/server/modules/research/service";
 import type { ShoppingDeps } from "@/server/modules/shopping/pipeline";
 import {
@@ -63,11 +63,13 @@ function model(override: (call: number) => RouteOutcome | undefined = () => unde
   return { generate };
 }
 
-const slice = (id: string, options: { user?: string; generate?: ShoppingDeps["model"] } = {}) => {
-  const { user = owner, generate = model() } = options;
+type SliceOptions = { user?: string; generate?: ShoppingDeps["model"]; save?: SaveReport };
+
+const slice = (id: string, options: SliceOptions = {}) => {
+  const { user = owner, generate = model(), save = saveReport } = options;
   return runShoppingSlice(
     {
-      ...{ db: sql, saveReport, model: generate },
+      ...{ db: sql, saveReport: save, removeReport: removeResearchReport, model: generate },
       ...{ search: createSimulatedSearch(), web: createSimulatedWeb() },
       now: () => new Date("2026-12-06T09:00:00Z"),
     },
@@ -224,5 +226,21 @@ describe("ending and isolating shopping runs", () => {
     expect(await slice(id, { user: other })).toBe("not_running");
     const rows = await as(other, (tx) => tx`select id from shopping_runs where id = ${id}`);
     expect(rows).toHaveLength(0);
+  });
+  it("removes the comparison again when the run is cancelled while it is filed", async () => {
+    const id = await start("quiet kettle for a small kitchen");
+    let filed = "";
+    const save: SaveReport = async (userId, input) => {
+      filed = await saveReport(userId, input);
+      await as(owner, (tx) => cancelShopping(tx, id));
+      return filed;
+    };
+    expect(await slice(id, { save })).toBe("lease_lost");
+    expect(filed).not.toBe("");
+    const { status, documentId } = await as(owner, (tx) => getShopping(tx, id));
+    expect({ status, documentId }).toEqual({ status: "cancelled", documentId: null });
+    const left = await as(owner, (tx) => tx`select id from documents where id = ${filed}`);
+    expect(left).toHaveLength(0);
+    expect(await notesOf(id)).toEqual([]);
   });
 });

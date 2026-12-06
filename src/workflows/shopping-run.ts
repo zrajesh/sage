@@ -6,7 +6,7 @@
  * fails is marked failed. Public: createShoppingRunHandler(deps), runShoppingWork, shoppingRunBuried.
  */
 import { z } from "zod";
-import { saveResearchReport } from "@/server/modules/knowledge/service";
+import { removeResearchReport, saveResearchReport } from "@/server/modules/knowledge/service";
 import {
   failUnfinishedShopping,
   runShoppingSlice,
@@ -56,6 +56,7 @@ export const runShoppingWork: WorkflowHandler = createShoppingRunHandler(() => {
     shared = {
       ...{ db: getDb(), model: getChatModel(), search, web, now: () => new Date() },
       saveReport: async (userId, input) => (await saveResearchReport(userId, input)).document.id,
+      removeReport: removeResearchReport,
     };
   }
   return shared;

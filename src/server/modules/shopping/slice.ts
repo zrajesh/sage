@@ -9,7 +9,7 @@
  * Public: runShoppingSlice(deps, job, runId), type ShoppingSliceDeps, type ShoppingSliceResult.
  */
 import { notify } from "@/server/modules/notifications/service";
-import type { SaveReport } from "@/server/modules/research/service";
+import type { RemoveReport, SaveReport } from "@/server/modules/research/service";
 import type { WorkflowJob } from "@/server/modules/workflows/service";
 import type { Db } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -25,6 +25,7 @@ const SLICE_MS = 4 * 60 * 1000;
 export type ShoppingSliceDeps = ShoppingDeps & {
   db: Db;
   saveReport: SaveReport;
+  removeReport: RemoveReport;
   sliceMs?: number;
   nowMs?: () => number;
 };
@@ -47,7 +48,9 @@ async function filedReport(deps: ShoppingSliceDeps, fence: Fence, state: Shoppin
   const report = buildShoppingReport(state);
   if (report === undefined) return undefined;
   const { request } = state.input;
-  const { userId, collectionId } = fence;
+  const { userId, id, seq, collectionId } = fence;
+  const isHeld = await withOwner(deps.db, userId, (tx) => repository.holdsFence(tx, { id, seq }));
+  if (!isHeld) return undefined;
   const text = shoppingMarkdown({ request, report });
   return await deps.saveReport(userId, { fileName: shoppingFileName(request), text, collectionId });
 }
@@ -108,6 +111,17 @@ async function end(db: Db, fence: Fence, outcome: repository.SliceEnd): Promise<
   });
 }
 
+/** A comparison filed just as the run was cancelled is removed again. */
+async function discardIfCancelled(deps: ShoppingSliceDeps, fence: Fence, outcome: FinalEnd) {
+  const { userId, id } = fence;
+  if (outcome.status !== "done") return;
+  const { documentId } = outcome;
+  if (documentId === undefined) return;
+  if (await withOwner(deps.db, userId, (tx) => repository.isCancelled(tx, id))) {
+    await deps.removeReport(userId, documentId);
+  }
+}
+
 async function checkpoint(deps: ShoppingSliceDeps, fence: Fence, state: ShoppingState) {
   const { userId, id, seq } = fence;
   return await withOwner(deps.db, userId, (tx) =>
@@ -126,7 +140,9 @@ async function steps(
   for (;;) {
     const finalEnd = await finalEndOf(deps, { fence, state });
     if (finalEnd !== undefined) {
-      return (await end(db, fence, finalEnd)) ? finalEnd.status : "lease_lost";
+      if (await end(db, fence, finalEnd)) return finalEnd.status;
+      await discardIfCancelled(deps, fence, finalEnd);
+      return "lease_lost";
     }
     if (nowMs() >= deadline) {
       job.resumeAt(new Date(nowMs()));
