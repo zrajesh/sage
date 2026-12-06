@@ -36,7 +36,7 @@ const toolKey = ({
   fingerprint,
 }: Pick<ToolRow, "serverId" | "name" | "fingerprint">) => `${serverId}\n${name}\n${fingerprint}`;
 
-type ToolDeps = Pick<McpDeps, "db" | "client" | "keyring">;
+type ToolDeps = Pick<McpDeps, "db" | "client" | "keyring" | "now">;
 
 async function callApproved(
   deps: ToolDeps & { userId: string; signal: AbortSignal },
@@ -47,9 +47,14 @@ async function callApproved(
   const { serverId, name } = tool;
   const current = await withOwner(db, userId, enabledMcpTools);
   const isStillApproved = current.some((row) => toolKey(row) === toolKey(tool));
-  const ref = isStillApproved ? await serverRefFor(deps, serverId) : undefined;
-  if (ref === undefined) {
-    throw new ProviderError("not_found", "The MCP tool is no longer approved", false);
+  const { status, ref } = isStillApproved
+    ? await serverRefFor(deps, serverId)
+    : ({ status: "not_found" } as const);
+  if (status === "credential_unreadable") {
+    throw new ProviderError(status, "The MCP server's credential cannot be read", false);
+  }
+  if (status === "not_found") {
+    throw new ProviderError(status, "The MCP tool is no longer approved", false);
   }
   const { content, isError } = await client.callTool({ ...ref, name, arguments: args, signal });
   return { content: content.slice(0, MAX_RESULT_CHARS), isError };

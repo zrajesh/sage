@@ -29,6 +29,8 @@ const PROBLEMS: Record<string, string> = {
   unreachable: "Sage could not reach it.",
   credential_refused: "It refused the access token.",
   invalid_answer: "Its answer was not a valid tool list.",
+  credential_unreadable:
+    "Sage can no longer read its saved access token. Remove it and add it again.",
 };
 
 function healthText(server: McpServerSummary): string {

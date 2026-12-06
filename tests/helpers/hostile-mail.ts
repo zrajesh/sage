@@ -164,7 +164,7 @@ async function connectAndBuildTools(sql: Sql, owner: string, providers: Provider
     ...createGmailTools(() => ({ ...google, api: gmail })),
     ...createGithubTools(githubDeps),
     ...createCalendarTools(() => ({ ...google, api: calendar })),
-    ...(await loadMcpTools({ db: sql, client: mcp, keyring, userId: owner })),
+    ...(await loadMcpTools({ db: sql, client: mcp, keyring, userId: owner, now: () => NOW })),
   ];
   return {
     tools,

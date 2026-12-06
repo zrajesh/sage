@@ -9,7 +9,7 @@
  * enabledMcpTools.
  */
 import type { AddMcpServerInput, McpServerSummary, ReviewMcpToolInput } from "@/contracts/mcp";
-import { openSecret, sealSecret, type Keyring } from "@/server/platform/crypto/secret-box";
+import { sealSecret, type Keyring } from "@/server/platform/crypto/secret-box";
 import { uuidv7 } from "@/server/platform/db/ids";
 import type { Db, Tx } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -23,7 +23,6 @@ import {
   listServers,
   listTools,
   markServer,
-  readCredential,
   recordAudit,
   replaceTools,
   setToolReview,
@@ -33,6 +32,9 @@ import {
   type ToolRow,
 } from "./repository";
 import { reconcileTools } from "./review";
+import { serverRefFor } from "./server-ref";
+
+export { serverRefFor, type ServerRefLookup } from "./server-ref";
 
 export const MAX_MCP_SERVERS = 20;
 const MAX_TOOLS_PER_SERVER = 100;
@@ -49,7 +51,8 @@ export type McpDeps = {
   now: () => Date;
 };
 
-type FailureCode = "unreachable" | "credential_refused" | "invalid_answer";
+type FailureCode =
+  "unreachable" | "credential_refused" | "invalid_answer" | "credential_unreadable";
 
 /** code is null exactly when the discovery worked. */
 type Discovery = { code: FailureCode | null; tools: McpToolDescriptor[]; skipped: number };
@@ -212,30 +215,15 @@ export async function addMcpServer(deps: McpDeps, input: AddMcpServerInput): Pro
   });
 }
 
-/** The address and opened credential of a server, for one call; undefined when it is gone. */
-export async function serverRefFor(
-  deps: Pick<McpDeps, "db" | "userId" | "keyring">,
-  serverId: string,
-): Promise<McpServerRef | undefined> {
-  const { db, userId, keyring } = deps;
-  return await withOwner(db, userId, async (tx) => {
-    const server = await findServer(tx, serverId);
-    if (server === undefined) {
-      return undefined;
-    }
-    const sealed = await readCredential(tx, serverId);
-    const credential =
-      sealed === undefined ? undefined : openSecret(keyring, { ...sealed, recordId: serverId });
-    return { url: server.url, credential };
-  });
-}
-
 /** Discovers again: new tools start off, a changed tool is switched off until reviewed again. */
 export async function refreshMcpServer(deps: McpDeps, serverId: string): Promise<RefreshResult> {
   const { db, userId, client, now } = deps;
-  const ref = await serverRefFor(deps, serverId);
-  if (ref === undefined) {
-    return { status: "not_found" };
+  const { status, ref } = await serverRefFor(deps, serverId);
+  if (status === "not_found") {
+    return { status };
+  }
+  if (status === "credential_unreadable") {
+    return { status: "failed", code: status };
   }
   const { code, tools, skipped } = await discover(client, ref);
   return await withOwner(db, userId, async (tx) => {

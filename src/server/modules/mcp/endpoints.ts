@@ -32,6 +32,8 @@ const FAILURE_MESSAGES = {
   unreachable: "Sage could not reach that server. Check the address and try again.",
   credential_refused: "The server refused the credentials.",
   invalid_answer: "The server's answer was not a valid tool list.",
+  credential_unreadable:
+    "Sage can no longer read the saved access token. Remove the server and add it again.",
 } as const;
 
 function depsFor(userId: string): McpDeps {

@@ -74,7 +74,9 @@ async function approve(server: McpServerSummary, name: string, effect: "none" | 
 }
 
 async function registryFor(userId: string): Promise<ToolRegistry> {
-  return createRegistry(await loadMcpTools({ db: sql, client, keyring, userId }));
+  return createRegistry(
+    await loadMcpTools({ db: sql, client, keyring, userId, now: () => new Date() }),
+  );
 }
 
 function executorFor(registry: ToolRegistry) {
