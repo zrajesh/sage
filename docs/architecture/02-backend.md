@@ -66,6 +66,7 @@ Base path `/api/v1`. JSON. Session cookie authentication.
 | `/notifications`                                            | List, read, dismiss, mute, push subscription       |
 | `/briefings`                                                | List, get, generate                                |
 | `/research`                                                 | Start, list, get report                            |
+| `/engineering`                                              | Answer one task about a chosen repository          |
 | `/activity`                                                 | Unified timeline                                   |
 | `/usage`                                                    | Quota and spend by provider                        |
 | `/data`                                                     | Export, delete                                     |
