@@ -23,6 +23,7 @@ import { log } from "@/server/platform/http/logger";
 import { agentRunBuried, runAgentWork } from "./agent-run";
 import { runAutomation } from "./automation-run";
 import { runBriefingWork } from "./briefing";
+import { handedOffBuried } from "./handed-off";
 import { runPriceCheckWork } from "./price-check";
 import { indexDocumentVersion } from "./document-indexing";
 import { extractMemories } from "./memory-extraction";
@@ -47,6 +48,8 @@ export const WORKFLOW_BURIED_HANDLERS: BuriedHandlers = {
   agent_run: agentRunBuried,
   research_run: researchRunBuried,
   shopping_run: shoppingRunBuried,
+  briefing: handedOffBuried,
+  price_check: handedOffBuried,
 };
 
 const NUDGE_INTERVAL_MS = 60_000;

@@ -13,16 +13,22 @@ import {
   type BriefingDeps,
 } from "@/server/modules/briefings/service";
 import { PermanentWorkflowError, type WorkflowHandler } from "@/server/modules/workflows/service";
+import { reportHandedOff } from "./handed-off";
 
 const inputSchema = z.object({ kind: z.enum(BRIEFING_KIND_VALUES), runId: z.uuid() });
 
 export function createBriefingHandler(depsFor: (userId: string) => BriefingDeps): WorkflowHandler {
-  return async ({ userId, input }) => {
+  return async (job) => {
+    const { userId, input } = job;
     const { success, data } = inputSchema.safeParse(input);
     if (!success) {
       throw new PermanentWorkflowError("invalid_input");
     }
-    await sendBriefing(depsFor(userId), data);
+    const deps = depsFor(userId);
+    // A briefing that fails for good counts towards its automation's auto-pause (AUT-5).
+    await reportHandedOff(deps.db, { ...job, runId: data.runId }, async () => {
+      await sendBriefing(deps, data);
+    });
   };
 }
 

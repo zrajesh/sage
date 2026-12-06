@@ -22,6 +22,7 @@ export { proposeMemory } from "./lifecycle";
 export { runExtraction } from "./pipeline";
 import * as repository from "./repository";
 import { indexMissing, retrieveMemories } from "./retrieval";
+import { parseOutput } from "@/server/platform/http/output";
 
 const LIST_LIMIT = 200;
 const CONTEXT_LIMIT = 20;
@@ -37,7 +38,7 @@ export async function addMemory(
 /** Parses the row at the boundary, so a bad stored value fails loudly instead of leaking through. */
 function toItem(row: repository.MemoryRow): MemoryItem {
   const { id, content, memory_type, trust, created_at } = row;
-  return memoryItemSchema.parse({
+  return parseOutput(memoryItemSchema, {
     id,
     content,
     memoryType: memory_type,
@@ -94,7 +95,7 @@ export async function reviewQueue(tx: Tx): Promise<CandidateItem[]> {
       supersedes_id === null ? undefined : await repository.findFull(tx, supersedes_id);
     const { status: replacedStatus, content: replacedContent } = replaced ?? {};
     items.push(
-      candidateItemSchema.parse({
+      parseOutput(candidateItemSchema, {
         id,
         content,
         memoryType: memory_type,

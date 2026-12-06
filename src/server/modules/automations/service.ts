@@ -6,13 +6,14 @@
  * (the automation is active and its schedule still has this instant), then its action and the run's
  * completion commit together, so a retried run never acts twice. A failed action is recorded on the
  * run, and the third failure in a row pauses the automation (AUT-5).
- * Public: reconcileAll, planOwner, queueManualRun, runOccurrence, createResearchMonitor, nextBriefingAt,
+ * Public: reconcileAll, planOwner, queueManualRun, runOccurrence, endHandedOffRun, createResearchMonitor, nextBriefingAt,
  * watchPrice, listPriceWatches, priceWatchOfRun, type ActionRunner, PLANNING_HORIZON_HOURS.
  */
 import {
   AUTO_PAUSE_FAILURES,
   automationActionSchema,
   automationTriggerSchema,
+  priceWatchActionSchema,
   type AutomationAction,
   type PriceWatchAction,
 } from "@/contracts/automations";
@@ -147,8 +148,11 @@ export async function watchPrice(
   tx: Tx,
   input: { userId: string; action: PriceWatchAction; now: Date },
 ): Promise<string> {
-  const { userId, action, now } = input;
+  const { userId, now } = input;
+  // A stored action that fails its contract would break every automation read (B1): refuse it here.
+  const action = priceWatchActionSchema.parse(input.action);
   const { product, shoppingRunId, productKey } = action;
+  await repository.lockPriceWatch(tx, { shoppingRunId, productKey });
   const existing = (await listPriceWatches(tx, shoppingRunId)).find(
     (watch) => watch.productKey === productKey,
   );
@@ -323,6 +327,43 @@ export async function runOccurrence(
     return "failed";
   }
   await repository.finishRun(tx, runId, { status: "completed", outcomeCode: null, resultId });
-  await repository.clearFailures(tx, automationId);
+  // Work handed off to its own workflow reports its own outcome (endHandedOffRun), so only a run
+  // that finished its action here ends a run of failures.
+  if (!HANDED_OFF_ACTIONS.has(data.type)) {
+    await repository.clearFailures(tx, automationId);
+  }
   return "completed";
+}
+
+/** Actions whose run only queues their work, which then reports how it ended (B4, AUT-5). */
+const HANDED_OFF_ACTIONS: ReadonlySet<AutomationAction["type"]> = new Set([
+  "briefing",
+  "price_watch",
+]);
+
+/**
+ * Records how the handed-off work of a run ended (AUT-5, B4): success ends the automation's run of
+ * failures; a failure marks the run failed and counts towards the auto-pause, once per run, and
+ * tells the owner when it paused the automation.
+ */
+export async function endHandedOffRun(
+  tx: Tx,
+  outcome: { userId: string; runId: string; isSuccess: boolean },
+): Promise<void> {
+  const { userId, runId, isSuccess } = outcome;
+  if (isSuccess) {
+    const run = await repository.findRunAction(tx, runId);
+    if (run !== undefined) await repository.clearFailures(tx, run.automation_id);
+    return;
+  }
+  const automationId = await repository.failHandedOffRun(tx, runId);
+  if (automationId === undefined) return;
+  const isPaused = await repository.recordFailure(tx, {
+    id: automationId,
+    limit: AUTO_PAUSE_FAILURES,
+  });
+  log("warn", "automation.work_failed", { runId, isPaused });
+  if (isPaused) {
+    await notifyPaused(tx, { userId, automationId });
+  }
 }

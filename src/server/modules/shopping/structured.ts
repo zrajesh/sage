@@ -137,8 +137,13 @@ function ratingOf(rating: Product["aggregateRating"]) {
   const valid = Number.isFinite(outOfFive) && outOfFive >= 0 && outOfFive <= 5;
   return {
     rating: valid ? Math.round(outOfFive * 10) / 10 : null,
-    reviewCount: reviewCount ?? ratingCount ?? null,
+    reviewCount: countOf(reviewCount ?? ratingCount),
   };
+}
+
+/** A review count from a page: only a whole number of zero or more counts (B2). */
+function countOf(value: number | undefined): number | null {
+  return value !== undefined && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
 function listingOf(product: Product): ProductListing {

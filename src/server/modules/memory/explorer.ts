@@ -13,6 +13,7 @@ import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import { memoryHistory, proposeMemory } from "./lifecycle";
 import * as repository from "./repository";
+import { parseOutput } from "@/server/platform/http/output";
 
 const LIST_LIMIT = 200;
 
@@ -28,7 +29,7 @@ export type ExploreFilter = {
 function toDetail(row: repository.FullMemoryRow): MemoryDetail {
   const { id, content, memory_type, trust, created_at, sensitivity, version } = row;
   const { valid_from: validFrom, valid_until: validUntil } = row;
-  return memoryDetailSchema.parse({
+  return parseOutput(memoryDetailSchema, {
     id,
     content,
     memoryType: memory_type,
@@ -56,7 +57,7 @@ export async function memoryWithHistory(tx: Tx, id: string): Promise<MemoryHisto
     tx,
     chain.map(({ id: versionId }) => versionId),
   );
-  return memoryHistorySchema.parse({
+  return parseOutput(memoryHistorySchema, {
     item: toDetail(current),
     sources: sources.map(repository.toSource),
     versions: chain.map((row) => ({ ...toDetail(row), status: row.status })),

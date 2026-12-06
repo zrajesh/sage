@@ -76,6 +76,19 @@ export async function finishRun(
     where id = ${runId}`;
 }
 
+/**
+ * Marks a run whose handed-off work failed (B4): only a completed run changes, so a failure is
+ * counted once however often it is reported. Returns the run's automation when it changed.
+ */
+export async function failHandedOffRun(tx: Tx, runId: string): Promise<string | undefined> {
+  const rows = await tx<{ automation_id: string }[]>`
+    update automation_runs
+    set status = 'failed', outcome_code = 'work_failed', updated_at = now()
+    where id = ${runId} and status = 'completed'
+    returning automation_id`;
+  return rows[0]?.automation_id;
+}
+
 export async function clearFailures(tx: Tx, automationId: string): Promise<void> {
   await tx`
     update automation_definitions set consecutive_failures = 0
@@ -266,6 +279,15 @@ export async function findRunStatus(tx: Tx, runId: string): Promise<string | und
 export type PriceWatchRow = { id: string; status: string; action: unknown };
 
 /** The owner's price-watch automations made from one shopping comparison (ADR-078). */
+/** Serializes watching one product of one comparison, so a double click makes one watch (B5). */
+export async function lockPriceWatch(
+  tx: Tx,
+  key: { shoppingRunId: string; productKey: string },
+): Promise<void> {
+  const { shoppingRunId, productKey } = key;
+  await tx`select pg_advisory_xact_lock(hashtextextended(${`price_watch:${shoppingRunId}:${productKey}`}, 0))`;
+}
+
 export async function listPriceWatches(tx: Tx, shoppingRunId: string): Promise<PriceWatchRow[]> {
   return await tx<PriceWatchRow[]>`
     select id, status, action from automation_definitions

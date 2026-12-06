@@ -21,6 +21,7 @@ import { estimateResearch } from "@/contracts/research-estimate";
 import { initialState } from "./pipeline";
 import * as repository from "./repository";
 import { researchStateSchema, type ResearchState } from "./state";
+import { parseOutput } from "@/server/platform/http/output";
 
 export { runResearchSlice, type ResearchSliceDeps, type SaveReport } from "./slice";
 
@@ -63,7 +64,7 @@ function toView(row: repository.ReportRow): ResearchView {
   const { document_id, monitor_weekly, created_at, finished_at } = row;
   const state = stateOf(row);
   const { phase = "failed", plan, sources = [], facts = [], skipped = [], report } = state ?? {};
-  return researchViewSchema.parse({
+  return parseOutput(researchViewSchema, {
     ...{ id, topic, depth, status, step: phase, questions: plan?.questions ?? [] },
     ...{ sourcesFound: sources.length, estimatedTokens: estimated_tokens },
     resumeAt: resume_at?.toISOString() ?? null,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StoreListing } from "./compare";
+import { comparedProductSchema } from "@/contracts/shopping";
 import { buildShoppingReport } from "./report";
 import { shoppingStateSchema, type ShoppingState, type SourcedOpinion } from "./state";
 
@@ -82,5 +83,22 @@ describe("opinions in the comparison", () => {
       ),
     );
     expect(pros).toEqual({ "Corvo Pods ANC, CRV-ANC5": ["Comfortable fit"], "Lumen Air Pro": [] });
+  });
+});
+
+describe("review counts in a stored comparison (B2)", () => {
+  it("ignores counts that are not whole numbers, so the comparison still meets its contract", () => {
+    const bad = [
+      { ...listing("Aurel Quiet Buds 2", "111"), reviewCount: 2.5 },
+      { ...listing("Aurel Quiet Buds 2", "111"), store: "store-b.example", reviewCount: -40 },
+    ];
+    const { products = [] } = buildShoppingReport(stateWith(bad, [])) ?? {};
+    expect(products).toHaveLength(1);
+    for (const product of products) {
+      expect(comparedProductSchema.safeParse(product).success).toBe(true);
+      const { reviewCount, listings: compared } = product;
+      expect(reviewCount).toBe(0);
+      expect(compared.map(({ reviewCount }) => reviewCount)).toEqual([null, null]);
+    }
   });
 });

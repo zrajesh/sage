@@ -228,6 +228,17 @@ describe("price checks", () => {
     expect(await dropNotes()).toHaveLength(before);
   });
 
+  it("makes one watch when the same product is watched twice at once (B5)", async () => {
+    const { id, product } = await comparison();
+    const watch = { userId: owner, id, productKey: product.key, now: NOW };
+    const ids = await Promise.all(
+      [1, 2, 3].map(() => as(owner, (tx) => watchProductPrice(tx, watch))),
+    );
+    expect(new Set(ids).size).toBe(1);
+    const { watches } = await as(owner, (tx) => getShopping(tx, id));
+    expect(watches).toHaveLength(1);
+  });
+
   it("refuses unknown products and other owners' comparisons", async () => {
     const { id, product } = await comparison();
     const { key: productKey } = product;

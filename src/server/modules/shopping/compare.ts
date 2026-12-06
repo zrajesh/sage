@@ -76,11 +76,21 @@ function burstOf(dates: readonly string[]): ReviewWarning | undefined {
   return share >= BURST_SHARE ? { kind: "review_burst", share, days: BURST_DAYS } : undefined;
 }
 
+/** A stored review count only counts when it is a whole number of zero or more (B2). */
+export function usableReviewCount(count: number | null): number | null {
+  return count !== null && Number.isSafeInteger(count) && count >= 0 ? count : null;
+}
+
+/** The reviews across a product's store listings, ignoring counts that are not whole numbers. */
+export function totalReviews(listings: readonly { reviewCount: number | null }[]): number {
+  return listings.reduce((sum, { reviewCount }) => sum + (usableReviewCount(reviewCount) ?? 0), 0);
+}
+
 /** The review warnings for one product across its stores; empty when nothing looks suspicious. */
 export function reviewWarnings(group: ProductGroup): ReviewWarning[] {
   const { listings } = group;
   const warnings: ReviewWarning[] = [];
-  const reviews = listings.reduce((sum, { reviewCount }) => sum + (reviewCount ?? 0), 0);
+  const reviews = totalReviews(listings);
   if (reviews < FEW_REVIEWS) warnings.push({ kind: "few_reviews", reviews });
   const ratings = listings.flatMap(({ rating }) => (rating === null ? [] : [rating]));
   const low = Math.min(...ratings);

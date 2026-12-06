@@ -8,7 +8,14 @@
  */
 import type { ComparedProduct, ShoppingCriteria, ShoppingReport } from "@/contracts/shopping";
 import { formatPrice } from "@/contracts/shopping-words";
-import { groupListings, reviewWarnings, type ProductGroup, type StoreListing } from "./compare";
+import {
+  groupListings,
+  reviewWarnings,
+  totalReviews,
+  usableReviewCount,
+  type ProductGroup,
+  type StoreListing,
+} from "./compare";
 import { wordsOf } from "./criteria";
 import { namesProduct } from "./names";
 import type { ShoppingState, SourcedOpinion } from "./state";
@@ -52,10 +59,11 @@ function lowestPriceOf(listings: readonly StoreListing[]): ComparedProduct["lowe
 
 function ratingOf(listings: readonly StoreListing[]) {
   const rated = listings.filter(({ rating }) => rating !== null);
-  const reviewCount = listings.reduce((sum, { reviewCount: count }) => sum + (count ?? 0), 0);
-  const weights = rated.reduce((sum, { reviewCount: count }) => sum + (count ?? 1), 0);
+  const reviewCount = totalReviews(listings);
+  const weightOf = (count: number | null) => usableReviewCount(count) ?? 1;
+  const weights = rated.reduce((sum, { reviewCount: count }) => sum + weightOf(count), 0);
   const weighted = rated.reduce(
-    (sum, { rating, reviewCount: count }) => sum + (rating ?? 0) * (count ?? 1),
+    (sum, { rating, reviewCount: count }) => sum + (rating ?? 0) * weightOf(count),
     0,
   );
   const rating = weights === 0 ? null : Math.round((weighted / weights) * 10) / 10;
@@ -93,7 +101,8 @@ function productOf(
     ),
     listings: listings.map(
       ({ store, url, name, price, availability, rating, reviewCount, checkedAt }) => ({
-        ...{ store, url, name, price, availability, rating, reviewCount, checkedAt },
+        ...{ store, url, name, price, availability, rating, checkedAt },
+        reviewCount: usableReviewCount(reviewCount),
       }),
     ),
     warnings: reviewWarnings(group),

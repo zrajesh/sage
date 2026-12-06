@@ -7,10 +7,8 @@
  * Every function runs in an owner transaction; nothing here reads another owner's rows.
  */
 import { estimateShopping } from "@/contracts/shopping-estimate";
-import { MAX_WATCHED_PAGES, type PriceWatchAction } from "@/contracts/automations";
 import {
   shoppingViewSchema,
-  type ComparedProduct,
   type ShoppingDetail,
   type ShoppingView,
   type StartShoppingInput,
@@ -23,6 +21,7 @@ import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import { initialShoppingState } from "./pipeline";
 import { buildShoppingReport } from "./report";
+import { priceWatchFor } from "./watch-action";
 import * as repository from "./repository";
 import { shoppingStateSchema } from "./state";
 
@@ -34,6 +33,7 @@ export {
   type PriceCheckOutcome,
   type PriceReading,
 } from "./price-watch";
+import { parseOutput } from "@/server/platform/http/output";
 
 const LIST_LIMIT = 50;
 
@@ -77,7 +77,7 @@ function toView(row: repository.RunRow): ShoppingView {
   const { id, request, status, estimated_tokens, resume_at, failure_code } = row;
   const { document_id, created_at, finished_at } = row;
   const { isReadable, ...progress } = progressOf(row.state);
-  return shoppingViewSchema.parse({
+  return parseOutput(shoppingViewSchema, {
     ...{ id, request, status, ...progress },
     estimatedTokens: estimated_tokens,
     resumeAt: resume_at?.toISOString() ?? null,
@@ -105,23 +105,6 @@ export async function getShopping(tx: Tx, id: string): Promise<ShoppingDetail> {
     }),
   );
   return { ...toView(row), watches };
-}
-
-/** The watch for a compared product: its priced store pages in the lowest price's currency. */
-function priceWatchFor(
-  product: ComparedProduct,
-  shoppingRunId: string,
-): PriceWatchAction | undefined {
-  const { key: productKey, name, lowestPrice, listings } = product;
-  if (lowestPrice === null) return undefined;
-  const { amount, currency } = lowestPrice;
-  const pages = listings
-    .filter(({ price, url }) => price?.currency === currency && url.startsWith("https://"))
-    .slice(0, MAX_WATCHED_PAGES)
-    .map(({ url, name: pageName }) => ({ url, name: pageName }));
-  if (pages.length === 0) return undefined;
-  const price = { amount, currency };
-  return { type: "price_watch", product: name, pages, price, shoppingRunId, productKey };
 }
 
 /**

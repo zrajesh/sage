@@ -5,6 +5,7 @@ import { ApiError, errors, toApiError } from "./api-error";
 import { route } from "./handler";
 import { readLimitedForm, readLimitedText } from "./limited-form";
 import { createLogger } from "./logger";
+import { OutputInvalidError, parseOutput } from "./output";
 import { encodeCursor, MAX_LIMIT, pageOf, parsePage } from "./pagination";
 import { requestIdFor } from "./request-id";
 
@@ -27,6 +28,19 @@ describe("error mapping", () => {
       code: "invalid_input",
       details: { fields: ["title"] },
     });
+  });
+
+  it("maps a response that fails its own contract to 500, not the caller's 400", () => {
+    const schema = z.object({ reviewCount: z.number().int() });
+    expect(parseOutput(schema, { reviewCount: 3 })).toEqual({ reviewCount: 3 });
+    let thrown: unknown;
+    try {
+      parseOutput(schema, { reviewCount: 2.5 });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(OutputInvalidError);
+    expect(toApiError(thrown)).toMatchObject({ status: 500, code: "internal" });
   });
 
   it("maps provider rate limits to 429 and timeouts to 504", () => {

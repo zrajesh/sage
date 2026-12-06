@@ -2,7 +2,8 @@
  * Price check workflow (SHOP-6, ADR-078). Responsibility: carry out one run of a price-watch
  * automation. Input is the automation run's id only. The run's watch is read in a short owner
  * transaction, the store pages are read outside any transaction (GET-only, guarded), and the check
- * is recorded in a second transaction that notifies at most once per run.
+ * is recorded in a second transaction that notifies at most once per run. A check that fails for
+ * good counts towards the automation's auto-pause (AUT-5).
  * Public: createPriceCheckHandler(deps), runPriceCheckWork.
  */
 import { z } from "zod";
@@ -16,13 +17,15 @@ import { withOwner } from "@/server/platform/db/with-owner";
 import { log } from "@/server/platform/http/logger";
 import type { PageFetcher } from "@/server/platform/net/guarded-fetch";
 import { createProviders } from "@/server/platform/providers";
+import { reportHandedOff } from "./handed-off";
 
 const inputSchema = z.object({ runId: z.uuid() });
 
 export type PriceCheckDeps = { db: Db; web: PageFetcher; now: () => Date };
 
 export function createPriceCheckHandler(deps: () => PriceCheckDeps): WorkflowHandler {
-  return async ({ userId, input }) => {
+  return async (job) => {
+    const { userId, input } = job;
     const { success, data } = inputSchema.safeParse(input);
     if (!success) {
       throw new PermanentWorkflowError("invalid_input");
@@ -35,11 +38,13 @@ export function createPriceCheckHandler(deps: () => PriceCheckDeps): WorkflowHan
       return;
     }
     const { automationId, action } = watch;
-    const reading = await readWatchedPrice(web, action);
-    const outcome = await withOwner(db, userId, (tx) =>
-      recordPriceCheck(tx, { userId, automationId, runId, action, reading, now: now() }),
-    );
-    log("info", "price_check.ended", { runId, outcome });
+    await reportHandedOff(db, { ...job, runId }, async () => {
+      const reading = await readWatchedPrice(web, action);
+      const outcome = await withOwner(db, userId, (tx) =>
+        recordPriceCheck(tx, { userId, automationId, runId, action, reading, now: now() }),
+      );
+      log("info", "price_check.ended", { runId, outcome });
+    });
   };
 }
 

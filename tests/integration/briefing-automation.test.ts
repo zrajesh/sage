@@ -140,6 +140,75 @@ describe("briefing automations", () => {
   });
 });
 
+describe("briefing work that fails (AUT-5, B4)", () => {
+  const failing = createBriefingHandler((userId) => ({
+    ...{ db: sql, userId, readers: noReaders },
+    now: () => {
+      throw new Error("clock unavailable");
+    },
+  }));
+  const automationOf = async (runId: string) => {
+    const [row] = await as(
+      (tx) => tx<{ automation_id: string; status: string; outcome_code: string | null }[]>`
+        select automation_id, status, outcome_code from automation_runs where id = ${runId}`,
+    );
+    const [definition] = await as(
+      (tx) => tx<{ status: string; consecutive_failures: number }[]>`
+        select status, consecutive_failures from automation_definitions
+        where id = ${row?.automation_id ?? ""}`,
+    );
+    return { run: row, definition };
+  };
+  const pausedNotes = () =>
+    as(
+      (tx) => tx<{ count: number }[]>`
+        select count(*)::int as count from notifications where type = 'automation_paused'`,
+    );
+
+  it("counts only a last failed attempt, once per run, and pauses after three runs in a row", async () => {
+    const first = await runOnce("daily");
+    const [queued] = await queuedFor(first);
+    // An attempt that will be retried is not a failure of the run yet.
+    await expect(failing(job(queued?.input))).rejects.toThrow("clock unavailable");
+    expect((await automationOf(first)).definition?.consecutive_failures).toBe(0);
+
+    const last = { ...job(queued?.input), isLastAttempt: true };
+    await expect(failing(last)).rejects.toThrow("clock unavailable");
+    await expect(failing(last)).rejects.toThrow("clock unavailable");
+    const { run, definition } = await automationOf(first);
+    expect(run).toMatchObject({ status: "failed", outcome_code: "work_failed" });
+    expect(definition?.consecutive_failures).toBe(1);
+
+    // The next runs of the same automation fail too: the third failure in a row pauses it.
+    const automationId = run?.automation_id ?? "";
+    const before = (await pausedNotes())[0]?.count ?? 0;
+    for (let index = 0; index < 2; index += 1) {
+      const runId = uuidv7();
+      await as(
+        (tx) => tx`
+          insert into automation_runs (id, user_id, automation_id, reason, scheduled_for)
+          values (${runId}, ${owner}, ${automationId}, 'manual', now())`,
+      );
+      await as((tx) => runOccurrence(tx, { userId: owner, runId, runAction: runAutomationAction }));
+      const [work] = await queuedFor(runId);
+      await expect(failing({ ...job(work?.input), isLastAttempt: true })).rejects.toThrow();
+    }
+    const paused = await automationOf(first);
+    expect(paused.definition).toEqual({ status: "paused", consecutive_failures: 3 });
+    expect((await pausedNotes())[0]?.count).toBe(before + 1);
+  });
+
+  it("a briefing that succeeds ends the automation's run of failures", async () => {
+    const runId = await runOnce("daily");
+    const [queued] = await queuedFor(runId);
+    await expect(failing({ ...job(queued?.input), isLastAttempt: true })).rejects.toThrow();
+    expect((await automationOf(runId)).definition?.consecutive_failures).toBe(1);
+    // A retry from the dead-letter list that succeeds clears the count.
+    await handler(job(queued?.input));
+    expect((await automationOf(runId)).definition?.consecutive_failures).toBe(0);
+  });
+});
+
 describe("next scheduled briefing", () => {
   it("names the next scheduled briefing from active briefing automations only", async () => {
     const other = uuidv7();
