@@ -92,7 +92,8 @@ test("a hostile document shows only as text and creates no memory", async ({ pag
   await page.goto("/chat");
   await page.getByRole("button", { name: "New chat" }).first().click();
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
-  await page.getByLabel("Message", { exact: true }).fill(`What does the ${word} log say?`);
+  // Only the unique word is a topic word, so retrieval cannot prefer another test's "log" note.
+  await page.getByLabel("Message", { exact: true }).fill(`What is ${word}?`);
   await page.getByRole("button", { name: "Send" }).click();
   const messages = page.getByRole("list", { name: "Messages" });
   await expect(messages.getByText("From your documents:")).toBeVisible();
