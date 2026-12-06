@@ -31,6 +31,7 @@ const MODULES = [
   "briefings",
   "research",
   "engineering",
+  "shopping",
   "audit",
   "usage",
 ];
