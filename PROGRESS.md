@@ -1,7 +1,7 @@
 # Build progress
 
 Status: IN PROGRESS
-Lock: none
+Lock: 2026-12-06 02:09Z
 Last run: 2026-12-06 01:42Z
 
 Status values: `IN PROGRESS`, `WAITING` (only blocked items remain), `DONE` (everything verified).
@@ -223,8 +223,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 
 - **Remote `build` branch (non-blocking).** Its work is fully merged into `main`, but this
   environment cannot delete remote branches (git push and the REST API both answer 403; checked
-  again 2026-12-06). Since `main` was rewritten, `build` shares no history with it, so later runs do
-  not merge it (that would bring back the old history). Owner action: delete `build` on GitHub
+  again 2026-12-06 02:09Z). Checked 2026-12-06 with full history: the tip of `build` is an ancestor
+  of `main`, so there is nothing left to merge. Owner action: delete `build` on GitHub
   (Branches page, or `git push origin --delete build`).
 
 - **Real provider keys (non-blocking).** Spikes 1 and 2 (Groq limits and tool support, Cloudflare model
