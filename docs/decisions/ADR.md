@@ -1480,3 +1480,35 @@ engineering answer is one tool-free request); judging answers with a model (not 
 uses the free quota).
 
 **Revisit** when a real model is connected: record its answers to the same files as new cases.
+
+## ADR-073: Briefings are composed from their sources by fixed rules, without a model call (Accepted 2026-12-06)
+
+**Context.** BRF-1 to BRF-4 ask for a daily briefing (events, due and overdue tasks, mail needing a
+reply, repository activity, running work, suggested focus) and a weekly review (completed, slipped,
+project movement, next week's priorities), every item linked to its source and every unreadable
+source named. Architecture 04 places briefings on the standard model tier, and estimates about
+15,000 tokens each. The acceptance test is that a seeded week yields a review containing only
+that week's activity.
+
+**Decision.** A briefing is gathered source by source (each read on its own with a time limit, so
+one failing source never blanks the others), then composed by pure code in
+`src/server/modules/briefings`: sections in design 04's order, at most ten items each with a "more"
+note, a one-line summary from the counts, and a suggested focus of at most three items by fixed
+rules (overdue tasks by priority, high priority tasks due today, mail waiting three days or more,
+failed checks, other tasks due today; for the review, next week's priorities). Every item carries
+the link to its record: Sage pages for tasks, projects and runs; the provider's page for mail
+(Gmail thread), GitHub (issue or pull request) and calendar (the event's day, until the real
+adapter supplies the event's own link). Titles from outside Sage are marked external so the screen
+shows "From external content". A source that is not connected or could not be read is listed with
+a plain message, in its section and in the summary. No model call is made for now.
+
+**Why.** Fixed rules make the review provably contain only the seeded week, keep private mail and
+calendar text away from model providers, cost no free quota, and still work when every model is at
+its daily limit. The model tier in architecture 04 stays available for a written summary later.
+
+**Alternatives.** A model-written briefing (needs the sensitive-data route for mail, can drop or
+invent items, and fails when quota runs out); one query across all sources (one slow provider
+would hold the whole briefing).
+
+**Revisit** when a real model is connected and measured: a model may rewrite the summary paragraph
+from the composed items, with the items themselves unchanged.
