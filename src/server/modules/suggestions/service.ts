@@ -22,6 +22,7 @@ import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import type { Db, Tx } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
+import { log } from "@/server/platform/http/logger";
 import { parseOutput } from "@/server/platform/http/output";
 import { actOn, isLowRisk } from "./actions";
 import { getAutonomy } from "./autonomy";
@@ -44,7 +45,10 @@ export function validSuggestionId(id: string): string {
   return id;
 }
 
-/** Queues today's scan for every owner that has none yet. Returns how many were queued. */
+/**
+ * Queues today's scan for every owner that has none yet. One owner that fails is logged and
+ * skipped, so the others still get their scan. Returns how many were queued.
+ */
 export async function planScans(db: Db): Promise<number> {
   const owners = await repository.listScanOwners(db);
   let planned = 0;
@@ -61,6 +65,12 @@ export async function planScans(db: Db): Promise<number> {
         });
       }
       return isNew;
+    }).catch((error: unknown) => {
+      log("warn", "suggestions.plan_failed", {
+        userId,
+        error: error instanceof Error ? error.name : "unknown",
+      });
+      return false;
     });
     planned += isQueued ? 1 : 0;
   }

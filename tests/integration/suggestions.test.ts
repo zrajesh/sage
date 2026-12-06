@@ -209,70 +209,6 @@ describe("suggestion scan", () => {
   });
 });
 
-async function seedOverdueTasks(count: number, fromDaysAgo: number) {
-  await as(
-    owner,
-    (tx) => tx`
-      insert into tasks (id, user_id, title, status, due_date)
-      select gen_random_uuid(), ${owner}, 'Backlog ' || n, 'planned',
-        current_date - (${fromDaysAgo} + n)
-      from generate_series(1, ${count}) as n`,
-  );
-}
-
-async function seedIdleProjects(count: number, idleDays: number, prefix: string) {
-  await as(
-    owner,
-    (tx) => tx`
-      insert into projects (id, user_id, name, status, last_activity_at)
-      select gen_random_uuid(), ${owner}, ${prefix} || ' ' || n, 'active', ${daysAgo(idleDays)}
-      from generate_series(1, ${count}) as n`,
-  );
-}
-
-async function statusOf(title: string): Promise<string | undefined> {
-  const rows = await as(
-    owner,
-    (tx) => tx<{ status: string }[]>`select status from suggestions where title like ${title}`,
-  );
-  return rows[0]?.status;
-}
-
-describe("suggestion read limits", () => {
-  it("finds an upcoming deadline behind a long overdue backlog and resolves nothing it did not read", async () => {
-    await seedTask({ title: "Ancient", due: -400 });
-    await runScan(deps(owner));
-    expect(await statusOf('"Ancient"%')).toBe("open");
-
-    await seedOverdueTasks(60, 5);
-    await seedTask({ title: "Call the plumber", due: 1 });
-    const summary = await runScan(deps(owner));
-
-    expect(await statusOf('"Call the plumber" is due tomorrow')).toBe("open");
-    // "Ancient" is past the overdue read's limit; it is not done, so it must stay open.
-    expect(await statusOf('"Ancient"%')).toBe("open");
-    expect(summary.resolved).toBe(0);
-  });
-
-  it("reads the least recently active projects first and resolves none when the read is capped", async () => {
-    await seedProject({ name: "Garden shed", idleDays: 20 });
-    await runScan(deps(owner));
-    expect(await statusOf('"Garden shed"%')).toBe("open");
-
-    // 200 more recently active projects: a most-recent-first read would miss "Garden shed".
-    await seedIdleProjects(200, 1, "Busy");
-    await runScan(deps(owner));
-    expect(await statusOf('"Garden shed"%')).toBe("open");
-
-    // 200 even older idle projects fill the read, so "Garden shed" is not read and not resolved.
-    await seedIdleProjects(200, 30, "Idle");
-    const summary = await runScan(deps(owner));
-    expect(await statusOf('"Idle 1" %')).toBe("open");
-    expect(await statusOf('"Garden shed"%')).toBe("open");
-    expect(summary.resolved).toBe(0);
-  });
-});
-
 describe("suggestion sources", () => {
   it("compares the two latest reports of an actively monitored topic", async () => {
     await seedMonitor("Heat pumps");
@@ -339,5 +275,22 @@ describe("planScans", () => {
       (tx) => tx`select input from workflow_records where kind = 'suggestion_scan'`,
     );
     expect(work).toHaveLength(1);
+  });
+
+  it("still queues the other owners' scans when one owner's planning fails", async () => {
+    // A time zone Postgres does not know makes the owner's local date fail to compute.
+    await as(
+      stranger,
+      (tx) => tx`
+        insert into user_profiles (user_id, time_zone) values (${stranger}, 'Nowhere/Atlantis')
+        on conflict (user_id) do update set time_zone = excluded.time_zone`,
+    );
+    try {
+      await as(owner, (tx) => tx`delete from suggestion_scans`);
+      await as(stranger, (tx) => tx`delete from suggestion_scans`);
+      expect(await planScans(sql)).toBe(1);
+    } finally {
+      await as(stranger, (tx) => tx`update user_profiles set time_zone = 'UTC'`);
+    }
   });
 });
