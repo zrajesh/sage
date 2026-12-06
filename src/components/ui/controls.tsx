@@ -1,7 +1,8 @@
 "use client";
 /**
- * Choice controls (design 02, sections 2 and 5). Responsibility: Checkbox, Switch, SegmentedControl
- * and Tabs with correct roles and keyboard behaviour. Public: Checkbox, Switch, SegmentedControl, Tabs.
+ * Choice controls (design 02, sections 2 and 5). Responsibility: Checkbox, Switch, SegmentedControl,
+ * RadioList and Tabs with correct roles and keyboard behaviour. Public: Checkbox, Switch,
+ * SegmentedControl, RadioList, Tabs.
  */
 import { useEffect, useRef, type KeyboardEvent } from "react";
 
@@ -85,11 +86,20 @@ export function Switch({ label, checked, disabled, isLabelHidden = false, onChan
   );
 }
 
-type Option<T extends string> = { value: T; label: string };
+type Option<T extends string> = { value: T; label: string; description?: string };
 
-function arrowTarget(event: KeyboardEvent, count: number, index: number): number | undefined {
-  if (event.key === "ArrowRight") return (index + 1) % count;
-  if (event.key === "ArrowLeft") return (index - 1 + count) % count;
+/** Radio groups answer all four arrows; horizontal tabs only left and right (WAI-ARIA). */
+function arrowTarget(
+  event: KeyboardEvent,
+  position: { count: number; index: number; isRadio: boolean },
+): number | undefined {
+  const { count, index, isRadio } = position;
+  if (event.key === "ArrowRight" || (isRadio && event.key === "ArrowDown")) {
+    return (index + 1) % count;
+  }
+  if (event.key === "ArrowLeft" || (isRadio && event.key === "ArrowUp")) {
+    return (index - 1 + count) % count;
+  }
   if (event.key === "Home") return 0;
   if (event.key === "End") return count - 1;
   return undefined;
@@ -122,7 +132,7 @@ function RovingGroup<T extends string>(
   return (
     <div role={role} aria-label={label} className={groupClass}>
       {options.map((option, index) => {
-        const { value: optionValue, label: optionLabel } = option;
+        const { value: optionValue, label: optionLabel, description } = option;
         const selected = optionValue === value;
         return (
           <button
@@ -139,7 +149,11 @@ function RovingGroup<T extends string>(
               onChange(optionValue);
             }}
             onKeyDown={(event) => {
-              const next = arrowTarget(event, options.length, index);
+              const next = arrowTarget(event, {
+                count: options.length,
+                index,
+                isRadio: itemRole === "radio",
+              });
               const target = next === undefined ? undefined : options[next];
               if (target === undefined || next === undefined) return;
               event.preventDefault();
@@ -148,7 +162,11 @@ function RovingGroup<T extends string>(
             }}
             className={`${itemClass(selected)} ${FOCUS}`}
           >
-            {optionLabel}
+            {description === undefined ? (
+              optionLabel
+            ) : (
+              <RadioText label={optionLabel} description={description} selected={selected} />
+            )}
           </button>
         );
       })}
@@ -166,6 +184,43 @@ export function SegmentedControl<T extends string>(props: GroupProps<T>) {
       groupClass="inline-flex rounded-md bg-surface-2 p-0.5"
       itemClass={(selected) =>
         `min-h-[44px] rounded-sm px-3 text-sm font-medium sm:min-h-7 ${selected ? "bg-surface text-text shadow-1" : "text-muted hover:text-text"}`
+      }
+    />
+  );
+}
+
+function RadioText(props: { label: string; description: string; selected: boolean }) {
+  const { label, description, selected } = props;
+  return (
+    <span className="flex items-start gap-3 text-left">
+      <span
+        aria-hidden="true"
+        className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border ${
+          selected ? "border-accent" : "border-border-strong"
+        }`}
+      >
+        {selected ? <span className="size-2 rounded-full bg-accent" /> : null}
+      </span>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-sm font-medium text-text">{label}</span>
+        <span className="text-sm text-muted">{description}</span>
+      </span>
+    </span>
+  );
+}
+
+/** Stacked radio options, each with a line explaining what it allows. */
+export function RadioList<T extends string>(props: GroupProps<T>) {
+  return (
+    <RovingGroup
+      {...props}
+      role="radiogroup"
+      itemRole="radio"
+      groupClass="flex flex-col gap-2"
+      itemClass={(selected) =>
+        `min-h-[44px] w-full rounded-md border p-3 ${
+          selected ? "border-accent bg-surface-2" : "border-border hover:bg-surface-2"
+        }`
       }
     />
   );

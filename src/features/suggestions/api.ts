@@ -1,6 +1,6 @@
 /**
  * Suggestion API calls from the browser, with validated responses (design 04 sections 3 and 21).
- * Public: fetchOpenSuggestions, decide, fetchAutonomy, saveAutonomy.
+ * Public: fetchOpenSuggestions, fetchMutedSuggestions, decide, fetchAutonomy, saveAutonomy.
  */
 import {
   autonomySchema,
@@ -18,6 +18,10 @@ const BASE = "/api/v1/suggestions";
 
 export async function fetchOpenSuggestions(): Promise<LoadResult<SuggestionList>> {
   return await loadJson(BASE, suggestionListSchema);
+}
+
+export async function fetchMutedSuggestions(): Promise<LoadResult<SuggestionList>> {
+  return await loadJson(`${BASE}?status=muted`, suggestionListSchema);
 }
 
 async function patch(url: string, body: unknown): Promise<unknown> {

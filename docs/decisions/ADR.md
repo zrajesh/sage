@@ -1392,6 +1392,10 @@ routes are above it today (heaviest 213 KB). Getting under it (splitting the she
 heavy screens, trimming shared client code) is part of task 9.5, after which the ceiling drops to
 the target.
 
+**Total raised.** 390 KB with shopping research (6.4); 400 KB on 2026-12-06 with the Home Suggestions
+card and Settings > Autonomy (7.2), which brought the total to 391.4 KB while the heaviest route
+stayed under its ceiling.
+
 **Alternatives.** Trimming 0.2 KB to pass the old total (fails again with the next feature and does
 not measure what users download); leaving the Next.js no-module polyfill out of the total (correct,
 but it hides the change in the number instead of explaining it).
