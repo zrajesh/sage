@@ -31,6 +31,8 @@ export type GmailDeps = {
   /** Records that the provider refused the credential (PRD INT: the connection then needs reconnecting). */
   onRevoked?: () => Promise<void>;
   now: () => Date;
+  /** When aborted (a caller's time limit), no further provider call is made. */
+  signal?: AbortSignal;
 };
 
 /** How many recent messages the needs-reply check reads; enough for two weeks of personal mail. */
@@ -42,8 +44,10 @@ async function tokenOf(deps: GmailDeps): Promise<string> {
   return await tokenOrThrow(deps.accessToken, MESSAGES);
 }
 
-function provider<T>(deps: GmailDeps, call: Promise<T>): Promise<T> {
-  return callProvider(call, MESSAGES, deps.onRevoked);
+function provider<T>(deps: GmailDeps, call: () => Promise<T>): Promise<T> {
+  const { signal, onRevoked } = deps;
+  signal?.throwIfAborted();
+  return callProvider(call(), MESSAGES, onRevoked);
 }
 
 export async function searchMail(
@@ -51,26 +55,25 @@ export async function searchMail(
   input: { query: string; limit: number },
 ): Promise<MailSummary[]> {
   const token = await tokenOf(deps);
-  return await provider(deps, deps.api.searchMessages({ token, ...input }));
+  return await provider(deps, () => deps.api.searchMessages({ token, ...input }));
 }
 
 export async function readMessage(deps: GmailDeps, id: string): Promise<MailMessage> {
   const token = await tokenOf(deps);
-  return await provider(deps, deps.api.getMessage({ token, id }));
+  return await provider(deps, () => deps.api.getMessage({ token, id }));
 }
 
 export async function readThread(deps: GmailDeps, id: string): Promise<MailThread> {
   const token = await tokenOf(deps);
-  return await provider(deps, deps.api.getThread({ token, id }));
+  return await provider(deps, () => deps.api.getThread({ token, id }));
 }
 
 /** Threads from the last two weeks that wait for the owner's reply (finding them drafts nothing). */
 export async function listNeedsReply(deps: GmailDeps): Promise<NeedsReplyItem[]> {
   const { api, now } = deps;
   const token = await tokenOf(deps);
-  const { email } = await provider(deps, api.getProfile({ token }));
-  const messages = await provider(
-    deps,
+  const { email } = await provider(deps, () => api.getProfile({ token }));
+  const messages = await provider(deps, () =>
     api.searchMessages({
       token,
       query: `newer_than:${String(NEEDS_REPLY_WINDOW_DAYS)}d`,
@@ -117,5 +120,5 @@ export async function sendMail(
     throw errors.conflict("send_not_granted", "Connect Google again and allow sending mail.");
   }
   const token = await tokenOf(deps);
-  return await provider(deps, api.sendMessage({ token, mail }));
+  return await provider(deps, () => api.sendMessage({ token, mail }));
 }

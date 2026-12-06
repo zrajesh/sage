@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RouteOutcome } from "@/server/platform/llm/router";
-import type { PageFetcher } from "@/server/platform/net/guarded-fetch";
+import { FetchRefusedError, type PageFetcher } from "@/server/platform/net/guarded-fetch";
 import { createSimulatedSearch } from "@/server/platform/search/simulated-search";
 import { advance, initialState, publishedDateOf, type ResearchDeps } from "./pipeline";
 import type { ResearchState } from "./state";
@@ -28,7 +28,7 @@ const web: PageFetcher = {
   fetch: (url) => {
     const page = PAGES[url];
     return page === undefined
-      ? Promise.reject(new Error("refused"))
+      ? Promise.reject(new FetchRefusedError("That page could not be fetched.", "unavailable"))
       : Promise.resolve({ url, mediaType: "text/html", bytes: new TextEncoder().encode(page) });
   },
 };
@@ -101,6 +101,22 @@ describe("research pipeline", () => {
     const start = initialState("When do we release?", "quick");
     expect(await advance(start, deps)).toEqual({ kind: "wait", resetAt });
     expect(await advance(start, deps)).toMatchObject({ kind: "next", state: { phase: "search" } });
+  });
+
+  it("skips a page the fetcher refuses but lets any other fault through (B9)", async () => {
+    const broken: PageFetcher = {
+      id: "broken-web",
+      fetch: () => Promise.reject(new TypeError("bug in the fetcher")),
+    };
+    const deps = { ...depsWith([PLAN]), web: broken };
+    let state = initialState("When do we release?", "quick");
+    for (let step = 0; step < 10 && state.phase !== "read"; step += 1) {
+      const next = await advance(state, deps);
+      if (next.kind !== "next") throw new Error("expected a next step");
+      ({ state } = next);
+    }
+    expect(state.phase).toBe("read");
+    await expect(advance(state, deps)).rejects.toThrow("bug in the fetcher");
   });
 
   it("fails after repeated unusable answers and when no source has facts", async () => {

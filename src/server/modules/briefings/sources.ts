@@ -27,9 +27,9 @@ import type { WeeklyInput } from "./weekly";
 
 /** Reads of outside sources; each may throw when the provider fails or the account is not usable. */
 export type BriefingReaders = {
-  /** Events overlapping the instants [from, to). */
-  events: (range: { from: string; to: string }) => Promise<CalendarEvent[]>;
-  needsReply: () => Promise<NeedsReplyItem[]>;
+  /** Events overlapping the instants [from, to); stops early once `signal` is aborted. */
+  events: (range: { from: string; to: string }, signal: AbortSignal) => Promise<CalendarEvent[]>;
+  needsReply: (signal: AbortSignal) => Promise<NeedsReplyItem[]>;
 };
 
 export type BriefingDeps = {
@@ -37,6 +37,8 @@ export type BriefingDeps = {
   userId: string;
   now: () => Date;
   readers: BriefingReaders;
+  /** How long one source may take; tests shorten it. */
+  sourceTimeoutMs?: number;
 };
 
 /** A source that has not answered by then is reported as unavailable (coding standards 6). */
@@ -50,24 +52,50 @@ export function addDays(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 }
 
-async function withinTime<T>(work: () => Promise<T>): Promise<T> {
+/**
+ * Runs `work` with a time limit. On time-out the signal is aborted so the work stops at its next
+ * check instead of running on unseen (database reads also carry a statement time-out).
+ */
+async function withinTime<T>(
+  limitMs: number,
+  work: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   const deadline = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
-      reject(new Error("Briefing source did not answer in time"));
-    }, SOURCE_TIMEOUT_MS);
+      const error = new Error("Briefing source did not answer in time");
+      controller.abort(error);
+      reject(error);
+    }, limitMs);
   });
   try {
-    return await Promise.race([work(), deadline]);
+    return await Promise.race([work(controller.signal), deadline]);
   } finally {
     clearTimeout(timer);
   }
 }
 
+/** Sage's own reads for one source: in the owner's transaction, cancelled by Postgres on time-out. */
+function ownRead<T>(deps: BriefingDeps, work: (tx: Tx) => Promise<T>): Promise<T> {
+  const { db, userId } = deps;
+  return withOwner(db, userId, async (tx) => {
+    await tx`select set_config('statement_timeout', ${String(limitOf(deps))}, true)`;
+    return await work(tx);
+  });
+}
+
+function limitOf(deps: BriefingDeps): number {
+  return deps.sourceTimeoutMs ?? SOURCE_TIMEOUT_MS;
+}
+
 /** Reads one source; a failure or time-out becomes "unavailable", never an error for the briefing. */
-async function read<T>(work: () => Promise<readonly T[]>): Promise<Source<T>> {
+async function read<T>(
+  deps: BriefingDeps,
+  work: (signal: AbortSignal) => Promise<readonly T[]>,
+): Promise<Source<T>> {
   try {
-    return { status: "ok", items: await withinTime(work) };
+    return { status: "ok", items: await withinTime(limitOf(deps), work) };
   } catch {
     return { status: "unavailable" };
   }
@@ -77,7 +105,7 @@ async function read<T>(work: () => Promise<readonly T[]>): Promise<Source<T>> {
 async function readConnected<T>(
   deps: BriefingDeps,
   source: "gmail" | "calendar" | "github",
-  work: () => Promise<readonly T[]>,
+  work: (signal: AbortSignal) => Promise<readonly T[]>,
 ): Promise<Source<T>> {
   const { db, userId } = deps;
   const enabled = await withOwner(db, userId, (tx) => isSourceEnabled(tx, source)).catch(
@@ -86,7 +114,7 @@ async function readConnected<T>(
   if (enabled === undefined) {
     return { status: "unavailable" };
   }
-  return enabled ? await read(work) : { status: "not_connected" };
+  return enabled ? await read(deps, work) : { status: "not_connected" };
 }
 
 type Day = { date: string; timeZone: string; from: string; to: string };
@@ -140,22 +168,21 @@ async function repositoryEvents(tx: Tx, since: Date): Promise<RepoInput[]> {
 /** Everything the daily briefing lists, each source read on its own (BRF-1, BRF-4). */
 export async function gatherDaily(deps: BriefingDeps): Promise<DailyInput> {
   const { db, userId, now, readers } = deps;
-  const own = <T>(work: (tx: Tx) => Promise<readonly T[]>) =>
-    read(() => withOwner(db, userId, work));
+  const own = <T>(work: (tx: Tx) => Promise<readonly T[]>) => read(deps, () => ownRead(deps, work));
   const day = await withOwner(db, userId, ownerDay);
   const { date, timeZone, from, to } = day;
   const since = new Date(now().getTime() - DAY_MS);
-  const calendar = await readConnected(deps, "calendar", async () =>
-    eventsOf(await readers.events({ from, to }), timeZone),
+  const calendar = await readConnected(deps, "calendar", async (signal) =>
+    eventsOf(await readers.events({ from, to }, signal), timeZone),
   );
-  const mail = await readConnected(deps, "gmail", async () =>
-    (await readers.needsReply()).map(({ threadId, subject, from: sender, waitingDays }) => {
+  const mail = await readConnected(deps, "gmail", async (signal) =>
+    (await readers.needsReply(signal)).map(({ threadId, subject, from: sender, waitingDays }) => {
       const { name, email } = sender;
       return { threadId, subject, waitingDays, from: name || email };
     }),
   );
   const github = await readConnected(deps, "github", () =>
-    withOwner(db, userId, (tx) => repositoryEvents(tx, since)),
+    ownRead(deps, (tx) => repositoryEvents(tx, since)),
   );
   const tasks = await own<TaskInput>((tx) => dueTasks(tx, date));
   const work = await own(runningWork);

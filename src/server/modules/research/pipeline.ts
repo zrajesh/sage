@@ -11,7 +11,11 @@ import type { ResearchDepth } from "@/contracts/research";
 import { htmlToText } from "@/server/modules/knowledge/service";
 import type { ChatModel } from "@/server/platform/llm/chat-model";
 import type { ModelRequest } from "@/server/platform/llm/types";
-import type { PageFetcher } from "@/server/platform/net/guarded-fetch";
+import {
+  FetchRefusedError,
+  type FetchedPage,
+  type PageFetcher,
+} from "@/server/platform/net/guarded-fetch";
 import type { SearchProvider } from "@/server/platform/search/types";
 import { DEPTH_PLANS } from "@/contracts/research-estimate";
 import type { ResearchState } from "./state";
@@ -156,15 +160,19 @@ export function publishedDateOf(html: string): string | undefined {
   return undefined;
 }
 
+/** The page's text, or undefined when the guarded fetch refused or could not read it; other errors are faults. */
 async function readPage(deps: ResearchDeps, url: string) {
+  let fetched: FetchedPage;
   try {
-    const { mediaType, bytes } = await deps.web.fetch(url);
-    const raw = new TextDecoder().decode(bytes);
-    if (mediaType === "text/plain") return { text: raw, title: undefined, publishedAt: undefined };
-    return { ...htmlToText(raw), publishedAt: publishedDateOf(raw) };
-  } catch {
-    return undefined;
+    fetched = await deps.web.fetch(url);
+  } catch (error) {
+    if (error instanceof FetchRefusedError) return undefined;
+    throw error;
   }
+  const { mediaType, bytes } = fetched;
+  const raw = new TextDecoder().decode(bytes);
+  if (mediaType === "text/plain") return { text: raw, title: undefined, publishedAt: undefined };
+  return { ...htmlToText(raw), publishedAt: publishedDateOf(raw) };
 }
 
 async function readStep(state: ResearchState, deps: ResearchDeps): Promise<Advance> {

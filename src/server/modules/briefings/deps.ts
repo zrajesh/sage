@@ -27,8 +27,8 @@ export function briefingDepsFor(userId: string): BriefingDeps {
   return {
     ...{ db, userId, now },
     readers: {
-      events: (range) => listEvents({ ...google, api: calendarApi }, range),
-      needsReply: () => listNeedsReply({ ...google, api: gmailApi }),
+      events: (range, signal) => listEvents({ ...google, api: calendarApi, signal }, range),
+      needsReply: (signal) => listNeedsReply({ ...google, api: gmailApi, signal }),
     },
   };
 }

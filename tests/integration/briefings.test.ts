@@ -205,4 +205,26 @@ describe("daily briefing", () => {
     ]);
     expect(sections.find(({ id }) => id === "mail")?.note).toBe("Mail could not be read just now.");
   });
+
+  it("stops a source that runs past its time limit and reports it as unavailable (B8)", async () => {
+    let seen: AbortSignal | undefined;
+    const readers: BriefingReaders = {
+      events: () => Promise.resolve([]),
+      needsReply: (signal) => {
+        seen = signal;
+        return new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => {
+            reject(new Error("stopped"));
+          });
+        });
+      },
+    };
+    const {
+      content: { unavailable },
+    } = await generateBriefing({ ...deps(owner, readers), sourceTimeoutMs: 200 }, "daily");
+    expect(seen?.aborted).toBe(true);
+    expect(unavailable.map(({ source, reason }) => `${source}:${reason}`)).toContain(
+      "mail:unavailable",
+    );
+  });
 });
