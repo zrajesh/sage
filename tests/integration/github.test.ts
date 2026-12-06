@@ -277,3 +277,46 @@ describe("webhook input", () => {
     });
   });
 });
+
+async function linkGithubAccount(userId: string, externalId: string): Promise<void> {
+  await withOwner(
+    sql,
+    userId,
+    (tx) => tx`
+      insert into integration_accounts
+        (id, user_id, provider, external_account_id, account_label, scopes, status, connected_at, last_checked_at)
+      values (${uuidv7()}, ${userId}, 'github', ${externalId}, 'sim-owner', ${["repo"]}, 'active', now(), now())
+      on conflict (user_id, provider) do update set external_account_id = excluded.external_account_id`,
+  );
+}
+
+async function chosenAccess(userId: string): Promise<string[]> {
+  return (await listRepositoryChoices(deps({ userId }))).map(({ access }) => access);
+}
+
+describe("grants follow the connected account (B9)", () => {
+  beforeEach(async () => {
+    await sql`truncate integration_accounts cascade`;
+    for (const userId of [owner, stranger]) {
+      await linkGithubAccount(userId, "sim-github-7001");
+      await setRepositoryAccess(deps({ userId }), { fullName: notes, access: "write" });
+    }
+  });
+
+  it("keeps grants when the same GitHub account connects again", async () => {
+    await linkGithubAccount(owner, "sim-github-7001");
+    expect(await chosenAccess(owner)).toEqual(["write", "none"]);
+  });
+
+  it("drops grants when a different GitHub account connects", async () => {
+    await linkGithubAccount(owner, "sim-github-8002");
+    expect(await chosenAccess(owner)).toEqual(["none", "none"]);
+    expect(await chosenAccess(stranger)).toEqual(["write", "none"]);
+  });
+
+  it("drops grants when GitHub is disconnected, and only the owner's", async () => {
+    await withOwner(sql, owner, (tx) => tx`delete from integration_accounts`);
+    expect(await chosenAccess(owner)).toEqual(["none", "none"]);
+    expect(await chosenAccess(stranger)).toEqual(["write", "none"]);
+  });
+});

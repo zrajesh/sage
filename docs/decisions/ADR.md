@@ -1293,3 +1293,22 @@ these calls); retrying timed-out writes (can send a mail twice); a separate ledg
 
 **Revisit** when the real adapters land: add per-provider pre-checks so an unknown outcome can
 often be resolved without the owner.
+
+## ADR-064: Integration health follows the credential; GitHub grants follow the account (Accepted 2026-12-06)
+
+**Decision.** A token handed to a provider module carries the ID of the stored credential it came
+from, and every health mark (healthy, failed, revoked) updates the account that still holds that
+credential. A reconnect replaces the credential, so a late answer about an old token marks nothing.
+Provider modules get `accessToken` and `onRevoked` together from `integrationAccess`, which remembers
+the credential of the token it handed out. Repository grants (`github_repositories`) are removed by a
+database trigger on `integration_accounts` when GitHub is disconnected or a different GitHub account
+(another external account ID) is connected, in the same transaction; the same account connecting
+again keeps them.
+
+**Alternatives.** Marking by provider (a stale answer can mark a fresh connection); a disconnect hook
+from the integrations module into the GitHub module (integrations must not depend on its providers,
+and a hook misses a reconnect with another account); a foreign key with cascade (a reconnect keeps
+the account row, so a different account would still inherit write grants).
+
+**Revisit** if more providers keep per-account choices: generalise the trigger or add an
+account-ID column to those tables.
