@@ -33,6 +33,15 @@ export {
   type CreatedChatTask,
 } from "./from-chat";
 export { openTaskCounts, projectTaskReader, projectTaskSignals } from "./project-signals";
+export {
+  completedTasks,
+  dueTasks,
+  projectMovement,
+  slippedTasks,
+  upcomingTasks,
+  type BriefingTask,
+  type ProjectMovement,
+} from "./briefing-reads";
 
 const LIST_LIMIT = 200;
 const HISTORY_LIMIT = 100;

@@ -20,6 +20,7 @@ import type {
 } from "@/server/platform/gmail/types";
 import { errors } from "@/server/platform/http/api-error";
 import { findNeedsReply, NEEDS_REPLY_WINDOW_DAYS, type NeedsReplyItem } from "./needs-reply";
+export type { NeedsReplyItem };
 
 export type GmailDeps = {
   db: Db;

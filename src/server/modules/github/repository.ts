@@ -92,6 +92,18 @@ export async function listWebhookEvents(tx: Tx, limit: number): Promise<WebhookE
     order by received_at desc, id desc limit ${limit}`;
 }
 
+/** Events received at or after `since`, newest first (briefings, BRF-1). */
+export async function webhookEventsSince(
+  tx: Tx,
+  input: { since: Date; limit: number },
+): Promise<WebhookEventRow[]> {
+  const { since, limit } = input;
+  return await tx<WebhookEventRow[]>`
+    select id, kind, repository, number, title, received_at as "receivedAt"
+    from webhook_events where source = 'github' and received_at >= ${since}
+    order by received_at desc, id desc limit ${limit}`;
+}
+
 export async function recordAudit(
   tx: Tx,
   input: { userId: string; action: string; target: string; details: Record<string, string> },

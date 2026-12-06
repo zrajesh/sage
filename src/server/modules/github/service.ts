@@ -4,7 +4,7 @@
  * writes need the repository's write grant (GH-4) and, through the tool executor, the owner's
  * approval of the exact action (GH-5). Provider calls run outside transactions with the
  * integration's access token. Public: GithubDeps, listRepositoryChoices, setRepositoryAccess,
- * readChosen, writeChosen, chosenRepositoryNames.
+ * readChosen, writeChosen, chosenRepositoryNames, recentRepositoryEvents.
  */
 import type { RepositoryAccessChoice, RepositoryChoice } from "@/contracts/github";
 import { callProvider, tokenOrThrow } from "@/server/modules/integrations/provider-call";
@@ -13,7 +13,22 @@ import type { Db, Tx } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
 import type { GithubApi } from "@/server/platform/github/types";
 import { errors } from "@/server/platform/http/api-error";
-import { deleteGrant, findGrant, listGrants, recordAudit, saveGrant } from "./repository";
+import {
+  deleteGrant,
+  findGrant,
+  listGrants,
+  recordAudit,
+  saveGrant,
+  webhookEventsSince,
+  type WebhookEventRow,
+} from "./repository";
+
+export type { WebhookEventRow as RepositoryEvent };
+
+/** Repository events received since the instant, newest first; enough for a briefing section. */
+export async function recentRepositoryEvents(tx: Tx, since: Date): Promise<WebhookEventRow[]> {
+  return await webhookEventsSince(tx, { since, limit: 50 });
+}
 
 export type GithubDeps = {
   db: Db;
