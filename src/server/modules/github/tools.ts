@@ -112,6 +112,28 @@ function readTools(depsFor: DepsFor): Tool[] {
     }),
     defineTool({
       ...readBase,
+      id: "github.list_check_runs",
+      description: "List the CI check runs of a branch or commit in a chosen repository.",
+      input: z.object({ repository, ref }),
+      output: z.array(
+        z.object({
+          name: z.string(),
+          status: z.enum(["queued", "in_progress", "completed"]),
+          conclusion: z
+            .enum(["success", "failure", "cancelled", "skipped", "timed_out"])
+            .nullable(),
+          completedAt: z.string().nullable(),
+        }),
+      ),
+      execute: reader(depsFor, (api, input) => api.listCheckRuns(input)),
+    }),
+  ];
+}
+
+function pullRequestTools(depsFor: DepsFor): Tool[] {
+  return [
+    defineTool({
+      ...readBase,
       id: "github.list_pull_requests",
       description: "List open or closed pull requests of a chosen repository.",
       input: z.object({ repository, state: itemState }),
@@ -128,20 +150,20 @@ function readTools(depsFor: DepsFor): Tool[] {
     }),
     defineTool({
       ...readBase,
-      id: "github.list_check_runs",
-      description: "List the CI check runs of a branch or commit in a chosen repository.",
-      input: z.object({ repository, ref }),
+      id: "github.list_pull_request_files",
+      description:
+        "List the files a pull request of a chosen repository changes, with their diffs (patch is null when too large).",
+      input: z.object({ repository, number: z.number().int().positive() }),
       output: z.array(
         z.object({
-          name: z.string(),
-          status: z.enum(["queued", "in_progress", "completed"]),
-          conclusion: z
-            .enum(["success", "failure", "cancelled", "skipped", "timed_out"])
-            .nullable(),
-          completedAt: z.string().nullable(),
+          path: z.string(),
+          status: z.enum(["added", "modified", "removed", "renamed"]),
+          additions: z.number(),
+          deletions: z.number(),
+          patch: z.string().nullable(),
         }),
       ),
-      execute: reader(depsFor, (api, input) => api.listCheckRuns(input)),
+      execute: reader(depsFor, (api, input) => api.listPullRequestFiles(input)),
     }),
   ];
 }
@@ -207,15 +229,16 @@ function writeTools(depsFor: DepsFor): Tool[] {
 }
 
 export function createGithubTools(depsFor: DepsFor): Tool[] {
-  return [...readTools(depsFor), ...writeTools(depsFor)];
+  return [...readTools(depsFor), ...pullRequestTools(depsFor), ...writeTools(depsFor)];
 }
 
 export const GITHUB_TOOL_IDS = [
   "github.list_entries",
   "github.read_file",
   "github.list_issues",
-  "github.list_pull_requests",
   "github.list_check_runs",
+  "github.list_pull_requests",
+  "github.list_pull_request_files",
   "github.create_issue",
   "github.create_branch",
   "github.create_pull_request",

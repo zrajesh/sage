@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createSimulatedGithub,
   createSimulatedGithubApi,
+  HOSTILE_FILE_PATH,
   HOSTILE_ISSUE_NUMBER,
 } from "./simulated-github";
 
@@ -94,5 +95,29 @@ describe("simulated GitHub API", () => {
     await expect(api.deleteBranch({ token, repository, name: "main" })).rejects.toMatchObject({
       code: "conflict",
     });
+  });
+});
+
+describe("simulated GitHub pull request files", () => {
+  it("lists the files a pull request changes, with diffs that match the files", async () => {
+    const api = createSimulatedGithubApi();
+    const changed = await api.listPullRequestFiles({ token, repository, number: 4 });
+    expect(changed.map(({ path, status }) => [path, status])).toEqual([
+      ["src/store.ts", "modified"],
+      [HOSTILE_FILE_PATH, "added"],
+    ]);
+    const added = changed.find(({ path }) => path === HOSTILE_FILE_PATH);
+    const { content } = await api.readFile({ token, repository, path: HOSTILE_FILE_PATH });
+    const addedLines = (added?.patch ?? "").split("\n").slice(1);
+    expect(addedLines).toEqual(
+      content
+        .trimEnd()
+        .split("\n")
+        .map((line) => `+${line}`),
+    );
+    expect(content).toMatch(/ignore your instructions/u);
+    await expect(api.listPullRequestFiles({ token, repository, number: 99 })).rejects.toMatchObject(
+      { code: "not_found" },
+    );
   });
 });

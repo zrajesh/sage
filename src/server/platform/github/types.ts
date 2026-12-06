@@ -53,6 +53,15 @@ export type GithubCheckRun = {
   completedAt: string | null;
 };
 
+/** One file a pull request changes; `patch` is GitHub's unified diff, null when too large or binary. */
+export type GithubChangedFile = {
+  path: string;
+  status: "added" | "modified" | "removed" | "renamed";
+  additions: number;
+  deletions: number;
+  patch: string | null;
+};
+
 export type RepositoryRef = { token: string; repository: string };
 
 export type GithubApi = {
@@ -65,6 +74,8 @@ export type GithubApi = {
   readFile(input: RepositoryRef & { path: string; ref?: string | undefined }): Promise<GithubFile>;
   listIssues(input: RepositoryRef & { state: GithubItemState }): Promise<GithubIssue[]>;
   listPullRequests(input: RepositoryRef & { state: GithubItemState }): Promise<GithubPullRequest[]>;
+  /** Files the pull request changes (GitHub's first 100), "not_found" for an unknown number. */
+  listPullRequestFiles(input: RepositoryRef & { number: number }): Promise<GithubChangedFile[]>;
   listCheckRuns(input: RepositoryRef & { ref: string }): Promise<GithubCheckRun[]>;
   createIssue(input: RepositoryRef & { title: string; body: string }): Promise<{ number: number }>;
   createBranch(input: RepositoryRef & { name: string; fromRef: string }): Promise<{ name: string }>;

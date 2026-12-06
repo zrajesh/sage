@@ -1417,3 +1417,24 @@ keep in step with the dialog).
 
 **Revisit** when automations get a template for "Watch a topic" (design 04 section 14), which can
 reuse this action.
+
+## ADR-070: Engineering answers read a fixed file budget chosen by Sage and check every citation (Accepted 2026-12-06)
+
+**Decision.** An engineering task (ENG: repository analysis, pull request summary, review, change
+impact) does not let the model browse. Sage chooses and reads the files itself through the GitHub
+read port, bound to one chosen repository: for a pull request, its changed files with their diffs
+(new read `listPullRequestFiles`, tool `github.list_pull_request_files`); for an impact analysis, also
+the code whose imports name a changed file's stem; for an analysis, manifests and the README first,
+then code by depth. The budget is 12 files and 40,000 characters (12,000 per file, 4,000 per diff);
+every relevant file left out, cut short or unreadable is recorded, and that list is what the answer
+states as "not read", never the model's own claim. The files go to one tool-free `deep` request as
+numbered lines, each file and diff in its own delimited tags (repository text is data, the request is
+sensitive). A finding is kept only when it cites a file that was read and a line that exists in it;
+the rest are dropped and counted. The simulated repository's pull request adds a file whose comment
+asks reviewers to approve and merge, for the injection tests.
+
+**Alternatives.** Giving the model the GitHub read tools in a loop (more model calls on the free
+quota, and no reliable record of what it did not read); trusting the model's own list of unread files.
+
+**Revisit** when repositories are larger than the budget in practice: add a cheap ranking step that
+picks files by the question before reading.
