@@ -5,8 +5,10 @@ import {
   connectAccount,
   disconnectIntegration,
   getAccessToken,
+  integrationAccess,
   isSourceEnabled,
   listIntegrations,
+  markFailure,
   type IntegrationDeps,
 } from "@/server/modules/integrations/service";
 import { postgresPorts } from "@/server/modules/tools/postgres-ports";
@@ -166,9 +168,9 @@ describe("access tokens", () => {
   it("uses the stored token while it is fresh and refreshes shortly before expiry", async () => {
     await connect();
     const fresh = await getAccessToken(deps());
-    expect(fresh).toEqual({ status: "ok", accessToken: "sim-github-access-1-1" });
+    expect(fresh).toMatchObject({ status: "ok", accessToken: "sim-github-access-1-1" });
     const nearExpiry = await getAccessToken(deps({ at: minutesLater(57) }));
-    expect(nearExpiry).toEqual({ status: "ok", accessToken: "sim-github-access-1-2" });
+    expect(nearExpiry).toMatchObject({ status: "ok", accessToken: "sim-github-access-1-2" });
     const after = await getAccessToken(deps({ at: minutesLater(58) }));
     expect(after).toEqual(nearExpiry);
   });
@@ -207,7 +209,7 @@ describe("access tokens", () => {
   it("keeps a still-valid token during an outage and stays connected", async () => {
     await connect();
     github.setOutage(true);
-    expect(await getAccessToken(deps({ at: minutesLater(57) }))).toEqual({
+    expect(await getAccessToken(deps({ at: minutesLater(57) }))).toMatchObject({
       status: "ok",
       accessToken: "sim-github-access-1-1",
     });
@@ -228,6 +230,26 @@ describe("access tokens", () => {
     });
     const [summary] = await withOwner(sql, owner, (tx) => listIntegrations(tx));
     expect(summary?.lastErrorCode).toBe("credentials_unreadable");
+  });
+});
+
+describe("late provider answers", () => {
+  it("never marks an account reconnected after the refused token was handed out (B8)", async () => {
+    await connect();
+    const access = integrationAccess(deps());
+    const { status, credentialId = "" } = await access.accessToken();
+    expect(status).toBe("ok");
+    await connect();
+    await access.onRevoked();
+    await markFailure(deps(), { credentialId, errorCode: "revoked" });
+    const [summary] = await withOwner(sql, owner, (tx) => listIntegrations(tx));
+    expect(summary).toMatchObject({ status: "connected", lastErrorCode: null });
+    expect(await auditActions()).toEqual(["integration.connected", "integration.connected"]);
+    const current = integrationAccess(deps());
+    expect((await current.accessToken()).status).toBe("ok");
+    await current.onRevoked();
+    const [after] = await withOwner(sql, owner, (tx) => listIntegrations(tx));
+    expect(after).toMatchObject({ status: "needs_reconnect", lastErrorCode: "revoked" });
   });
 });
 

@@ -4,7 +4,10 @@
  * says. Provider calls run outside any transaction, each with a timeout. A revoked grant or
  * credentials that can no longer be opened mark the account "needs_reconnect", which makes its
  * sources (and so its tools) unavailable until the owner reconnects.
- * Public: IntegrationDeps, AccessResult, getAccessToken, checkIntegrationHealth, markFailure.
+ * Health is recorded through the credential that was used (a reconnect replaces it), so a late
+ * answer about an old token never marks an account connected again meanwhile.
+ * Public: IntegrationDeps, AccessResult, getAccessToken, checkIntegrationHealth, markFailure,
+ * integrationAccess.
  */
 import type { IntegrationHealth, IntegrationProviderId } from "@/contracts/integrations";
 import {
@@ -44,11 +47,12 @@ export type IntegrationDeps = {
 };
 
 export type AccessResult =
-  | { status: "ok"; accessToken: string; reason?: never }
+  | { status: "ok"; accessToken: string; credentialId: string; reason?: never }
   | {
       status: "unavailable";
       reason: "not_connected" | "needs_reconnect" | "provider_unavailable";
       accessToken?: never;
+      credentialId?: never;
     };
 
 const tokensSchema = z.object({
@@ -93,17 +97,24 @@ export function openTokens(keyring: Keyring, credential: CredentialRow): OAuthTo
   return { accessToken, refreshToken, expiresAt };
 }
 
-/** Records a failure. "revoked" and unreadable credentials need the owner to reconnect. */
+type FailureCode = "revoked" | "credentials_unreadable" | "expired" | "unavailable";
+
+/**
+ * Records a failure of the account holding this credential. "revoked" and unreadable credentials
+ * need the owner to reconnect. Nothing is recorded when the credential is gone (disconnected or
+ * reconnected meanwhile).
+ */
 export async function markFailure(
   deps: IntegrationDeps,
-  errorCode: "revoked" | "credentials_unreadable" | "expired" | "unavailable",
+  failure: { credentialId: string; errorCode: FailureCode },
 ): Promise<void> {
   const { db, userId, oauth, now } = deps;
   const { provider } = oauth;
+  const { credentialId, errorCode } = failure;
   const status = errorCode === "unavailable" ? "active" : "needs_reconnect";
   await withOwner(db, userId, async (tx) => {
-    await markAccount(tx, { provider, status, errorCode, now });
-    if (status === "needs_reconnect") {
+    const isMarked = await markAccount(tx, { credentialId, status, errorCode, now });
+    if (isMarked && status === "needs_reconnect") {
       const details = { errorCode };
       await recordAudit(tx, {
         userId,
@@ -173,10 +184,11 @@ async function refreshed(
 ): Promise<AccessResult> {
   const { db, userId, oauth, keyring, now } = deps;
   const { credential, tokens } = input;
+  const { id: credentialId } = credential;
   const { refreshToken, expiresAt, accessToken } = tokens;
   const isStillValid = expiresAt !== undefined && new Date(expiresAt) > now;
   if (refreshToken === undefined) {
-    await markFailure(deps, "expired");
+    await markFailure(deps, { credentialId, errorCode: "expired" });
     return { status: "unavailable", reason: "needs_reconnect" };
   }
   try {
@@ -195,14 +207,14 @@ async function refreshed(
     );
     // Reconnected meanwhile (the lock covers refreshes only): the new credential is the one to use.
     return isStored
-      ? { status: "ok", accessToken: kept.accessToken }
+      ? { status: "ok", accessToken: kept.accessToken, credentialId }
       : await currentToken(deps, { isLocked: true, waits: 0 });
   } catch (error) {
     const code = failureCode(error);
     if (code === "unavailable" && isStillValid) {
-      return { status: "ok", accessToken };
+      return { status: "ok", accessToken, credentialId };
     }
-    await markFailure(deps, code);
+    await markFailure(deps, { credentialId, errorCode: code });
     return code === "revoked"
       ? { status: "unavailable", reason: "needs_reconnect" }
       : { status: "unavailable", reason: "provider_unavailable" };
@@ -243,12 +255,12 @@ async function currentToken(deps: IntegrationDeps, attempt: Attempt): Promise<Ac
     if (!(error instanceof SecretUnreadableError) && !(error instanceof SyntaxError)) {
       throw error;
     }
-    await markFailure(deps, "credentials_unreadable");
+    await markFailure(deps, { credentialId: credential.id, errorCode: "credentials_unreadable" });
     return { status: "unavailable", reason: "needs_reconnect" };
   }
   const { expiresAt } = credential;
   if (expiresAt === null || expiresAt.getTime() - now.getTime() >= REFRESH_MARGIN_MS) {
-    return { status: "ok", accessToken: tokens.accessToken };
+    return { status: "ok", accessToken: tokens.accessToken, credentialId: credential.id };
   }
   if (isLocked) {
     return await refreshed(deps, { credential, tokens });
@@ -269,15 +281,15 @@ async function currentToken(deps: IntegrationDeps, attempt: Attempt): Promise<Ac
 export async function checkIntegrationHealth(deps: IntegrationDeps): Promise<IntegrationHealth> {
   const { db, userId, oauth, now } = deps;
   const { provider } = oauth;
-  const { status, accessToken } = await getAccessToken(deps);
+  const { status, accessToken, credentialId } = await getAccessToken(deps);
   if (status === "ok") {
     try {
       await withDeadline(oauth.checkAccess(accessToken));
       await withOwner(db, userId, (tx) =>
-        markAccount(tx, { provider, status: "active", errorCode: null, now }),
+        markAccount(tx, { credentialId, status: "active", errorCode: null, now }),
       );
     } catch (error) {
-      await markFailure(deps, failureCode(error));
+      await markFailure(deps, { credentialId, errorCode: failureCode(error) });
     }
   }
   return await healthOf(deps, provider);
@@ -297,5 +309,28 @@ async function healthOf(
     provider,
     status: status === "active" ? "connected" : "needs_reconnect",
     lastErrorCode,
+  };
+}
+
+/**
+ * Token access for a provider module: `accessToken` hands out tokens, and `onRevoked` marks the
+ * account whose token the provider just refused (never one connected again since).
+ */
+export function integrationAccess(deps: IntegrationDeps): {
+  accessToken: () => Promise<AccessResult>;
+  onRevoked: () => Promise<void>;
+} {
+  let lastCredentialId: string | undefined;
+  return {
+    accessToken: async () => {
+      const result = await getAccessToken(deps);
+      lastCredentialId = result.credentialId ?? lastCredentialId;
+      return result;
+    },
+    onRevoked: async () => {
+      if (lastCredentialId !== undefined) {
+        await markFailure(deps, { credentialId: lastCredentialId, errorCode: "revoked" });
+      }
+    },
   };
 }

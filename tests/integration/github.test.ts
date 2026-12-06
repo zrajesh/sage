@@ -23,7 +23,11 @@ const owner = uuidv7();
 const stranger = uuidv7();
 const notes = "sim-owner/notes-app";
 const website = "sim-owner/website";
-const working: AccessResult = { status: "ok", accessToken: "sim-github-access-1-1" };
+const working: AccessResult = {
+  status: "ok",
+  accessToken: "sim-github-access-1-1",
+  credentialId: uuidv7(),
+};
 
 let api: GithubApi;
 

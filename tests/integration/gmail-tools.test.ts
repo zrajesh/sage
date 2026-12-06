@@ -177,10 +177,16 @@ describe("Gmail reads", () => {
   });
 
   it("a revoked answer from Gmail marks Google for reconnecting and stops its tools (INT)", async () => {
+    const stored = await getAccessToken(integration(owner));
+    if (stored.status !== "ok") {
+      throw new Error("expected a connected Google account");
+    }
+    const { credentialId } = stored;
     const revokedDeps: GmailDeps = {
       ...deps(owner),
-      accessToken: () => Promise.resolve({ status: "ok", accessToken: "revoked-at-google" }),
-      onRevoked: () => markFailure(integration(owner), "revoked"),
+      accessToken: () =>
+        Promise.resolve({ status: "ok", accessToken: "revoked-at-google", credentialId }),
+      onRevoked: () => markFailure(integration(owner), { credentialId, errorCode: "revoked" }),
     };
     await expect(searchMail(revokedDeps, { query: "invoice", limit: 5 })).rejects.toMatchObject({
       code: "integration_unavailable",

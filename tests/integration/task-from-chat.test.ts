@@ -120,7 +120,11 @@ describe("tasks from conversation", () => {
       target: "Review the onboarding flow",
       link: { kind: "task", id: rows[0]?.id },
     });
-    expect(text).toMatch(/^Added the task: "Review the onboarding flow" in Onboarding, for \w+day/);
+    // On a Sunday "this weekend" is that one day, so the reply names a due day, not a range.
+    const when = scheduledOn === dueDate ? "due" : "for";
+    expect(text).toMatch(
+      new RegExp(`^Added the task: "Review the onboarding flow" in Onboarding, ${when} \\w+day`),
+    );
   });
 
   it("drops a timeframe the owner did not say: no invented deadline", async () => {

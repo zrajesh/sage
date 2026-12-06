@@ -108,20 +108,26 @@ export async function replaceCredentialIf(
   return rows.length === 1;
 }
 
+/**
+ * Records the health of the account holding this credential; false when the credential is gone
+ * (disconnected, or replaced by a reconnect).
+ */
 export async function markAccount(
   tx: Tx,
   input: {
-    provider: IntegrationProviderId;
+    credentialId: string;
     status: AccountRow["status"];
     errorCode: string | null;
     now: Date;
   },
-): Promise<void> {
-  const { provider, status, errorCode, now } = input;
-  await tx`
+): Promise<boolean> {
+  const { credentialId, status, errorCode, now } = input;
+  const rows = await tx`
     update integration_accounts set status = ${status}, last_error_code = ${errorCode},
       last_checked_at = ${now}, updated_at = now()
-    where provider = ${provider}`;
+    where id = (select account_id from integration_credentials where id = ${credentialId})
+    returning id`;
+  return rows.length === 1;
 }
 
 /** Deletes the account by ID, so an account connected again meanwhile is never removed. */

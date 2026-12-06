@@ -5,7 +5,7 @@
  * Public: one `...Response` function per route.
  */
 import { repositoryAccessInputSchema, type GithubEventSummary } from "@/contracts/github";
-import { getAccessToken, markFailure } from "@/server/modules/integrations/service";
+import { integrationAccess } from "@/server/modules/integrations/service";
 import { getConfig } from "@/server/platform/config/config";
 import { createKeyring } from "@/server/platform/crypto/secret-box";
 import { getDb } from "@/server/platform/db/client";
@@ -38,13 +38,8 @@ export function githubDepsFor(userId: string): GithubDeps {
     now: new Date(),
   };
   const { githubApi } = createProviders(config);
-  return {
-    db,
-    userId,
-    api: githubApi,
-    accessToken: () => getAccessToken(integration),
-    onRevoked: () => markFailure(integration, "revoked"),
-  };
+  const { accessToken, onRevoked } = integrationAccess(integration);
+  return { db, userId, api: githubApi, accessToken, onRevoked };
 }
 
 export async function listRepositoriesResponse(input: Owner): Promise<Response> {

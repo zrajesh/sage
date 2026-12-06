@@ -30,7 +30,11 @@ let isSourceOn: boolean;
 
 function deps(userId: string): GithubDeps {
   const accessToken = () =>
-    Promise.resolve({ status: "ok" as const, accessToken: "sim-github-access-1-1" });
+    Promise.resolve({
+      status: "ok" as const,
+      accessToken: "sim-github-access-1-1",
+      credentialId: "00000000-0000-7000-8000-000000000001",
+    });
   return { db: sql, userId, api, accessToken };
 }
 
