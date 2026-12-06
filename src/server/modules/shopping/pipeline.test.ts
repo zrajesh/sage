@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { startShoppingSchema } from "@/contracts/shopping";
 import type { RouteOutcome } from "@/server/platform/llm/router";
+import { createSimulatedModel } from "@/server/platform/llm/simulated-model";
 import type { ModelRequest } from "@/server/platform/llm/types";
 import { createSimulatedWeb } from "@/server/platform/net/simulated-web";
 import { createSimulatedSearch } from "@/server/platform/search/simulated-search";
@@ -146,5 +147,32 @@ describe("shopping research on the simulated stores", () => {
     );
     expect(state).toMatchObject({ phase: "failed", failure: "no_products" });
     expect(state.skipped).toEqual([{ url: BLOCKED_STORE_URL, reason: "blocked" }]);
+  });
+});
+
+describe("shopping research on the development simulators", () => {
+  it("finishes with a recommendation and quoted opinions, never from the hostile page", async () => {
+    const provider = createSimulatedModel();
+    const generate: ShoppingDeps["model"]["generate"] = async (request) => ({
+      status: "ok",
+      routeKey: "simulated",
+      result: await provider.generate(request),
+    });
+    const { state } = await runToEnd(
+      initialShoppingState(input("noise cancelling earbuds under ₹10,000 with long battery")),
+      depsWith({ generate }),
+    );
+    const { phase, criteria, opinions } = state;
+    expect(phase).toBe("done");
+    expect(criteria).toMatchObject({
+      category: "noise cancelling earbuds",
+      mustHaves: ["long battery"],
+      budget: { max: 10_000, currency: "INR" },
+    });
+    expect(opinions.map(({ product }) => product)).toContain("Corvo Pods ANC");
+    expect(opinions.some(({ quote }) => /cart|checkout|instructions/i.test(quote))).toBe(false);
+    const { recommendation, products = [] } = buildShoppingReport(state) ?? {};
+    const recommended = products.find(({ key }) => key === recommendation?.key);
+    expect(recommended?.name).toBe("Aurel Quiet Buds 2");
   });
 });
