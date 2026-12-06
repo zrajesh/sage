@@ -26,7 +26,8 @@ const DEPTHS = [
 const DEFAULT_COLLECTION = "";
 const MIN_TOPIC = 3;
 
-type Props = { open: boolean; onClose: () => void };
+/** `monitorWeekly` opens the form with weekly monitoring chosen (the "Watch a topic" template). */
+type Props = { open: boolean; onClose: () => void; monitorWeekly?: boolean };
 
 function EstimateText({ depth }: { depth: ResearchDepth }) {
   const load = useCallback(() => fetchEstimate(depth), [depth]);
@@ -151,10 +152,10 @@ function ResearchChoices(props: {
   );
 }
 
-export function ResearchStartDialog({ open, onClose }: Props) {
+export function ResearchStartDialog({ open, onClose, monitorWeekly: isWeekly = false }: Props) {
   const topicId = useId();
   const [topic, setTopic] = useState("");
-  const [choices, setChoices] = useState<Choices>(INITIAL_CHOICES);
+  const [choices, setChoices] = useState<Choices>({ ...INITIAL_CHOICES, monitorWeekly: isWeekly });
   const { depth, collection, monitorWeekly } = choices;
   const { start, isStarting, error, setError } = useStart(onClose);
   useEffect(() => {

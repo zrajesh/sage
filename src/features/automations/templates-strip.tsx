@@ -2,7 +2,7 @@
 /**
  * Templates strip on Automations (design 04 section 14): shown while the owner has few
  * automations. Each template opens the editor with its form filled in; "Watch a topic" opens the
- * research dialog, where weekly monitoring is chosen. Public: TemplatesStrip.
+ * research dialog with weekly monitoring already chosen. Public: TemplatesStrip.
  */
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,7 @@ export function TemplatesStrip() {
             <h3 className="text-sm font-semibold">{label}</h3>
             <p className="flex-1 text-sm text-muted">{description}</p>
             {id === "watch-topic" ? (
-              <Button size="sm" aria-label={`Use template ${label}`} onClick={show("research")}>
+              <Button size="sm" aria-label={`Use template ${label}`} onClick={show("watch-topic")}>
                 Use template
               </Button>
             ) : (

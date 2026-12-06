@@ -16,6 +16,8 @@ export type OverlayName =
   | "notifications"
   | "more"
   | "research"
+  /** The research dialog with weekly monitoring chosen (the "Watch a topic" template). */
+  | "watch-topic"
   | "engineering";
 
 export type Overlays = {

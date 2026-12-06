@@ -100,3 +100,30 @@ test("weekly monitoring makes a research automation that shows its topic", async
   await expect(page.getByText(/About [\d,]+ tokens/).first()).toBeAttached();
   await expectClean(page);
 });
+
+test("the research dialog opens with a fresh form each time (F11)", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/");
+  const openDialog = async () => {
+    await page
+      .getByRole("button", { name: /^Search/ })
+      .first()
+      .click();
+    const palette = page.getByRole("dialog", { name: "Search or ask" });
+    await palette.getByLabel("Search commands").fill("research");
+    await palette.getByRole("button", { name: "Start research" }).click();
+    return page.getByRole("dialog", { name: "Start research" });
+  };
+  const first = await openDialog();
+  const weekly = first.getByRole("checkbox", { name: "Check this topic again every week" });
+  await first.getByRole("textbox", { name: "Topic" }).fill("Something left behind");
+  await weekly.check();
+  await first.getByRole("button", { name: "Cancel" }).click();
+  await expect(first).toBeHidden();
+
+  const second = await openDialog();
+  await expect(second.getByRole("textbox", { name: "Topic" })).toHaveValue("");
+  await expect(
+    second.getByRole("checkbox", { name: "Check this topic again every week" }),
+  ).not.toBeChecked();
+});

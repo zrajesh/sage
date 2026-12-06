@@ -124,7 +124,10 @@ function ShellOverlays({ open, hide, show, repository, theme }: ShellOverlaysPro
         onEngineering={show("engineering")}
         onTheme={cycle}
       />
-      <ResearchStartDialog open={open === "research"} onClose={hide("research")} />
+      {open === "research" || open === "watch-topic" ? (
+        // Mounted only while open, so each opening starts from a fresh form (F11).
+        <ResearchStartDialog open monitorWeekly={open === "watch-topic"} onClose={hide(open)} />
+      ) : null}
       {open === "shopping" ? <ShoppingStartDialog open onClose={hide("shopping")} /> : null}
       {open === "engineering" ? (
         <EngineeringDialog open repository={repository} onClose={hide("engineering")} />
