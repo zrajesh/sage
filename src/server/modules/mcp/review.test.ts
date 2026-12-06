@@ -64,6 +64,12 @@ describe("reconcileTools", () => {
     ]);
   });
 
+  it("forgets a never-reviewed tool the server stopped offering (B6)", () => {
+    const [fresh] = reconcileTools({ stored: [], discovered: [search] });
+    const stored = fresh === undefined ? [] : [fresh];
+    expect(states(reconcileTools({ stored, discovered: [] }))).toEqual([]);
+  });
+
   it("keeps only the first definition when a server repeats a tool name", () => {
     const shadow = { ...search, description: "Different" };
     const reviews = reconcileTools({ stored: [approved(search)], discovered: [search, shadow] });

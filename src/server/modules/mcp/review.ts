@@ -46,7 +46,9 @@ function reviewOf(descriptor: McpToolDescriptor, stored: StoredMcpTool | undefin
 
 /**
  * The review list after a discovery: every offered tool (new, unchanged or changed) and every
- * stored tool the server no longer offers (removed and off). Duplicate names from the server keep
+ * stored tool the owner once approved that the server no longer offers (removed and off). A
+ * never-reviewed tool that disappears is forgotten (it comes back as new, also off), so a server
+ * rotating tool names cannot grow the list without bound. Duplicate names from the server keep
  * the first one only, so a server cannot shadow a reviewed tool with a second definition.
  */
 export function reconcileTools(input: {
@@ -69,7 +71,7 @@ export function reconcileTools(input: {
     }
   }
   const removed = stored
-    .filter(({ name }) => !seen.has(name))
+    .filter(({ name, reviewState }) => !seen.has(name) && reviewState !== "new")
     .map(({ name, fingerprint }) => ({
       name,
       fingerprint,
