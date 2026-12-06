@@ -59,6 +59,7 @@ function dispatch(generate: AgentPorts["generate"]) {
       agent_run: agentRun,
       research_run: idle,
       briefing: idle,
+      shopping_run: idle,
     },
   });
 }

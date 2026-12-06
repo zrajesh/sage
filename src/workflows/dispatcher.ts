@@ -7,7 +7,7 @@
  * lapsed leases and taken-over work run without waiting for new work (architecture 07 section 2).
  * The daily reconciler also runs on a nudge at most once an hour per process, so automation runs are
  * planned even when the platform cron is missed (ADR-043). Agent runs have a lane of their own
- * (ADR-055), shared with research runs, so a long run never delays other work.
+ * (ADR-055), shared with research and shopping runs, so a long run never delays other work.
  * Public: WORKFLOW_HANDLERS, WORKFLOW_BURIED_HANDLERS, kickDispatcher, nudgeDispatcher,
  * reconcileAndDispatch.
  */
@@ -27,6 +27,7 @@ import { indexDocumentVersion } from "./document-indexing";
 import { extractMemories } from "./memory-extraction";
 import { deliverNotificationWork } from "./notification-delivery";
 import { researchRunBuried, runResearchWork } from "./research-run";
+import { runShoppingWork, shoppingRunBuried } from "./shopping-run";
 
 export const WORKFLOW_HANDLERS: WorkflowHandlers = {
   memory_extraction: extractMemories,
@@ -36,12 +37,14 @@ export const WORKFLOW_HANDLERS: WorkflowHandlers = {
   agent_run: runAgentWork,
   research_run: runResearchWork,
   briefing: runBriefingWork,
+  shopping_run: runShoppingWork,
 };
 
 /** Kinds whose subject must be ended when its work is buried after a stopped last attempt. */
 export const WORKFLOW_BURIED_HANDLERS: BuriedHandlers = {
   agent_run: agentRunBuried,
   research_run: researchRunBuried,
+  shopping_run: shoppingRunBuried,
 };
 
 const NUDGE_INTERVAL_MS = 60_000;
@@ -91,8 +94,8 @@ function createLane(lane: DispatchLane): () => void {
  * long run never holds up memory extraction, indexing, automations or notifications behind it.
  */
 const LANE_KICKS = [
-  createLane({ kinds: ["agent_run", "research_run"], isExcept: false }),
-  createLane({ kinds: ["agent_run", "research_run"], isExcept: true }),
+  createLane({ kinds: ["agent_run", "research_run", "shopping_run"], isExcept: false }),
+  createLane({ kinds: ["agent_run", "research_run", "shopping_run"], isExcept: true }),
 ];
 
 /** Starts dispatching due work in the background, in every lane. Never throws or waits. */

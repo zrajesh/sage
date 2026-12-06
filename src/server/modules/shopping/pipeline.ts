@@ -11,7 +11,11 @@
  * is skipped and listed as blocked, never retried another way (SHOP-8). Structured page data is
  * preferred; the model reads a page only when it declares none (SHOP-3).
  */
-import type { ShoppingCriteria, StartShoppingInput } from "@/contracts/shopping";
+import {
+  MAX_SHOPPING_PAGES,
+  type ShoppingCriteria,
+  type StartShoppingInput,
+} from "@/contracts/shopping";
 import { htmlToText } from "@/server/modules/knowledge/service";
 import type { ChatModel } from "@/server/platform/llm/chat-model";
 import type { ModelRequest } from "@/server/platform/llm/types";
@@ -34,7 +38,7 @@ export type ShoppingAdvance =
 
 const MAX_BAD_ANSWERS = 2;
 const RESULTS_PER_SEARCH = 10;
-export const MAX_CANDIDATES = 12;
+export const MAX_CANDIDATES = MAX_SHOPPING_PAGES;
 
 export function initialShoppingState(input: StartShoppingInput): ShoppingState {
   return {

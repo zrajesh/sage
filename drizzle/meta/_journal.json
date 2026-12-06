@@ -260,6 +260,13 @@
       "when": 1796548218663,
       "tag": "0036_briefing_workflows",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796558999339,
+      "tag": "0037_shopping_runs",
+      "breakpoints": true
     }
   ]
 }

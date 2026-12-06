@@ -113,3 +113,45 @@ export const shoppingReportSchema = z.object({
   skipped: z.array(z.object({ url: z.string(), reason: z.enum(SKIP_REASONS) })),
 });
 export type ShoppingReport = z.infer<typeof shoppingReportSchema>;
+
+/** At most this many store and review pages are read in one run. */
+export const MAX_SHOPPING_PAGES = 12;
+
+export const SHOPPING_STATUS_VALUES = [
+  "queued",
+  "running",
+  "awaiting_quota",
+  "needs_input",
+  "done",
+  "failed",
+  "cancelled",
+] as const;
+export type ShoppingStatus = (typeof SHOPPING_STATUS_VALUES)[number];
+
+/** Shown before a run starts: the worst case, when no page has structured data. */
+export const shoppingEstimateSchema = z.object({
+  tokens: z.number().int().positive(),
+  searchCredits: z.number().int().nonnegative(),
+  pages: z.number().int().positive(),
+});
+export type ShoppingEstimate = z.infer<typeof shoppingEstimateSchema>;
+
+export const shoppingViewSchema = z.object({
+  id: z.uuid(),
+  request: z.string(),
+  status: z.enum(SHOPPING_STATUS_VALUES),
+  /** The step in progress: criteria, search, read, needs_input, done or failed. */
+  step: z.string(),
+  /** The one question Sage asks when the request names no category (SHOP-1). */
+  question: z.string().nullable(),
+  pagesFound: z.number().int().nonnegative(),
+  pagesRead: z.number().int().nonnegative(),
+  estimatedTokens: z.number().int().positive(),
+  resumeAt: z.iso.datetime().nullable(),
+  failureCode: z.string().nullable(),
+  documentId: z.uuid().nullable(),
+  createdAt: z.iso.datetime(),
+  finishedAt: z.iso.datetime().nullable(),
+  report: shoppingReportSchema.nullable(),
+});
+export type ShoppingView = z.infer<typeof shoppingViewSchema>;

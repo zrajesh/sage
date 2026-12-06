@@ -68,6 +68,7 @@ const run = (handler: WorkflowHandler) =>
       agent_run: handler,
       research_run: handler,
       briefing: handler,
+      shopping_run: handler,
     },
   });
 

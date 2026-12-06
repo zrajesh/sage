@@ -4,23 +4,15 @@
  * across its stores, review warnings, pros and cons with their quotes, and a recommendation chosen
  * by fixed rules from checked values only, with its reasons written from those values. No model is
  * involved, so no price, rating or claim can appear that a page did not state.
- * Public: buildShoppingReport(state), formatPrice(price).
+ * Public: buildShoppingReport(state).
  */
 import type { ComparedProduct, ShoppingCriteria, ShoppingReport } from "@/contracts/shopping";
+import { formatPrice } from "@/contracts/shopping-words";
 import { groupListings, reviewWarnings, type ProductGroup, type StoreListing } from "./compare";
 import { wordsOf } from "./criteria";
 import type { ShoppingState, SourcedOpinion } from "./state";
 
 const MAX_OPINIONS_PER_KIND = 4;
-
-export function formatPrice({ amount, currency }: { amount: number; currency: string }): string {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  }).format(amount);
-}
 
 const phraseOf = (text: string) => wordsOf(text).join(" ");
 

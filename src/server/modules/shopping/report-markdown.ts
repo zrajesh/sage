@@ -6,8 +6,8 @@
  * Rules: page-derived text is folded onto one line (it can never start a heading or a block) and
  * cannot break a table cell; Knowledge shows document text as text only, never as HTML or links.
  */
-import type { ComparedProduct, ReviewWarning, ShoppingReport } from "@/contracts/shopping";
-import { formatPrice } from "./report";
+import type { ComparedProduct, ShoppingReport } from "@/contracts/shopping";
+import { formatPrice, warningText } from "@/contracts/shopping-words";
 
 /** One line of text that cannot read as a heading or end a table cell. */
 function plain(text: string): string {
@@ -26,24 +26,6 @@ const SKIP_WORDS: Readonly<Record<ShoppingReport["skipped"][number]["reason"], s
   refused: "the address is not allowed",
   no_products: "no product details or review opinions were found",
 };
-
-export function warningText(warning: ReviewWarning): string {
-  const { kind } = warning;
-  switch (kind) {
-    case "few_reviews": {
-      const { reviews } = warning;
-      return `only ${String(reviews)} reviews`;
-    }
-    case "ratings_disagree": {
-      const { low, high } = warning;
-      return `store ratings disagree (${String(low)} to ${String(high)})`;
-    }
-    case "review_burst": {
-      const { share, days } = warning;
-      return `${String(Math.round(share * 100))}% of dated reviews within ${String(days)} days`;
-    }
-  }
-}
 
 function tableRow(product: ComparedProduct): string {
   const { name, lowestPrice, rating, reviewCount, isInStock, isWithinBudget, warnings } = product;

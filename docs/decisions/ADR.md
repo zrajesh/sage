@@ -1592,3 +1592,26 @@ and nothing a page says can make Sage act. Fixed rules are explainable and testa
 
 **Alternatives.** A model-written recommendation (fluent, but can invent numbers); reading review
 pages for products too (their prices are often stale or affiliate prices).
+
+## ADR-077: Shopping runs are stored, sliced and filed like research runs (Accepted 2026-12-06)
+
+**Context.** A shopping run (ADR-076) reads up to 12 pages and may wait for a quota reset, so it
+must survive restarts, and its comparison must reach Knowledge (SHOP-6). A request without a product
+category cannot go on until the owner answers one question (SHOP-1).
+
+**Decision.** `shopping_runs` (migration 0037, forced row-level security) holds the request, status,
+the pipeline state as a fenced checkpoint and the estimate, like `research_reports` (ADR-065); a
+`shopping_run` workflow kind runs slices in the long-run lane with agent and research runs. A run
+whose request names no category ends with the status `needs_input` and the question; the owner
+answers by starting a new run with a clearer request (no conversational follow-up in release 1).
+The comparison is built by fixed rules when the run is done (never stored separately from the
+state), filed as Markdown in the chosen collection or "Research reports", and the owner gets one
+`shopping_done` notification (done links to the document, needs input to `/knowledge/shopping/{id}`). The
+estimate is the worst case: 2 searches, 12 pages, 74,000 tokens when no page has structured data.
+`POST /api/v1/shopping` needs the same origin, an Idempotency-Key and at most 10 starts an hour.
+
+**Why.** Reusing the research slice model keeps one tested pattern for resumable background work;
+ending at `needs_input` keeps the run simple and the question visible.
+
+**Alternatives.** Pausing the run until the owner answers (needs a reply channel and a resume
+endpoint for one rare case); storing the built report in its own column (two sources of truth).

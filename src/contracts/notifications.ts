@@ -16,6 +16,7 @@ export const NOTIFICATION_TYPE_VALUES = [
   "automation_paused",
   "research_done",
   "briefing_ready",
+  "shopping_done",
   "test",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPE_VALUES)[number];
@@ -89,6 +90,19 @@ export const NOTIFICATION_TYPES: Record<NotificationType, TypeInfo> = {
       email: false,
       minPriority: "normal",
       cooldownMinutes: 60,
+      isMuted: false,
+    },
+  },
+  shopping_done: {
+    label: "Shopping research",
+    description: "A shopping comparison you started is ready, or needs one answer from you.",
+    publicTitle: "Your Sage shopping research has news",
+    defaults: {
+      inApp: true,
+      push: true,
+      email: false,
+      minPriority: "normal",
+      cooldownMinutes: 1,
       isMuted: false,
     },
   },

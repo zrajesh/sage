@@ -39,6 +39,7 @@ const dispatch = () =>
       agent_run: idle,
       research_run: idle,
       briefing: idle,
+      shopping_run: idle,
     },
   });
 
