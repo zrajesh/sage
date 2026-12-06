@@ -12,13 +12,14 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Banner, Card } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
-import type { ShoppingView } from "@/contracts/shopping";
+import type { ComparedProduct, ShoppingDetail, ShoppingView } from "@/contracts/shopping";
 import { LoadView } from "@/features/shell/load-view";
 import { loadedValue, useLoad } from "@/features/shell/use-load";
 import { usePollWhile } from "@/features/shell/use-poll-while";
 import { cancelShopping, fetchShopping } from "./api";
 import { isRunning, stepText } from "./format";
 import { ShoppingReportView } from "./report-view";
+import { WatchPrice } from "./watch-price";
 
 const POLL_MS = 3000;
 
@@ -112,8 +113,16 @@ function CancelButton({ id, onCancelled }: { id: string; onCancelled: () => void
   );
 }
 
-function RunBody({ run, onChanged }: { run: ShoppingView; onChanged: () => void }) {
-  const { id, request, status, report } = run;
+function RunBody({ run, onChanged }: { run: ShoppingDetail; onChanged: () => void }) {
+  const { id, request, status, report, watches } = run;
+  const watchSlot = (product: ComparedProduct) => (
+    <WatchPrice
+      runId={id}
+      product={product}
+      watch={watches.find(({ productKey }) => productKey === product.key)}
+      onWatched={onChanged}
+    />
+  );
   return (
     <>
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -131,7 +140,7 @@ function RunBody({ run, onChanged }: { run: ShoppingView; onChanged: () => void 
           actions={<CancelButton id={id} onCancelled={onChanged} />}
         />
       ) : null}
-      {report === null ? null : <ShoppingReportView report={report} />}
+      {report === null ? null : <ShoppingReportView report={report} watchSlot={watchSlot} />}
     </>
   );
 }

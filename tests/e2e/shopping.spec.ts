@@ -115,3 +115,62 @@ test("a purchase researched from the palette shows a cited comparison", async ({
   await expect(table).toBeVisible({ visible: isWide });
   await expectClean(page);
 });
+
+const runSchema = z.object({
+  status: z.string(),
+  report: z.object({ recommendation: z.object({ key: z.string() }).nullable() }).nullable(),
+});
+
+/** Starts a run through the API and waits until the simulators finish it. */
+async function finishedRun(page: Page) {
+  const api = page.request;
+  const started = await api.post("/api/v1/shopping", {
+    headers: { origin: BASE, "idempotency-key": unique() },
+    data: { request: "noise cancelling earbuds under ₹10,000" },
+  });
+  const { id } = z.object({ id: z.uuid() }).parse(await started.json());
+  let key = "";
+  await expect(async () => {
+    const { status, report } = runSchema.parse(
+      await (await api.get(`/api/v1/shopping/${id}`)).json(),
+    );
+    expect(status).toBe("done");
+    key = report?.recommendation?.key ?? "";
+  }).toPass({ timeout: 20_000 });
+  return { id, key };
+}
+
+test("watching a compared product's price makes one daily automation", async ({ page }) => {
+  await signIn(page);
+  const { id, key } = await finishedRun(page);
+  const watch = (productKey: string, origin = BASE) =>
+    page.request.post(`/api/v1/shopping/${id}/watch`, {
+      headers: { origin },
+      data: { productKey },
+    });
+  expect((await watch(key, "https://elsewhere.example")).status()).toBe(403);
+  expect((await watch("no-such-product")).status()).toBe(404);
+
+  await page.goto(`/knowledge/shopping/${id}`);
+  const recommended = page.getByRole("heading", { name: "Recommended: Aurel Quiet Buds 2" });
+  await expect(recommended).toBeVisible();
+  await page.getByRole("button", { name: "Watch price of Aurel Quiet Buds 2" }).first().click();
+  const watching = page.getByRole("link", { name: /^Watching price for Aurel Quiet Buds 2/ });
+  await expect(watching.first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Watch price of Aurel Quiet Buds 2" })).toHaveCount(
+    0,
+  );
+  await expectClean(page);
+
+  // Watching again through the API returns the same automation.
+  const again = z.object({ automationId: z.uuid() }).parse(await (await watch(key)).json());
+  await watching.first().click();
+  await expect(page).toHaveURL(`/automations/${again.automationId}`);
+  await expect(page.getByText("Watch a price")).toBeVisible();
+  await expect(page.getByText("Every day at", { exact: false }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open the comparison" })).toHaveAttribute(
+    "href",
+    `/knowledge/shopping/${id}`,
+  );
+  await expectClean(page);
+});

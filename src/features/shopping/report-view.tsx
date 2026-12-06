@@ -4,8 +4,9 @@
  * recommendation card with its reasons, a comparison table on wide screens and product cards on
  * phones, review warning badges, and each product's store listings, pros and cons, every value
  * linked to the page it came from with the time it was checked. "Open product page" opens the store
- * in a new tab: Sage never buys. Public: ShoppingReportView.
+ * in a new tab: Sage never buys. "Watch price" sits beside it (`watchSlot`). Public: ShoppingReportView.
  */
+import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { SourceChip } from "@/components/ui/source-chip";
 import { Card } from "@/components/ui/surface";
@@ -97,7 +98,27 @@ function Opinions({ product }: { product: ComparedProduct }) {
   );
 }
 
-function ProductCard({ product, isPick }: { product: ComparedProduct; isPick: boolean }) {
+/** The product's "Watch price" control, from the page that owns the run. */
+type WatchSlot = (product: ComparedProduct) => ReactNode;
+
+function ProductActions({
+  product,
+  watchSlot,
+}: {
+  product: ComparedProduct;
+  watchSlot: WatchSlot;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {watchSlot(product)}
+      <OpenProductPage product={product} />
+    </div>
+  );
+}
+
+type CardProps = { product: ComparedProduct; isPick: boolean; watchSlot: WatchSlot };
+
+function ProductCard({ product, isPick, watchSlot }: CardProps) {
   const { name, isWithinBudget } = product;
   return (
     <li className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-surface p-4">
@@ -113,9 +134,7 @@ function ProductCard({ product, isPick }: { product: ComparedProduct; isPick: bo
       <Warnings product={product} />
       <Listings product={product} />
       <Opinions product={product} />
-      <div>
-        <OpenProductPage product={product} />
-      </div>
+      <ProductActions product={product} watchSlot={watchSlot} />
     </li>
   );
 }
@@ -179,7 +198,7 @@ function ComparisonTable({ report }: { report: ShoppingReport }) {
   );
 }
 
-function Recommendation({ report }: { report: ShoppingReport }) {
+function Recommendation({ report, watchSlot }: { report: ShoppingReport; watchSlot: WatchSlot }) {
   const { recommendation, noRecommendation, products } = report;
   const pick = products.find(({ key }) => key === recommendation?.key);
   if (recommendation === null || pick === undefined) {
@@ -194,7 +213,7 @@ function Recommendation({ report }: { report: ShoppingReport }) {
     <Card
       title={`Recommended: ${pick.name}`}
       description={`${priceText(pick)} · ${ratingText(pick)}`}
-      actions={<OpenProductPage product={pick} />}
+      actions={<ProductActions product={pick} watchSlot={watchSlot} />}
     >
       <ul className="list-disc pl-5 text-sm break-words">
         {reasons.map((reason) => (
@@ -222,11 +241,12 @@ function NotRead({ report }: { report: ShoppingReport }) {
   );
 }
 
-export function ShoppingReportView({ report }: { report: ShoppingReport }) {
+export function ShoppingReportView(props: { report: ShoppingReport; watchSlot: WatchSlot }) {
+  const { report, watchSlot } = props;
   const { products, recommendation } = report;
   return (
     <div className="flex flex-col gap-4">
-      <Recommendation report={report} />
+      <Recommendation report={report} watchSlot={watchSlot} />
       <p className="text-sm text-muted">
         Sage compares and never buys. Open a product page to buy it yourself.
       </p>
@@ -238,6 +258,7 @@ export function ShoppingReportView({ report }: { report: ShoppingReport }) {
             key={product.key}
             product={product}
             isPick={product.key === recommendation?.key}
+            watchSlot={watchSlot}
           />
         ))}
       </ul>

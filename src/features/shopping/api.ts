@@ -1,10 +1,10 @@
 /** Shopping research API calls from the browser, with validated responses (design 04, 13a). */
 import { z } from "zod";
 import {
+  shoppingDetailSchema,
   shoppingEstimateSchema,
-  shoppingViewSchema,
+  type ShoppingDetail,
   type ShoppingEstimate,
-  type ShoppingView,
   type StartShoppingInput,
 } from "@/contracts/shopping";
 import { apiFetch } from "@/features/shell/api-fetch";
@@ -20,8 +20,8 @@ export async function fetchShoppingEstimate(): Promise<LoadResult<ShoppingEstima
   return await loadJson("/api/v1/shopping/estimate", shoppingEstimateSchema);
 }
 
-export async function fetchShopping(id: string): Promise<LoadResult<ShoppingView>> {
-  return await loadJson(`/api/v1/shopping/${id}`, shoppingViewSchema);
+export async function fetchShopping(id: string): Promise<LoadResult<ShoppingDetail>> {
+  return await loadJson(`/api/v1/shopping/${id}`, shoppingDetailSchema);
 }
 
 /** Starts a run; the key makes a repeated submit start one run, not two. */
@@ -60,4 +60,21 @@ export async function cancelShopping(id: string): Promise<boolean> {
   if (response === undefined) return false;
   const { ok, status } = response;
   return ok || status === 409;
+}
+
+/**
+ * Watches a compared product's price (SHOP-6); watching it again changes nothing. Answers null when
+ * the price is watched, or why it could not be.
+ */
+export async function watchPrice(id: string, productKey: string): Promise<string | null> {
+  const response = await apiFetch(`/api/v1/shopping/${id}/watch`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ productKey }),
+  }).catch(() => undefined);
+  if (response === undefined) return "Could not reach Sage. Check your connection.";
+  if (response.ok) return null;
+  const answer: unknown = await response.json().catch(() => undefined);
+  const { success, data } = errorSchema.safeParse(answer);
+  return success ? data.error.message : "Could not watch this price.";
 }
