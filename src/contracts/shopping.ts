@@ -68,6 +68,7 @@ export const reviewWarningSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("ratings_disagree"), low: z.number(), high: z.number() }),
   z.object({ kind: z.literal("review_burst"), share: z.number(), days: z.number() }),
 ]);
+export type ReviewWarning = z.infer<typeof reviewWarningSchema>;
 
 /** One product across its stores: every value names the store page it came from and when. */
 export const comparedProductSchema = z.object({
