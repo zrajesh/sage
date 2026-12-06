@@ -196,6 +196,20 @@ describe("engineering answers", () => {
     expect(unread).toEqual(["docs/big.md"]);
   });
 
+  it("counts supported findings past the most it shows", async () => {
+    const context = await gatherContext(readerFor(createSimulatedGithubApi()), {
+      kind: "review",
+      number: 4,
+    });
+    const finding = { text: "Same file.", severity: "low", path: HOSTILE_FILE_PATH, line: 1 };
+    const checked = parseEngineeringAnswer(
+      answer({ summary: "Many.", findings: Array.from({ length: 18 }, () => finding) }),
+      context,
+    );
+    const { findings = [], droppedFindings, moreFindings } = checked ?? {};
+    expect([findings.length, droppedFindings, moreFindings]).toEqual([15, 0, 3]);
+  });
+
   it("refuses an answer that is not the required JSON", async () => {
     const context = await gatherContext(readerFor(createSimulatedGithubApi()), {
       kind: "analysis",

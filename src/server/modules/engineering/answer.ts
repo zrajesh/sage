@@ -8,11 +8,12 @@
  * request is sensitive data (private code, architecture 04), so only providers allowed it see it.
  */
 import { z } from "zod";
+import { MAX_SHOWN_FINDINGS } from "@/contracts/engineering";
 import { attributeValue, neutralizeTags } from "@/server/platform/llm/delimit";
 import type { ModelRequest } from "@/server/platform/llm/types";
 import type { EngineeringContext, EngineeringTask } from "./context";
 
-const MAX_FINDINGS = 15;
+const MAX_FINDINGS = MAX_SHOWN_FINDINGS;
 const TAGS = ["repository", "file", "diff"];
 
 const SEVERITIES = ["high", "medium", "low"] as const;
@@ -37,6 +38,8 @@ export type EngineeringAnswer = {
   findings: Finding[];
   /** Findings left out because their file was not read or their line does not exist. */
   droppedFindings: number;
+  /** Supported findings past the most an answer shows. */
+  moreFindings: number;
   unread: string[];
 };
 
@@ -121,6 +124,7 @@ export function parseEngineeringAnswer(
     summary,
     findings: findings.slice(0, MAX_FINDINGS),
     droppedFindings: proposed.length - findings.length,
+    moreFindings: Math.max(0, findings.length - MAX_FINDINGS),
     unread: [...new Set(unread)],
   };
 }

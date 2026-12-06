@@ -4,7 +4,7 @@
  * did not read; or why there is no answer. Public: EngineeringResultView.
  */
 import { Badge, type BadgeTone } from "@/components/ui/badge";
-import type { EngineeringResult } from "@/contracts/engineering";
+import { MAX_SHOWN_FINDINGS, type EngineeringResult } from "@/contracts/engineering";
 
 const TONES: Record<"high" | "medium" | "low", BadgeTone> = {
   high: "danger",
@@ -50,7 +50,7 @@ export function EngineeringResultView({ result }: { result: EngineeringResult })
     );
   }
   const { answer } = result;
-  const { summary, findings, droppedFindings, unread } = answer;
+  const { summary, findings, droppedFindings, moreFindings, unread } = answer;
   return (
     <div className="flex flex-col gap-4">
       <p className="text-xs text-muted">From external content</p>
@@ -72,6 +72,12 @@ export function EngineeringResultView({ result }: { result: EngineeringResult })
           ))}
         </ol>
       )}
+      {moreFindings > 0 ? (
+        <p className="text-sm text-muted">
+          {moreFindings} more {moreFindings === 1 ? "finding is" : "findings are"} not shown. Sage
+          shows the first {MAX_SHOWN_FINDINGS}.
+        </p>
+      ) : null}
       {droppedFindings > 0 ? (
         <p className="text-sm text-muted">
           {droppedFindings} {droppedFindings === 1 ? "finding was" : "findings were"} left out

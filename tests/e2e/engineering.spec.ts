@@ -25,6 +25,7 @@ const ANSWER = {
       },
     ],
     droppedFindings: 1,
+    moreFindings: 2,
     unread: ["docs/very-long-architecture-notes-that-did-not-fit-the-budget.md"],
   },
 };
@@ -80,6 +81,7 @@ test("asks about a pull request from the palette and shows cited findings", asyn
   const findings = dialog.getByRole("list", { name: "Findings" });
   await expect(findings.getByText("src/search.ts:6")).toBeVisible();
   await expect(dialog.getByText("1 finding was left out")).toBeVisible();
+  await expect(dialog.getByText("2 more findings are not shown.", { exact: false })).toBeVisible();
   await expect(dialog.getByRole("region", { name: "Files not read" })).toContainText(
     "docs/very-long-architecture-notes-that-did-not-fit-the-budget.md",
   );

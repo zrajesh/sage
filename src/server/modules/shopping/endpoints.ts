@@ -67,7 +67,6 @@ export async function getShoppingResponse({ userId, id }: OneRun): Promise<Respo
 
 export async function startShoppingResponse({ request, userId }: Owner): Promise<Response> {
   await guardWrite(request, userId);
-  await enforceRateLimit(getDb(), { bucket: `shopping:start:${userId}`, ...START_LIMIT });
   const key = requireIdempotencyKey(request);
   const raw: unknown = await request.json().catch(() => undefined);
   const input = startShoppingSchema.parse(raw);
@@ -78,6 +77,8 @@ export async function startShoppingResponse({ request, userId }: Owner): Promise
       const { statusCode, response: stored } = start;
       return Response.json(stored, { status: statusCode });
     }
+    // Only a new start counts: a replayed submit is free. A refusal rolls the key back.
+    await enforceRateLimit(getDb(), { bucket: `shopping:start:${userId}`, ...START_LIMIT });
     const stored = { id: await startShopping(tx, { userId, input }) };
     await completeIdempotent(tx, { userId, key, requestHash, statusCode: 201, response: stored });
     return Response.json(stored, { status: 201 });

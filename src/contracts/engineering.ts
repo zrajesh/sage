@@ -28,6 +28,9 @@ export const engineeringFindingSchema = z.object({
   line: z.number().int().positive(),
 });
 
+/** The most findings one answer shows; the rest are counted. */
+export const MAX_SHOWN_FINDINGS = 15;
+
 export const engineeringResultSchema = z.discriminatedUnion("status", [
   z.object({
     status: z.literal("ok"),
@@ -35,6 +38,8 @@ export const engineeringResultSchema = z.discriminatedUnion("status", [
       summary: z.string(),
       findings: z.array(engineeringFindingSchema),
       droppedFindings: z.number().int().nonnegative(),
+      /** Supported findings past the most an answer shows (MAX_SHOWN_FINDINGS). */
+      moreFindings: z.number().int().nonnegative(),
       unread: z.array(z.string()),
     }),
   }),

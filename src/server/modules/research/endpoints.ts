@@ -61,7 +61,6 @@ export async function getResearchResponse({ userId, id }: OneReport): Promise<Re
 
 export async function startResearchResponse({ request, userId }: Owner): Promise<Response> {
   await guardWrite(request, `research:write:${userId}`);
-  await enforceRateLimit(getDb(), { bucket: `research:start:${userId}`, ...START_LIMIT });
   const key = requireIdempotencyKey(request);
   const raw: unknown = await request.json().catch(() => undefined);
   const input = startResearchSchema.parse(raw);
@@ -72,6 +71,8 @@ export async function startResearchResponse({ request, userId }: Owner): Promise
       const { statusCode, response: stored } = start;
       return Response.json(stored, { status: statusCode });
     }
+    // Only a new start counts: a replayed submit is free. A refusal rolls the key back.
+    await enforceRateLimit(getDb(), { bucket: `research:start:${userId}`, ...START_LIMIT });
     const stored = { id: await startResearch(tx, { userId, input }) };
     if (input.monitorWeekly) {
       // The monitor is made with the run, so a replayed start never makes a second one (ADR-069).

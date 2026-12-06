@@ -4,7 +4,7 @@
  * read GET-only through the guarded fetcher and only their structured product data is used: no model
  * reads them, and nothing on a page can make Sage act. A refused page (blocked, unavailable) is
  * counted and never retried another way (SHOP-8); any other failure throws so the work is retried.
- * Public: readWatchedPrice, recordPriceCheck, type PriceReading, type PriceCheckOutcome.
+ * Public: readWatchedPrice, recordPriceCheck, titleName, type PriceReading, type PriceCheckOutcome.
  */
 import type { PriceWatchAction } from "@/contracts/automations";
 import { formatPrice } from "@/contracts/shopping-words";
@@ -72,6 +72,19 @@ export async function readWatchedPrice(
   return { lowest, pagesRead, pagesBlocked };
 }
 
+/** Longest product name a price-drop title shows. */
+const TITLE_NAME_LENGTH = 60;
+
+/**
+ * The product name as a notification title shows it: it came from a store page, so control
+ * characters and runs of white space become one space, and it is cut to a short line.
+ */
+export function titleName(product: string): string {
+  const plain = product.replace(/[\p{Cc}\s]+/gu, " ").trim();
+  if (plain.length <= TITLE_NAME_LENGTH) return plain;
+  return `${plain.slice(0, TITLE_NAME_LENGTH - 1).trimEnd()}…`;
+}
+
 export type PriceCheckOutcome = "dropped" | "same_or_higher" | "no_price" | "already_checked";
 
 /** Prices are compared in whole minor units, so 8999.999 never counts as a drop from 9000. */
@@ -110,7 +123,7 @@ export async function recordPriceCheck(
     userId,
     type: "price_drop",
     priority: "normal",
-    title: `“${product}” is now ${formatPrice({ amount: lowest.amount, currency })}`,
+    title: `“${titleName(product)}” is now ${formatPrice({ amount: lowest.amount, currency })}`,
     reason: `It was ${formatPrice({ amount: previous, currency })} when Sage last checked. Sage never buys: open the store page to decide.`,
     link: `/knowledge/shopping/${shoppingRunId}`,
     dedupeKey: `price_drop:${runId}`,

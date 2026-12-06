@@ -55,8 +55,11 @@ export const researchReports = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  ({ userId, createdAt: created }) => [
+  ({ userId, createdAt: created, collectionId, documentId }) => [
     index("research_reports_user_created").on(userId, created),
+    // Deleting a document or collection sets these to null: indexed so that stays a lookup.
+    index("research_reports_collection").on(collectionId),
+    index("research_reports_document").on(documentId),
     check("research_reports_status_check", oneOf("status", RESEARCH_STATUSES)),
     check("research_reports_depth_check", oneOf("depth", DEPTHS)),
     check("research_reports_topic_check", sql`char_length(topic) between 3 and 500`),

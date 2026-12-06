@@ -56,8 +56,11 @@ export const shoppingRuns = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  ({ userId, createdAt: created }) => [
+  ({ userId, createdAt: created, collectionId, documentId }) => [
     index("shopping_runs_user_created").on(userId, created),
+    // Deleting a document or collection sets these to null: indexed so that stays a lookup.
+    index("shopping_runs_collection").on(collectionId),
+    index("shopping_runs_document").on(documentId),
     check("shopping_runs_status_check", oneOf("status", SHOPPING_STATUSES)),
     check("shopping_runs_request_check", sql`char_length(request) between 3 and 500`),
     check(
