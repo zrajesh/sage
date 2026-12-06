@@ -17,7 +17,8 @@ export type SourceKind =
   | "milestone"
   | "decision"
   | "risk"
-  | "activity";
+  | "activity"
+  | "task";
 
 const PATHS: Readonly<Record<SourceKind, string>> = {
   memory: "M12 3a6 6 0 00-3 11v3h6v-3a6 6 0 00-3-11zM9 21h6",
@@ -31,6 +32,7 @@ const PATHS: Readonly<Record<SourceKind, string>> = {
   decision: "M5 12l5 5 9-10",
   risk: "M12 3l10 18H2zM12 10v4M12 17v.5",
   activity: "M3 12h4l3-8 4 16 3-8h4",
+  task: "M4 4h16v16H4zM8 12l3 3 5-6",
 };
 
 const KIND_LABEL: Readonly<Record<SourceKind, string>> = {
@@ -45,6 +47,7 @@ const KIND_LABEL: Readonly<Record<SourceKind, string>> = {
   decision: "Decision",
   risk: "Risk",
   activity: "Activity",
+  task: "Task",
 };
 
 export function SourceChip(props: {

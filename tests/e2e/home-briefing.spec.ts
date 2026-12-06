@@ -1,0 +1,68 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { z } from "zod";
+
+const BASE = "http://localhost:3201";
+test.use({ baseURL: BASE });
+
+async function signIn(page: Page) {
+  const response = await page.request.post("/api/v1/auth/test-sign-in", {
+    headers: { origin: BASE },
+  });
+  expect(response.status()).toBe(200);
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`the daily briefing is generated on Home and links each item to its record (${colorScheme})`, async ({
+    page,
+  }, testInfo) => {
+    await signIn(page);
+    await page.emulateMedia({ colorScheme });
+    // The test owner's time zone is UTC.
+    const today = new Date().toISOString().slice(0, 10);
+    const title = `Briefing task ${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+    const createdTask = await page.request.post("/api/v1/tasks", {
+      headers: { origin: BASE, "idempotency-key": crypto.randomUUID() },
+      data: { title, dueDate: today },
+    });
+    expect(createdTask.ok()).toBe(true);
+    const { id } = z.object({ id: z.string() }).parse(await createdTask.json());
+
+    await page.goto("/");
+    const card = page.getByRole("region", { name: "Daily briefing" });
+    const generate = card.getByRole("button", { name: /^(Generate now|Regenerate)$/ });
+    await generate.first().click();
+    await expect(card.getByText(/^Today: /)).toBeVisible();
+
+    const isPhone = testInfo.project.name === "mobile";
+    const read = card.getByRole("button", { name: "Read briefing" });
+    if (isPhone) {
+      await expect(card.getByRole("heading", { name: "Due and overdue" })).toBeHidden();
+      await read.click();
+      await expect(card.getByRole("button", { name: "Hide briefing" })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+    } else {
+      await expect(read).toBeHidden();
+    }
+    // The shared test owner may have more than ten due tasks, so the new one can be counted in
+    // "And n more items" rather than listed; every listed item links to its task.
+    const due = card.getByRole("list", { name: "Due and overdue" });
+    await expect(due.getByRole("link").first()).toHaveAttribute("href", /^\/tasks\/[0-9a-f-]{36}$/);
+    const latest = await (await page.request.get("/api/v1/briefings?kind=daily")).text();
+    expect(latest.includes(`/tasks/${id}`) || /And \d+ more items?\./.test(latest)).toBe(true);
+    await expect(card.getByText("Calendar is not connected.").first()).toBeVisible();
+    await expect(card.getByRole("heading", { name: "Suggested focus" })).toBeVisible();
+    const width = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(width).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+    await page.evaluate(() =>
+      Promise.all(document.getAnimations().map(({ finished }) => finished.catch(() => undefined))),
+    );
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations).toEqual([]);
+    // Other Home tests list today's tasks (at most seven) for the same test owner.
+    const removed = await page.request.delete(`/api/v1/tasks/${id}`, { headers: { origin: BASE } });
+    expect(removed.ok()).toBe(true);
+  });
+}

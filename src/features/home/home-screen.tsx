@@ -14,7 +14,9 @@ import { useOverlays } from "@/features/shell/overlay-context";
 import { useLoad } from "@/features/shell/use-load";
 import { PullIndicator, usePullToRefresh } from "@/features/shell/use-pull-to-refresh";
 import { useTasks } from "@/features/tasks/use-tasks";
-import { BriefingSection, SuggestionsSection } from "./later-sections";
+import { fetchLatestBriefing } from "./briefing-api";
+import { BriefingSection } from "./briefing-section";
+import { SuggestionsSection } from "./later-sections";
 import { fetchLatestNotifications, NotificationsSection } from "./notifications-section";
 import { ApprovalsSection, ProjectHealthSection, RunningSection } from "./sections";
 import { TodayTasksSection } from "./tasks-section";
@@ -56,23 +58,38 @@ export function HomeScreen({ today }: { today: string }) {
   const running = useLoad(fetchRunningWork);
   const projects = useLoad(fetchProjectOverview);
   const notifications = useLoad(fetchLatestNotifications);
+  const briefing = useLoad(fetchLatestBriefing);
+  const { reload: reloadBriefing } = briefing;
   const { reload: reloadTasks } = taskActions;
   const { reload: reloadNotifications } = notifications;
   const { reload: reloadRunning } = running;
   const { reload: reloadProjects } = projects;
   const refreshAll = useCallback(() => {
+    void reloadBriefing();
     void reloadApprovals();
     void reloadTasks();
     void reloadRunning();
     void reloadProjects();
     void reloadNotifications();
-  }, [reloadApprovals, reloadTasks, reloadRunning, reloadProjects, reloadNotifications]);
+  }, [
+    reloadBriefing,
+    reloadApprovals,
+    reloadTasks,
+    reloadRunning,
+    reloadProjects,
+    reloadNotifications,
+  ]);
   const pulled = usePullToRefresh(refreshAll);
   return (
     <>
       <PullIndicator height={pulled} />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <BriefingSection />
+        <BriefingSection
+          view={briefing.view}
+          onRetry={() => void reloadBriefing()}
+          onChanged={reloadBriefing}
+          today={today}
+        />
         <ApprovalsSection
           view={approvalsView}
           onRetry={() => void reloadApprovals()}
