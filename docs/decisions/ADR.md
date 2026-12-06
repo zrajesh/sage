@@ -1793,3 +1793,31 @@ per-scan cap keeps a backlog from flooding the task list.
 **Alternatives.** Accept only opening the record (does not meet "creates the task"); muting a
 whole kind (too coarse for one noisy subject; can be added later); auto-acting on every open
 suggestion (floods tasks after a long absence).
+
+## ADR-085: Capability profiles are tool allow-lists with smaller limits; delegation needs a reason that holds (Accepted 2026-12-06)
+
+**Context.** ADV-1 asks for research, engineering and planning profiles with their own tools and
+limits; ADV-2 allows a sub-run only for a measured benefit or an isolation need, with depth limit 1
+(architecture 04 section 5: chat 0, background 1). ADR-071 left the background tool set to revisit
+here.
+
+**Decision.** (1) A profile is an allow-list of tool ids (exact ids, or prefixes ending in `.` or
+`_`) and its own limits. `general` keeps every offered tool and the background limits. The
+specialists hold reads only: research (`research.`, `knowledge.`, `search.`), engineering (GitHub
+list and read tools, `engineering.`, knowledge search and read), planning (task, project and
+calendar reads). Specialist limits are 60% (research, engineering; one hour) or 30% (planning; half
+an hour) of the background run's iterations and tool calls. (2) A run may start a sub-run only when
+it is a background run at depth 0, the profile differs from its own, and the reason holds: an
+isolation reason must name what is being isolated, and a measured benefit must estimate at least
+8,000 tokens of tool output the sub-run reads instead of the parent. (3) The sub-run's limits are
+its profile's, cut to what the parent has left, keeping one parent step to read the summary; with
+nothing left the split is refused. The rules are pure (`src/server/agent/profiles.ts`); the run
+table, the delegate tool and the summary hand-back follow in 8.1.
+
+**Why.** Writes stay with the run the owner started, so a sub-run can never act on the owner's
+behalf without the parent's approvals; a sub-run can never outspend its parent; and a split that
+saves too little context is refused instead of adding a model call.
+
+**Alternatives.** Profiles chosen by the model at will (no limit on cost); letting sub-runs write
+(approvals would have to be shown for a run the owner never saw); a fixed share of the parent's
+budget (wastes budget on short sub-tasks).
