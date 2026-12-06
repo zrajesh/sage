@@ -11,6 +11,33 @@ test.use({ baseURL: BASE });
 const unique = () => `${Date.now().toString()}-${Math.random().toString(36).slice(2, 7)}`;
 const DAY_MS = 86_400_000;
 
+async function ownerId(pool: pg.Pool): Promise<string> {
+  return await asUser(pool, null, async (client) => {
+    await client.query("select set_config('app.github_id', '1001', true)");
+    const { rows } = await client.query("select id from users where github_id = '1001'");
+    return z.object({ id: z.string() }).parse(rows[0]).id;
+  });
+}
+
+/** Suggestions this worker seeded; resolved after each test so open ones do not pile up on Home. */
+const seeded: string[] = [];
+
+test.afterEach(async () => {
+  const ids = seeded.splice(0);
+  if (ids.length === 0) return;
+  const pool = new pg.Pool({ connectionString: TEST_DATABASE_URL });
+  try {
+    await asUser(pool, await ownerId(pool), async (client) => {
+      await client.query(
+        "update suggestions set status = 'resolved' where id = any($1::uuid[]) and status = 'open'",
+        [ids],
+      );
+    });
+  } finally {
+    await pool.end();
+  }
+});
+
 async function signIn(page: Page) {
   const response = await page.request.post("/api/v1/auth/test-sign-in", {
     headers: { origin: BASE },
@@ -31,11 +58,7 @@ async function createProject(page: Page, name: string): Promise<string> {
 async function seedIdleProject(projectId: string, name: string) {
   const pool = new pg.Pool({ connectionString: TEST_DATABASE_URL });
   try {
-    const owner = await asUser(pool, null, async (client) => {
-      await client.query("select set_config('app.github_id', '1001', true)");
-      const { rows } = await client.query("select id from users where github_id = '1001'");
-      return z.object({ id: z.string() }).parse(rows[0]).id;
-    });
+    const owner = await ownerId(pool);
     await asUser(pool, owner, async (client) => {
       const idleSince = new Date(Date.now() - 30 * DAY_MS);
       await client.query("update projects set last_activity_at = $1 where id = $2", [
@@ -50,6 +73,8 @@ async function seedIdleProject(projectId: string, name: string) {
           external: false,
         },
       ];
+      const id = crypto.randomUUID();
+      seeded.push(id);
       await client.query(
         `insert into suggestions (id, user_id, kind, subject_key, title, reason, evidence, weight,
            facts_hash, status, detected_at)
@@ -57,7 +82,7 @@ async function seedIdleProject(projectId: string, name: string) {
            $5, 100, $6, 'open', now())
          on conflict (user_id, kind, subject_key) do nothing`,
         [
-          crypto.randomUUID(),
+          id,
           owner,
           projectId,
           `"${name}" has had no activity for 30 days`,
@@ -74,7 +99,13 @@ async function seedIdleProject(projectId: string, name: string) {
 async function suggestionFor(page: Page, name: string) {
   const name_ = `"${name}" has had no activity for 30 days`;
   const card = page.getByRole("region", { name: "Suggestions" });
-  await expect(card.getByText(name_)).toBeVisible();
+  // Home shows the top three; a test running at the same time may briefly hold those places.
+  await expect(async () => {
+    if (!(await card.getByText(name_).isVisible())) {
+      await page.reload();
+      await expect(card.getByText(name_)).toBeVisible({ timeout: 3000 });
+    }
+  }).toPass({ timeout: 20_000 });
   return card.getByRole("listitem").filter({ hasText: name_ }).first();
 }
 
