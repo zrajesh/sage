@@ -129,6 +129,17 @@ test("a muted suggestion is listed and can be unmuted", async ({ page }) => {
   await list.getByRole("button", { name: `Unmute: ${title}` }).click();
   await expect(page.getByText(/^Unmuted\./u)).toBeVisible();
   await expect(page.getByText(title)).toHaveCount(0);
+  // Focus moves to the next muted item or to "Nothing is muted.", never to the page body.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (document.activeElement?.closest(
+            "ul[aria-label='Muted suggestions'] > li, [data-removal-fallback]",
+          ) ?? null) !== null,
+      ),
+    )
+    .toBe(true);
   const muted = await page.request.get("/api/v1/suggestions?status=muted");
   expect(JSON.stringify(await muted.json())).not.toContain(title);
 });

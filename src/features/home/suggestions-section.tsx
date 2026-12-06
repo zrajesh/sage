@@ -11,10 +11,13 @@ import { SourceChip, type SourceKind } from "@/components/ui/source-chip";
 import { useToast } from "@/components/ui/toast";
 import type { Suggestion, SuggestionDecision, SuggestionKind } from "@/contracts/suggestions";
 import { LoadView as LoadViewBlock } from "@/features/shell/load-view";
-import type { LoadView } from "@/features/shell/use-load";
+import { loadedValue, type LoadView } from "@/features/shell/use-load";
 import { decide } from "@/features/suggestions/api";
+import {
+  REMOVAL_FALLBACK,
+  useFocusAfterRemoval,
+} from "@/features/suggestions/use-focus-after-removal";
 import { HomeCard } from "./home-card";
-import { CardEmpty } from "./sections";
 
 const SHOWN = 3;
 
@@ -47,7 +50,10 @@ function SuggestionItem(props: {
     });
   };
   return (
-    <li className="flex min-w-0 flex-col gap-2 border-b border-border pb-3 last:border-b-0 last:pb-0">
+    <li
+      tabIndex={-1}
+      className="flex min-w-0 flex-col gap-2 rounded-sm border-b border-border pb-3 last:border-b-0 last:pb-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+    >
       <p className="text-sm font-medium break-words">{title}</p>
       <p className="text-sm text-muted break-words">{reason}</p>
       <ul aria-label="Evidence" className="flex flex-wrap gap-x-2 gap-y-1">
@@ -112,7 +118,9 @@ export function SuggestionsSection(props: {
 }) {
   const { view, onRetry, onChanged } = props;
   const toast = useToast();
+  const { containerRef, track } = useFocusAfterRemoval(loadedValue(view)?.items);
   const onDecide = async (id: string, action: SuggestionDecision) => {
+    track(id);
     const result = await decide(id, action);
     toast(
       result === undefined
@@ -123,22 +131,28 @@ export function SuggestionsSection(props: {
   };
   return (
     <HomeCard id="suggestions" title="Suggestions" view={view}>
-      <LoadViewBlock view={view} what="suggestions" onRetry={onRetry}>
-        {({ items }) =>
-          items.length === 0 ? (
-            <CardEmpty>
-              No suggestions right now. Sage checks your tasks, projects, mail and watched topics
-              each day.
-            </CardEmpty>
-          ) : (
-            <ul aria-label="Suggestions" className="flex flex-col gap-3">
-              {items.slice(0, SHOWN).map((suggestion) => (
-                <SuggestionItem key={suggestion.id} suggestion={suggestion} onDecide={onDecide} />
-              ))}
-            </ul>
-          )
-        }
-      </LoadViewBlock>
+      <div ref={containerRef} className="contents">
+        <LoadViewBlock view={view} what="suggestions" onRetry={onRetry}>
+          {({ items }) =>
+            items.length === 0 ? (
+              <p
+                tabIndex={-1}
+                {...REMOVAL_FALLBACK}
+                className="rounded-sm text-sm text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                No suggestions right now. Sage checks your tasks, projects, mail and watched topics
+                each day.
+              </p>
+            ) : (
+              <ul data-removal-list aria-label="Suggestions" className="flex flex-col gap-3">
+                {items.slice(0, SHOWN).map((suggestion) => (
+                  <SuggestionItem key={suggestion.id} suggestion={suggestion} onDecide={onDecide} />
+                ))}
+              </ul>
+            )
+          }
+        </LoadViewBlock>
+      </div>
     </HomeCard>
   );
 }

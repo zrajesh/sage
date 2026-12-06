@@ -96,6 +96,18 @@ async function seedIdleProject(projectId: string, name: string) {
   }
 }
 
+/** After an item leaves the list, focus stays in the card (the next item or the empty message). */
+async function expectFocusInside(page: Page, selector: string) {
+  await expect
+    .poll(() =>
+      page.evaluate((within) => {
+        const active = document.activeElement;
+        return active !== null && active !== document.body && active.closest(within) !== null;
+      }, selector),
+    )
+    .toBe(true);
+}
+
 async function suggestionFor(page: Page, name: string) {
   const name_ = `"${name}" has had no activity for 30 days`;
   const card = page.getByRole("region", { name: "Suggestions" });
@@ -142,12 +154,14 @@ test("Dismiss and Mute remove a suggestion from Home", async ({ page }) => {
   await (await suggestionFor(page, first)).getByRole("button", { name: "Dismiss" }).click();
   await expect(page.getByText("Dismissed", { exact: true })).toBeVisible();
   await expect(page.getByText(`"${first}" has had no activity for 30 days`)).toHaveCount(0);
+  await expectFocusInside(page, "section[aria-labelledby='home-suggestions']");
 
   const item = await suggestionFor(page, second);
   await item.getByRole("button", { name: /More actions for/u }).click();
   await page.getByRole("menuitem", { name: "Mute this suggestion" }).click();
   await expect(page.getByText("Muted", { exact: true })).toBeVisible();
   await expect(page.getByText(`"${second}" has had no activity for 30 days`)).toHaveCount(0);
+  await expectFocusInside(page, "section[aria-labelledby='home-suggestions']");
 
   const muted = await page.request.get("/api/v1/suggestions?status=muted");
   expect(JSON.stringify(await muted.json())).toContain(second);

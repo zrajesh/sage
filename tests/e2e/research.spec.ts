@@ -54,6 +54,8 @@ test("research starts from the palette with an estimate and shows its progress",
   if (page.url().includes("/research/")) {
     await expect(page.getByRole("list", { name: "Steps" })).toBeVisible();
   }
+  // After a client navigation the title can lag the heading for a moment; scan once it is set.
+  await expect(page).toHaveTitle(/\S/u);
   await expectClean(page);
 });
 

@@ -11,13 +11,20 @@ import { Card } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
 import type { AutonomyLevel, Suggestion } from "@/contracts/suggestions";
 import { LoadView } from "@/features/shell/load-view";
-import { useLoad } from "@/features/shell/use-load";
+import { loadedValue, useLoad } from "@/features/shell/use-load";
 import {
   decide,
   fetchAutonomy,
   fetchMutedSuggestions,
   saveAutonomy,
 } from "@/features/suggestions/api";
+import {
+  REMOVAL_FALLBACK,
+  useFocusAfterRemoval,
+} from "@/features/suggestions/use-focus-after-removal";
+
+const FOCUS_RING =
+  "rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 const AUTONOMY_OPTIONS = [
   {
@@ -79,7 +86,10 @@ function MutedItem(props: { suggestion: Suggestion; onUnmute: (id: string) => Pr
   const { id, title, reason } = suggestion;
   const [isBusy, setIsBusy] = useState(false);
   return (
-    <li className="flex min-w-0 flex-col gap-2 border-b border-border py-3 first:pt-0 last:border-b-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+    <li
+      tabIndex={-1}
+      className={`flex min-w-0 flex-col gap-2 border-b border-border py-3 first:pt-0 last:border-b-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between ${FOCUS_RING}`}
+    >
       <div className="min-w-0">
         <p className="text-sm font-medium break-words">{title}</p>
         <p className="text-sm break-words text-muted">{reason}</p>
@@ -107,7 +117,9 @@ function MutedCard() {
   const load = useCallback(() => fetchMutedSuggestions(), []);
   const { view, reload } = useLoad(load);
   const toast = useToast();
+  const { containerRef, track } = useFocusAfterRemoval(loadedValue(view)?.items);
   const unmute = async (id: string) => {
+    track(id);
     const result = await decide(id, "unmute");
     toast(
       result === undefined
@@ -121,19 +133,23 @@ function MutedCard() {
       title="Muted suggestions"
       description="Muted suggestions stay hidden until you unmute them."
     >
-      <LoadView view={view} what="muted suggestions" onRetry={() => void reload()}>
-        {({ items }) =>
-          items.length === 0 ? (
-            <p className="text-sm text-muted">Nothing is muted.</p>
-          ) : (
-            <ul aria-label="Muted suggestions" className="flex flex-col">
-              {items.map((suggestion) => (
-                <MutedItem key={suggestion.id} suggestion={suggestion} onUnmute={unmute} />
-              ))}
-            </ul>
-          )
-        }
-      </LoadView>
+      <div ref={containerRef} className="contents">
+        <LoadView view={view} what="muted suggestions" onRetry={() => void reload()}>
+          {({ items }) =>
+            items.length === 0 ? (
+              <p tabIndex={-1} {...REMOVAL_FALLBACK} className={`text-sm text-muted ${FOCUS_RING}`}>
+                Nothing is muted.
+              </p>
+            ) : (
+              <ul data-removal-list aria-label="Muted suggestions" className="flex flex-col">
+                {items.map((suggestion) => (
+                  <MutedItem key={suggestion.id} suggestion={suggestion} onUnmute={unmute} />
+                ))}
+              </ul>
+            )
+          }
+        </LoadView>
+      </div>
     </Card>
   );
 }
