@@ -1,0 +1,2 @@
+CREATE INDEX "audit_logs_user_target_created" ON "audit_logs" USING btree ("user_id","target","created_at");--> statement-breakpoint
+CREATE INDEX "webhook_events_owner_received" ON "webhook_events" USING btree ("user_id","source","received_at");

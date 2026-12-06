@@ -27,7 +27,11 @@ export const auditLogs = pgTable(
       .default(sql`'{}'::jsonb`),
     createdAt: createdAt(),
   },
-  ({ userId, createdAt }) => [index("audit_logs_user_created").on(userId, createdAt)],
+  ({ userId, target, createdAt }) => [
+    index("audit_logs_user_created").on(userId, createdAt),
+    // History of one integration, server or tool (integrations Manage sheet).
+    index("audit_logs_user_target_created").on(userId, target, createdAt),
+  ],
 );
 
 /** Stored for 24 hours; the same key with a different request hash is a 409. */

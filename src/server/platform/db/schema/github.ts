@@ -5,7 +5,7 @@
  * architecture 07) with a short summary, never the raw payload.
  */
 import { sql } from "drizzle-orm";
-import { check, integer, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
+import { check, index, integer, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
 import { users } from "./access";
 import { createdAt, oneOf, ownerId, primaryKey, updatedAt } from "./common";
 
@@ -47,8 +47,10 @@ export const webhookEvents = pgTable(
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
     createdAt: createdAt(),
   },
-  ({ userId, source, deliveryId }) => [
+  ({ userId, source, deliveryId, receivedAt }) => [
     unique("webhook_events_owner_delivery").on(userId, source, deliveryId),
+    // Newest events first for the GitHub card.
+    index("webhook_events_owner_received").on(userId, source, receivedAt),
     check("webhook_events_source_check", oneOf("source", SOURCES)),
     check("webhook_events_kind_check", oneOf("kind", EVENT_KINDS)),
     check("webhook_events_delivery_check", sql`char_length(delivery_id) between 1 and 100`),

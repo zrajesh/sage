@@ -232,6 +232,13 @@
       "when": 1796516415691,
       "tag": "0032_github_grants_follow_account",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796517472674,
+      "tag": "0033_history_indexes",
+      "breakpoints": true
     }
   ]
 }
