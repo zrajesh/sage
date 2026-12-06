@@ -4,7 +4,7 @@
  * words by fixed rules, never by the model; the model only names the category and must-haves in a
  * tool-free request, and each must name words the owner actually used. Sage asks only when the
  * category is missing. INR and India by default.
- * Public: budgetIn, criteriaRequest, parseCriteria, type CriteriaOutcome.
+ * Public: budgetIn, criteriaRequest, parseCriteria, wordsOf, type CriteriaOutcome.
  */
 import { z } from "zod";
 import {
@@ -89,7 +89,7 @@ const answerSchema = z.object({
   mustHaves: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
 });
 
-const wordsOf = (text: string) =>
+export const wordsOf = (text: string) =>
   text
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)

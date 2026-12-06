@@ -1566,3 +1566,29 @@ schedule directly gives a correct time for weekly reviews too; templates reuse t
 
 **Alternatives.** Linking "Open briefing" to Home (no gain on phones); a digest template that only
 creates a task (would promise a digest it cannot produce).
+
+## ADR-076: Shopping runs read pages GET-only and recommend by fixed rules (Accepted 2026-12-06)
+
+**Context.** Shopping research (SHOP-1 to SHOP-8) reads store and review pages, which are untrusted
+and may tell Sage to add to cart or check out. Every price and claim in the report must cite its
+source and check time, and a model-written recommendation could state a price or rating no page gave.
+
+**Decision.** A shopping run is a resumable pipeline over a checkpointed JSON state, like research
+(ADR-065): criteria, search, read, done. The budget is read from the owner's words by fixed rules
+(rupee, dollar, euro and pound forms, k and lakh); the model, in a tool-free request, only names
+the category and must-haves, and each must use words the owner wrote. Sage asks only when the
+category is missing. Pages are read GET-only through the guarded fetcher and the run has no tools.
+Structured page data (JSON-LD) is preferred; a page without it is read by a schema-validated model
+extraction whose quotes must appear word for word and whose numbers must appear on the page, and
+that only adds pros and cons. A 401, 403, 429 or 451 marks the site as blocked; it is listed and
+never retried another way. The report is built without a model: products merged across stores,
+review warnings, and a recommendation chosen from products that are priced, in stock, within the
+budget, rated and without review warnings, ranked by must-haves found, rating, review count and
+lower price, with reasons written from those values. When the owner names stores, only those
+stores' pages are read.
+
+**Why.** No value can appear in the comparison or the recommendation that a page did not state,
+and nothing a page says can make Sage act. Fixed rules are explainable and testable.
+
+**Alternatives.** A model-written recommendation (fluent, but can invent numbers); reading review
+pages for products too (their prices are often stale or affiliate prices).

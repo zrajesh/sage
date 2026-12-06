@@ -53,3 +53,62 @@ export const shoppingCriteriaSchema = z.object({
   region: z.string().regex(/^[A-Z]{2}$/),
 });
 export type ShoppingCriteria = z.infer<typeof shoppingCriteriaSchema>;
+
+const sourcedText = z.object({
+  text: z.string(),
+  quote: z.string(),
+  url: z.string(),
+  checkedAt: z.iso.datetime(),
+});
+const priceSchema = z.object({ amount: z.number(), currency: z.string() });
+
+export const REVIEW_WARNING_KINDS = ["few_reviews", "ratings_disagree", "review_burst"] as const;
+export const reviewWarningSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("few_reviews"), reviews: z.number() }),
+  z.object({ kind: z.literal("ratings_disagree"), low: z.number(), high: z.number() }),
+  z.object({ kind: z.literal("review_burst"), share: z.number(), days: z.number() }),
+]);
+
+/** One product across its stores: every value names the store page it came from and when. */
+export const comparedProductSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  brand: z.string().nullable(),
+  lowestPrice: priceSchema.extend({ store: z.string(), url: z.string() }).nullable(),
+  /** Null when there is no budget or no price to compare. */
+  isWithinBudget: z.boolean().nullable(),
+  /** Review-weighted average across stores, out of 5. */
+  rating: z.number().nullable(),
+  reviewCount: z.number().int().nonnegative(),
+  isInStock: z.boolean(),
+  specs: z.record(z.string(), z.string()),
+  mustHavesFound: z.array(z.string()),
+  listings: z.array(
+    z.object({
+      store: z.string(),
+      url: z.string(),
+      name: z.string(),
+      price: priceSchema.nullable(),
+      availability: z.enum(["in_stock", "out_of_stock", "preorder", "unknown"]),
+      rating: z.number().nullable(),
+      reviewCount: z.number().nullable(),
+      checkedAt: z.iso.datetime(),
+    }),
+  ),
+  warnings: z.array(reviewWarningSchema),
+  pros: z.array(sourcedText),
+  cons: z.array(sourcedText),
+});
+export type ComparedProduct = z.infer<typeof comparedProductSchema>;
+
+export const SKIP_REASONS = ["blocked", "unavailable", "refused", "no_products"] as const;
+
+export const shoppingReportSchema = z.object({
+  criteria: shoppingCriteriaSchema,
+  recommendation: z.object({ key: z.string(), reasons: z.array(z.string()).min(1) }).nullable(),
+  /** Why nothing is recommended, when nothing is. */
+  noRecommendation: z.string().nullable(),
+  products: z.array(comparedProductSchema),
+  skipped: z.array(z.object({ url: z.string(), reason: z.enum(SKIP_REASONS) })),
+});
+export type ShoppingReport = z.infer<typeof shoppingReportSchema>;
