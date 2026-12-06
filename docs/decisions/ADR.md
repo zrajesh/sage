@@ -1335,3 +1335,25 @@ model could act on page text and skip the per-source extraction); citing sources
 
 **Revisit** when real provider keys allow measuring token use and duration (replace the planning
 figures), or if word-for-word quotes reject too many good facts on real pages.
+
+## ADR-066: Finished research is a Knowledge document; the simulators answer research (Accepted 2026-12-06)
+
+**Decision.** When a research run reaches its report, the slice renders it as Markdown (findings,
+interpretation, disagreements and gaps apart, each claim citing its sources `[R1, R2]`, then a
+Sources section with URL, access date, publication date or "publication date not stated", and the
+quotes taken from each source) and files it through the ordinary Knowledge ingest, in the collection
+chosen at start or else in "Research reports", made on first use. The run ends as done with the
+document's id, and a `research_done` notification (in-app and push by default, link to the document)
+is created in the same transaction that ends the run, deduplicated per run. Filing again after a
+crash finds the same document by content hash, so a retry never duplicates it. Page and model text is
+folded onto one line and cannot start a heading; the document view shows text only. For development
+without keys, the simulated model answers the four research prompts like a well-behaved model
+(questions from the topic, word-for-word quotes, never a sentence that reads as an instruction,
+citations only to supplied facts), and the simulated web serves the simulated search corpus pages,
+including the hostile one, behind the real guarded fetcher.
+
+**Alternatives.** A separate report table rendered by its own screen (the design reuses the Document
+view, and Knowledge search then finds reports for free); notifying from the workflow after the run
+ended (a crash between the two would lose or repeat the notification).
+
+**Revisit** when Knowledge renders Markdown links, so source URLs can become links.
