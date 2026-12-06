@@ -1512,3 +1512,10 @@ would hold the whole briefing).
 
 **Revisit** when a real model is connected and measured: a model may rewrite the summary paragraph
 from the composed items, with the items themselves unchanged.
+
+**Storage and reading (added 2026-12-06).** One stored briefing per owner, kind and period
+(`briefings`, unique on owner, kind and first day); generating again for the same day or week
+replaces it, so a repeated request or a retried workflow never leaves two. Each module reads its
+own tables for the briefing (tasks, GitHub events, runs); Calendar and Gmail are read through
+readers the caller injects, so tests and workflows can supply simulators. Until a schedule exists,
+the empty Home card offers "Generate now" and does not promise a time for the first briefing.
