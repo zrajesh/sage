@@ -23,7 +23,8 @@ const KINDS: readonly { value: EngineeringKind; label: string }[] = [
   { value: "analysis", label: "Analyse the repository" },
 ];
 
-type Props = { open: boolean; onClose: () => void };
+/** `repository` is chosen first when the dialog opens from that repository's row. */
+type Props = { open: boolean; repository?: string | undefined; onClose: () => void };
 
 function useChosenRepositories(open: boolean) {
   const load = useCallback(() => fetchRepositories(), []);
@@ -89,6 +90,7 @@ function useAsk() {
 
 type FormProps = {
   names: string[];
+  initialRepository: string;
   isAsking: boolean;
   error: string;
   setError: (message: string) => void;
@@ -97,11 +99,11 @@ type FormProps = {
 };
 
 function TaskForm(props: FormProps) {
-  const { names, isAsking, error, setError, onAsk, onCancel } = props;
+  const { names, initialRepository, isAsking, error, setError, onAsk, onCancel } = props;
   const repositoryId = useId();
   const kindId = useId();
   const numberId = useId();
-  const [picked, setPicked] = useState("");
+  const [picked, setPicked] = useState(initialRepository);
   const [kind, setKind] = useState<EngineeringKind>("review");
   const [number, setNumber] = useState("");
   const repository = names.includes(picked) ? picked : (names[0] ?? "");
@@ -181,7 +183,7 @@ function stateOf(kind: "loading" | "failed" | "loaded", count: number) {
   return kind;
 }
 
-export function EngineeringDialog({ open, onClose }: Props) {
+export function EngineeringDialog({ open, repository = "", onClose }: Props) {
   const { view, reload, names } = useChosenRepositories(open);
   const { ask, isAsking, error, setError, result, setResult } = useAsk();
   useEffect(() => {
@@ -212,6 +214,7 @@ export function EngineeringDialog({ open, onClose }: Props) {
       ) : (
         <TaskForm
           names={names}
+          initialRepository={repository}
           isAsking={isAsking}
           error={error}
           setError={setError}

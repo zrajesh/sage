@@ -143,6 +143,16 @@ test("chooses repositories and shows signed GitHub events", async ({ page }, tes
   const saving = repositoryRow.getByRole("status");
   await expect(saving).toHaveText("");
 
+  // A readable repository opens "Ask about code" with itself chosen.
+  const ask = repositoryRow.getByRole("button", { name: "Ask about code in sim-owner/notes-app" });
+  await ask.click();
+  const askDialog = page.getByRole("dialog", { name: "Ask about code" });
+  await expect(askDialog.getByRole("combobox", { name: "Repository" })).toHaveValue(
+    "sim-owner/notes-app",
+  );
+  await askDialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(askDialog).toBeHidden();
+
   const unsigned = await page.request.post("/api/v1/webhooks/github", {
     data: "{}",
     headers: { "x-github-event": "ping", "x-github-delivery": "e2e-0" },
@@ -172,5 +182,6 @@ test("chooses repositories and shows signed GitHub events", async ({ page }, tes
   await access.getByRole("radio", { name: "Off" }).click();
   await expect(access.getByRole("radio", { name: "Off" })).toHaveAttribute("aria-checked", "true");
   await expect(saving).toHaveText("");
+  await expect(ask).toBeHidden();
   await page.request.delete("/api/v1/integrations/github", { headers: { origin: BASE } });
 });

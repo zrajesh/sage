@@ -2,16 +2,19 @@
 /**
  * GitHub repositories and recent events (PRD GH-1, GH-3, GH-4; ADR-057), shown while GitHub is
  * connected. Sage reads only the repositories chosen here; Write lets it propose issues, branches
- * and pull requests, each still approved. Event titles come from GitHub and are shown as text only.
+ * and pull requests, each still approved. A readable repository opens "Ask about code" on itself
+ * (ENG). Event titles come from GitHub and are shown as text only.
  * Public: GithubRepositories.
  */
 import { useCallback } from "react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/controls";
 import { Card, EmptyState } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
 import type { GithubEventKind, RepositoryAccessChoice, RepositoryChoice } from "@/contracts/github";
 import { LoadView } from "@/features/shell/load-view";
+import { useOverlays } from "@/features/shell/overlay-context";
 import { useLoad } from "@/features/shell/use-load";
 import { fetchGithubEvents, fetchRepositories, saveRepositoryAccess } from "./api";
 import { useRowSaves } from "./use-row-saves";
@@ -32,9 +35,12 @@ function RepositoryRow(props: {
   repository: RepositoryChoice;
   pendingAccess: RepositoryAccessChoice | undefined;
   onChange: (access: RepositoryAccessChoice) => void;
+  onAsk: () => void;
 }) {
-  const { repository, pendingAccess, onChange } = props;
+  const { repository, pendingAccess, onChange, onAsk } = props;
   const { fullName, description, isPrivate, access } = repository;
+  // Offered once the choice is saved: Sage can read only a chosen repository.
+  const isReadable = access !== "none" && pendingAccess === undefined;
   return (
     <li className="flex flex-col gap-2 border-t border-border py-3 first:border-t-0 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
@@ -49,7 +55,12 @@ function RepositoryRow(props: {
           </p>
         )}
       </div>
-      <div className="shrink-0">
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        {isReadable ? (
+          <Button size="sm" onClick={onAsk} aria-label={`Ask about code in ${fullName}`}>
+            Ask about code
+          </Button>
+        ) : null}
         <SegmentedControl
           label={`Access to ${fullName}`}
           options={ACCESS_OPTIONS}
@@ -57,7 +68,7 @@ function RepositoryRow(props: {
           onChange={onChange}
           activation="manual"
         />
-        <span role="status" className="ml-2 text-xs text-muted">
+        <span role="status" className="text-xs text-muted">
           {pendingAccess === undefined ? "" : "Saving…"}
         </span>
       </div>
@@ -108,6 +119,7 @@ export function GithubRepositories() {
     toast({ tone: "danger", title: "Could not save. Try again." });
   }, [toast]);
   const { pending, change } = useRowSaves({ save: saveRepositoryAccess, reload, onFailure });
+  const { askAboutCode } = useOverlays();
   return (
     <Card
       title="GitHub repositories"
@@ -131,6 +143,7 @@ export function GithubRepositories() {
                     onChange={(access) => {
                       change(repository.fullName, access);
                     }}
+                    onAsk={askAboutCode(repository.fullName)}
                   />
                 ))}
               </ul>

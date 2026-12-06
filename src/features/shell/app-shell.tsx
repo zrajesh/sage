@@ -102,10 +102,11 @@ type ShellOverlaysProps = {
   open: OverlayName | undefined;
   hide: (name: OverlayName) => () => void;
   show: (name: OverlayName) => () => void;
+  repository: string | undefined;
   theme: { label: string; cycle: () => void };
 };
 
-function ShellOverlays({ open, hide, show, theme }: ShellOverlaysProps) {
+function ShellOverlays({ open, hide, show, repository, theme }: ShellOverlaysProps) {
   const { label, cycle } = theme;
   return (
     <>
@@ -118,7 +119,9 @@ function ShellOverlays({ open, hide, show, theme }: ShellOverlaysProps) {
         onTheme={cycle}
       />
       <ResearchStartDialog open={open === "research"} onClose={hide("research")} />
-      {open === "engineering" ? <EngineeringDialog open onClose={hide("engineering")} /> : null}
+      {open === "engineering" ? (
+        <EngineeringDialog open repository={repository} onClose={hide("engineering")} />
+      ) : null}
       <QuickCapture open={open === "capture"} onClose={hide("capture")} />
       <ShortcutHelp open={open === "help"} onClose={hide("help")} />
       <ApprovalsSheet open={open === "approvals"} onClose={hide("approvals")} />
@@ -136,9 +139,19 @@ function ShellOverlays({ open, hide, show, theme }: ShellOverlaysProps) {
 
 function useOverlayState() {
   const [open, setOpen] = useState<OverlayName | undefined>(undefined);
+  /** The repository "Ask about code" opens on, when a repository row opened it. */
+  const [repository, setRepository] = useState<string | undefined>(undefined);
   const show = useCallback(
     (name: OverlayName) => () => {
+      setRepository(undefined);
       setOpen(name);
+    },
+    [],
+  );
+  const askAboutCode = useCallback(
+    (fullName: string) => () => {
+      setRepository(fullName);
+      setOpen("engineering");
     },
     [],
   );
@@ -150,14 +163,14 @@ function useOverlayState() {
     },
     [],
   );
-  return { open, show, hide };
+  return { open, show, hide, askAboutCode, repository };
 }
 
 function ShellFrame({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { theme, cycle } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
-  const { open, show, hide } = useOverlayState();
+  const { open, show, hide, askAboutCode, repository } = useOverlayState();
   const hasUnread = useHasUnread(open !== undefined);
   const isOnline = useIsOnline();
   useServiceWorker();
@@ -181,7 +194,7 @@ function ShellFrame({ children }: { children: ReactNode }) {
     [show, toggleSidebar],
   );
   useShortcuts(actions);
-  const overlays = useMemo(() => ({ open, show }), [open, show]);
+  const overlays = useMemo(() => ({ open, show, askAboutCode }), [open, show, askAboutCode]);
   const newChat = () => {
     void createConversation().then((id) => {
       router.push(id === undefined ? "/chat" : `/chat/${id}`);
@@ -228,6 +241,7 @@ function ShellFrame({ children }: { children: ReactNode }) {
         open={open}
         hide={hide}
         show={show}
+        repository={repository}
         theme={{ label: THEME_LABEL[theme], cycle }}
       />
     </ToastProvider>
