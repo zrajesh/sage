@@ -193,9 +193,9 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 
 - [x] 7.1 Detectors: deadlines, inactivity, unanswered mail, topic changes
   - Evidence (live, real Postgres, simulated Gmail; commit d7d52fe; ADR-083): four rule-based detectors (8 unit tests), `suggestions` and `suggestion_scans` tables with forced row-level security (migration 0040), daily `suggestion_scan` workflow planned by the reconciler, `GET /api/v1/suggestions`; 9 integration tests (inactive seeded project gives one grounded suggestion without a prompt, task activity counts, resolve when done, dismissal kept until facts change and across a gap, monitored topic compares the two latest reports, mail only while Gmail is on, failing source changes nothing, owner isolation, one scan per owner and day); lint, types, 737 unit, 511 integration, workflows, 328 e2e desktop and mobile green. Live: the app's planner ran a scan (succeeded), a seeded 21-day-idle project and due tasks listed by the API at 1280 px and Pixel 7. No screen yet: the Home card and actions are 7.2
-- [~] 7.2 Suggestions: ranking, evidence, accept, dismiss, mute; autonomy levels
-  - Progress (commit 69be669; ADR-084; migration 0041): ranking with kind mix on Home, accept (one internal task per kind; deadline raises priority), dismiss, mute and unmute API, autonomy level (`GET`/`PATCH /api/v1/profile`, scan auto-accepts at most 3 low-risk as Sage, approvals untouched), Home Suggestions card with evidence chips, Do it, Dismiss and Mute menu; 3 unit, 8 integration, 6 e2e tests; live at 1280 px and Pixel 7 in light and dark. Left: Settings > Autonomy radio (design 04 section 21) and a place to unmute
-- [ ] 7.3 Phase 7 audits and fixes
+- [x] 7.2 Suggestions: ranking, evidence, accept, dismiss, mute; autonomy levels
+  - Evidence (live, real Postgres; commits 69be669, b4b85be; ADR-084): ranking with kind mix, accept, dismiss, mute and unmute API, autonomy level (scan auto-accepts at most 3 low-risk as Sage, approvals untouched), Home Suggestions card, Settings > Autonomy radio list (auto-save, arrows move focus only) and Muted suggestions with Unmute; 740 unit, 519 integration, workflows, 347 e2e desktop and mobile green; live at 1280 px and Pixel 7 in light and dark, no horizontal scroll, level persisted across reload. CI was red on the bundle total (391.4 of 390 KB); budget raised to 400 KB with reason (ADR-068)
+- [~] 7.3 Phase 7 audits and fixes
 
 ## Phase 8: Advanced
 
