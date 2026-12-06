@@ -2,7 +2,8 @@
  * Engineering context (ENG, ADR-070). Responsibility: decide which repository files an engineering
  * answer reads, read them within a fixed budget, and record every relevant file it did not read, so
  * the answer can state them (the model is never trusted to say what it read). Public: gatherContext,
- * type EngineeringTask, type RepositoryReader, type EngineeringContext, MAX_FILES, MAX_CONTEXT_CHARS.
+ * type EngineeringTask, type RepositoryReader, type EngineeringContext, MAX_FILES, MAX_CONTEXT_CHARS,
+ * MAX_CHANGED_FILES.
  * Reads go through `RepositoryReader`, which the caller binds to one chosen repository and token.
  */
 import { ProviderError } from "@/server/platform/errors";
@@ -14,6 +15,8 @@ const MAX_FILE_CHARS = 12_000;
 const MAX_TREE_ENTRIES = 400;
 const MAX_DIRECTORIES = 40;
 const MAX_PATCH_CHARS = 4_000;
+/** The changed files of a pull request that are considered at all. */
+export const MAX_CHANGED_FILES = 100;
 
 export type EngineeringTask =
   { kind: "analysis" } | { kind: "pr_summary" | "review" | "impact"; number: number };
@@ -67,11 +70,16 @@ function analysisOrder(paths: readonly string[]): string[] {
 const stem = (path: string) => (path.split("/").pop() ?? path).replace(/\.[^.]+$/u, "");
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
+/** One pattern for every changed module's file stem, built once per task (B3). */
+function mentionPattern(stems: readonly string[]): RegExp | undefined {
+  if (stems.length === 0) return undefined;
+  const names = [...new Set(stems)].map(escaped).join("|");
+  return new RegExp(`["'/](?:${names})(\\.[a-z]+)?["']`, "u");
+}
+
 /** Code that names a changed module's file stem: likely affected by the change. */
-function mentionsAny(lines: readonly string[], stems: readonly string[]): boolean {
-  return stems.some((name) =>
-    lines.some((line) => new RegExp(`["'/]${escaped(name)}(\\.[a-z]+)?["']`, "u").test(line)),
-  );
+function mentionsAny(lines: readonly string[], pattern: RegExp | undefined): boolean {
+  return pattern !== undefined && lines.some((line) => pattern.test(line));
 }
 
 type Budget = { chars: number };
@@ -104,8 +112,9 @@ async function readInOrder(
   const files: ReadFile[] = [];
   const unread: string[] = [];
   for (const path of paths) {
+    // Nothing more is fetched once the file count or the character budget is spent (B3).
     const file =
-      files.length < MAX_FILES
+      files.length < MAX_FILES && budget.chars > 0
         ? await readWithin(reader, path, budget).catch(missingOnly)
         : undefined;
     if (file === undefined) unread.push(path);
@@ -120,7 +129,8 @@ async function pullRequestContext(
   { kind, number }: Extract<EngineeringTask, { number: number }>,
   budget: Budget,
 ): Promise<EngineeringContext> {
-  const changed = await reader.listPullRequestFiles(number);
+  // A pull request's changed files beyond the cap are not read at all (B3, S3).
+  const changed = (await reader.listPullRequestFiles(number)).slice(0, MAX_CHANGED_FILES);
   const changes = changed.map(({ path, status, patch }) => ({
     path,
     status,
@@ -132,10 +142,10 @@ async function pullRequestContext(
   if (kind !== "impact") return { ...own, changes };
   const changedPaths = new Set(changed.map(({ path }) => path));
   const others = analysisOrder(await listTree(reader)).filter((path) => !changedPaths.has(path));
-  const stems = present.map(stem);
+  const pattern = mentionPattern(present.map(stem));
   const { files: scanned, unread: notScanned } = await readInOrder(reader, others, budget);
   const { files: ownFiles, unread: ownUnread } = own;
-  const dependents = scanned.filter(({ lines }) => mentionsAny(lines, stems));
+  const dependents = scanned.filter(({ lines }) => mentionsAny(lines, pattern));
   return { files: [...ownFiles, ...dependents], unread: [...ownUnread, ...notScanned], changes };
 }
 

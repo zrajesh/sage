@@ -5,7 +5,13 @@ import {
 } from "@/server/platform/github/simulated-github";
 import type { GithubApi } from "@/server/platform/github/types";
 import { engineeringRequest, parseEngineeringAnswer } from "./answer";
-import { gatherContext, MAX_FILES, type RepositoryReader } from "./context";
+import {
+  gatherContext,
+  MAX_CHANGED_FILES,
+  MAX_CONTEXT_CHARS,
+  MAX_FILES,
+  type RepositoryReader,
+} from "./context";
 
 const token = "sim-github-access-1-1";
 const repository = "sim-owner/notes-app";
@@ -104,6 +110,34 @@ describe("engineering context", () => {
     });
     // 6 files of 9,000 characters exceed the 40,000 character budget: 4 are read, 2 named.
     expect([read.length, skipped.length]).toEqual([4, 2]);
+  });
+});
+
+describe("engineering context limits (B3)", () => {
+  it("fetches nothing more once the patches spent the budget, and caps the changed files", async () => {
+    const changedCount = MAX_CHANGED_FILES + 50;
+    const reads: string[] = [];
+    const patch = "+".repeat(Math.ceil(MAX_CONTEXT_CHARS / 10));
+    const reader: RepositoryReader = {
+      ...bigReader(5, 100),
+      readFile: (path) => {
+        reads.push(path);
+        return Promise.resolve({ path, content: "x", size: 1, isTruncated: false });
+      },
+      listPullRequestFiles: () =>
+        Promise.resolve(
+          Array.from({ length: changedCount }, (_, index) => ({
+            ...{ path: `src/c${String(index)}.ts`, status: "modified" as const },
+            ...{ additions: 1, deletions: 0 },
+            patch,
+          })),
+        ),
+    };
+    const { files, unread, changes } = await gatherContext(reader, { kind: "impact", number: 7 });
+    expect(changes).toHaveLength(MAX_CHANGED_FILES);
+    expect(reads).toEqual([]);
+    expect(files).toEqual([]);
+    expect(unread.length).toBeGreaterThanOrEqual(MAX_CHANGED_FILES);
   });
 });
 
