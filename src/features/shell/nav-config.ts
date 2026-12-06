@@ -52,10 +52,11 @@ export const SECTION_TITLES: Readonly<Record<string, string>> = Object.fromEntri
   [...PRIMARY_NAV, ...FOOTER_NAV].map(({ href, label }) => [href.slice(1), label]),
 );
 
-/** Screens reached from the top bar rather than the navigation. */
+/** Screens reached from the top bar or from Home rather than the navigation. */
 const OTHER_TITLES: Readonly<Record<string, string>> = {
   notifications: "Notifications",
   capture: "Quick capture",
+  briefing: "Briefing",
 };
 
 export function titleFor(pathname: string): string {

@@ -41,14 +41,14 @@ function keyOf(detail: AutomationDetail | undefined): string {
 }
 
 /** The saved automation and the form, which follows it whenever a new saved version arrives. */
-function useEditorState(automationId: string | undefined) {
+function useEditorState(automationId: string | undefined, initialForm: EditorForm) {
   const load = useCallback(
     () => (automationId === undefined ? NOT_LOADED() : fetchAutomation(automationId)),
     [automationId],
   );
   const { view, reload } = useLoad(load, 0, automationId !== undefined);
   const detail = loadedValue(view);
-  const [form, setForm] = useState<EditorForm>(EMPTY_FORM);
+  const [form, setForm] = useState<EditorForm>(initialForm);
   const [formKey, setFormKey] = useState("");
   const savedForm = detail === undefined ? undefined : formFromDetail(detail);
   const savedKey = keyOf(detail);
@@ -65,10 +65,14 @@ function useEditorState(automationId: string | undefined) {
 
 const STATUS_DONE = { activate: "Automation is on", pause: "Automation paused" } as const;
 
-export function useAutomationEditor(automationId: string | undefined) {
+/** `initialForm` is where a new automation starts: empty, or a template's form. */
+export function useAutomationEditor(
+  automationId: string | undefined,
+  initialForm: EditorForm = EMPTY_FORM,
+) {
   const router = useRouter();
   const showToast = useToast();
-  const state = useEditorState(automationId);
+  const state = useEditorState(automationId, initialForm);
   const { reload, form, isDirty } = state;
   const [errors, setErrors] = useState<FormErrors>({});
   const [busy, setBusy] = useState<EditorAction | null>(null);

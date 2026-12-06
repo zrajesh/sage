@@ -1,7 +1,11 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createAutomation, getAutomation } from "@/server/modules/automations/manage";
-import { runOccurrence } from "@/server/modules/automations/service";
+import {
+  createAutomation,
+  getAutomation,
+  setAutomationStatus,
+} from "@/server/modules/automations/manage";
+import { nextBriefingAt, runOccurrence } from "@/server/modules/automations/service";
 import { latestOf, type BriefingReaders } from "@/server/modules/briefings/service";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { runMigrations } from "@/server/platform/db/migrate";
@@ -133,5 +137,42 @@ describe("briefing automations", () => {
     await expect(handler(job({ kind: "monthly", runId: uuidv7() }))).rejects.toThrow(
       "invalid_input",
     );
+  });
+});
+
+describe("next scheduled briefing", () => {
+  it("names the next scheduled briefing from active briefing automations only", async () => {
+    const other = uuidv7();
+    const asOther = <T>(work: Parameters<typeof withOwner<T>>[2]) => withOwner(sql, other, work);
+    await asOther(
+      (tx) => tx`insert into users (id, github_id, login) values (${other}, '9802', 'sim2')`,
+    );
+    const now = new Date("2026-12-07T09:00:00Z");
+    const next = (kind: "daily" | "weekly") => asOther((tx) => nextBriefingAt(tx, { kind, now }));
+    const add = (name: string, time: string, kind: "daily" | "weekly") =>
+      asOther((tx) =>
+        createAutomation(tx, {
+          userId: other,
+          body: {
+            name,
+            trigger: { type: "schedule", schedule: { frequency: "daily", time } },
+            action: { type: "briefing", kind },
+          },
+        }),
+      );
+    const activate = (id: string) =>
+      asOther((tx) => setAutomationStatus(tx, { userId: other, id, status: "active" }));
+
+    expect(await next("daily")).toBeNull();
+    // A draft promises nothing; a weekly review does not count for the daily card.
+    await add("Draft briefing", "06:00", "daily");
+    await activate(await add("Review", "05:00", "weekly"));
+    expect(await next("daily")).toBeNull();
+    await activate(await add("Late briefing", "11:00", "daily"));
+    await activate(await add("Early briefing", "07:30", "daily"));
+    expect((await next("daily"))?.toISOString()).toBe("2026-12-07T11:00:00.000Z");
+    expect((await next("weekly"))?.toISOString()).toBe("2026-12-08T05:00:00.000Z");
+    // The first owner has only drafts, and never sees the second owner's automations.
+    expect(await as((tx) => nextBriefingAt(tx, { kind: "daily", now }))).toBeNull();
   });
 });

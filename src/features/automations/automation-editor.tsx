@@ -19,6 +19,7 @@ import { EditorActions, SummaryBar, SummaryCard } from "./editor-summary";
 import type { BriefingKind } from "@/contracts/briefings";
 import type { ActionChoice, EditorForm, FormErrors, ResearchAction } from "./editor-form";
 import { ScheduleFields } from "./schedule-fields";
+import { templateForm } from "./templates";
 import { useAutomationEditor } from "./use-automation-editor";
 
 type Tab = "setup" | "runs";
@@ -263,8 +264,10 @@ function EditorBody({
   );
 }
 
-export function AutomationEditor({ automationId }: { automationId?: string }) {
-  const editor = useAutomationEditor(automationId);
+/** A new automation opens empty, or with a template's form (`template` from the list's strip). */
+export function AutomationEditor(props: { automationId?: string; template?: string }) {
+  const { automationId, template } = props;
+  const editor = useAutomationEditor(automationId, templateForm(template));
   const { view, reload, detail } = editor;
   const { name, status } = detail ?? { name: "Automation", status: undefined };
   const title = automationId === undefined ? "New automation" : name;

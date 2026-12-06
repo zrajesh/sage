@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { BRIEFING_KIND_VALUES, generateBriefingSchema } from "@/contracts/briefings";
+import { nextBriefingAt } from "@/server/modules/automations/service";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -27,8 +28,10 @@ export async function latestBriefingResponse(input: Owner): Promise<Response> {
   if (!success) {
     throw errors.invalidInput("Kind must be daily or weekly.");
   }
-  const briefing = await withOwner(getDb(), userId, (tx) => latestOf(tx, data));
-  return Response.json({ briefing });
+  const [briefing, next] = await withOwner(getDb(), userId, (tx) =>
+    Promise.all([latestOf(tx, data), nextBriefingAt(tx, { kind: data, now: new Date() })]),
+  );
+  return Response.json({ briefing, nextScheduledAt: next?.toISOString() ?? null });
 }
 
 export async function generateBriefingResponse(input: Owner): Promise<Response> {

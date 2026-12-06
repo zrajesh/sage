@@ -7,7 +7,7 @@
  * or, when the link asked for it (a "weekly review ready" notification), the weekly review.
  * Public: HomeScreen.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useToast } from "@/components/ui/toast";
 import type { BriefingKind } from "@/contracts/briefings";
 import { fetchRunningWork } from "@/features/activity/api";
@@ -17,12 +17,12 @@ import { useOverlays } from "@/features/shell/overlay-context";
 import { useLoad } from "@/features/shell/use-load";
 import { PullIndicator, usePullToRefresh } from "@/features/shell/use-pull-to-refresh";
 import { useTasks } from "@/features/tasks/use-tasks";
-import { fetchLatestBriefing } from "./briefing-api";
 import { BriefingSection } from "./briefing-section";
 import { SuggestionsSection } from "./later-sections";
 import { fetchLatestNotifications, NotificationsSection } from "./notifications-section";
 import { ApprovalsSection, ProjectHealthSection, RunningSection } from "./sections";
 import { TodayTasksSection } from "./tasks-section";
+import { useBriefing } from "./use-briefing";
 
 const TODAY = { view: "today" } as const;
 
@@ -52,12 +52,6 @@ function useApprovals() {
     }
   }, [open, reload]);
   return { view, reload, decide, viewAll: show("approvals") };
-}
-
-function useBriefing(initialKind: BriefingKind) {
-  const [kind, setKind] = useState(initialKind);
-  const load = useCallback(() => fetchLatestBriefing(kind), [kind]);
-  return { kind, setKind, ...useLoad(load) };
 }
 
 /** `today` is the owner's local date, computed by the page in their time zone. */

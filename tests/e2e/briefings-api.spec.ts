@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { z } from "zod";
 import { briefingSchema, latestBriefingSchema } from "@/contracts/briefings";
 
 const BASE = "http://localhost:3201";
@@ -30,8 +31,8 @@ test("a daily briefing is generated, read back, and names the sources it could n
 
   const created = await post({ kind: "daily" });
   expect(created.status()).toBe(201);
-  const { briefing } = latestBriefingSchema.parse(await created.json());
-  const { id, content } = briefingSchema.parse(briefing);
+  const { briefing } = z.object({ briefing: briefingSchema }).parse(await created.json());
+  const { id, content } = briefing;
   const { sections, summary, unavailable } = content;
   expect(sections.map(({ id: section }) => section)).toEqual([
     "calendar",

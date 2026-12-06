@@ -2,7 +2,8 @@
 /**
  * Automations (design 04 section 14; design 06): a table with an on switch and a row menu per
  * automation on wide screens, cards on narrow ones. Turning the switch on activates (plans runs);
- * off pauses. Public: AutomationsScreen.
+ * off pauses. While there are few automations, a templates strip follows the list.
+ * Public: AutomationsScreen.
  */
 import Link from "next/link";
 import { useCallback, useState } from "react";
@@ -16,6 +17,8 @@ import { fetchAutomations, setAutomationStatus } from "./api";
 import { AutomationMenu, DeleteAutomationDialog, useAutomationActions } from "./automation-actions";
 import { formatRunTime } from "./format";
 import { RunStatusPill } from "./run-status-pill";
+import { FEW_AUTOMATIONS } from "./templates";
+import { TemplatesStrip } from "./templates-strip";
 
 type Target = Pick<AutomationSummary, "id" | "name">;
 type MenuHandlers = {
@@ -111,7 +114,7 @@ function AutomationList(
     return (
       <EmptyState
         title="Automations run work on a schedule"
-        description="Create one to have Sage add a task every weekday morning, for example."
+        description="Create one, or start from a template below."
       />
     );
   }
@@ -186,14 +189,17 @@ export function AutomationsScreen() {
       </div>
       <LoadView view={view} what="automations" onRetry={() => void reload()}>
         {(items) => (
-          <AutomationList
-            items={items}
-            busyId={busyId}
-            onToggle={(id, on) => void toggle(id, on)}
-            onRunNow={(target) => void runNow(target)}
-            onDuplicate={(target) => void duplicate(target)}
-            onDelete={setDeleting}
-          />
+          <>
+            <AutomationList
+              items={items}
+              busyId={busyId}
+              onToggle={(id, on) => void toggle(id, on)}
+              onRunNow={(target) => void runNow(target)}
+              onDuplicate={(target) => void duplicate(target)}
+              onDelete={setDeleting}
+            />
+            {items.length < FEW_AUTOMATIONS ? <TemplatesStrip /> : null}
+          </>
         )}
       </LoadView>
       <DeleteAutomationDialog

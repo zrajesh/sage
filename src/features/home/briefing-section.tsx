@@ -5,8 +5,9 @@
  * sources that could not be read. Regenerate replaces today's briefing; before the first one the
  * card offers Generate now. On phones the card shows the summary with "Read briefing" to expand
  * (design 06, Home). Titles from outside Sage are text only and marked as external content.
- * "Today" and "This week" switch between the daily briefing and the weekly review (BRF-2).
- * Public: BriefingSection.
+ * "Today" and "This week" switch between the daily briefing and the weekly review (BRF-2). Before
+ * the first one, the card says when a scheduled one arrives. "Open briefing" opens the briefing page,
+ * which shows the same card in full at every width. Public: BriefingSection.
  */
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,8 @@ import type { Briefing, BriefingKind } from "@/contracts/briefings";
 import { LoadView as LoadViewBlock } from "@/features/shell/load-view";
 import { loadedValue, type LoadView } from "@/features/shell/use-load";
 import { generateBriefing, type LatestBriefing } from "./briefing-api";
-import { HomeCard } from "./home-card";
+import { arrivalText } from "./briefing-arrival";
+import { CardLink, HomeCard } from "./home-card";
 import { CardEmpty } from "./sections";
 
 type Item = Briefing["content"]["focus"][number];
@@ -103,7 +105,8 @@ const KIND_OPTIONS: readonly { value: BriefingKind; label: string }[] = [
   { value: "weekly", label: "This week" },
 ];
 
-function BriefingBody({ briefing, today }: { briefing: Briefing; today: string }) {
+function BriefingBody(props: { briefing: Briefing; today: string; isFull: boolean }) {
+  const { briefing, today, isFull } = props;
   const [isOpen, setOpen] = useState(false);
   const bodyId = useId();
   const { content, generatedAt } = briefing;
@@ -125,21 +128,23 @@ function BriefingBody({ briefing, today }: { briefing: Briefing; today: string }
         <p className="text-sm">{summary}</p>
         <p className="font-mono text-xs text-muted">{when}</p>
       </div>
-      <Button
-        variant="secondary"
-        size="sm"
-        className="self-start lg:hidden"
-        aria-expanded={isOpen}
-        aria-controls={bodyId}
-        onClick={() => {
-          setOpen((open) => !open);
-        }}
-      >
-        {isOpen ? "Hide briefing" : "Read briefing"}
-      </Button>
+      {isFull ? null : (
+        <Button
+          variant="secondary"
+          size="sm"
+          className="self-start lg:hidden"
+          aria-expanded={isOpen}
+          aria-controls={bodyId}
+          onClick={() => {
+            setOpen((open) => !open);
+          }}
+        >
+          {isOpen ? "Hide briefing" : "Read briefing"}
+        </Button>
+      )}
       <div
         id={bodyId}
-        className={`grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 ${isOpen ? "grid" : "hidden lg:grid"}`}
+        className={`grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 ${isOpen || isFull ? "grid" : "hidden lg:grid"}`}
       >
         {[...sections, focusSection].map((section) => (
           <SectionBlock key={section.id} section={section} />
@@ -167,7 +172,31 @@ function useGenerate(kind: BriefingKind, onDone: () => Promise<void>) {
   return { isBusy, run };
 }
 
-/** `today` is the owner's local date, so an older briefing can say it is not today's. */
+function EmptyBriefing(props: {
+  kind: BriefingKind;
+  nextScheduledAt: string | null;
+  isBusy: boolean;
+  onGenerate: () => void;
+}) {
+  const { kind, nextScheduledAt, isBusy, onGenerate } = props;
+  const text =
+    nextScheduledAt === null
+      ? KIND_TEXT[kind].empty
+      : arrivalText({ kind, next: new Date(nextScheduledAt), now: new Date() });
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <CardEmpty>{text}</CardEmpty>
+      <Button variant="secondary" size="sm" loading={isBusy} onClick={onGenerate}>
+        Generate now
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * `today` is the owner's local date, so an older briefing can say it is not today's. `isFull` is
+ * the briefing page: every section shows at every width and there is no link to open it.
+ */
 export function BriefingSection(props: {
   view: LoadView<LatestBriefing>;
   kind: BriefingKind;
@@ -175,10 +204,11 @@ export function BriefingSection(props: {
   onRetry: () => void;
   onChanged: () => Promise<void>;
   today: string;
+  isFull?: boolean;
 }) {
-  const { view, kind, onKindChange, onRetry, onChanged, today } = props;
+  const { view, kind, onKindChange, onRetry, onChanged, today, isFull = false } = props;
   const { isBusy, run } = useGenerate(kind, onChanged);
-  const { title, empty } = KIND_TEXT[kind];
+  const { title } = KIND_TEXT[kind];
   const hasBriefing = (loadedValue(view)?.briefing ?? null) !== null;
   return (
     <HomeCard
@@ -187,11 +217,14 @@ export function BriefingSection(props: {
       view={view}
       isWide
       actions={
-        hasBriefing ? (
-          <Button variant="ghost" size="sm" loading={isBusy} onClick={() => void run()}>
-            Regenerate
-          </Button>
-        ) : undefined
+        <>
+          {hasBriefing ? (
+            <Button variant="ghost" size="sm" loading={isBusy} onClick={() => void run()}>
+              Regenerate
+            </Button>
+          ) : null}
+          {isFull ? null : <CardLink href={`/briefing?kind=${kind}`}>Open briefing</CardLink>}
+        </>
       }
     >
       <div className="mb-4">
@@ -203,16 +236,16 @@ export function BriefingSection(props: {
         />
       </div>
       <LoadViewBlock view={view} what="the briefing" onRetry={onRetry}>
-        {({ briefing }) =>
+        {({ briefing, nextScheduledAt }) =>
           briefing === null ? (
-            <div className="flex flex-col items-start gap-3">
-              <CardEmpty>{empty}</CardEmpty>
-              <Button variant="secondary" size="sm" loading={isBusy} onClick={() => void run()}>
-                Generate now
-              </Button>
-            </div>
+            <EmptyBriefing
+              kind={kind}
+              nextScheduledAt={nextScheduledAt}
+              isBusy={isBusy}
+              onGenerate={() => void run()}
+            />
           ) : (
-            <BriefingBody briefing={briefing} today={today} />
+            <BriefingBody briefing={briefing} today={today} isFull={isFull} />
           )
         }
       </LoadViewBlock>

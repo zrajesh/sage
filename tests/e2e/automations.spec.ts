@@ -272,3 +272,23 @@ test("a briefing automation prepares the weekly review and its notification open
   await expect(card.getByText(/^From \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2} /)).toBeVisible();
   await noAxeViolations(page);
 });
+
+test("a template opens the editor filled in, ready to save", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/automations/new?template=weekly-review");
+  await expect(page.getByRole("heading", { name: "New automation", level: 1 })).toBeVisible();
+  await expect(page.getByLabel("Name")).toHaveValue("Weekly review");
+  await expect(page.getByText("Every Friday at 16:00, your time zone")).toBeVisible();
+  await noAxeViolations(page);
+  await page.getByRole("button", { name: "Save draft" }).filter({ visible: true }).click();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+  const id = page.url().split("/").at(-1) ?? "";
+  const detail = await page.request.get(`/api/v1/automations/${id}`);
+  const { action } = z.object({ action: z.unknown() }).parse(await detail.json());
+  expect(action).toEqual({ type: "briefing", kind: "weekly" });
+  // Leave the shared test owner as it was.
+  const removed = await page.request.delete(`/api/v1/automations/${id}`, {
+    headers: { origin: BASE },
+  });
+  expect(removed.ok()).toBe(true);
+});

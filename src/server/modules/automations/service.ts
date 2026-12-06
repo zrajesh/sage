@@ -6,7 +6,7 @@
  * (the automation is active and its schedule still has this instant), then its action and the run's
  * completion commit together, so a retried run never acts twice. A failed action is recorded on the
  * run, and the third failure in a row pauses the automation (AUT-5).
- * Public: reconcileAll, planOwner, queueManualRun, runOccurrence, createResearchMonitor,
+ * Public: reconcileAll, planOwner, queueManualRun, runOccurrence, createResearchMonitor, nextBriefingAt,
  * type ActionRunner, PLANNING_HORIZON_HOURS.
  */
 import {
@@ -115,6 +115,41 @@ export async function createResearchMonitor(
   await repository.setDefinitionStatus(tx, id, "active");
   await planOwner(tx, { userId, from: now });
   return id;
+}
+
+/** Every schedule repeats at least weekly, so a week and a day holds the next occurrence. */
+const NEXT_RUN_WINDOW_MS = 8 * 24 * HOUR_MS;
+
+/** The schedule of an automation that sends this kind of briefing; undefined for any other. */
+function briefingSchedule(row: { trigger: unknown; action: unknown }, kind: string) {
+  const { trigger: rawTrigger, action: rawAction } = row;
+  const parsedAction = automationActionSchema.safeParse(rawAction);
+  const { success: isTrigger, data: trigger } = automationTriggerSchema.safeParse(rawTrigger);
+  if (!parsedAction.success || !isTrigger) return undefined;
+  const { data: action } = parsedAction;
+  if (action.type !== "briefing") return undefined;
+  const { kind: sends } = action;
+  return sends === kind ? trigger.schedule : undefined;
+}
+
+/**
+ * When the owner's next scheduled briefing of a kind is due (design 04 section 3, the empty card),
+ * from the schedules of their active "Send briefing" automations; null when none is set up.
+ */
+export async function nextBriefingAt(
+  tx: Tx,
+  input: { kind: "daily" | "weekly"; now: Date },
+): Promise<Date | null> {
+  const { kind, now } = input;
+  const timeZone = zoneOrUtc(await ownerTimeZone(tx));
+  const window = { timeZone, from: now, to: new Date(now.getTime() + NEXT_RUN_WINDOW_MS) };
+  let next: Date | null = null;
+  for (const { trigger, action } of await repository.listActive(tx)) {
+    const schedule = briefingSchedule({ trigger, action }, kind);
+    const [first] = schedule === undefined ? [] : occurrencesBetween(schedule, window);
+    if (first !== undefined && (next === null || first < next)) next = first;
+  }
+  return next;
 }
 
 /** The daily reconciler: plans every owner's runs. Safe to repeat and to run in several processes. */

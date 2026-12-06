@@ -1542,3 +1542,27 @@ with retries and the dead-letter list from the workflow module; one Home card av
 
 **Alternatives.** Generating inside the run's transaction (holds locks while waiting on providers);
 a separate briefing page (more navigation for the same content; can follow if reviews grow).
+
+## ADR-075: Briefing page, next scheduled time from the schedule, and automation templates (Accepted 2026-12-06)
+
+**Context.** Design 04 section 3 gives the briefing card an "Open briefing" link and an empty state
+"Your first briefing arrives tomorrow at {time}"; section 14 asks for a templates strip with Daily
+briefing, Weekly review, Watch a topic, Overdue task reminder and Pull request digest. On phones the
+Home card shows only the summary (design 06), so reading a whole briefing took an extra tap.
+
+**Decision.** `/briefing` (with `?kind=weekly` for the review) shows the same card in full at every
+width, with the period switch, Generate now and Regenerate; "Open briefing" on Home links to it.
+`GET /api/v1/briefings` also returns `nextScheduledAt`: the earliest next occurrence, within eight
+days, of the owner's active "Send briefing" automations of that kind, computed from their schedules
+in the owner's time zone (not from planned runs, which reach only 26 hours ahead). The empty card
+words it as today, tomorrow or a weekday in the viewer's time zone, and keeps the old text when no
+automation is set up. The templates strip shows while the owner has fewer than three automations;
+form templates open `/automations/new?template=<id>` filled in (saved only when the owner saves),
+and "Watch a topic" opens the research dialog, where weekly monitoring is chosen (ADR-069). Pull
+request digest is left out until a digest action exists (no action can produce it today).
+
+**Why.** A page keeps the full briefing one tap away on phones without a second layout; reading the
+schedule directly gives a correct time for weekly reviews too; templates reuse the editor's checks.
+
+**Alternatives.** Linking "Open briefing" to Home (no gain on phones); a digest template that only
+creates a task (would promise a digest it cannot produce).

@@ -57,6 +57,13 @@ export const briefingSchema = z.object({
 export type Briefing = z.infer<typeof briefingSchema>;
 
 /** The latest briefing of a kind, or null before the first one (Home's first-day state). */
-export const latestBriefingSchema = z.object({ briefing: briefingSchema.nullable() });
+/**
+ * The latest briefing of a kind, and when the next scheduled one is due (an active "Send briefing"
+ * automation), so an empty card can say when the first one arrives.
+ */
+export const latestBriefingSchema = z.object({
+  briefing: briefingSchema.nullable(),
+  nextScheduledAt: z.iso.datetime({ offset: true }).nullable(),
+});
 
 export const generateBriefingSchema = z.object({ kind: z.enum(BRIEFING_KIND_VALUES) });

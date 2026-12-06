@@ -98,3 +98,30 @@ test("This week switches the card to the weekly review and generates it", async 
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(width).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
 });
+
+test("Open briefing shows the weekly review in full on its own page", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/?briefing=weekly");
+  const card = page.getByRole("region", { name: "Weekly review" });
+  await card.getByRole("link", { name: "Open briefing" }).click();
+  await expect(page).toHaveURL(/\/briefing\?kind=weekly$/);
+  await expect(page.getByRole("heading", { name: "Briefing", level: 1 })).toBeVisible();
+  const full = page.getByRole("region", { name: "Weekly review" });
+  const generated = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/v1/briefings") && response.request().method() === "POST",
+  );
+  await full
+    .getByRole("button", { name: /^(Generate now|Regenerate)$/ })
+    .first()
+    .click();
+  expect((await generated).ok()).toBe(true);
+  // Every section shows at every width, with nothing to expand and no link back to itself.
+  await expect(full.getByRole("heading", { name: "Priorities for next week" })).toBeVisible();
+  await expect(full.getByRole("button", { name: "Read briefing" })).toHaveCount(0);
+  await expect(full.getByRole("link", { name: "Open briefing" })).toHaveCount(0);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+});
