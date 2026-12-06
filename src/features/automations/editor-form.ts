@@ -3,6 +3,7 @@
  * before saving, and the request body they become. Pure, so the rules are unit tested.
  * Public: EditorForm, EMPTY_FORM, formFromDetail, checkForm, scheduleOfForm.
  */
+import type { BriefingKind } from "@/contracts/briefings";
 import {
   createAutomationBodySchema,
   wallTimeSchema,
@@ -20,7 +21,11 @@ export type EditorForm = {
   time: string;
   /** Used when the frequency is "weekly"; 0 is Sunday. */
   days: readonly number[];
+  /** What each run does, when it is not a research monitor. */
+  actionType: ActionChoice;
   taskTitle: string;
+  /** Used when the action is "briefing" (ADR-074). */
+  briefingKind: BriefingKind;
   /**
    * A research monitor's action, kept as it is: research monitors are made from the research
    * dialog, and the editor changes only their name and schedule (ADR-069).
@@ -30,6 +35,9 @@ export type EditorForm = {
 
 export type ResearchAction = Extract<AutomationAction, { type: "research" }>;
 
+/** The actions the editor offers; research monitors are made from the research dialog. */
+export type ActionChoice = "create_task" | "briefing";
+
 export type FormErrors = Partial<Record<"name" | "time" | "days" | "taskTitle", string>>;
 
 export const EMPTY_FORM: EditorForm = {
@@ -37,20 +45,25 @@ export const EMPTY_FORM: EditorForm = {
   frequency: "weekdays",
   time: "08:00",
   days: [1],
+  actionType: "create_task",
   taskTitle: "",
+  briefingKind: "daily",
 };
 
 const taskTitleOf = ({ title }: { title: string }) => title;
+
+const briefingFields = ({ kind }: { kind: BriefingKind }) =>
+  ({ actionType: "briefing", briefingKind: kind }) as const;
 
 export function formFromDetail(detail: AutomationDetail): EditorForm {
   const { name, trigger, action } = detail;
   const { schedule } = trigger;
   const { frequency, time } = schedule;
   const days = "days" in schedule ? schedule.days : EMPTY_FORM.days;
-  const base = { name, frequency, time, days };
-  return action.type === "research"
-    ? { ...base, taskTitle: "", research: action }
-    : { ...base, taskTitle: taskTitleOf(action) };
+  const base = { ...EMPTY_FORM, name, frequency, time, days };
+  if (action.type === "research") return { ...base, research: action };
+  if (action.type === "briefing") return { ...base, ...briefingFields(action) };
+  return { ...base, taskTitle: taskTitleOf(action) };
 }
 
 /** The schedule the form describes, or undefined while the time or days are not valid. */
@@ -62,16 +75,24 @@ export function scheduleOfForm(form: EditorForm): Schedule | undefined {
 }
 
 function errorsOf(form: EditorForm): FormErrors {
-  const { name, time, frequency, days, taskTitle, research } = form;
+  const { name, time, frequency, days, taskTitle, research, actionType } = form;
   const errors: FormErrors = {};
   if (name.trim() === "") errors.name = "Give the automation a name.";
   else if (name.trim().length > 120) errors.name = "Keep the name under 120 characters.";
   if (!wallTimeSchema.safeParse(time).success) errors.time = "Choose a time, such as 08:00.";
   if (frequency === "weekly" && days.length === 0) errors.days = "Choose at least one day.";
-  if (research !== undefined) return errors;
+  if (research !== undefined || actionType === "briefing") return errors;
   if (taskTitle.trim() === "") errors.taskTitle = "Say what the task should be called.";
   else if (taskTitle.trim().length > 200) errors.taskTitle = "Keep the title under 200 characters.";
   return errors;
+}
+
+function actionOf(form: EditorForm): AutomationAction {
+  const { research, actionType, briefingKind, taskTitle } = form;
+  if (research !== undefined) return research;
+  return actionType === "briefing"
+    ? { type: "briefing", kind: briefingKind }
+    : { type: "create_task", title: taskTitle };
 }
 
 export type FormCheck =
@@ -82,11 +103,10 @@ export function checkForm(form: EditorForm): FormCheck {
   const errors = errorsOf(form);
   const schedule = scheduleOfForm(form);
   if (Object.keys(errors).length > 0 || schedule === undefined) return { kind: "invalid", errors };
-  const { name, taskTitle, research } = form;
   const parsed = createAutomationBodySchema.safeParse({
-    name,
+    name: form.name,
     trigger: { type: "schedule", schedule },
-    action: research ?? { type: "create_task", title: taskTitle },
+    action: actionOf(form),
   });
   const { success, data } = parsed;
   return success

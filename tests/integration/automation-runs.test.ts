@@ -26,6 +26,7 @@ const dispatch = () =>
       notification_delivery: idle,
       agent_run: idle,
       research_run: idle,
+      briefing: idle,
     },
   });
 

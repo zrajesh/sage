@@ -5,13 +5,15 @@
  * sources that could not be read. Regenerate replaces today's briefing; before the first one the
  * card offers Generate now. On phones the card shows the summary with "Read briefing" to expand
  * (design 06, Home). Titles from outside Sage are text only and marked as external content.
+ * "Today" and "This week" switch between the daily briefing and the weekly review (BRF-2).
  * Public: BriefingSection.
  */
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/controls";
 import { SourceChip, type SourceKind } from "@/components/ui/source-chip";
 import { useToast } from "@/components/ui/toast";
-import type { Briefing } from "@/contracts/briefings";
+import type { Briefing, BriefingKind } from "@/contracts/briefings";
 import { LoadView as LoadViewBlock } from "@/features/shell/load-view";
 import { loadedValue, type LoadView } from "@/features/shell/use-load";
 import { generateBriefing, type LatestBriefing } from "./briefing-api";
@@ -63,20 +65,60 @@ function SectionBlock({ section }: { section: Section }) {
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
 
+type KindText = {
+  title: string;
+  quietFocus: string;
+  stale: string;
+  empty: string;
+  toast: { limit: string; failed: string };
+};
+
+const KIND_TEXT: Readonly<Record<BriefingKind, KindText>> = {
+  daily: {
+    title: "Daily briefing",
+    quietFocus: "Nothing stands out today.",
+    stale: "Regenerate for today.",
+    empty:
+      "No briefing yet. It gathers your schedule, due tasks, mail waiting for a reply, repository activity and running work.",
+    toast: {
+      limit: "Too many briefings for now. Try again later.",
+      failed: "Could not make the briefing. Try again.",
+    },
+  },
+  weekly: {
+    title: "Weekly review",
+    quietFocus: "Nothing stands out for next week.",
+    stale: "Regenerate for this week.",
+    empty:
+      "No weekly review yet. It lists the last seven days' completed and slipped work, project movement and next week's priorities.",
+    toast: {
+      limit: "Too many reviews for now. Try again later.",
+      failed: "Could not make the review. Try again.",
+    },
+  },
+};
+
+const KIND_OPTIONS: readonly { value: BriefingKind; label: string }[] = [
+  { value: "daily", label: "Today" },
+  { value: "weekly", label: "This week" },
+];
+
 function BriefingBody({ briefing, today }: { briefing: Briefing; today: string }) {
   const [isOpen, setOpen] = useState(false);
   const bodyId = useId();
   const { content, generatedAt } = briefing;
-  const { summary, sections, focus, from } = content;
+  const { summary, sections, focus, kind, to } = content;
+  const { quietFocus, stale } = KIND_TEXT[kind];
   const focusSection: Section = {
     ...{ id: "focus", title: "Suggested focus", items: focus },
-    note: focus.length === 0 ? "Nothing stands out today." : null,
+    note: focus.length === 0 ? quietFocus : null,
   };
   const made = new Date(generatedAt);
+  // A briefing covers one day and a review ends on the day it was made, so both end today when current.
   const when =
-    from === today
+    to === today
       ? `Made at ${timeFormat.format(made)}`
-      : `From ${dateFormat.format(made)}. Regenerate for today.`;
+      : `From ${dateFormat.format(made)}. ${stale}`;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
@@ -107,25 +149,20 @@ function BriefingBody({ briefing, today }: { briefing: Briefing; today: string }
   );
 }
 
-function useGenerate(onDone: () => Promise<void>) {
+function useGenerate(kind: BriefingKind, onDone: () => Promise<void>) {
   const toast = useToast();
   const [isBusy, setBusy] = useState(false);
   const run = async () => {
     setBusy(true);
-    const result = await generateBriefing("daily");
+    const result = await generateBriefing(kind);
     setBusy(false);
     if (result.ok) {
       await onDone();
       return;
     }
     const { status } = result;
-    toast({
-      tone: "danger",
-      title:
-        status === 429
-          ? "Too many briefings for now. Try again later."
-          : "Could not make the briefing. Try again.",
-    });
+    const { limit, failed } = KIND_TEXT[kind].toast;
+    toast({ tone: "danger", title: status === 429 ? limit : failed });
   };
   return { isBusy, run };
 }
@@ -133,17 +170,20 @@ function useGenerate(onDone: () => Promise<void>) {
 /** `today` is the owner's local date, so an older briefing can say it is not today's. */
 export function BriefingSection(props: {
   view: LoadView<LatestBriefing>;
+  kind: BriefingKind;
+  onKindChange: (kind: BriefingKind) => void;
   onRetry: () => void;
   onChanged: () => Promise<void>;
   today: string;
 }) {
-  const { view, onRetry, onChanged, today } = props;
-  const { isBusy, run } = useGenerate(onChanged);
+  const { view, kind, onKindChange, onRetry, onChanged, today } = props;
+  const { isBusy, run } = useGenerate(kind, onChanged);
+  const { title, empty } = KIND_TEXT[kind];
   const hasBriefing = (loadedValue(view)?.briefing ?? null) !== null;
   return (
     <HomeCard
       id="briefing"
-      title="Daily briefing"
+      title={title}
       view={view}
       isWide
       actions={
@@ -154,14 +194,19 @@ export function BriefingSection(props: {
         ) : undefined
       }
     >
+      <div className="mb-4">
+        <SegmentedControl
+          label="Briefing period"
+          options={KIND_OPTIONS}
+          value={kind}
+          onChange={onKindChange}
+        />
+      </div>
       <LoadViewBlock view={view} what="the briefing" onRetry={onRetry}>
         {({ briefing }) =>
           briefing === null ? (
             <div className="flex flex-col items-start gap-3">
-              <CardEmpty>
-                No briefing yet. It gathers your schedule, due tasks, mail waiting for a reply,
-                repository activity and running work.
-              </CardEmpty>
+              <CardEmpty>{empty}</CardEmpty>
               <Button variant="secondary" size="sm" loading={isBusy} onClick={() => void run()}>
                 Generate now
               </Button>

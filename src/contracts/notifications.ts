@@ -4,7 +4,7 @@
  * instead of the in-app title, which can hold private content (NTF-5).
  */
 import { z } from "zod";
-import { wallTimeSchema } from "./automations";
+import { wallTimeSchema } from "./wall-time";
 
 export const NOTIFICATION_PRIORITY_VALUES = ["low", "normal", "high", "urgent"] as const;
 export type NotificationPriority = (typeof NOTIFICATION_PRIORITY_VALUES)[number];
@@ -12,7 +12,12 @@ export type NotificationPriority = (typeof NOTIFICATION_PRIORITY_VALUES)[number]
 export const NOTIFICATION_CHANNEL_VALUES = ["push", "email"] as const;
 export type NotificationChannel = (typeof NOTIFICATION_CHANNEL_VALUES)[number];
 
-export const NOTIFICATION_TYPE_VALUES = ["automation_paused", "research_done", "test"] as const;
+export const NOTIFICATION_TYPE_VALUES = [
+  "automation_paused",
+  "research_done",
+  "briefing_ready",
+  "test",
+] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPE_VALUES)[number];
 
 export const NOTIFICATION_STATUS_VALUES = ["unread", "read", "dismissed"] as const;
@@ -71,6 +76,19 @@ export const NOTIFICATION_TYPES: Record<NotificationType, TypeInfo> = {
       email: false,
       minPriority: "normal",
       cooldownMinutes: 1,
+      isMuted: false,
+    },
+  },
+  briefing_ready: {
+    label: "Briefing ready",
+    description: "An automation prepared your daily briefing or weekly review.",
+    publicTitle: "Your Sage briefing is ready",
+    defaults: {
+      inApp: true,
+      push: true,
+      email: false,
+      minPriority: "normal",
+      cooldownMinutes: 60,
       isMuted: false,
     },
   },

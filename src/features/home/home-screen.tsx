@@ -3,10 +3,13 @@
  * Home (design 04, section 3; HOME-1): what matters today. Responsibility: load each section on its
  * own, so one failing source never blanks the others; refresh them all on pull to refresh, and the
  * approvals when the approvals sheet closes. Two columns on wide screens with the briefing across
- * both, one column in a fixed order on phones (design 06). Public: HomeScreen.
+ * both, one column in a fixed order on phones (design 06). The briefing card shows today's briefing
+ * or, when the link asked for it (a "weekly review ready" notification), the weekly review.
+ * Public: HomeScreen.
  */
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/ui/toast";
+import type { BriefingKind } from "@/contracts/briefings";
 import { fetchRunningWork } from "@/features/activity/api";
 import { fetchPendingApprovals, sendDecision, type Decision } from "@/features/approvals/api";
 import { fetchProjectOverview } from "@/features/projects/api";
@@ -51,15 +54,22 @@ function useApprovals() {
   return { view, reload, decide, viewAll: show("approvals") };
 }
 
+function useBriefing(initialKind: BriefingKind) {
+  const [kind, setKind] = useState(initialKind);
+  const load = useCallback(() => fetchLatestBriefing(kind), [kind]);
+  return { kind, setKind, ...useLoad(load) };
+}
+
 /** `today` is the owner's local date, computed by the page in their time zone. */
-export function HomeScreen({ today }: { today: string }) {
+export function HomeScreen(props: { today: string; briefingKind: BriefingKind }) {
+  const { today, briefingKind } = props;
   const { view: approvalsView, reload: reloadApprovals, decide, viewAll } = useApprovals();
   const { view: tasksView, actions: taskActions } = useTasks(TODAY);
   const running = useLoad(fetchRunningWork);
   const projects = useLoad(fetchProjectOverview);
   const notifications = useLoad(fetchLatestNotifications);
-  const briefing = useLoad(fetchLatestBriefing);
-  const { reload: reloadBriefing } = briefing;
+  const briefing = useBriefing(briefingKind);
+  const { reload: reloadBriefing, view: briefingView, kind, setKind } = briefing;
   const { reload: reloadTasks } = taskActions;
   const { reload: reloadNotifications } = notifications;
   const { reload: reloadRunning } = running;
@@ -85,7 +95,9 @@ export function HomeScreen({ today }: { today: string }) {
       <PullIndicator height={pulled} />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <BriefingSection
-          view={briefing.view}
+          view={briefingView}
+          kind={kind}
+          onKindChange={setKind}
           onRetry={() => void reloadBriefing()}
           onChanged={reloadBriefing}
           today={today}

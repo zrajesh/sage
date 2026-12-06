@@ -8,6 +8,7 @@ import { z } from "zod";
 import { runOccurrence, type ActionRunner } from "@/server/modules/automations/service";
 import { startResearch } from "@/server/modules/research/service";
 import { createTask } from "@/server/modules/tasks/service";
+import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import { createTaskBodySchema } from "@/contracts/tasks";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -18,8 +19,16 @@ const inputSchema = z.object({ runId: z.uuid() });
 /**
  * The actions an automation can take, each through its module's service. A research monitor
  * starts a new research run in the run's transaction, so a retried run never starts two (ADR-069).
+ * A briefing is queued as its own work, keyed by the run, and prepared outside this transaction
+ * (ADR-074); the run has no result to link until it is ready.
  */
-export const runAutomationAction: ActionRunner = async (tx, { userId, action }) => {
+export const runAutomationAction: ActionRunner = async (tx, { userId, runId, action }) => {
+  if (action.type === "briefing") {
+    const { kind } = action;
+    const input = { kind, runId };
+    await enqueueWorkflow(tx, { userId, kind: "briefing", subjectId: runId, input });
+    return null;
+  }
   if (action.type === "research") {
     const { topic, depth, collectionId } = action;
     const input = { topic, depth, monitorWeekly: false, collectionId };

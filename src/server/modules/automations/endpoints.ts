@@ -20,6 +20,7 @@ import {
   requireIdempotencyKey,
 } from "@/server/platform/http/idempotency";
 import { runWorkflowNow, type WorkflowHandler } from "@/server/modules/workflows/service";
+import { kickDispatcher } from "@/workflows/dispatcher";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import {
@@ -167,6 +168,8 @@ export async function runAutomationNowResponse(
     return newRunId;
   });
   await runWorkflowNow(db, { userId, kind: "automation_run", subjectId: runId, handler });
+  // The action may have queued work of its own (a briefing, a research run).
+  kickDispatcher();
   const status = await withOwner(db, userId, (tx) => runStatus(tx, runId));
   return Response.json({ runId, status }, { status: 201 });
 }

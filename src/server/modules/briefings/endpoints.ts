@@ -3,48 +3,22 @@
  * Generating needs the same origin and is limited per owner; generating again for the same day or
  * week replaces that briefing, so a repeated request leaves one. Calendar and Gmail are read with
  * the Google integration's token through their own modules.
- * Public: briefingDepsFor, latestBriefingResponse, generateBriefingResponse.
+ * Public: latestBriefingResponse, generateBriefingResponse.
  */
 import { z } from "zod";
 import { BRIEFING_KIND_VALUES, generateBriefingSchema } from "@/contracts/briefings";
-import { listEvents } from "@/server/modules/calendar/service";
-import { listNeedsReply } from "@/server/modules/gmail/service";
-import { integrationAccess } from "@/server/modules/integrations/service";
 import { getConfig } from "@/server/platform/config/config";
-import { createKeyring } from "@/server/platform/crypto/secret-box";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
-import { integrationOAuth } from "@/server/platform/oauth/integration-oauth";
-import { createProviders } from "@/server/platform/providers";
-import { generateBriefing, latestOf, type BriefingDeps } from "./service";
+import { briefingDepsFor, generateBriefing, latestOf } from "./service";
 
 type Owner = { request: Request; userId: string };
 
 /** Each generation reads every source once; a few per hour is plenty for Regenerate. */
 const GENERATE_LIMIT = { limit: 20, windowSeconds: 3600 };
-
-/** Briefing dependencies for one owner: Sage's database and the Google readers. */
-export function briefingDepsFor(userId: string): BriefingDeps {
-  const config = getConfig();
-  const db = getDb();
-  const now = () => new Date();
-  const { gmailApi, calendarApi } = createProviders(config);
-  const { accessToken, onRevoked } = integrationAccess({
-    ...{ db, userId, oauth: integrationOAuth(config, "google") },
-    ...{ keyring: createKeyring({ secret: config.encryptionKey }), now: now() },
-  });
-  const google = { db, userId, accessToken, onRevoked, now };
-  return {
-    ...{ db, userId, now },
-    readers: {
-      events: (range) => listEvents({ ...google, api: calendarApi }, range),
-      needsReply: () => listNeedsReply({ ...google, api: gmailApi }),
-    },
-  };
-}
 
 export async function latestBriefingResponse(input: Owner): Promise<Response> {
   const { request, userId } = input;

@@ -81,3 +81,31 @@ describe("automation editor form", () => {
     });
   });
 });
+
+describe("automation editor form with a briefing action", () => {
+  it("sends a briefing without a task title and reads one back", () => {
+    const form = { ...EMPTY_FORM, name: "Friday review", actionType: "briefing" as const };
+    const check = checkForm({ ...form, briefingKind: "weekly", frequency: "weekly", days: [5] });
+    expect(check).toEqual({
+      kind: "valid",
+      body: {
+        name: "Friday review",
+        trigger: { type: "schedule", schedule: { frequency: "weekly", time: "08:00", days: [5] } },
+        action: { type: "briefing", kind: "weekly" },
+      },
+    });
+    const detail: AutomationDetail = {
+      ...{ id: "a2", name: "Friday review", status: "draft", pausedReason: null },
+      ...{ schedulePreview: "", actionPreview: "", nextRunAt: null, lastRun: null },
+      ...{ trigger: { type: "schedule", schedule: { frequency: "daily", time: "07:30" } } },
+      action: { type: "briefing", kind: "weekly" },
+      ...{ nextRuns: [], consecutiveFailures: 0, createdAt: "", updatedAt: "" },
+      estimate: { runsPerMonth: 30, workflowEventsPerMonth: 90, modelTokensPerRun: 0 },
+    };
+    expect(formFromDetail(detail)).toMatchObject({
+      actionType: "briefing",
+      briefingKind: "weekly",
+      taskTitle: "",
+    });
+  });
+});

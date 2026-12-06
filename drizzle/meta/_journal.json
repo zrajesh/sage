@@ -253,6 +253,13 @@
       "when": 1796544907051,
       "tag": "0035_briefings",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796548218663,
+      "tag": "0036_briefing_workflows",
+      "breakpoints": true
     }
   ]
 }

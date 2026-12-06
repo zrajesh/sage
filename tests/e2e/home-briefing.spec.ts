@@ -31,7 +31,13 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.goto("/");
     const card = page.getByRole("region", { name: "Daily briefing" });
     const generate = card.getByRole("button", { name: /^(Generate now|Regenerate)$/ });
+    // A briefing from another test may already be shown, so wait for this generation to finish.
+    const generated = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/v1/briefings") && response.request().method() === "POST",
+    );
     await generate.first().click();
+    expect((await generated).ok()).toBe(true);
     await expect(card.getByText(/^Today: /)).toBeVisible();
 
     const isPhone = testInfo.project.name === "mobile";
@@ -66,3 +72,29 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(removed.ok()).toBe(true);
   });
 }
+
+test("This week switches the card to the weekly review and generates it", async ({
+  page,
+}, testInfo) => {
+  await signIn(page);
+  await page.goto("/");
+  const daily = page.getByRole("region", { name: "Daily briefing" });
+  await daily.getByRole("radio", { name: "This week" }).click();
+  const card = page.getByRole("region", { name: "Weekly review" });
+  const generated = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/v1/briefings") && response.request().method() === "POST",
+  );
+  await card
+    .getByRole("button", { name: /^(Generate now|Regenerate)$/ })
+    .first()
+    .click();
+  expect((await generated).ok()).toBe(true);
+  await expect(card.getByText(/^From \d{4}-\d{2}-\d{2} to /)).toBeVisible();
+  if (testInfo.project.name === "mobile") {
+    await card.getByRole("button", { name: "Read briefing" }).click();
+  }
+  await expect(card.getByRole("heading", { name: "Priorities for next week" })).toBeVisible();
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+});

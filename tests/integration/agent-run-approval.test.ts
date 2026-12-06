@@ -71,6 +71,7 @@ function dispatch(outcomes: RouteOutcome[]) {
       notification_delivery: idle,
       agent_run: agentRun,
       research_run: idle,
+      briefing: idle,
     },
   });
 }

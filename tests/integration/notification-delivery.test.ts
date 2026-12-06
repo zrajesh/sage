@@ -199,6 +199,7 @@ describe("settings", () => {
     expect(rulesBefore.map(({ type }) => type)).toEqual([
       "automation_paused",
       "research_done",
+      "briefing_ready",
       "test",
     ]);
     await setPreferences({ dailyLimit: 3 });

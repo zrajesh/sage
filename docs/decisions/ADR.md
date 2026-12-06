@@ -1519,3 +1519,26 @@ replaces it, so a repeated request or a retried workflow never leaves two. Each 
 own tables for the briefing (tasks, GitHub events, runs); Calendar and Gmail are read through
 readers the caller injects, so tests and workflows can supply simulators. Until a schedule exists,
 the empty Home card offers "Generate now" and does not promise a time for the first briefing.
+
+## ADR-074: A briefing automation queues the briefing as its own background work (Accepted 2026-12-06)
+
+**Context.** Design 04 section 15 lists "Send briefing" as an automation action, and architecture 07
+names briefing work started by a schedule. An automation's action runs inside the transaction that
+marks its run completed (ADR-043), but a briefing reads Calendar and Gmail with a 10 s limit each
+(ADR-073), which must not hold that transaction open.
+
+**Decision.** The action `{ type: "briefing", kind: "daily" | "weekly" }` queues one `briefing`
+workflow keyed by the automation run (input: kind and run id) in the run's transaction, and the run
+completes with no result link. The workflow gathers and stores the briefing outside any long
+transaction (one per owner, kind and period, so a retry replaces it), then records one
+`briefing_ready` notification whose key is the run's id. The daily one links to Home; the weekly one
+links to `/?briefing=weekly`, which opens the Home card on "This week". The card switches between
+"Today" (daily briefing) and "This week" (weekly review), each with Generate now or Regenerate. The
+editor offers "Create a task" and "Send briefing" (Daily briefing or Weekly review). Run now wakes
+the dispatcher so queued follow-up work starts at once. No model tokens are expected per run.
+
+**Why.** Keeps the exactly-once rule for the run itself while slow sources run in their own work,
+with retries and the dead-letter list from the workflow module; one Home card avoids a new page.
+
+**Alternatives.** Generating inside the run's transaction (holds locks while waiting on providers);
+a separate briefing page (more navigation for the same content; can follow if reviews grow).

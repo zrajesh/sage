@@ -221,3 +221,54 @@ test("an unknown automation shows a load error", async ({ page }) => {
   await page.goto("/automations/00000000-0000-4000-8000-000000000000");
   await expect(page.getByText("Could not load the automation.")).toBeVisible();
 });
+
+test("a briefing automation prepares the weekly review and its notification opens it", async ({
+  page,
+}) => {
+  const name = `Friday review ${unique()}`;
+  await signIn(page);
+  await page.goto("/automations/new");
+  await page.getByLabel("Name").fill(name);
+  await page.getByLabel("Action").selectOption({ label: "Send briefing" });
+  await expect(page.getByLabel("Task title")).toBeHidden();
+  await page.getByLabel("Briefing").selectOption({ label: "Weekly review" });
+  await expect(page.getByText("Each run prepares a review of the last seven days")).toBeVisible();
+  await noAxeViolations(page);
+  await page.getByRole("button", { name: "Save draft" }).filter({ visible: true }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await expect(page.getByLabel("Briefing")).toHaveValue("weekly");
+
+  const started = new Date().toISOString();
+  await page.goto("/automations");
+  await entryFor(page, name)
+    .getByRole("button", { name: `More actions for ${name}` })
+    .click();
+  await page.getByRole("menuitem", { name: "Run now" }).click();
+  await expect(page.getByText("Run completed")).toBeVisible();
+
+  // The review is prepared as background work; its notification links to it on Home.
+  const notice = z.object({
+    items: z.array(
+      z.object({ title: z.string(), link: z.string().nullable(), createdAt: z.string() }),
+    ),
+  });
+  await expect
+    .poll(async () => {
+      const { items } = notice.parse(
+        await (await page.request.get("/api/v1/notifications")).json(),
+      );
+      const ready = items.find(
+        ({ title, createdAt }) => title === "Your weekly review is ready" && createdAt >= started,
+      );
+      return ready?.link ?? null;
+    })
+    .toBe("/?briefing=weekly");
+  await page.goto("/?briefing=weekly");
+  const card = page.getByRole("region", { name: "Weekly review" });
+  await expect(card.getByRole("radio", { name: "This week" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(card.getByText(/^From \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2} /)).toBeVisible();
+  await noAxeViolations(page);
+});

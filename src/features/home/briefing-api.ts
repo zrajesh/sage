@@ -8,8 +8,8 @@ import { loadJson, type LoadResult } from "@/features/shell/load-result";
 
 export type LatestBriefing = ReturnType<typeof latestBriefingSchema.parse>;
 
-export async function fetchLatestBriefing(): Promise<LoadResult<LatestBriefing>> {
-  return await loadJson("/api/v1/briefings?kind=daily", latestBriefingSchema);
+export async function fetchLatestBriefing(kind: BriefingKind): Promise<LoadResult<LatestBriefing>> {
+  return await loadJson(`/api/v1/briefings?kind=${kind}`, latestBriefingSchema);
 }
 
 /** Generates the current briefing; the status says why it failed (429: too many today). */

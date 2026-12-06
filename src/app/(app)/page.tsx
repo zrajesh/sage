@@ -31,7 +31,11 @@ function SetupPrompt() {
   );
 }
 
-export default async function HomePage() {
+/** `?briefing=weekly` opens the weekly review on Home (the link in its notification). */
+export default async function HomePage(props: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { briefing } = await props.searchParams;
   const userId = await requirePageSession();
   const [{ name, today, hour }, isSetUp] = await withOwner(getDb(), userId, (tx) =>
     Promise.all([ownerHeading(tx), isOnboarded(tx)]),
@@ -43,7 +47,7 @@ export default async function HomePage() {
         <p className="font-mono text-sm text-muted">{headingDate(today)}</p>
       </header>
       {isSetUp ? null : <SetupPrompt />}
-      <HomeScreen today={today} />
+      <HomeScreen today={today} briefingKind={briefing === "weekly" ? "weekly" : "daily"} />
     </div>
   );
 }

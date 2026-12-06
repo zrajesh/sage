@@ -3,15 +3,16 @@
  * A time trigger runs at a wall-clock time in the owner's time zone. Decisions: ADR-042.
  */
 import { z } from "zod";
+import { BRIEFING_KIND_VALUES, type BriefingKind } from "@/contracts/briefings";
 import { MAX_TOPIC_LENGTH, RESEARCH_DEPTH_VALUES } from "@/contracts/research";
+import { wallTimeSchema } from "@/contracts/wall-time";
 
 export const SCHEDULE_FREQUENCY_VALUES = ["daily", "weekdays", "weekly"] as const;
 
 /** 0 is Sunday, as in `Date.prototype.getDay`. */
 export const weekdaySchema = z.number().int().min(0).max(6);
 
-/** A wall-clock time, 24-hour "HH:MM". */
-export const wallTimeSchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+export { wallTimeSchema };
 
 export const scheduleSchema = z.discriminatedUnion("frequency", [
   z.object({ frequency: z.literal("daily"), time: wallTimeSchema }),
@@ -80,8 +81,9 @@ export type AutomationTrigger = z.infer<typeof automationTriggerSchema>;
 
 /**
  * What an automation does on each run. A research action is a weekly topic monitor (RSH-5,
- * ADR-069): each run starts a new research run whose report is filed in Knowledge. Briefing and
- * notify actions join this union.
+ * ADR-069): each run starts a new research run whose report is filed in Knowledge. A briefing
+ * action prepares the daily briefing or weekly review and tells the owner it is ready (BRF-1,
+ * BRF-2, ADR-074). Notify actions join this union.
  */
 export const automationActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("create_task"), title: z.string().trim().min(1).max(200) }),
@@ -91,6 +93,7 @@ export const automationActionSchema = z.discriminatedUnion("type", [
     depth: z.enum(RESEARCH_DEPTH_VALUES),
     collectionId: z.uuid().optional(),
   }),
+  z.object({ type: z.literal("briefing"), kind: z.enum(BRIEFING_KIND_VALUES) }),
 ]);
 
 export type AutomationAction = z.infer<typeof automationActionSchema>;
@@ -190,11 +193,20 @@ export const runNowResultSchema = z.object({ runId: z.string(), status: runStatu
 
 export type RunNowResult = z.infer<typeof runNowResultSchema>;
 
+function describeBriefing({ kind }: { kind: BriefingKind }): string {
+  return kind === "daily"
+    ? "Prepares your daily briefing on Home and tells you it is ready."
+    : "Prepares your weekly review on Home and tells you it is ready.";
+}
+
 /** What an action does, in the owner's words ("Creates the task “Weekly review”."). */
 export function describeAction(action: AutomationAction): string {
   if (action.type === "research") {
     const { topic, depth } = action;
     return `Researches “${topic}” (${depth}) and files the report in Knowledge.`;
+  }
+  if (action.type === "briefing") {
+    return describeBriefing(action);
   }
   const { title } = action;
   return `Creates the task “${title}”.`;

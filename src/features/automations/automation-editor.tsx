@@ -16,7 +16,8 @@ import type { AutomationDetail } from "@/contracts/automations";
 import { LoadView } from "@/features/shell/load-view";
 import { AutomationRuns } from "./automation-runs";
 import { EditorActions, SummaryBar, SummaryCard } from "./editor-summary";
-import type { EditorForm, FormErrors, ResearchAction } from "./editor-form";
+import type { BriefingKind } from "@/contracts/briefings";
+import type { ActionChoice, EditorForm, FormErrors, ResearchAction } from "./editor-form";
 import { ScheduleFields } from "./schedule-fields";
 import { useAutomationEditor } from "./use-automation-editor";
 
@@ -76,40 +77,80 @@ function ResearchThen({ action }: { action: ResearchAction }) {
   );
 }
 
-function ThenFields(props: {
+const ACTION_OPTIONS: readonly { value: ActionChoice; label: string }[] = [
+  { value: "create_task", label: "Create a task" },
+  { value: "briefing", label: "Send briefing" },
+];
+
+const BRIEFING_OPTIONS: readonly { value: BriefingKind; label: string }[] = [
+  { value: "daily", label: "Daily briefing" },
+  { value: "weekly", label: "Weekly review" },
+];
+
+const BRIEFING_HELP: Record<BriefingKind, string> = {
+  daily: "Each run prepares today's briefing on Home and tells you it is ready.",
+  weekly: "Each run prepares a review of the last seven days on Home and tells you it is ready.",
+};
+
+type ThenProps = {
   form: EditorForm;
   errors: FormErrors;
   onChange: (change: Partial<EditorForm>) => void;
-}) {
-  const { form, errors, onChange } = props;
-  const { taskTitle, research } = form;
+};
+
+function ActionFields({ form, errors, onChange }: ThenProps) {
+  const { actionType, taskTitle, briefingKind } = form;
+  if (actionType === "briefing") {
+    return (
+      <Field id="automation-briefing-kind" label="Briefing" help={BRIEFING_HELP[briefingKind]}>
+        <Select
+          id="automation-briefing-kind"
+          value={briefingKind}
+          options={BRIEFING_OPTIONS}
+          onChange={(kind) => {
+            onChange({ briefingKind: kind });
+          }}
+        />
+      </Field>
+    );
+  }
+  return (
+    <Field
+      id="automation-task-title"
+      label="Task title"
+      help="Each run adds a task with this title to your Inbox."
+      {...errorOf(errors.taskTitle)}
+    >
+      <TextInput
+        id="automation-task-title"
+        value={taskTitle}
+        maxLength={200}
+        invalid={errors.taskTitle !== undefined}
+        onChange={(event) => {
+          onChange({ taskTitle: event.target.value });
+        }}
+      />
+    </Field>
+  );
+}
+
+function ThenFields(props: ThenProps) {
+  const { form, onChange } = props;
+  const { actionType, research } = form;
   if (research !== undefined) return <ResearchThen action={research} />;
   return (
     <>
       <Field id="automation-action" label="Action">
         <Select
           id="automation-action"
-          value="create_task"
-          options={[{ value: "create_task", label: "Create a task" }]}
-          onChange={() => undefined}
-        />
-      </Field>
-      <Field
-        id="automation-task-title"
-        label="Task title"
-        help="Each run adds a task with this title to your Inbox."
-        {...errorOf(errors.taskTitle)}
-      >
-        <TextInput
-          id="automation-task-title"
-          value={taskTitle}
-          maxLength={200}
-          invalid={errors.taskTitle !== undefined}
-          onChange={(event) => {
-            onChange({ taskTitle: event.target.value });
+          value={actionType}
+          options={ACTION_OPTIONS}
+          onChange={(choice) => {
+            onChange({ actionType: choice });
           }}
         />
       </Field>
+      <ActionFields {...props} />
     </>
   );
 }

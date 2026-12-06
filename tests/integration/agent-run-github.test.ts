@@ -107,6 +107,7 @@ async function dispatch(outcomes: RouteOutcome[]): Promise<ModelRequest[]> {
       notification_delivery: idle,
       agent_run: agentRun,
       research_run: idle,
+      briefing: idle,
     },
   });
   return requests;

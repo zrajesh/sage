@@ -134,7 +134,7 @@ export async function reconcileAll(
 /** Carries out an action in the run's transaction; returns the id of what it made, if anything. */
 export type ActionRunner = (
   tx: Tx,
-  job: { userId: string; action: AutomationAction },
+  job: { userId: string; runId: string; action: AutomationAction },
 ) => Promise<string | null>;
 
 export type OccurrenceResult = "completed" | "skipped" | "failed" | "already_finished" | "missing";
@@ -205,7 +205,7 @@ export async function runOccurrence(
   let resultId: string | null;
   try {
     // A savepoint undoes a failed action alone, so the failure itself can still be recorded.
-    resultId = await tx.savepoint((sp) => runAction(sp, { userId, action: data }));
+    resultId = await tx.savepoint((sp) => runAction(sp, { userId, runId, action: data }));
   } catch (error: unknown) {
     await repository.finishRun(tx, runId, {
       status: "failed",
