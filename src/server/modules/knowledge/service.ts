@@ -2,7 +2,8 @@
  * Knowledge module's surface for other modules (the lint rule allows only this file to be imported
  * from outside). Public: documentLabel, anySensitiveDocument, the project collection functions (projectDocumentsOf,
  * projectCollectionOf, saveToProject), and the chat citation functions from citations.ts:
- * knowledgeSources, knowledgeRules, knowledgeData, knowledgeDataClass, resolveCitations, citationsIn, type KnowledgeSource.
+ * knowledgeSources, knowledgeRules, knowledgeData, knowledgeDataClass, resolveCitations, citationsIn, type KnowledgeSource,
+ * and htmlToText for reading fetched web pages (the research agent).
  * Project collection writes spend the same per-owner budgets as the Knowledge routes (limits.ts).
  */
 import type { Collection, IngestResult, ProjectDocuments } from "@/contracts/knowledge";
@@ -21,6 +22,7 @@ export {
   resolveCitations,
   type KnowledgeSource,
 } from "./citations";
+export { htmlToText } from "./html-text";
 
 /** The id and title of one of the owner's documents, for links from other screens. */
 export async function documentLabel(

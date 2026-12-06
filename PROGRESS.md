@@ -164,7 +164,8 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 
 ## Phase 6: Assistants
 
-- [ ] 6.1 Research agent workflow with citations, monitoring, quota estimate
+- [~] 6.1 Research agent workflow with citations, monitoring, quota estimate
+  - Progress (2026-12-06): research core in `src/server/modules/research` (estimate, prompts and checks, step-by-step pipeline; ADR-065), unit tested. Remaining: `research_reports` table and `research_run` workflow with checkpoint and quota wait, save report to Knowledge with a Sources section, weekly monitor, `/api/v1/research` routes, start dialog with estimate, progress plan card, Cancel, report view, notification, simulated model answers for research, e2e and live check
 - [ ] 6.2 Engineering agent: repository analysis, reviews, PR summaries, impact
 - [ ] 6.3 Daily briefing and weekly review
 - [ ] 6.4 Shopping research (SHOP-1 to SHOP-8): criteria, search, extraction, review analysis, cited comparison, price watch; no checkout path

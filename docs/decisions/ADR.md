@@ -1312,3 +1312,26 @@ the account row, so a different account would still inherit write grants).
 
 **Revisit** if more providers keep per-account choices: generalise the trigger or add an
 account-ID column to those tables.
+
+## ADR-065: Research runs as a step-by-step state machine over checked facts (Accepted 2026-12-06)
+
+**Decision.** A research run (task 6.1) is a plain JSON state that moves one step at a time: plan
+(objective and questions), one search per question, one read per source (guarded fetch, then a
+tool-free extraction call), cross-check, synthesis. The workflow keeps the state as its checkpoint,
+so a restart or a quota wait resumes at the step it stopped on; an exhausted quota is a wait, never a
+failure (RSH-6). A fact is kept only when the quote it gives is found word for word in the page it came
+from, and gets an ID (`F1`, `F2`, …) tied to its source (`R1`, …) with URL, access date and the page's
+own publication date when it states one. Disagreements must name two supplied facts; the report is
+written from the fact list only and every citation must name a supplied fact, otherwise the claim is
+dropped and the report names a gap. Depth sets the number of questions and sources per question
+(quick 3×2, standard 5×3, deep 8×4); the start dialog's estimate uses planning figures per call
+(standard about 124,000 tokens, in the 100,000 to 150,000 range of architecture 04) until real runs
+are measured.
+
+**Alternatives.** Running research through the general agent loop with search and fetch tools (the
+model could act on page text and skip the per-source extraction); citing sources instead of facts
+(a citation could point at a page that does not say the claim); asking a model to judge support
+(costs quota, and the quote check is deterministic).
+
+**Revisit** when real provider keys allow measuring token use and duration (replace the planning
+figures), or if word-for-word quotes reject too many good facts on real pages.
