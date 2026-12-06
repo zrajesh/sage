@@ -55,6 +55,13 @@ describe("productsFromPage", () => {
     expect(names).toEqual(["In a graph", "In a list"]);
   });
 
+  it("keeps a product whose review and offer lists are empty", () => {
+    const [product] = productsFromPage(
+      page(JSON.stringify({ ...earbuds, review: [], offers: [] })),
+    );
+    expect(product).toMatchObject({ reviewDates: [], price: null, availability: "unknown" });
+  });
+
   it("drops what it cannot trust instead of guessing", () => {
     const noPrice = { "@type": "Product", name: "No offer", aggregateRating: { ratingValue: 9 } };
     const [only] = productsFromPage(

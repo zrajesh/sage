@@ -23,15 +23,23 @@ export type PageFetcher = { readonly id: string; fetch(url: string): Promise<Fet
 /**
  * A refusal or failure the owner can read; never carries addresses or internal detail.
  * `refused`: the address is not allowed, trying again cannot help. `unavailable`: the page could
- * not be fetched this time, a retry may work.
+ * not be fetched this time, a retry may work. `status` is the HTTP status when the site answered
+ * with one other than 200, so callers can tell a site that refuses automated access (401, 403,
+ * 429) from one that is down; null otherwise.
  */
 export class FetchRefusedError extends Error {
   readonly code = "fetch_refused";
   readonly kind: "refused" | "unavailable";
+  readonly status: number | null;
 
-  constructor(message: string, kind: "refused" | "unavailable" = "refused") {
+  constructor(
+    message: string,
+    kind: "refused" | "unavailable" = "refused",
+    status: number | null = null,
+  ) {
     super(message);
     this.kind = kind;
+    this.status = status;
   }
 }
 
@@ -155,7 +163,11 @@ async function fetchHops(input: {
     }
     if (status !== 200) {
       response.abort();
-      throw new FetchRefusedError(`The page answered with status ${status}.`, "unavailable");
+      throw new FetchRefusedError(
+        `The page answered with status ${status}.`,
+        "unavailable",
+        status,
+      );
     }
     return { url: url.toString(), mediaType, bytes: await readCapped(response) };
   }

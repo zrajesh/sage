@@ -58,9 +58,7 @@ const numberLike = z.union([
     .transform(Number),
 ]);
 const one = <T extends z.ZodType>(schema: T) =>
-  z
-    .union([schema, z.array(schema).min(1)])
-    .transform((value) => (Array.isArray(value) ? value : [value]));
+  z.union([schema, z.array(schema)]).transform((value) => (Array.isArray(value) ? value : [value]));
 
 const offerSchema = z.object({
   price: numberLike.optional(),
