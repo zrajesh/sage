@@ -13,7 +13,21 @@ export const SUGGESTION_KIND_VALUES = [
 ] as const;
 export type SuggestionKind = (typeof SUGGESTION_KIND_VALUES)[number];
 
-export const SUGGESTION_STATUS_VALUES = ["open", "accepted", "dismissed", "resolved"] as const;
+export const SUGGESTION_STATUS_VALUES = [
+  "open",
+  "accepted",
+  "dismissed",
+  "muted",
+  "resolved",
+] as const;
+
+/** What "Do it" does for each kind (PRO-3): every action stays inside Sage. */
+export const SUGGESTION_ACTION_LABELS: Record<SuggestionKind, string> = {
+  deadline_at_risk: "Marks the task high priority",
+  inactive_project: "Adds a task to choose the project's next step",
+  unanswered_mail: "Adds a task to reply; Sage drafts nothing",
+  topic_changed: "Adds a task to read the new sources",
+};
 
 export const evidenceSchema = z.object({
   label: z.string().min(1).max(300),
@@ -31,11 +45,38 @@ export const suggestionSchema = z.object({
   evidence: z.array(evidenceSchema).min(1).max(5),
   weight: z.number().int().min(0).max(100),
   status: z.enum(SUGGESTION_STATUS_VALUES),
+  /** What accepting does, in a short sentence. */
+  action: z.string(),
+  /** The task accepting created or changed, once accepted. */
+  taskId: z.uuid().nullable(),
+  /** Who accepted it: the owner, or Sage under the low-risk autonomy level. */
+  actedBy: z.enum(["owner", "sage"]).nullable(),
   detectedAt: z.iso.datetime(),
 });
 
 export const suggestionListSchema = z.object({ items: z.array(suggestionSchema) });
 
+export const suggestionListQuerySchema = z.object({
+  status: z.enum(["open", "muted"]).default("open"),
+});
+
+/** Accept creates or changes a task; dismiss lasts until the facts change; mute until unmuted. */
+export const suggestionDecisionBodySchema = z.object({
+  action: z.enum(["accept", "dismiss", "mute", "unmute"]),
+});
+
+export const suggestionDecisionResultSchema = z.object({
+  status: z.enum(SUGGESTION_STATUS_VALUES),
+  taskId: z.uuid().nullable(),
+});
+
+/** Autonomy levels (PRO-4, design 04 section 21). Sensitive actions always need approval. */
+export const AUTONOMY_LEVEL_VALUES = ["suggest_only", "act_low_risk"] as const;
+export const autonomySchema = z.object({ autonomy: z.enum(AUTONOMY_LEVEL_VALUES) });
+
 export type Evidence = z.infer<typeof evidenceSchema>;
 export type Suggestion = z.infer<typeof suggestionSchema>;
 export type SuggestionList = z.infer<typeof suggestionListSchema>;
+export type SuggestionDecision = z.infer<typeof suggestionDecisionBodySchema>["action"];
+export type SuggestionDecisionResult = z.infer<typeof suggestionDecisionResultSchema>;
+export type AutonomyLevel = (typeof AUTONOMY_LEVEL_VALUES)[number];

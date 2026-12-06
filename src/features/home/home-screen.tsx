@@ -15,12 +15,13 @@ import { fetchPendingApprovals, sendDecision, type Decision } from "@/features/a
 import { fetchProjectOverview } from "@/features/projects/api";
 import { useOverlays } from "@/features/shell/overlay-context";
 import { useLoad } from "@/features/shell/use-load";
+import { fetchOpenSuggestions } from "@/features/suggestions/api";
 import { PullIndicator, usePullToRefresh } from "@/features/shell/use-pull-to-refresh";
 import { useTasks } from "@/features/tasks/use-tasks";
 import { BriefingSection } from "./briefing-section";
-import { SuggestionsSection } from "./later-sections";
 import { fetchLatestNotifications, NotificationsSection } from "./notifications-section";
 import { ApprovalsSection, ProjectHealthSection, RunningSection } from "./sections";
+import { SuggestionsSection } from "./suggestions-section";
 import { TodayTasksSection } from "./tasks-section";
 import { useBriefing } from "./use-briefing";
 
@@ -62,12 +63,14 @@ export function HomeScreen(props: { today: string; briefingKind: BriefingKind })
   const running = useLoad(fetchRunningWork);
   const projects = useLoad(fetchProjectOverview);
   const notifications = useLoad(fetchLatestNotifications);
+  const suggestions = useLoad(fetchOpenSuggestions);
   const briefing = useBriefing(briefingKind);
   const { reload: reloadBriefing, view: briefingView, kind, setKind } = briefing;
   const { reload: reloadTasks } = taskActions;
   const { reload: reloadNotifications } = notifications;
   const { reload: reloadRunning } = running;
   const { reload: reloadProjects } = projects;
+  const { reload: reloadSuggestions } = suggestions;
   const refreshAll = useCallback(() => {
     void reloadBriefing();
     void reloadApprovals();
@@ -75,6 +78,7 @@ export function HomeScreen(props: { today: string; briefingKind: BriefingKind })
     void reloadRunning();
     void reloadProjects();
     void reloadNotifications();
+    void reloadSuggestions();
   }, [
     reloadBriefing,
     reloadApprovals,
@@ -82,6 +86,7 @@ export function HomeScreen(props: { today: string; briefingKind: BriefingKind })
     reloadRunning,
     reloadProjects,
     reloadNotifications,
+    reloadSuggestions,
   ]);
   const pulled = usePullToRefresh(refreshAll);
   return (
@@ -104,7 +109,13 @@ export function HomeScreen(props: { today: string; briefingKind: BriefingKind })
         />
         <TodayTasksSection view={tasksView} actions={taskActions} today={today} />
         <RunningSection view={running.view} onRetry={() => void reloadRunning()} />
-        <SuggestionsSection />
+        <SuggestionsSection
+          view={suggestions.view}
+          onRetry={() => void reloadSuggestions()}
+          onChanged={async () => {
+            await Promise.all([reloadSuggestions(), reloadTasks()]);
+          }}
+        />
         <ProjectHealthSection view={projects.view} onRetry={() => void reloadProjects()} />
         <NotificationsSection
           view={notifications.view}

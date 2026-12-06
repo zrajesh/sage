@@ -1762,3 +1762,30 @@ the same rows once, and a failing provider never wipes or resurrects suggestions
 **Alternatives.** A model writing suggestions from a context dump (costs tokens and can invent
 evidence); scanning on every page load (repeated provider reads); deleting rows on dismissal
 (loses the fingerprint PRO-5 needs).
+
+## ADR-084: Suggestion decisions stay inside Sage; autonomy accepts at most three per scan (Accepted 2026-12-06)
+
+**Context.** PRO-2 to PRO-4 ask for ranking with evidence, accept (creates the task or action),
+dismiss or mute, and autonomy levels that act on low-risk internal items but never approve
+sensitive actions. ACT-1 and ACT-2 forbid acting outside Sage or drafting replies unprompted.
+
+**Decision.** (1) Ranking: weight, then newest, then id; among the first three places (Home) no
+kind takes more than two, without dropping anything. (2) Accepting changes or creates exactly one
+task: a deadline at risk raises its task to high priority (an inbox task becomes planned); an
+inactive project adds "Choose the next step for …" to that project; unanswered mail adds a "Reply
+to …" task (Sage drafts nothing); a changed topic adds a task to read the new sources. New tasks
+are planned for the owner's today. The suggestion records who accepted it and the task. (3) Dismiss
+holds until the facts change (ADR-083); mute holds whatever the facts until unmuted; unmuting
+resolves the suggestion so the next scan opens it if it still applies. Migration 0041 adds the
+`muted` status, `acted_by` and `task_id`. (4) Autonomy lives under `autonomy` in
+`user_settings.settings`, default "Suggest only", read and changed through `GET`/`PATCH
+/api/v1/profile`. Under "Act on low-risk internal items" the daily scan accepts the most urgent
+low-risk suggestions, at most three per scan, as Sage. Approvals are never read or changed by this
+path, so sensitive and external actions still wait for the owner whatever the level.
+
+**Why.** Every action is internal and reversible (a task can be edited or deleted), and a small
+per-scan cap keeps a backlog from flooding the task list.
+
+**Alternatives.** Accept only opening the record (does not meet "creates the task"); muting a
+whole kind (too coarse for one noisy subject; can be added later); auto-acting on every open
+suggestion (floods tasks after a long absence).

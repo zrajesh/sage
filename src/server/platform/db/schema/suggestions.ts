@@ -4,6 +4,7 @@
  * fingerprint of those facts. A dismissed suggestion stays dismissed while its fingerprint is the
  * same and opens again only when the facts change (PRO-5); one no longer detected is resolved.
  * Text taken from outside Sage (mail subjects, web page titles) is untrusted and shown as text only.
+ * Muting keeps a subject quiet whatever its facts until the owner unmutes it (PRO-3).
  * One `suggestion_scans` row per owner and owner-local date is the subject of that day's scan work.
  */
 import { sql } from "drizzle-orm";
@@ -17,8 +18,10 @@ import {
   text,
   timestamp,
   unique,
+  uuid,
 } from "drizzle-orm/pg-core";
 import { users } from "./access";
+import { tasks } from "./tasks";
 import { createdAt, oneOf, ownerId, primaryKey, updatedAt } from "./common";
 
 export const SUGGESTION_KINDS = [
@@ -27,7 +30,9 @@ export const SUGGESTION_KINDS = [
   "unanswered_mail",
   "topic_changed",
 ] as const;
-export const SUGGESTION_STATUSES = ["open", "accepted", "dismissed", "resolved"] as const;
+export const SUGGESTION_STATUSES = ["open", "accepted", "dismissed", "muted", "resolved"] as const;
+/** Who accepted a suggestion: the owner, or Sage under the "act on low-risk items" level (PRO-4). */
+export const SUGGESTION_ACTORS = ["owner", "sage"] as const;
 
 export const suggestions = pgTable(
   "suggestions",
@@ -50,6 +55,10 @@ export const suggestions = pgTable(
     detectedAt: timestamp("detected_at", { withTimezone: true }).notNull(),
     /** When the status last changed. */
     decidedAt: timestamp("decided_at", { withTimezone: true }),
+    /** Who accepted it (PRO-4); null until accepted. */
+    actedBy: text("acted_by"),
+    /** The task that accepting created or changed (PRO-3); cleared if that task is deleted. */
+    taskId: uuid("task_id").references(() => tasks.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -61,6 +70,7 @@ export const suggestions = pgTable(
     check("suggestions_subject_check", sql`char_length(subject_key) between 1 and 500`),
     check("suggestions_hash_check", sql`facts_hash ~ '^[0-9a-f]{64}$'`),
     check("suggestions_weight_check", sql`weight between 0 and 100`),
+    check("suggestions_actor_check", sql`acted_by is null or acted_by in ('owner', 'sage')`),
   ],
 );
 
