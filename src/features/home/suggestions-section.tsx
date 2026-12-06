@@ -40,6 +40,7 @@ function SuggestionItem(props: {
   const { id, kind, title, reason, evidence, action } = suggestion;
   const [busy, setBusy] = useState<SuggestionDecision | null>(null);
   const run = (choice: SuggestionDecision) => {
+    if (busy !== null) return;
     setBusy(choice);
     void onDecide(id, choice).finally(() => {
       setBusy(null);
@@ -50,8 +51,8 @@ function SuggestionItem(props: {
       <p className="text-sm font-medium break-words">{title}</p>
       <p className="text-sm text-muted break-words">{reason}</p>
       <ul aria-label="Evidence" className="flex flex-wrap gap-x-2 gap-y-1">
-        {evidence.map(({ label, detail, href, external }) => (
-          <li key={href} className="min-w-0 max-w-full">
+        {evidence.map(({ label, detail, href, external }, index) => (
+          <li key={`${String(index)}-${href}`} className="min-w-0 max-w-full">
             <SourceChip
               kind={external && kind === "topic_changed" ? "page" : CHIP_KIND[kind]}
               title={label}

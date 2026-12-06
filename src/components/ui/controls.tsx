@@ -4,7 +4,7 @@
  * RadioList and Tabs with correct roles and keyboard behaviour. Public: Checkbox, Switch,
  * SegmentedControl, RadioList, Tabs.
  */
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
@@ -129,11 +129,18 @@ function RovingGroup<T extends string>(
   const { label, options, value, onChange, role, itemRole, itemClass, groupClass } = props;
   const { activation = "auto" } = props;
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const baseId = useId();
   return (
     <div role={role} aria-label={label} className={groupClass}>
       {options.map((option, index) => {
         const { value: optionValue, label: optionLabel, description } = option;
         const selected = optionValue === value;
+        const textId = `${baseId}-${String(index)}`;
+        // With a description, the label alone names the option and the description describes it.
+        const naming =
+          description === undefined
+            ? {}
+            : { "aria-labelledby": `${textId}-label`, "aria-describedby": `${textId}-text` };
         return (
           <button
             key={optionValue}
@@ -145,6 +152,7 @@ function RovingGroup<T extends string>(
             aria-checked={itemRole === "radio" ? selected : undefined}
             aria-selected={itemRole === "tab" ? selected : undefined}
             tabIndex={selected ? 0 : -1}
+            {...naming}
             onClick={() => {
               onChange(optionValue);
             }}
@@ -165,7 +173,12 @@ function RovingGroup<T extends string>(
             {description === undefined ? (
               optionLabel
             ) : (
-              <RadioText label={optionLabel} description={description} selected={selected} />
+              <RadioText
+                id={textId}
+                label={optionLabel}
+                description={description}
+                selected={selected}
+              />
             )}
           </button>
         );
@@ -189,8 +202,8 @@ export function SegmentedControl<T extends string>(props: GroupProps<T>) {
   );
 }
 
-function RadioText(props: { label: string; description: string; selected: boolean }) {
-  const { label, description, selected } = props;
+function RadioText(props: { id: string; label: string; description: string; selected: boolean }) {
+  const { id, label, description, selected } = props;
   return (
     <span className="flex items-start gap-3 text-left">
       <span
@@ -202,8 +215,12 @@ function RadioText(props: { label: string; description: string; selected: boolea
         {selected ? <span className="size-2 rounded-full bg-accent" /> : null}
       </span>
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-sm font-medium text-text">{label}</span>
-        <span className="text-sm text-muted">{description}</span>
+        <span id={`${id}-label`} className="text-sm font-medium text-text">
+          {label}
+        </span>
+        <span id={`${id}-text`} className="text-sm text-muted">
+          {description}
+        </span>
       </span>
     </span>
   );

@@ -37,14 +37,18 @@ const AUTONOMY_OPTIONS = [
 function AutonomyCard() {
   const load = useCallback(() => fetchAutonomy(), []);
   const { view, reload, update } = useLoad(load);
+  const [isSaving, setIsSaving] = useState(false);
   const toast = useToast();
-  const change = async (autonomy: AutonomyLevel) => {
+  // One save at a time, so the level on screen is always the one the server kept.
+  const change = async (autonomy: AutonomyLevel, confirmed: AutonomyLevel) => {
+    setIsSaving(true);
     update(() => ({ autonomy }));
     const isSaved = await saveAutonomy(autonomy);
+    if (!isSaved) update(() => ({ autonomy: confirmed }));
+    setIsSaving(false);
     toast(
       isSaved ? { tone: "success", title: "Saved" } : { tone: "danger", title: "Could not save" },
     );
-    if (!isSaved) void reload();
   };
   return (
     <Card
@@ -53,15 +57,17 @@ function AutonomyCard() {
     >
       <LoadView view={view} what="the autonomy level" onRetry={() => void reload()}>
         {({ autonomy }) => (
-          <RadioList
-            label="Autonomy level"
-            options={AUTONOMY_OPTIONS}
-            value={autonomy}
-            activation="manual"
-            onChange={(level) => {
-              if (level !== autonomy) void change(level);
-            }}
-          />
+          <div aria-busy={isSaving}>
+            <RadioList
+              label="Autonomy level"
+              options={AUTONOMY_OPTIONS}
+              value={autonomy}
+              activation="manual"
+              onChange={(level) => {
+                if (level !== autonomy && !isSaving) void change(level, autonomy);
+              }}
+            />
+          </div>
         )}
       </LoadView>
     </Card>
