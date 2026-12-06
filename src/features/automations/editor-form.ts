@@ -10,6 +10,7 @@ import {
   type AutomationAction,
   type AutomationDetail,
   type CreateAutomationBody,
+  type PriceWatchAction,
   type Schedule,
 } from "@/contracts/automations";
 
@@ -27,13 +28,14 @@ export type EditorForm = {
   /** Used when the action is "briefing" (ADR-074). */
   briefingKind: BriefingKind;
   /**
-   * A research monitor's action, kept as it is: research monitors are made from the research
-   * dialog, and the editor changes only their name and schedule (ADR-069).
+   * An action kept as it is: research monitors are made from the research dialog (ADR-069) and
+   * price watches from a shopping comparison (ADR-078); the editor changes only name and schedule.
    */
-  research?: ResearchAction;
+  fixed?: FixedAction;
 };
 
 export type ResearchAction = Extract<AutomationAction, { type: "research" }>;
+export type FixedAction = ResearchAction | PriceWatchAction;
 
 /** The actions the editor offers; research monitors are made from the research dialog. */
 export type ActionChoice = "create_task" | "briefing";
@@ -61,7 +63,8 @@ export function formFromDetail(detail: AutomationDetail): EditorForm {
   const { frequency, time } = schedule;
   const days = "days" in schedule ? schedule.days : EMPTY_FORM.days;
   const base = { ...EMPTY_FORM, name, frequency, time, days };
-  if (action.type === "research") return { ...base, research: action };
+  if (action.type === "research" || action.type === "price_watch")
+    return { ...base, fixed: action };
   if (action.type === "briefing") return { ...base, ...briefingFields(action) };
   return { ...base, taskTitle: taskTitleOf(action) };
 }
@@ -75,21 +78,21 @@ export function scheduleOfForm(form: EditorForm): Schedule | undefined {
 }
 
 function errorsOf(form: EditorForm): FormErrors {
-  const { name, time, frequency, days, taskTitle, research, actionType } = form;
+  const { name, time, frequency, days, taskTitle, fixed, actionType } = form;
   const errors: FormErrors = {};
   if (name.trim() === "") errors.name = "Give the automation a name.";
   else if (name.trim().length > 120) errors.name = "Keep the name under 120 characters.";
   if (!wallTimeSchema.safeParse(time).success) errors.time = "Choose a time, such as 08:00.";
   if (frequency === "weekly" && days.length === 0) errors.days = "Choose at least one day.";
-  if (research !== undefined || actionType === "briefing") return errors;
+  if (fixed !== undefined || actionType === "briefing") return errors;
   if (taskTitle.trim() === "") errors.taskTitle = "Say what the task should be called.";
   else if (taskTitle.trim().length > 200) errors.taskTitle = "Keep the title under 200 characters.";
   return errors;
 }
 
 function actionOf(form: EditorForm): AutomationAction {
-  const { research, actionType, briefingKind, taskTitle } = form;
-  if (research !== undefined) return research;
+  const { fixed, actionType, briefingKind, taskTitle } = form;
+  if (fixed !== undefined) return fixed;
   return actionType === "briefing"
     ? { type: "briefing", kind: briefingKind }
     : { type: "create_task", title: taskTitle };

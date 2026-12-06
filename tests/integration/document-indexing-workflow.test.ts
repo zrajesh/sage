@@ -80,6 +80,7 @@ const dispatch = () =>
       research_run: () => Promise.resolve(),
       briefing: () => Promise.resolve(),
       shopping_run: () => Promise.resolve(),
+      price_check: () => Promise.resolve(),
       document_indexing: async ({ input }) => {
         await indexDocument(owner, z.object({ documentId: z.string() }).parse(input).documentId);
       },

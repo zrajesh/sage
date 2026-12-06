@@ -262,3 +262,25 @@ export async function findRunStatus(tx: Tx, runId: string): Promise<string | und
     select status from automation_runs where id = ${runId}`;
   return rows[0]?.status;
 }
+
+export type PriceWatchRow = { id: string; status: string; action: unknown };
+
+/** The owner's price-watch automations made from one shopping comparison (ADR-078). */
+export async function listPriceWatches(tx: Tx, shoppingRunId: string): Promise<PriceWatchRow[]> {
+  return await tx<PriceWatchRow[]>`
+    select id, status, action from automation_definitions
+    where action @> ${tx.json({ type: "price_watch", shoppingRunId })}
+    order by created_at, id`;
+}
+
+/** A run's automation and its stored action, without locking the run. */
+export async function findRunAction(
+  tx: Tx,
+  runId: string,
+): Promise<{ automation_id: string; action: unknown } | undefined> {
+  const rows = await tx<{ automation_id: string; action: unknown }[]>`
+    select r.automation_id, a.action
+    from automation_runs r join automation_definitions a on a.id = r.automation_id
+    where r.id = ${runId}`;
+  return rows[0];
+}

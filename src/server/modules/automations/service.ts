@@ -7,13 +7,14 @@
  * completion commit together, so a retried run never acts twice. A failed action is recorded on the
  * run, and the third failure in a row pauses the automation (AUT-5).
  * Public: reconcileAll, planOwner, queueManualRun, runOccurrence, createResearchMonitor, nextBriefingAt,
- * type ActionRunner, PLANNING_HORIZON_HOURS.
+ * watchPrice, listPriceWatches, priceWatchOfRun, type ActionRunner, PLANNING_HORIZON_HOURS.
  */
 import {
   AUTO_PAUSE_FAILURES,
   automationActionSchema,
   automationTriggerSchema,
   type AutomationAction,
+  type PriceWatchAction,
 } from "@/contracts/automations";
 import { ownerTimeZone } from "@/server/modules/access/service";
 import { notify } from "@/server/modules/notifications/service";
@@ -115,6 +116,66 @@ export async function createResearchMonitor(
   await repository.setDefinitionStatus(tx, id, "active");
   await planOwner(tx, { userId, from: now });
   return id;
+}
+
+export type PriceWatch = { automationId: string; productKey: string; isActive: boolean };
+
+function priceWatchOf(row: {
+  id: string;
+  status: string;
+  action: unknown;
+}): PriceWatch | undefined {
+  const { id, status, action } = row;
+  const { success, data } = automationActionSchema.safeParse(action);
+  if (!success || data.type !== "price_watch") return undefined;
+  const { productKey } = data;
+  return { automationId: id, productKey, isActive: status === "active" };
+}
+
+/** The price watches made from one shopping comparison, whatever their status (ADR-078). */
+export async function listPriceWatches(tx: Tx, shoppingRunId: string): Promise<PriceWatch[]> {
+  const rows = await repository.listPriceWatches(tx, shoppingRunId);
+  return rows.map(priceWatchOf).filter((watch) => watch !== undefined);
+}
+
+/**
+ * Watches a product's price from a comparison (SHOP-6, ADR-078): an active automation named
+ * "Price: product" that runs daily at this minute in the owner's time zone. Watching the same
+ * product of the same comparison again returns the existing automation, whatever its status.
+ */
+export async function watchPrice(
+  tx: Tx,
+  input: { userId: string; action: PriceWatchAction; now: Date },
+): Promise<string> {
+  const { userId, action, now } = input;
+  const { product, shoppingRunId, productKey } = action;
+  const existing = (await listPriceWatches(tx, shoppingRunId)).find(
+    (watch) => watch.productKey === productKey,
+  );
+  if (existing !== undefined) return existing.automationId;
+  const { time } = weeklySlotAt(now, zoneOrUtc(await ownerTimeZone(tx)));
+  const name = `Price: ${product}`;
+  const id = await repository.insertDefinition(tx, {
+    userId,
+    name: name.length > MAX_NAME_LENGTH ? `${name.slice(0, MAX_NAME_LENGTH - 1)}…` : name,
+    trigger: { type: "schedule", schedule: { frequency: "daily", time } },
+    action,
+  });
+  await repository.setDefinitionStatus(tx, id, "active");
+  await planOwner(tx, { userId, from: now });
+  return id;
+}
+
+/** The price watch a run carries out, or undefined when the run is gone or watches no price. */
+export async function priceWatchOfRun(
+  tx: Tx,
+  runId: string,
+): Promise<{ automationId: string; action: PriceWatchAction } | undefined> {
+  const row = await repository.findRunAction(tx, runId);
+  if (row === undefined) return undefined;
+  const { automation_id: automationId, action } = row;
+  const { success, data } = automationActionSchema.safeParse(action);
+  return success && data.type === "price_watch" ? { automationId, action: data } : undefined;
 }
 
 /** Every schedule repeats at least weekly, so a week and a day holds the next occurrence. */

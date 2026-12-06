@@ -69,6 +69,7 @@ const run = (handler: WorkflowHandler) =>
       research_run: handler,
       briefing: handler,
       shopping_run: handler,
+      price_check: handler,
     },
   });
 

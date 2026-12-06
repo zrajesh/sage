@@ -267,6 +267,13 @@
       "when": 1796558999339,
       "tag": "0037_shopping_runs",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796562761496,
+      "tag": "0038_price_checks",
+      "breakpoints": true
     }
   ]
 }

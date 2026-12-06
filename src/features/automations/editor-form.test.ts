@@ -70,7 +70,7 @@ describe("automation editor form", () => {
       estimate: { runsPerMonth: 4, workflowEventsPerMonth: 12, modelTokensPerRun: 1 },
     };
     const form = formFromDetail(detail);
-    expect(form).toMatchObject({ taskTitle: "", research: action, days: [2], time: "09:30" });
+    expect(form).toMatchObject({ taskTitle: "", fixed: action, days: [2], time: "09:30" });
     expect(checkForm({ ...form, name: "Heat pump watch", time: "10:00" })).toEqual({
       kind: "valid",
       body: {

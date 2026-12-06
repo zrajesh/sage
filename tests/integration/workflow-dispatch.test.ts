@@ -57,6 +57,7 @@ const run = (agentRun: WorkflowHandler) =>
       research_run: idle,
       briefing: idle,
       shopping_run: idle,
+      price_check: idle,
     },
     maxBatches: 1,
   });
@@ -135,6 +136,7 @@ describe("dispatcher lanes", () => {
       research_run: record("research_run"),
       briefing: record("briefing"),
       shopping_run: record("shopping_run"),
+      price_check: record("price_check"),
     };
     const agents = { kinds: ["agent_run"], isExcept: false } as const;
     expect(await dispatchDue(sql, { handlers, lane: agents })).toMatchObject({ succeeded: 1 });

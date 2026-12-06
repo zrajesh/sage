@@ -201,6 +201,7 @@ describe("settings", () => {
       "research_done",
       "briefing_ready",
       "shopping_done",
+      "price_drop",
       "test",
     ]);
     await setPreferences({ dailyLimit: 3 });

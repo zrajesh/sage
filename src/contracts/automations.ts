@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { BRIEFING_KIND_VALUES, type BriefingKind } from "@/contracts/briefings";
 import { MAX_TOPIC_LENGTH, RESEARCH_DEPTH_VALUES } from "@/contracts/research";
+import { formatPrice } from "@/contracts/shopping-words";
 import { wallTimeSchema } from "@/contracts/wall-time";
 
 export const SCHEDULE_FREQUENCY_VALUES = ["daily", "weekdays", "weekly"] as const;
@@ -79,6 +80,33 @@ export const automationTriggerSchema = z.discriminatedUnion("type", [
 
 export type AutomationTrigger = z.infer<typeof automationTriggerSchema>;
 
+/** A price watch reads at most this many store pages of one product on each run (SHOP-6). */
+export const MAX_WATCHED_PAGES = 5;
+
+const watchedName = z.string().trim().min(1).max(200);
+
+/**
+ * A price watch (SHOP-6, ADR-078): each run reads the product's store pages GET-only and tells the
+ * owner when the lowest price is below the last one checked (at first, the price in the comparison).
+ * It names the comparison it came from, so the report can show which products are watched.
+ */
+export const priceWatchActionSchema = z.object({
+  type: z.literal("price_watch"),
+  product: watchedName,
+  pages: z
+    .array(z.object({ url: z.url({ protocol: /^https$/ }).max(2000), name: watchedName }))
+    .min(1)
+    .max(MAX_WATCHED_PAGES),
+  price: z.object({
+    amount: z.number().positive().max(100_000_000),
+    currency: z.string().regex(/^[A-Z]{3}$/),
+  }),
+  shoppingRunId: z.uuid(),
+  productKey: z.string().min(1).max(300),
+});
+
+export type PriceWatchAction = z.infer<typeof priceWatchActionSchema>;
+
 /**
  * What an automation does on each run. A research action is a weekly topic monitor (RSH-5,
  * ADR-069): each run starts a new research run whose report is filed in Knowledge. A briefing
@@ -94,6 +122,7 @@ export const automationActionSchema = z.discriminatedUnion("type", [
     collectionId: z.uuid().optional(),
   }),
   z.object({ type: z.literal("briefing"), kind: z.enum(BRIEFING_KIND_VALUES) }),
+  priceWatchActionSchema,
 ]);
 
 export type AutomationAction = z.infer<typeof automationActionSchema>;
@@ -207,6 +236,10 @@ export function describeAction(action: AutomationAction): string {
   }
   if (action.type === "briefing") {
     return describeBriefing(action);
+  }
+  if (action.type === "price_watch") {
+    const { product, price } = action;
+    return `Checks the price of “${product}” and tells you when it drops (it was ${formatPrice(price)}).`;
   }
   const { title } = action;
   return `Creates the task “${title}”.`;

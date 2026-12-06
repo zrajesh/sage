@@ -20,13 +20,18 @@ const inputSchema = z.object({ runId: z.uuid() });
  * The actions an automation can take, each through its module's service. A research monitor
  * starts a new research run in the run's transaction, so a retried run never starts two (ADR-069).
  * A briefing is queued as its own work, keyed by the run, and prepared outside this transaction
- * (ADR-074); the run has no result to link until it is ready.
+ * (ADR-074); the run has no result to link until it is ready. A price check is queued the same way.
  */
 export const runAutomationAction: ActionRunner = async (tx, { userId, runId, action }) => {
   if (action.type === "briefing") {
     const { kind } = action;
     const input = { kind, runId };
     await enqueueWorkflow(tx, { userId, kind: "briefing", subjectId: runId, input });
+    return null;
+  }
+  if (action.type === "price_watch") {
+    // Reads store pages: queued as its own work, never inside this transaction (ADR-078).
+    await enqueueWorkflow(tx, { userId, kind: "price_check", subjectId: runId, input: { runId } });
     return null;
   }
   if (action.type === "research") {

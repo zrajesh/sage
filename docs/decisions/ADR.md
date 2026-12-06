@@ -1615,3 +1615,31 @@ ending at `needs_input` keeps the run simple and the question visible.
 
 **Alternatives.** Pausing the run until the owner answers (needs a reply channel and a resume
 endpoint for one rare case); storing the built report in its own column (two sources of truth).
+
+## ADR-078: A price watch is a daily automation that reads structured prices only (Accepted 2026-12-06)
+
+**Context.** SHOP-6 asks for an optional price watch that notifies on a price drop, and design 04
+section 13a puts "Watch price" on the shopping report. Store pages are untrusted (SHOP-7, SHOP-8),
+and reading them must not hold an automation run's transaction open (ADR-074).
+
+**Decision.** "Watch price" on a compared product makes an active automation named "Price: product"
+that runs daily at the minute it was made, in the owner's time zone, with the action
+`price_watch` (product, up to five store pages with the listing name each, the comparison's lowest
+price and currency, the comparison's id and product key). Watching the same product of the same
+comparison again returns that automation. Each run queues a `price_check` workflow keyed by the
+run, with the run id as its only input. The check reads the pages GET-only through the guarded
+fetcher and uses only their structured product data (no model call, no tokens): the listing with
+the watched name, or the only one on the page, in stock and in the watched currency. A blocked
+page is counted and never retried another way. One `price_checks` row per run (migration 0038,
+forced row-level security) holds the lowest price or `no_price`; when the lowest price is below
+the last priced check (or, before any, the comparison's price) by at least one minor unit, the
+owner gets one `price_drop` notification linking to the comparison. The comparison view lists its
+watches. The automation editor shows a price watch's action without editing it, like a research
+monitor (ADR-069).
+
+**Why.** Reuses the scheduler, auto-pause and notification rules; structured data alone keeps the
+check free, exact and impossible for page text to steer; one row per run makes retries harmless.
+
+**Alternatives.** Re-running the whole shopping comparison each day (tokens and search credits for
+one number); model extraction on pages without structured data (costs tokens, and a price watch
+only needs pages that already gave a structured price).

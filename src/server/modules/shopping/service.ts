@@ -2,15 +2,20 @@
  * Shopping module's surface (SHOP-1 to SHOP-8, ADR-076). Responsibility: start a shopping run (row
  * plus queued work in one transaction), show runs and their comparison, cancel, and run one slice of
  * a run for the workflow. Public: estimateShopping, startShopping, listShopping, getShopping,
- * cancelShopping, failUnfinishedShopping, runShoppingSlice, type ShoppingSliceDeps.
+ * cancelShopping, failUnfinishedShopping, runShoppingSlice, type ShoppingSliceDeps, readWatchedPrice,
+ * recordPriceCheck, watchProductPrice.
  * Every function runs in an owner transaction; nothing here reads another owner's rows.
  */
 import { estimateShopping } from "@/contracts/shopping-estimate";
+import { MAX_WATCHED_PAGES, type PriceWatchAction } from "@/contracts/automations";
 import {
   shoppingViewSchema,
+  type ComparedProduct,
+  type ShoppingDetail,
   type ShoppingView,
   type StartShoppingInput,
 } from "@/contracts/shopping";
+import { listPriceWatches, watchPrice } from "@/server/modules/automations/service";
 import { collectionExists } from "@/server/modules/knowledge/service";
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import { uuidv7 } from "@/server/platform/db/ids";
@@ -23,6 +28,12 @@ import { shoppingStateSchema } from "./state";
 
 export { estimateShopping } from "@/contracts/shopping-estimate";
 export { runShoppingSlice, type ShoppingSliceDeps } from "./slice";
+export {
+  readWatchedPrice,
+  recordPriceCheck,
+  type PriceCheckOutcome,
+  type PriceReading,
+} from "./price-watch";
 
 const LIST_LIMIT = 50;
 
@@ -81,12 +92,58 @@ export async function listShopping(tx: Tx): Promise<ShoppingView[]> {
   return (await repository.listRuns(tx, LIST_LIMIT)).map(toView);
 }
 
-export async function getShopping(tx: Tx, id: string): Promise<ShoppingView> {
+export async function getShopping(tx: Tx, id: string): Promise<ShoppingDetail> {
   const row = await repository.findRun(tx, id);
   if (row === undefined) {
     throw errors.notFound();
   }
-  return toView(row);
+  const watches = (await listPriceWatches(tx, id)).map(
+    ({ productKey, automationId, isActive }) => ({
+      productKey,
+      automationId,
+      isActive,
+    }),
+  );
+  return { ...toView(row), watches };
+}
+
+/** The watch for a compared product: its priced store pages in the lowest price's currency. */
+function priceWatchFor(
+  product: ComparedProduct,
+  shoppingRunId: string,
+): PriceWatchAction | undefined {
+  const { key: productKey, name, lowestPrice, listings } = product;
+  if (lowestPrice === null) return undefined;
+  const { amount, currency } = lowestPrice;
+  const pages = listings
+    .filter(({ price, url }) => price?.currency === currency && url.startsWith("https://"))
+    .slice(0, MAX_WATCHED_PAGES)
+    .map(({ url, name: pageName }) => ({ url, name: pageName }));
+  if (pages.length === 0) return undefined;
+  const price = { amount, currency };
+  return { type: "price_watch", product: name, pages, price, shoppingRunId, productKey };
+}
+
+/**
+ * Watches a product's price from a finished comparison (SHOP-6, ADR-078) and returns the price-watch
+ * automation's id; watching it again returns the same automation. Only products with a checked
+ * price can be watched.
+ */
+export async function watchProductPrice(
+  tx: Tx,
+  input: { userId: string; id: string; productKey: string; now: Date },
+): Promise<string> {
+  const { userId, id, productKey, now } = input;
+  const { report } = await getShopping(tx, id);
+  const product = report?.products.find(({ key }) => key === productKey);
+  if (product === undefined) {
+    throw errors.notFound();
+  }
+  const action = priceWatchFor(product, id);
+  if (action === undefined) {
+    throw errors.conflict("no_price", "No store page stated a price for this product.");
+  }
+  return await watchPrice(tx, { userId, action, now });
 }
 
 /** Cancels a run that has not ended; asking again after it ended is a conflict. */

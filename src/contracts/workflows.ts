@@ -14,6 +14,7 @@ export const WORKFLOW_KIND_LABELS = {
   research_run: "Research run",
   briefing: "Briefing",
   shopping_run: "Shopping research run",
+  price_check: "Price check",
 } as const;
 
 const WORKFLOW_KINDS = [
@@ -25,6 +26,7 @@ const WORKFLOW_KINDS = [
   "research_run",
   "briefing",
   "shopping_run",
+  "price_check",
 ] as const satisfies readonly (keyof typeof WORKFLOW_KIND_LABELS)[];
 
 export const deadLetterSchema = z.object({

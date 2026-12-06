@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { FetchRefusedError, type PageFetcher } from "@/server/platform/net/guarded-fetch";
+import { readWatchedPrice } from "./price-watch";
+
+type Offer = { name: string; price: number; currency?: string; stock?: string };
+
+const page = (offers: Offer[]) =>
+  offers
+    .map(({ name, price, currency = "INR", stock = "InStock" }) => {
+      const data = {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        name,
+        offers: { "@type": "Offer", price, priceCurrency: currency, availability: stock },
+      };
+      return `<script type="application/ld+json">${JSON.stringify(data)}</script>`;
+    })
+    .join("");
+
+function web(pages: Record<string, string | Error>): PageFetcher {
+  return {
+    id: "stub",
+    fetch: (url) => {
+      const found = pages[url];
+      if (found === undefined || found instanceof Error) {
+        return Promise.reject(found ?? new Error("unexpected"));
+      }
+      return Promise.resolve({
+        url,
+        mediaType: "text/html",
+        bytes: new TextEncoder().encode(found),
+      });
+    },
+  };
+}
+
+const A = "https://a.example/p";
+const B = "https://b.example/p";
+const watch = (names: [string, string]) => ({
+  pages: [
+    { url: A, name: names[0] },
+    { url: B, name: names[1] },
+  ],
+  price: { amount: 9000, currency: "INR" },
+});
+
+describe("readWatchedPrice", () => {
+  it("keeps the lowest in-stock price of the watched product in the watched currency", async () => {
+    const reading = await readWatchedPrice(
+      web({
+        [A]: page([
+          { name: "Other Buds", price: 100 },
+          { name: "Aurel  quiet buds 2", price: 8700 },
+        ]),
+        [B]: page([{ name: "Aurel Quiet Buds 2 (Black)", price: 8500, stock: "OutOfStock" }]),
+      }),
+      watch(["Aurel Quiet Buds 2", "Aurel Quiet Buds 2 (Black)"]),
+    );
+    expect(reading).toEqual({ lowest: { amount: 8700, url: A }, pagesRead: 2, pagesBlocked: 0 });
+  });
+
+  it("ignores other currencies and pages listing several products without the watched name", async () => {
+    const reading = await readWatchedPrice(
+      web({
+        [A]: page([{ name: "Aurel Quiet Buds 2", price: 80, currency: "USD" }]),
+        [B]: page([
+          { name: "One", price: 10 },
+          { name: "Two", price: 20 },
+        ]),
+      }),
+      watch(["Aurel Quiet Buds 2", "Aurel Quiet Buds 2"]),
+    );
+    expect(reading.lowest).toBeNull();
+  });
+
+  it("counts blocked stores, skips unavailable ones, and rethrows anything else", async () => {
+    const blocked = new FetchRefusedError("Blocked.", "unavailable", 403);
+    const down = new FetchRefusedError("Down.", "unavailable", 503);
+    const reading = await readWatchedPrice(web({ [A]: blocked, [B]: down }), watch(["x", "y"]));
+    expect(reading).toEqual({ lowest: null, pagesRead: 0, pagesBlocked: 1 });
+    await expect(
+      readWatchedPrice(web({ [A]: new Error("socket") }), watch(["x", "y"])),
+    ).rejects.toThrow("socket");
+  });
+});

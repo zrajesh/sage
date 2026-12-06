@@ -155,3 +155,19 @@ export const shoppingViewSchema = z.object({
   report: shoppingReportSchema.nullable(),
 });
 export type ShoppingView = z.infer<typeof shoppingViewSchema>;
+
+/** A product of the comparison whose price Sage watches (SHOP-6, ADR-078). */
+export const priceWatchSummarySchema = z.object({
+  productKey: z.string(),
+  automationId: z.uuid(),
+  isActive: z.boolean(),
+});
+export type PriceWatchSummary = z.infer<typeof priceWatchSummarySchema>;
+
+/** One run with the price watches made from its comparison. */
+export const shoppingDetailSchema = shoppingViewSchema.extend({
+  watches: z.array(priceWatchSummarySchema),
+});
+export type ShoppingDetail = z.infer<typeof shoppingDetailSchema>;
+
+export const watchPriceBodySchema = z.object({ productKey: z.string().min(1).max(300) });

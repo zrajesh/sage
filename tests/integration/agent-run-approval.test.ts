@@ -73,6 +73,7 @@ function dispatch(outcomes: RouteOutcome[]) {
       research_run: idle,
       briefing: idle,
       shopping_run: idle,
+      price_check: idle,
     },
   });
 }

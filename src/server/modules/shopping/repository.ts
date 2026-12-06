@@ -4,8 +4,9 @@
  * write only while the row still holds it, so a worker that lost its lease writes nothing; cancelling
  * also takes a new number, so a slice that is still working stops at its next step.
  * Public: insertRun, beginSlice, saveCheckpoint, endSlice, findRun, listRuns, requestCancel,
- * failUnfinished, type RunRow, type SliceEnd.
+ * failUnfinished, lastPricedCheck, insertPriceCheck, type RunRow, type SliceEnd.
  */
+import { uuidv7 } from "@/server/platform/db/ids";
 import type { Tx } from "@/server/platform/db/tx";
 import type { ShoppingState } from "./state";
 
@@ -149,6 +150,48 @@ export async function failUnfinished(tx: Tx, id: string, failureCode: string): P
     set status = 'failed', failure_code = ${failureCode}, resume_at = null, finished_at = now(),
       updated_at = now(), checkpoint_seq = checkpoint_seq + 1
     where id = ${id} and status in ${tx(UNFINISHED)}
+    returning id`;
+  return rows.length === 1;
+}
+
+/** The latest priced check of a price watch in a currency (ADR-078), as a number. */
+export async function lastPricedCheck(
+  tx: Tx,
+  watch: { automationId: string; currency: string },
+): Promise<number | undefined> {
+  const { automationId, currency } = watch;
+  const rows = await tx<{ amount: string }[]>`
+    select amount from price_checks
+    where automation_id = ${automationId} and currency = ${currency} and status = 'priced'
+    order by checked_at desc, id desc limit 1`;
+  const [row] = rows;
+  return row === undefined ? undefined : Number(row.amount);
+}
+
+/** Records a run's price check once; false when the run was already recorded. */
+export async function insertPriceCheck(
+  tx: Tx,
+  check: {
+    userId: string;
+    automationId: string;
+    runId: string;
+    currency: string;
+    lowest: { amount: number; url: string } | null;
+    pagesRead: number;
+    pagesBlocked: number;
+    checkedAt: Date;
+  },
+): Promise<boolean> {
+  const { userId, automationId, runId, currency, lowest, pagesRead, pagesBlocked, checkedAt } =
+    check;
+  const { amount = null, url = null } = lowest ?? {};
+  const rows = await tx`
+    insert into price_checks (id, user_id, automation_id, run_id, status, amount, currency, url,
+      pages_read, pages_blocked, checked_at)
+    values (${uuidv7()}, ${userId}, ${automationId}, ${runId},
+      ${amount === null ? "no_price" : "priced"}, ${amount === null ? null : amount.toFixed(2)},
+      ${currency}, ${url}, ${pagesRead}, ${pagesBlocked}, ${checkedAt})
+    on conflict (run_id) do nothing
     returning id`;
   return rows.length === 1;
 }

@@ -23,6 +23,7 @@ import { log } from "@/server/platform/http/logger";
 import { agentRunBuried, runAgentWork } from "./agent-run";
 import { runAutomation } from "./automation-run";
 import { runBriefingWork } from "./briefing";
+import { runPriceCheckWork } from "./price-check";
 import { indexDocumentVersion } from "./document-indexing";
 import { extractMemories } from "./memory-extraction";
 import { deliverNotificationWork } from "./notification-delivery";
@@ -38,6 +39,7 @@ export const WORKFLOW_HANDLERS: WorkflowHandlers = {
   research_run: runResearchWork,
   briefing: runBriefingWork,
   shopping_run: runShoppingWork,
+  price_check: runPriceCheckWork,
 };
 
 /** Kinds whose subject must be ended when its work is buried after a stopped last attempt. */

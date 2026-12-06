@@ -1,0 +1,54 @@
+/**
+ * Price check workflow (SHOP-6, ADR-078). Responsibility: carry out one run of a price-watch
+ * automation. Input is the automation run's id only. The run's watch is read in a short owner
+ * transaction, the store pages are read outside any transaction (GET-only, guarded), and the check
+ * is recorded in a second transaction that notifies at most once per run.
+ * Public: createPriceCheckHandler(deps), runPriceCheckWork.
+ */
+import { z } from "zod";
+import { priceWatchOfRun } from "@/server/modules/automations/service";
+import { readWatchedPrice, recordPriceCheck } from "@/server/modules/shopping/service";
+import { PermanentWorkflowError, type WorkflowHandler } from "@/server/modules/workflows/service";
+import { getConfig } from "@/server/platform/config/config";
+import { getDb } from "@/server/platform/db/client";
+import type { Db } from "@/server/platform/db/tx";
+import { withOwner } from "@/server/platform/db/with-owner";
+import { log } from "@/server/platform/http/logger";
+import type { PageFetcher } from "@/server/platform/net/guarded-fetch";
+import { createProviders } from "@/server/platform/providers";
+
+const inputSchema = z.object({ runId: z.uuid() });
+
+export type PriceCheckDeps = { db: Db; web: PageFetcher; now: () => Date };
+
+export function createPriceCheckHandler(deps: () => PriceCheckDeps): WorkflowHandler {
+  return async ({ userId, input }) => {
+    const { success, data } = inputSchema.safeParse(input);
+    if (!success) {
+      throw new PermanentWorkflowError("invalid_input");
+    }
+    const { runId } = data;
+    const { db, web, now } = deps();
+    const watch = await withOwner(db, userId, (tx) => priceWatchOfRun(tx, runId));
+    if (watch === undefined) {
+      log("info", "price_check.ended", { runId, outcome: "missing" });
+      return;
+    }
+    const { automationId, action } = watch;
+    const reading = await readWatchedPrice(web, action);
+    const outcome = await withOwner(db, userId, (tx) =>
+      recordPriceCheck(tx, { userId, automationId, runId, action, reading, now: now() }),
+    );
+    log("info", "price_check.ended", { runId, outcome });
+  };
+}
+
+let shared: PriceCheckDeps | undefined;
+
+export const runPriceCheckWork: WorkflowHandler = createPriceCheckHandler(() => {
+  if (shared === undefined) {
+    const { web } = createProviders(getConfig());
+    shared = { db: getDb(), web, now: () => new Date() };
+  }
+  return shared;
+});

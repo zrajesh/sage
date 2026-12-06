@@ -17,7 +17,8 @@ import { LoadView } from "@/features/shell/load-view";
 import { AutomationRuns } from "./automation-runs";
 import { EditorActions, SummaryBar, SummaryCard } from "./editor-summary";
 import type { BriefingKind } from "@/contracts/briefings";
-import type { ActionChoice, EditorForm, FormErrors, ResearchAction } from "./editor-form";
+import type { ActionChoice, EditorForm, FormErrors } from "./editor-form";
+import { FixedThen } from "./fixed-action";
 import { ScheduleFields } from "./schedule-fields";
 import { templateForm } from "./templates";
 import { useAutomationEditor } from "./use-automation-editor";
@@ -50,31 +51,6 @@ function Step({ number, title, children }: { number: number; title: string; chil
       </h2>
       {children}
     </section>
-  );
-}
-
-const DEPTH_LABEL: Record<ResearchAction["depth"], string> = {
-  quick: "Quick",
-  standard: "Standard",
-  deep: "Deep",
-};
-
-/** A research monitor's action is shown, not edited: its topic and depth come from the research dialog. */
-function ResearchThen({ action }: { action: ResearchAction }) {
-  const { topic, depth } = action;
-  return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-      <dt className="text-muted">Action</dt>
-      <dd>Research a topic</dd>
-      <dt className="text-muted">Topic</dt>
-      <dd className="font-medium [overflow-wrap:anywhere]">{topic}</dd>
-      <dt className="text-muted">Depth</dt>
-      <dd>{DEPTH_LABEL[depth]}</dd>
-      <dd className="col-span-2 text-muted">
-        Each run files a new report in Knowledge. To change the topic or depth, start a new research
-        and choose to monitor it weekly.
-      </dd>
-    </dl>
   );
 }
 
@@ -137,8 +113,8 @@ function ActionFields({ form, errors, onChange }: ThenProps) {
 
 function ThenFields(props: ThenProps) {
   const { form, onChange } = props;
-  const { actionType, research } = form;
-  if (research !== undefined) return <ResearchThen action={research} />;
+  const { actionType, fixed } = form;
+  if (fixed !== undefined) return <FixedThen action={fixed} />;
   return (
     <>
       <Field id="automation-action" label="Action">

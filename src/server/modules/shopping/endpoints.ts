@@ -2,10 +2,11 @@
  * Shopping endpoints (SHOP-1 to SHOP-8; design 04 section 13a: start, list, get the comparison,
  * cancel). Writes need the same origin and share a per-owner limit; starting takes an
  * Idempotency-Key, so a repeated submit starts one run. The estimate is shown before starting.
+ * Watching a product's price makes (or returns) a daily price-watch automation (SHOP-6, ADR-078).
  * Public: one `...Response` function per route.
  */
 import { z } from "zod";
-import { startShoppingSchema } from "@/contracts/shopping";
+import { startShoppingSchema, watchPriceBodySchema } from "@/contracts/shopping";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -25,6 +26,7 @@ import {
   getShopping,
   listShopping,
   startShopping,
+  watchProductPrice,
 } from "./service";
 
 type Owner = { request: Request; userId: string };
@@ -89,4 +91,15 @@ export async function cancelShoppingResponse(input: Owner & { id: string }): Pro
   await guardWrite(request, userId);
   await withOwner(getDb(), userId, (tx) => cancelShopping(tx, validId(id)));
   return new Response(null, { status: 204 });
+}
+
+export async function watchPriceResponse(input: Owner & { id: string }): Promise<Response> {
+  const { request, userId, id } = input;
+  await guardWrite(request, userId);
+  const raw: unknown = await request.json().catch(() => undefined);
+  const { productKey } = watchPriceBodySchema.parse(raw);
+  const automationId = await withOwner(getDb(), userId, (tx) =>
+    watchProductPrice(tx, { userId, id: validId(id), productKey, now: new Date() }),
+  );
+  return Response.json({ automationId }, { status: 201 });
 }
