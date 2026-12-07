@@ -68,7 +68,7 @@ function dayGroups(items: readonly RunItem[]): [string, RunItem[]][] {
 }
 
 function RunRow({ run }: { run: RunItem }) {
-  const { id, driver, conversationId, status, errorCode, createdAt } = run;
+  const { id, driver, conversationId, status, errorCode, createdAt, profile, parentRunId } = run;
   const { inputTokens, outputTokens, stepCount } = run;
   const tokens = inputTokens + outputTokens;
   const meta = [
@@ -84,7 +84,7 @@ function RunRow({ run }: { run: RunItem }) {
           href={`/activity/runs/${id}`}
           className="font-medium hover:underline [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:items-center"
         >
-          {runTitle(driver)}
+          {runTitle({ driver, profile, parentRunId })}
         </Link>
         <p className="text-sm text-muted">{meta.join(" · ")}</p>
       </div>

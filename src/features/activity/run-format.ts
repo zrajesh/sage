@@ -12,14 +12,31 @@ export function formatDuration(ms: number): string {
   return seconds === 0 ? `${minutes} min` : `${minutes} min ${seconds} s`;
 }
 
-/** Chat replies are streamed runs; anything else is background work (workflows, phase 4). */
-export function runTitle(driver: string): string {
-  return driver === "stream" ? "Chat reply" : "Background work";
+const SPECIALISTS: Record<string, string> = {
+  research: "Research",
+  engineering: "Engineering",
+  planning: "Planning",
+};
+
+type RunKind = { driver: string; profile: string; parentRunId: string | null };
+
+/**
+ * Chat replies are streamed runs; anything else is background work (workflows, phase 4). A run with
+ * a specialist profile (ADR-085) is named after it, and a sub-run says so.
+ */
+export function runTitle(run: RunKind): string {
+  const { driver, profile, parentRunId } = run;
+  if (driver === "stream") return "Chat reply";
+  const specialist = SPECIALISTS[profile];
+  if (parentRunId !== null) return `${specialist ?? "Background"} sub-run`;
+  return specialist === undefined ? "Background work" : `${specialist} work`;
 }
 
-export function runTrigger(input: { driver: string; conversationId: string | null }): string {
-  const { driver, conversationId } = input;
+/** Who started the run. */
+export function runTrigger(run: RunKind & { conversationId: string | null }): string {
+  const { driver, conversationId, parentRunId } = run;
   if (driver === "stream") return conversationId === null ? "You" : "You, in chat";
+  if (parentRunId !== null) return "Delegated by another run";
   return "Schedule or automation";
 }
 

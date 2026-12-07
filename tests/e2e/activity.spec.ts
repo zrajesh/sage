@@ -115,6 +115,8 @@ test("a Load more page that answers after the filters changed is dropped", async
     inputTokens: 1,
     outputTokens: 1,
     stepCount: 1,
+    profile: "general",
+    parentRunId: null,
   });
   let releaseOldPage: () => void = () => undefined;
   const oldPage = new Promise<void>((resolve) => {
@@ -191,6 +193,9 @@ test("an unfinished run refreshes its status and steps until it finishes", async
         inputTokens: isDone ? 20 : 10,
         outputTokens: isDone ? 10 : 5,
         models: ["simulated"],
+        profile: "general",
+        parentRunId: null,
+        subRunIds: [],
         approvals: [],
       },
     });

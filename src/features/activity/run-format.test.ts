@@ -10,10 +10,21 @@ describe("run wording", () => {
   });
 
   it("names chat replies and background work", () => {
-    expect(runTitle("stream")).toBe("Chat reply");
-    expect(runTitle("workflow")).toBe("Background work");
-    expect(runTrigger({ driver: "stream", conversationId: "c" })).toBe("You, in chat");
-    expect(runTrigger({ driver: "workflow", conversationId: null })).toBe("Schedule or automation");
+    const general = { profile: "general", parentRunId: null };
+    expect(runTitle({ driver: "stream", ...general })).toBe("Chat reply");
+    expect(runTitle({ driver: "workflow", ...general })).toBe("Background work");
+    expect(runTrigger({ driver: "stream", conversationId: "c", ...general })).toBe("You, in chat");
+    expect(runTrigger({ driver: "workflow", conversationId: null, ...general })).toBe(
+      "Schedule or automation",
+    );
+  });
+
+  it("names specialist runs and sub-runs after their profile (ADR-085)", () => {
+    const sub = { driver: "workflow", profile: "research", parentRunId: "p", conversationId: null };
+    expect(runTitle(sub)).toBe("Research sub-run");
+    expect(runTitle({ ...sub, parentRunId: null })).toBe("Research work");
+    expect(runTitle({ ...sub, profile: "unknown" })).toBe("Background sub-run");
+    expect(runTrigger(sub)).toBe("Delegated by another run");
   });
 
   it("explains known error codes and shows unknown ones as they are", () => {

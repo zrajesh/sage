@@ -102,8 +102,9 @@ function RunActions({ run, onChanged }: { run: RunDetail; onChanged: () => void 
 
 function Facts({ run }: { run: RunDetail }) {
   const { driver, conversationId, startedAt, durationMs, inputTokens, outputTokens, models } = run;
+  const { profile, parentRunId } = run;
   const facts: [string, string][] = [
-    ["Trigger", runTrigger({ driver, conversationId })],
+    ["Trigger", runTrigger({ driver, conversationId, profile, parentRunId })],
     ["Started", startFormat.format(new Date(startedAt))],
     ["Duration", durationMs === null ? "Still running" : formatDuration(durationMs)],
     [
@@ -121,6 +122,26 @@ function Facts({ run }: { run: RunDetail }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+/** Links between a run and the sub-runs it delegated to (ADR-085). */
+function RelatedRuns({ run }: { run: RunDetail }) {
+  const { parentRunId, subRunIds } = run;
+  if (parentRunId === null && subRunIds.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm [&>a]:[@media(pointer:coarse)]:inline-flex [&>a]:[@media(pointer:coarse)]:min-h-[44px] [&>a]:[@media(pointer:coarse)]:items-center">
+      {parentRunId === null ? null : (
+        <Link className="text-accent underline" href={`/activity/runs/${parentRunId}`}>
+          Open the run that delegated this
+        </Link>
+      )}
+      {subRunIds.map((subRunId, index) => (
+        <Link key={subRunId} className="text-accent underline" href={`/activity/runs/${subRunId}`}>
+          {subRunIds.length === 1 ? "Open sub-run" : `Open sub-run ${String(index + 1)}`}
+        </Link>
+      ))}
+    </div>
   );
 }
 
@@ -148,10 +169,11 @@ function RunBody({ run, onChanged }: { run: RunDetail; onChanged: () => void }) 
 
 function RunHeader({ run, onChanged }: { run: RunDetail; onChanged: () => void }) {
   const { status, driver, conversationId, errorCode, isTainted, isCancelRequested, resumeAt } = run;
+  const { profile, parentRunId } = run;
   return (
     <header className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="text-2xl font-semibold">{runTitle(driver)}</h1>
+        <h1 className="text-2xl font-semibold">{runTitle({ driver, profile, parentRunId })}</h1>
         <StatusPill status={runPill(status)} />
         {isTainted ? <Badge tone="warning">Read external content</Badge> : null}
       </div>
@@ -162,6 +184,7 @@ function RunHeader({ run, onChanged }: { run: RunDetail; onChanged: () => void }
           Open chat
         </Link>
       )}
+      <RelatedRuns run={run} />
       {isCancelRequested && UNFINISHED.has(status) ? (
         <Banner tone="info">Cancel requested. The run stops at its next step.</Banner>
       ) : null}

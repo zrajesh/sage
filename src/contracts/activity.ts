@@ -13,6 +13,10 @@ export const runItemSchema = z.object({
   outputTokens: z.number(),
   /** Steps recorded so far (model calls and tool calls). */
   stepCount: z.number().int().nonnegative(),
+  /** Capability profile: general, research, engineering or planning (ADR-085). */
+  profile: z.string(),
+  /** Set for a sub-run: the run that delegated to it. */
+  parentRunId: z.uuid().nullable(),
 });
 
 export const runPageSchema = z.object({
@@ -53,6 +57,10 @@ export const runDetailSchema = z.object({
   inputTokens: z.number().int().nonnegative(),
   outputTokens: z.number().int().nonnegative(),
   models: z.array(z.string()),
+  profile: z.string(),
+  parentRunId: z.uuid().nullable(),
+  /** The sub-runs this run delegated to, oldest first. */
+  subRunIds: z.array(z.uuid()),
   approvals: z.array(runApprovalSchema),
 });
 

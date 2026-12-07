@@ -25,6 +25,9 @@ export type RunHeader = {
   inputTokens: number;
   outputTokens: number;
   models: string[];
+  profile: string;
+  parentRunId: string | null;
+  subRunIds: string[];
 };
 
 type HeaderRow = {
@@ -41,6 +44,9 @@ type HeaderRow = {
   input_tokens: number;
   output_tokens: number;
   models: string[];
+  profile: string;
+  parent_run_id: string | null;
+  sub_run_ids: string[];
 };
 
 function isUnfinished(status: string): boolean {
@@ -55,7 +61,10 @@ export async function getRunHeader(tx: Tx, runId: string): Promise<RunHeader> {
       coalesce((select sum(input_tokens) from agent_steps s where s.run_id = r.id), 0)::int as input_tokens,
       coalesce((select sum(output_tokens) from agent_steps s where s.run_id = r.id), 0)::int as output_tokens,
       coalesce((select array_agg(distinct provider order by provider) from agent_steps s
-        where s.run_id = r.id and s.kind = 'model' and s.provider is not null), '{}') as models
+        where s.run_id = r.id and s.kind = 'model' and s.provider is not null), '{}') as models,
+      coalesce(r.state->>'profile', 'general') as profile, r.parent_run_id,
+      coalesce((select array_agg(c.id order by c.created_at, c.id) from agent_runs c
+        where c.parent_run_id = r.id), '{}') as sub_run_ids
     from agent_runs r where r.id = ${runId}`;
   if (row === undefined) throw errors.notFound();
   const {
@@ -72,6 +81,9 @@ export async function getRunHeader(tx: Tx, runId: string): Promise<RunHeader> {
     input_tokens: inputTokens,
     output_tokens: outputTokens,
     models,
+    profile,
+    parent_run_id: parentRunId,
+    sub_run_ids: subRunIds,
   } = row;
   const durationMs = isUnfinished(status)
     ? null
@@ -91,6 +103,9 @@ export async function getRunHeader(tx: Tx, runId: string): Promise<RunHeader> {
     inputTokens,
     outputTokens,
     models,
+    profile,
+    parentRunId,
+    subRunIds,
   };
 }
 

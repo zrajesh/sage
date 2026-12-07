@@ -8,7 +8,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { AgentPorts } from "@/server/agent/loop";
 import { PROFILES } from "@/server/agent/profiles";
-import { cancelRun } from "@/server/modules/usage/run-detail";
+import { cancelRun, getRunHeader } from "@/server/modules/usage/run-detail";
 import { loadBackgroundRun, startBackgroundRun } from "@/server/modules/usage/service";
 import { dispatchDue, type WorkflowHandler } from "@/server/modules/workflows/service";
 import { uuidv7 } from "@/server/platform/db/ids";
@@ -143,6 +143,14 @@ describe("delegation to a sub-run", () => {
     // A research sub-run is offered neither the parent's other tools nor delegation.
     expect(subRequests[0]?.tools ?? []).toEqual([]);
     expect(parentRequests[0]?.tools?.map(({ name }) => name)).toEqual(["lookup", "agent.delegate"]);
+
+    // Activity shows the link both ways and the sub-run's profile.
+    const subId = sub?.id ?? "";
+    const parentHeader = await as((tx) => getRunHeader(tx, parentId));
+    const subHeader = await as((tx) => getRunHeader(tx, subId));
+    expect(parentHeader).toMatchObject({ profile: "general", parentRunId: null });
+    expect(parentHeader.subRunIds).toEqual([subId]);
+    expect(subHeader).toMatchObject({ profile: "research", parentRunId: parentId, subRunIds: [] });
 
     const toolMessage = parentRequests[1]?.messages.at(-1)?.content ?? "";
     expect(toolMessage.startsWith("<untrusted_data>")).toBe(true);

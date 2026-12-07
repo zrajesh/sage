@@ -51,6 +51,8 @@ export const UNFINISHED_RUN_STATUSES = [
 type RunRow = {
   id: string;
   conversation_id: string | null;
+  profile: string;
+  parent_run_id: string | null;
   driver: string;
   status: string;
   error_code: string | null;
@@ -91,6 +93,7 @@ export async function listRuns(
   const lastId = cursorUuid(cursorId) ?? "ffffffff-ffff-ffff-ffff-ffffffffffff";
   const rows = await tx<RunRow[]>`
     select r.id, r.conversation_id, r.driver, r.status, r.error_code, r.created_at,
+      coalesce(r.state->>'profile', 'general') as profile, r.parent_run_id,
       coalesce((select sum(input_tokens) from agent_steps s where s.run_id = r.id), 0)::int as input_tokens,
       coalesce((select sum(output_tokens) from agent_steps s where s.run_id = r.id), 0)::int as output_tokens,
       (select count(*) from agent_steps s where s.run_id = r.id)::int as step_count
@@ -121,7 +124,11 @@ export async function listRuns(
       input_tokens: inputTokens,
       output_tokens: outputTokens,
       step_count: stepCount,
+      profile,
+      parent_run_id: parentRunId,
     }) => ({
+      profile,
+      parentRunId,
       id,
       conversationId,
       driver,
