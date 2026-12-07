@@ -1,0 +1,3 @@
+ALTER TABLE "agent_runs" ADD COLUMN "delegation_key" text;--> statement-breakpoint
+ALTER TABLE "agent_runs" ADD CONSTRAINT "agent_runs_parent_run_id_agent_runs_id_fk" FOREIGN KEY ("parent_run_id") REFERENCES "public"."agent_runs"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "agent_runs" ADD CONSTRAINT "agent_runs_parent_delegation" UNIQUE("parent_run_id","delegation_key");

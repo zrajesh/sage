@@ -11,7 +11,12 @@
 import { z } from "zod";
 import { createAgentLoop, type AgentPorts } from "@/server/agent/loop";
 import { PROFILES, profileTools } from "@/server/agent/profiles";
-import type { AgentLimits, AgentOutcome, RunState } from "@/server/agent/types";
+import {
+  MAX_RUN_DEPTH,
+  type AgentLimits,
+  type AgentOutcome,
+  type RunState,
+} from "@/server/agent/types";
 import {
   actionApprovalState,
   APPROVAL_TTL_MS,
@@ -34,6 +39,7 @@ import {
   loadBackgroundRun,
   recordRunStep,
   saveRunCheckpoint,
+  wakeParentRun,
 } from "@/server/modules/usage/service";
 import {
   PermanentWorkflowError,
@@ -42,6 +48,7 @@ import {
   type WorkflowJob,
 } from "@/server/modules/workflows/service";
 import { getDb } from "@/server/platform/db/client";
+import { DELEGATE_TOOL, delegate } from "./agent-delegation";
 import type { Db, Tx } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { log } from "@/server/platform/http/logger";
@@ -67,7 +74,7 @@ class LeaseLostError extends Error {
 export type AgentRunDeps = {
   db: Db;
   generate: AgentPorts["generate"];
-  executeTool: AgentPorts["executeTool"];
+  executeTool: (call: Parameters<AgentPorts["executeTool"]>[0]) => Promise<ToolOutcome>;
   /**
    * The tools that may be offered: the same for every run, or chosen per owner at each slice. The
    * run's capability profile narrows them further.
@@ -79,7 +86,17 @@ export type AgentRunDeps = {
   nowMs?: () => number;
 };
 
-type Slice = { userId: string; runId: string; seq: number; job: WorkflowJob };
+/** A run waiting for its sub-run is woken when the sub-run ends; this is only the fallback. */
+const SUBRUN_RECHECK_MS = 15 * 60 * 1000;
+
+/** `limits` are the run's total limits (a delegate call cuts the sub-run's from what is left). */
+type Slice = {
+  userId: string;
+  runId: string;
+  seq: number;
+  job: WorkflowJob;
+  limits: AgentLimits;
+};
 
 type InOwner = <T>(work: Parameters<typeof withOwner<T>>[2]) => Promise<T>;
 
@@ -112,7 +129,7 @@ async function askWhenNeeded(
 
 function slicePorts(deps: AgentRunDeps, slice: Slice): AgentPorts {
   const { db, generate, executeTool, nowMs = Date.now } = deps;
-  const { userId, runId, seq, job } = slice;
+  const { userId, runId, seq, job, limits } = slice;
   const inOwner: InOwner = (work) => withOwner(db, userId, work);
   const record = async (
     step: Omit<Parameters<typeof recordRunStep>[1], "userId" | "runId" | "seq">,
@@ -141,7 +158,14 @@ function slicePorts(deps: AgentRunDeps, slice: Slice): AgentPorts {
     },
     executeTool: async (call) => {
       const started = nowMs();
-      const outcome = await askWhenNeeded(inOwner, call, await executeTool(call));
+      const outcome =
+        call.toolId === DELEGATE_TOOL.name
+          ? await delegate(inOwner, call, limits)
+          : await askWhenNeeded(inOwner, call, await executeTool(call));
+      if (outcome.status === "awaiting_subrun") {
+        // Recorded once the sub-run has ended and the call has its result.
+        return outcome;
+      }
       const { status } = outcome;
       const { toolId } = call;
       await record({
@@ -179,6 +203,10 @@ async function endSlice(
     if (isApplied && content !== undefined && conversationId !== null) {
       await appendBackgroundAnswer(tx, { userId, conversationId, content });
     }
+    if (isApplied) {
+      // A sub-run that has ended wakes its parent in the same transaction.
+      await wakeParentRun(tx, runId);
+    }
     return isApplied;
   });
 }
@@ -199,9 +227,11 @@ async function runSlice(deps: AgentRunDeps, job: WorkflowJob, runId: string): Pr
   const { elapsedMs, profile } = state;
   const { limits = PROFILES[profile].limits } = deps;
   const available = typeof tools === "function" ? await withOwner(db, userId, tools) : tools;
-  const offered = profileTools(profile, available);
+  // Only a run the owner started may delegate (depth limit 1); its profile may still leave it out.
+  const delegation = state.depth < MAX_RUN_DEPTH ? [DELEGATE_TOOL] : [];
+  const offered = profileTools(profile, [...available, ...delegation]);
   const sliceLimits = { ...limits, wallTimeMs: Math.min(limits.wallTimeMs, elapsedMs + sliceMs) };
-  const loop = createAgentLoop(slicePorts(deps, { userId, runId, seq, job }));
+  const loop = createAgentLoop(slicePorts(deps, { userId, runId, seq, job, limits }));
   const { outcome } = await loop.run({
     state,
     tools: offered,
@@ -225,6 +255,8 @@ async function runSlice(deps: AgentRunDeps, job: WorkflowJob, runId: string): Pr
     job.resumeAt(new Date(Date.now() + APPROVAL_TTL_MS + APPROVAL_GRACE_MS));
   } else if (status === "handoff") {
     job.resumeAt(new Date());
+  } else if (status === "awaiting_subrun") {
+    job.resumeAt(new Date(Date.now() + SUBRUN_RECHECK_MS));
   }
   log("info", "agent_run.slice_ended", { runId, status });
 }

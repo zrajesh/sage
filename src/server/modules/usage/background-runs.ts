@@ -4,48 +4,18 @@
  * checkpoint and its workflow record in one transaction; each step's checkpoint is written fenced by
  * a sequence number, so a worker that lost its lease cannot overwrite a newer checkpoint; the run's
  * status follows the loop's outcome (awaiting quota keeps the time it resumes).
- * Public: startBackgroundRun, loadBackgroundRun, beginRunSlice, saveRunCheckpoint, endRunSlice,
+ * Public: startBackgroundRun, insertWorkflowRun, loadBackgroundRun, beginRunSlice, saveRunCheckpoint, endRunSlice,
  * isRunCancelRequested, recordRunStep, latestChatRun, failUnfinishedRun, endAbandonedRun.
  */
-import { z } from "zod";
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import { uuidv7 } from "@/server/platform/db/ids";
 import type { Tx } from "@/server/platform/db/tx";
-import {
-  DATA_CLASSES,
-  toolCallSchema,
-  type ChatMessage,
-  type DataClass,
-} from "@/server/platform/llm/types";
+import type { ChatMessage, DataClass } from "@/server/platform/llm/types";
 import type { AgentOutcome, RunState } from "@/server/agent/types";
-import { MAX_RUN_DEPTH, newRunState, PROFILE_IDS, type ProfileId } from "@/server/agent/types";
+import { newRunState, type ProfileId } from "@/server/agent/types";
+import { parseRunState } from "./run-state-schema";
 
 const MAX_ATTEMPTS = 5;
-
-const messageSchema = z.union([
-  z.object({ role: z.enum(["system", "user", "assistant"]), content: z.string() }),
-  z.object({ role: z.literal("tool"), toolCallId: z.string(), content: z.string() }),
-]);
-
-/** Checkpoints are read back from storage, so they are parsed like any outside data. */
-const stateSchema = z.object({
-  runId: z.uuid(),
-  userId: z.uuid(),
-  messages: z.array(messageSchema),
-  iteration: z.number().int().nonnegative(),
-  toolCallCount: z.number().int().nonnegative(),
-  isTainted: z.boolean(),
-  explicitRequest: z.boolean(),
-  pending: z.array(toolCallSchema),
-  callCounts: z.record(z.string(), z.number().int().nonnegative()),
-  summaries: z.array(z.object({ toolId: z.string(), status: z.string() })),
-  elapsedMs: z.number().nonnegative(),
-  // Checkpoints written before runs carried a data class were all personal.
-  dataClass: z.enum(DATA_CLASSES).default("personal"),
-  // Checkpoints written before capability profiles were all general runs the owner started.
-  profile: z.enum(PROFILE_IDS).default("general"),
-  depth: z.number().int().min(0).max(MAX_RUN_DEPTH).default(0),
-});
 
 /**
  * Creates a workflow-driven run with its first checkpoint and queues its workflow in the caller's
@@ -66,9 +36,30 @@ export async function startBackgroundRun(
   const { dataClass = "personal", profile = "general" } = input;
   const runId = uuidv7();
   const state = newRunState({ runId, userId, messages, explicitRequest, dataClass, profile });
+  await insertWorkflowRun(tx, { state, conversationId: conversationId ?? null });
+  return runId;
+}
+
+/**
+ * Inserts a workflow-driven run with `state` as its first checkpoint and queues its workflow. A
+ * sub-run names its parent and the parent's delegate call (`delegationKey`).
+ */
+export async function insertWorkflowRun(
+  tx: Tx,
+  run: {
+    state: RunState;
+    conversationId: string | null;
+    parent?: { runId: string; delegationKey: string };
+  },
+): Promise<void> {
+  const { state, conversationId, parent } = run;
+  const { runId, userId, isTainted } = state;
+  const { runId: parentRunId = null, delegationKey = null } = parent ?? {};
   await tx`
-    insert into agent_runs (id, user_id, conversation_id, status, driver, state)
-    values (${runId}, ${userId}, ${conversationId ?? null}, 'queued', 'workflow', ${tx.json(state)})`;
+    insert into agent_runs (
+      id, user_id, conversation_id, parent_run_id, delegation_key, status, driver, is_tainted, state)
+    values (${runId}, ${userId}, ${conversationId}, ${parentRunId},
+      ${delegationKey}, 'queued', 'workflow', ${isTainted}, ${tx.json(state)})`;
   await enqueueWorkflow(tx, {
     userId,
     kind: "agent_run",
@@ -76,7 +67,6 @@ export async function startBackgroundRun(
     input: { runId },
     maxAttempts: MAX_ATTEMPTS,
   });
-  return runId;
 }
 
 export type StoredRun = {
@@ -103,12 +93,10 @@ export async function loadBackgroundRun(tx: Tx, runId: string): Promise<StoredRu
     return undefined;
   }
   const { status, state, checkpoint_seq: checkpointSeq, conversation_id: conversationId } = row;
-  const parsed = stateSchema.safeParse(state);
-  if (!parsed.success) {
-    return undefined;
-  }
-  const { data } = parsed;
-  return { status, state: data, checkpointSeq, conversationId };
+  const parsed = parseRunState(state);
+  return parsed === undefined
+    ? undefined
+    : { status, state: parsed, checkpointSeq, conversationId };
 }
 
 /**
@@ -163,6 +151,9 @@ function endOf(outcome: AgentOutcome): EndOfSlice {
     }
     case "awaiting_approval":
       return { status, errorCode: null, resumeAt: null };
+    case "awaiting_subrun":
+      // The run's work goes on in its sub-run; it continues when that ends (ADR-085).
+      return { status: "running", errorCode: null, resumeAt: null };
     case "handoff":
       return { status: "queued", errorCode: null, resumeAt: null };
     default: {

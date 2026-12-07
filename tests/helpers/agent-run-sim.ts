@@ -49,7 +49,7 @@ export function simulate(
       ? Promise.reject(new Error("script exhausted"))
       : Promise.resolve(next);
   };
-  const executeTool: AgentPorts["executeTool"] = (call) => {
+  const executeTool = (call: ToolCallSeen): Promise<ToolOutcome> => {
     toolCalls.push(call);
     return runTool(call);
   };

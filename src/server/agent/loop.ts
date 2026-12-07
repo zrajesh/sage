@@ -19,6 +19,9 @@ import type { AgentOutcome, AgentRunInput, RunState } from "./types";
 
 type Priority = "interactive" | "background";
 
+/** The head call handed work to a sub-run (delegation); the run waits for it without moving on. */
+export type SubRunStarted = { status: "awaiting_subrun"; subRunId: string };
+
 export type AgentPorts = {
   generate: (request: ModelRequest, priority: Priority) => Promise<RouteOutcome>;
   executeTool: (call: {
@@ -29,7 +32,7 @@ export type AgentPorts = {
     idempotencyKey: string;
     isTainted: boolean;
     explicitRequest: boolean;
-  }) => Promise<ToolOutcome>;
+  }) => Promise<ToolOutcome | SubRunStarted>;
   checkpoint: (state: RunState) => Promise<void>;
   isCancelRequested: (runId: string) => Promise<boolean>;
   nowMs: () => number;
@@ -141,6 +144,10 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
   });
   if (outcome.status === "needs_approval") {
     return { state, stop: { status: "awaiting_approval", toolId: name } };
+  }
+  if (outcome.status === "awaiting_subrun") {
+    const { subRunId } = outcome;
+    return { state, stop: { status: "awaiting_subrun", subRunId } };
   }
   const next: RunState = {
     ...withoutHead(state),

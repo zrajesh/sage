@@ -54,12 +54,16 @@ export type RunState = {
   profile: ProfileId;
   /** 0 for a run the owner started, 1 for a sub-run it delegated to. */
   depth: number;
+  /** A sub-run's limits, cut to what its parent had left; absent means the profile's own. */
+  limits?: AgentLimits;
 };
 
 export type AgentOutcome =
   | { status: "completed"; text: string }
   | { status: "awaiting_approval"; toolId: string }
   | { status: "awaiting_quota"; resetAt: Date }
+  /** The head call started a sub-run; the run resumes when the sub-run ends. */
+  | { status: "awaiting_subrun"; subRunId: string }
   | { status: "handoff" }
   | { status: "limit_reached"; limit: "iterations" | "tool_calls" | "wall_time" }
   | { status: "cancelled" }
@@ -80,6 +84,7 @@ export function newRunState(input: {
   dataClass?: DataClass;
   profile?: ProfileId;
   depth?: number;
+  limits?: AgentLimits;
 }): RunState {
   const { explicitRequest = false, dataClass = "personal", profile = "general", depth = 0 } = input;
   return {

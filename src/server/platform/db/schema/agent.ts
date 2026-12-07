@@ -1,6 +1,7 @@
 /** Agent runs, steps, tools, executions and approvals (architecture 03 and 04). */
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   check,
   customType,
@@ -38,7 +39,12 @@ export const agentRuns = pgTable(
     conversationId: uuid("conversation_id").references(() => conversations.id, {
       onDelete: "set null",
     }),
-    parentRunId: uuid("parent_run_id"),
+    /** A sub-run's parent (delegation, depth limit 1; ADR-085). Ends with its parent. */
+    parentRunId: uuid("parent_run_id").references((): AnyPgColumn => agentRuns.id, {
+      onDelete: "cascade",
+    }),
+    /** A sub-run's key: the parent's delegate call, so a resumed parent finds the same sub-run. */
+    delegationKey: text("delegation_key"),
     status: text("status").notNull().default("queued"),
     driver: text("driver").notNull().default("stream"),
     isTainted: boolean("is_tainted").notNull().default(false),
@@ -61,8 +67,9 @@ export const agentRuns = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  ({ userId, createdAt }) => [
+  ({ userId, createdAt, parentRunId, delegationKey }) => [
     index("agent_runs_user_created").on(userId, createdAt),
+    unique("agent_runs_parent_delegation").on(parentRunId, delegationKey),
     check("agent_runs_status_check", oneOf("status", RUN_STATUSES)),
     check("agent_runs_driver_check", oneOf("driver", RUN_DRIVERS)),
   ],

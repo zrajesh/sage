@@ -8,6 +8,7 @@ import { wakeWorkflow } from "@/server/modules/workflows/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import { UNFINISHED_RUN_STATUSES } from "./run-list";
+import { unfinishedSubRuns } from "./sub-runs";
 
 export type RunHeader = {
   id: string;
@@ -126,4 +127,9 @@ export async function cancelRun(tx: Tx, runId: string, now: Date): Promise<void>
   await requestRunCancel(tx, runId);
   await expireRunApprovals(tx, runId, now);
   await wakeWorkflow(tx, { kind: "agent_run", subjectId: runId });
+  // Its sub-runs stop with it (depth limit 1, so this goes one level down).
+  for (const subRunId of await unfinishedSubRuns(tx, runId)) {
+    await requestRunCancel(tx, subRunId);
+    await wakeWorkflow(tx, { kind: "agent_run", subjectId: subRunId });
+  }
 }

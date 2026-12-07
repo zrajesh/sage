@@ -19,7 +19,7 @@ import { uuidv7 } from "@/server/platform/db/ids";
 import { runMigrations } from "@/server/platform/db/migrate";
 import { withOwner } from "@/server/platform/db/with-owner";
 import type { ModelRequest } from "@/server/platform/llm/types";
-import { createAgentRunHandler } from "@/workflows/agent-run";
+import { createAgentRunHandler, type AgentRunDeps } from "@/workflows/agent-run";
 import { ANSWER, quotaUntil } from "../helpers/agent-run-sim";
 import { TEST_DATABASE_URL } from "../helpers/test-db";
 
@@ -47,7 +47,7 @@ function model(outcomes: Awaited<ReturnType<AgentPorts["generate"]>>[]) {
 }
 
 function dispatch(generate: AgentPorts["generate"]) {
-  const executeTool: AgentPorts["executeTool"] = () =>
+  const executeTool: AgentRunDeps["executeTool"] = () =>
     Promise.reject(new Error("no tools in a chat handoff"));
   const agentRun = createAgentRunHandler({ db: sql, tools: [], generate, executeTool });
   return dispatchDue(sql, {
