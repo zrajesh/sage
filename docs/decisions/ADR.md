@@ -1815,7 +1815,16 @@ nothing left the split is refused. The rules are pure (`src/server/agent/profile
 table, the delegate tool and the summary hand-back follow in 8.1. (4) The profile and the depth are part of
 the run's checkpointed state (older checkpoints read as a general run at depth 0); each slice offers
 only the profile's share of the available tools and uses the profile's limits, and the agent loop
-refuses a call to any tool it did not offer (`tool_not_offered`), before the executor runs.
+refuses a call to any tool it did not offer (`tool_not_offered`), before the executor runs. (5) A run the owner started
+(depth 0) is offered `agent.delegate` (profile, task, reason); only the general profile keeps it, so
+specialists and sub-runs never delegate. An allowed call starts one sub-run (`agent_runs.parent_run_id`,
+keyed by the call's idempotency key so a resumed parent finds the same one) with the parent's taint and
+data class, no explicit request, and the cut limits stored in its checkpoint. The parent's slice ends
+waiting (its status stays `running`: its work goes on in the sub-run); the sub-run's end wakes it, with
+a 15-minute recheck as the fallback. The parent then reads the sub-run's report (profile, status, tool
+outcomes from facts, answer cut to 4,000 characters) as untrusted data at the sub-run's data class.
+A refused call returns the reason and starts nothing. Cancelling a run cancels its sub-runs. Activity
+names a specialist run after its profile and links parent and sub-runs both ways.
 
 **Why.** Writes stay with the run the owner started, so a sub-run can never act on the owner's
 behalf without the parent's approvals; a sub-run can never outspend its parent; and a split that
