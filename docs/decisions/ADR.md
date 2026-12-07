@@ -2070,3 +2070,26 @@ time to stay within free rate limits, and an error closes the run as `failed`.
 
 **Next.** The monitoring screen (design 04 section 19) with the latest scores against the target and a
 "Run smoke evaluation" action that shows its quota cost.
+
+## ADR-093: Monitoring screen rendered on the server; reply time is model time (task 8.4)
+
+**Status.** Accepted, 2026-12-07.
+
+**Context.** Design 04 section 19 asks for stat cards (including "Median reply start"), a quota section,
+charts, an evaluation section and storage meters. The client bundle was 398.8 of 400 KB, and the
+first streamed token is not recorded: each model step stores its whole call time.
+
+**Decision.** `/monitoring` is a server component: the page reads the summary
+(`readMonitoringSummary`) after the session check and renders it, so the screen ships only a small
+Refresh and Retry control (`router.refresh()`, the numbers stay on screen while it reloads). A failed
+read is logged with a request ID and shown as an error block with Retry; `loading.tsx` shows the
+placeholder. `GET /api/v1/monitoring` returns the same summary for other clients. The third stat card
+reads "Median reply time" (median model time of chat replies over seven days) until first-token time
+is recorded. Owner numbers are read under row security; quota and evaluation results are shared system
+data (ADR-092). The screen is reached from Activity and the command palette.
+
+**Alternatives.** A client screen loading the API (over the bundle budget); raising the budget; labelling
+model time as "reply start" (not what it measures).
+
+**Next.** Charts with table toggles (runs per day by status, latency percentiles, tokens by tier), storage
+meters, and "Run smoke evaluation" with its quota cost.

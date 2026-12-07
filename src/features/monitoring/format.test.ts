@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { durationText, evalRunText, percentText } from "./format";
+
+describe("percentText", () => {
+  it("never rounds a near miss up to 100% or a small share down to 0%", () => {
+    expect(percentText(1)).toBe("100%");
+    expect(percentText(0.996)).toBe("99%");
+    expect(percentText(0.004)).toBe("<1%");
+    expect(percentText(0)).toBe("0%");
+    expect(percentText(2 / 3)).toBe("67%");
+  });
+});
+
+describe("durationText", () => {
+  it("shows milliseconds under a second and seconds above", () => {
+    expect(durationText(850.4)).toBe("850 ms");
+    expect(durationText(2400)).toBe("2.4 s");
+  });
+});
+
+describe("evalRunText", () => {
+  const run = {
+    kind: "smoke",
+    startedAt: "2026-12-07T09:00:00.000Z",
+    finishedAt: "2026-12-07T09:10:00.000Z",
+    caseCount: 20,
+  } as const;
+  const format = (iso: string) => iso.slice(11, 16);
+  it("says how the latest run went", () => {
+    expect(evalRunText({ ...run, status: "completed" }, format)).toBe(
+      "Smoke evaluation, 20 cases · finished 09:10",
+    );
+    expect(evalRunText({ ...run, status: "running", finishedAt: null, caseCount: 1 }, format)).toBe(
+      "Smoke evaluation, 1 case so far · started 09:00",
+    );
+    expect(evalRunText({ ...run, status: "failed" }, format)).toBe(
+      "Smoke evaluation, 20 cases · stopped early 09:10; its scores are not used",
+    );
+  });
+});

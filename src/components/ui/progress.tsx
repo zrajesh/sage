@@ -27,16 +27,23 @@ export function quotaTone(used: number, limit: number): "accent" | "warning" | "
 
 const FILL = { accent: "bg-accent", warning: "bg-warning", danger: "bg-danger" } as const;
 
-type QuotaMeterProps = { used: number; limit: number; unit: string; resetsAt: string };
+type QuotaMeterProps = {
+  used: number;
+  limit: number;
+  unit: string;
+  resetsAt: string;
+  /** What the meter measures, for assistive technology when a screen shows several meters. */
+  label?: string;
+};
 
-export function QuotaMeter({ used, limit, unit, resetsAt }: QuotaMeterProps) {
+export function QuotaMeter({ used, limit, unit, resetsAt, label }: QuotaMeterProps) {
   const percent = limit <= 0 ? 100 : Math.min(100, (used / limit) * 100);
   const nf = new Intl.NumberFormat("en-US");
   return (
     <div className="flex flex-col gap-1">
       <div
         role="progressbar"
-        aria-label={`${unit} used today`}
+        aria-label={label ?? `${unit} used today`}
         aria-valuemin={0}
         aria-valuemax={limit}
         aria-valuenow={Math.min(used, limit)}

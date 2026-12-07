@@ -158,7 +158,15 @@ export function ActivityScreen() {
   const [filters, setFilters] = useState<RunFilters>(NO_RUN_FILTERS);
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Activity</h1>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Activity</h1>
+        <Link
+          href="/monitoring"
+          className="text-accent underline [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:items-center"
+        >
+          Monitoring
+        </Link>
+      </header>
       <Tabs label="Activity filter" options={FILTERS} value={filter} onChange={setFilter} />
       {/* A new list per tab, so paging and load state never leak between tabs. */}
       {filter === "approvals" ? (

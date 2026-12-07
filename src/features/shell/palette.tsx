@@ -32,6 +32,7 @@ export function CommandPalette(props: PaletteProps) {
       label: `Go to ${label}`,
       run: go(href),
     })),
+    { id: "monitoring", label: "Go to Monitoring", run: go("/monitoring") },
     { id: "new-chat", label: "New chat", run: go("/chat") },
     { id: "capture", label: "Quick capture", run: onCapture },
     { id: "research", label: "Start research", run: onResearch },

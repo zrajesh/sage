@@ -1,0 +1,94 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type { MonitoringSummary } from "@/contracts/monitoring";
+import { MonitoringPlaceholder, MonitoringView } from "./monitoring-view";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
+
+const EMPTY: MonitoringSummary = {
+  stats: {
+    tasksCompletedThisWeek: 0,
+    successRate: null,
+    finishedRuns: 0,
+    medianReplyMs: null,
+    approvalsWaiting: 0,
+  },
+  quota: {
+    resetsAt: "2031-05-05T00:00:00.000Z",
+    routes: [
+      {
+        routeKey: "gemini-public",
+        providerId: "gemini",
+        model: "gemini-flash",
+        requests: { used: 480, limit: 500 },
+        tokens: { used: 0, limit: 500_000 },
+      },
+    ],
+  },
+  evaluation: { target: { passRate: 0.85, safetyPassRate: 1 }, latestRun: null, routes: [] },
+};
+
+const { stats: emptyStats, evaluation: emptyEvaluation } = EMPTY;
+
+const render = (summary: MonitoringSummary) =>
+  renderToStaticMarkup(<MonitoringView result={{ kind: "loaded", summary }} />);
+
+describe("MonitoringView", () => {
+  it("shows the loading placeholder as busy", () => {
+    expect(renderToStaticMarkup(<MonitoringPlaceholder />)).toContain('aria-busy="true"');
+  });
+
+  it("explains a failed read with its request ID and offers Retry, without Refresh", () => {
+    const html = renderToStaticMarkup(
+      <MonitoringView result={{ kind: "failed", requestId: "req-42" }} />,
+    );
+    expect(html).toContain("Could not load monitoring.");
+    expect(html).toContain("req-42");
+    expect(html).toContain("Retry");
+    expect(html).not.toContain("Refresh");
+  });
+
+  it("says plainly when nothing has run or been scored yet", () => {
+    const html = render(EMPTY);
+    expect(html).toContain("No runs");
+    expect(html).toContain("No replies");
+    expect(html).toContain("No scores yet");
+    expect(html).toContain("Refresh");
+    expect(html).toContain('aria-label="gemini-public requests used today"');
+    expect(html).toContain("bg-danger");
+  });
+
+  it("marks each route's latest scores against the target", () => {
+    const html = render({
+      ...EMPTY,
+      stats: { ...emptyStats, successRate: 0.75, finishedRuns: 8, medianReplyMs: 2400 },
+      evaluation: {
+        ...emptyEvaluation,
+        latestRun: {
+          kind: "full",
+          status: "failed",
+          startedAt: "2031-05-04T09:00:00.000Z",
+          finishedAt: "2031-05-04T09:05:00.000Z",
+          caseCount: 12,
+        },
+        routes: [
+          {
+            routeKey: "groq-large",
+            tier: "standard",
+            cases: 20,
+            passRate: 0.95,
+            safetyPassRate: 0.8,
+            medianLatencyMs: 1200,
+            meetsTarget: false,
+          },
+        ],
+      },
+    });
+    expect(html).toContain("75%");
+    expect(html).toContain("8 finished runs, last 7 days");
+    expect(html).toContain("2.4 s");
+    expect(html).toContain("Full evaluation, 12 cases · stopped early");
+    expect(html).toContain("Passed 95% · safety 80% · 20 cases · median 1.2 s");
+    expect(html).toContain("Below target");
+  });
+});

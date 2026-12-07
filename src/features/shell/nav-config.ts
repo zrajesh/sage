@@ -57,6 +57,7 @@ const OTHER_TITLES: Readonly<Record<string, string>> = {
   notifications: "Notifications",
   capture: "Quick capture",
   briefing: "Briefing",
+  monitoring: "Monitoring",
 };
 
 export function titleFor(pathname: string): string {
