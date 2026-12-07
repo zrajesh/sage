@@ -1,7 +1,8 @@
 /**
  * Run statistics for the monitoring screen (HOME-3). Responsibility: how the owner's runs ended over
  * a period, and how long chat replies took. Sub-runs count with their parent, not on their own.
- * Public: runOutcomes, medianReplyMs, runsPerDay, type RunOutcomes, type DailyRuns. Takes a transaction from withOwner().
+ * Public: runOutcomes, medianReplyMs, runsPerDay, modelUseByTier, type RunOutcomes, type DailyRuns,
+ * type TierUse. Takes a transaction from withOwner().
  */
 import type { Tx } from "@/server/platform/db/tx";
 
@@ -52,4 +53,48 @@ export async function runsPerDay(
     where created_at >= ${since} and parent_run_id is null
       and status in ('completed', 'failed', 'cancelled')
     group by 1 order by 1`;
+}
+
+export type TierUse = {
+  tier: string;
+  calls: number;
+  p50Ms: number | null;
+  p90Ms: number | null;
+  p99Ms: number | null;
+  inputTokens: number;
+  outputTokens: number;
+};
+
+/**
+ * Model calls since the instant per tier: how many, the 50th, 90th and 99th percentile of model time
+ * (null when no call recorded a time), and the tokens read and written. Tiers without calls are left out.
+ */
+export async function modelUseByTier(tx: Tx, since: Date): Promise<TierUse[]> {
+  const rows = await tx<
+    {
+      tier: string;
+      calls: number;
+      p50: number | null;
+      p90: number | null;
+      p99: number | null;
+      input: string;
+      output: string;
+    }[]
+  >`
+    select tier, count(*)::int as calls,
+      percentile_cont(0.5) within group (order by latency_ms)::float8 as p50,
+      percentile_cont(0.9) within group (order by latency_ms)::float8 as p90,
+      percentile_cont(0.99) within group (order by latency_ms)::float8 as p99,
+      coalesce(sum(input_tokens), 0)::text as input, coalesce(sum(output_tokens), 0)::text as output
+    from usage_records where created_at >= ${since}
+    group by tier order by tier`;
+  return rows.map(({ tier, calls, p50, p90, p99, input, output }) => ({
+    tier,
+    calls,
+    p50Ms: p50,
+    p90Ms: p90,
+    p99Ms: p99,
+    inputTokens: Number(input),
+    outputTokens: Number(output),
+  }));
 }

@@ -2,10 +2,10 @@
  * Monitoring summary shaping (HOME-3, ADV-6). Responsibility: pure functions that turn stored
  * counts into what the monitoring screen shows: the Monday that starts the owner's week, each
  * route's quota use today, each route's latest scores against the quality target, and the success
- * rate of finished runs, and a gap-free run count per day.
- * Public: weekStartOf, routeQuotas, routeScores, successRateOf, lastDays, fillDays.
+ * rate of finished runs, a gap-free run count per day and one model-use entry per tier.
+ * Public: weekStartOf, routeQuotas, routeScores, successRateOf, lastDays, fillDays, fillTiers.
  */
-import type { DailyRunCounts, RouteQuota, RouteScore } from "@/contracts/monitoring";
+import type { DailyRunCounts, RouteQuota, RouteScore, TierUse } from "@/contracts/monitoring";
 import { passesTarget, type RouteMeasurement } from "@/server/platform/llm/route-ranking";
 import type { ModelRoute } from "@/server/platform/llm/routes";
 
@@ -87,4 +87,26 @@ export function fillDays(
 ): DailyRunCounts[] {
   const byDay = new Map(counts.map((entry) => [entry.day, entry]));
   return days.map((day) => byDay.get(day) ?? { day, completed: 0, failed: 0, cancelled: 0 });
+}
+
+/**
+ * One entry per tier in the given order, zeros where no call was made; tiers not in the order
+ * (an old or renamed tier still in stored records) follow in name order so no call goes uncounted.
+ */
+export function fillTiers(order: readonly string[], uses: readonly TierUse[]): TierUse[] {
+  const byTier = new Map(uses.map((use) => [use.tier, use]));
+  const empty = (tier: string): TierUse => ({
+    tier,
+    calls: 0,
+    p50Ms: null,
+    p90Ms: null,
+    p99Ms: null,
+    inputTokens: 0,
+    outputTokens: 0,
+  });
+  const known = order.map((tier) => byTier.get(tier) ?? empty(tier));
+  const others = uses
+    .filter(({ tier }) => !order.includes(tier))
+    .toSorted((first, second) => first.tier.localeCompare(second.tier));
+  return [...known, ...others];
 }

@@ -17,6 +17,15 @@ const EMPTY: MonitoringSummary = {
     { day: "2031-05-03", completed: 0, failed: 0, cancelled: 0 },
     { day: "2031-05-04", completed: 3, failed: 1, cancelled: 0 },
   ],
+  modelUse: ["guard", "light", "standard", "deep"].map((tier) => ({
+    tier,
+    calls: 0,
+    p50Ms: null,
+    p90Ms: null,
+    p99Ms: null,
+    inputTokens: 0,
+    outputTokens: 0,
+  })),
   quota: {
     resetsAt: "2031-05-05T00:00:00.000Z",
     routes: [
@@ -102,5 +111,46 @@ describe("MonitoringView", () => {
     expect(html).toContain("Show as table");
     expect(html).toContain("<caption");
     expect(html).toContain("height:75%");
+  });
+});
+
+describe("MonitoringView model use", () => {
+  it("says when no model calls were made", () => {
+    const html = render(EMPTY);
+    expect(html).toContain("No timed model calls in the last 7 days.");
+    expect(html).toContain("No tokens used in the last 7 days.");
+  });
+
+  it("draws model time and tokens per tier with the numbers in tables", () => {
+    const html = render({
+      ...EMPTY,
+      modelUse: [
+        {
+          tier: "standard",
+          calls: 12,
+          p50Ms: 800,
+          p90Ms: 2000,
+          p99Ms: 4000,
+          inputTokens: 9000,
+          outputTokens: 3000,
+        },
+        {
+          tier: "deep",
+          calls: 1,
+          p50Ms: null,
+          p90Ms: null,
+          p99Ms: null,
+          inputTokens: 1000,
+          outputTokens: 1000,
+        },
+      ],
+    });
+    expect(html).toContain("Median, 90th and 99th percentile of model time, last 7 days.");
+    expect(html).toContain("12 calls");
+    expect(html).toContain("width:50%");
+    expect(html).toContain("800 ms");
+    expect(html).toContain("14K tokens read and written in the last 7 days.");
+    expect(html).toContain("Tokens by tier, last 7 days");
+    expect(html).toContain("width:75%");
   });
 });

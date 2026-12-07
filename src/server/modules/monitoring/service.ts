@@ -1,14 +1,19 @@
 /**
  * Monitoring service (HOME-3, ADV-6; design 04 section 19). Responsibility: gather the monitoring
- * summary: the owner's week (tasks completed, run success, reply time, approvals waiting) inside
- * the owner's row security, and the system data every owner shares (today's quota per route, the
- * latest live evaluation). Public: readMonitoringSummary.
+ * summary: the owner's week (tasks completed, run success, reply time, approvals waiting, model time
+ * and tokens per tier) inside the owner's row security, and the system data every owner shares
+ * (today's quota per route, the latest live evaluation). Public: readMonitoringSummary.
  */
 import type { MonitoringSummary } from "@/contracts/monitoring";
 import { ownerToday, ownerTimeZone } from "@/server/modules/access/service";
 import { listPendingApprovals } from "@/server/modules/approvals/service";
 import { countCompletedTasks } from "@/server/modules/tasks/service";
-import { medianReplyMs, runOutcomes, runsPerDay } from "@/server/modules/usage/service";
+import {
+  medianReplyMs,
+  modelUseByTier,
+  runOutcomes,
+  runsPerDay,
+} from "@/server/modules/usage/service";
 import type { Db } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { readLatestEvalRun, type EvalRunView } from "@/server/platform/llm/eval-store";
@@ -16,8 +21,10 @@ import { windowEndOf, windowStartOf } from "@/server/platform/llm/quota-ledger";
 import { readDailyUse, readLatestMeasurements } from "@/server/platform/llm/route-measurements";
 import { QUALITY_TARGET } from "@/server/platform/llm/route-ranking";
 import { DEFAULT_ROUTES } from "@/server/platform/llm/routes";
+import { TIERS } from "@/server/platform/llm/types";
 import {
   fillDays,
+  fillTiers,
   lastDays,
   routeQuotas,
   routeScores,
@@ -32,7 +39,7 @@ const CHART_DAYS = 14;
 async function ownerStats(
   db: Db,
   input: { userId: string; now: Date },
-): Promise<Pick<MonitoringSummary, "stats" | "runsPerDay">> {
+): Promise<Pick<MonitoringSummary, "stats" | "runsPerDay" | "modelUse">> {
   const { userId, now } = input;
   const since = new Date(now.getTime() - STATS_PERIOD_MS);
   return await withOwner(db, userId, async (tx) => {
@@ -48,6 +55,7 @@ async function ownerStats(
     // A day ago more than the window covers every zone's first local day.
     const chartSince = new Date(now.getTime() - (CHART_DAYS + 1) * DAY_MS);
     const daily = await runsPerDay(tx, { since: chartSince, timeZone });
+    const tiers = await modelUseByTier(tx, since);
     return {
       stats: {
         tasksCompletedThisWeek,
@@ -56,6 +64,7 @@ async function ownerStats(
         approvalsWaiting,
       },
       runsPerDay: fillDays(days, daily),
+      modelUse: fillTiers(TIERS, tiers),
     };
   });
 }

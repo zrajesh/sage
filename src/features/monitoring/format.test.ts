@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { durationText, evalRunText, percentText } from "./format";
+import { countText, durationText, evalRunText, percentText } from "./format";
 
 describe("percentText", () => {
   it("never rounds a near miss up to 100% or a small share down to 0%", () => {
@@ -36,5 +36,13 @@ describe("evalRunText", () => {
     expect(evalRunText({ ...run, status: "failed" }, format)).toBe(
       "Smoke evaluation, 20 cases · stopped early 09:10; its scores are not used",
     );
+  });
+});
+
+describe("countText", () => {
+  it("keeps small counts whole and shortens large ones", () => {
+    expect(countText(950)).toBe("950");
+    expect(countText(12_340)).toBe("12.3K");
+    expect(countText(1_200_000)).toBe("1.2M");
   });
 });

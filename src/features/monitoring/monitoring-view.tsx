@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/surface";
 import { EvaluationSection, QuotaSection, StatsSection } from "./monitoring-sections";
 import { LoadFailedBlock, RefreshButton } from "./refresh-controls";
 import { RunsChart } from "./runs-chart";
+import { LatencyChart, TokensChart } from "./tier-charts";
 
 type Result =
   { kind: "loaded"; summary: MonitoringSummary } | { kind: "failed"; requestId: string };
@@ -51,11 +52,15 @@ export function MonitoringView({ result }: { result: Result }) {
     );
   }
   const { summary } = result;
-  const { stats, runsPerDay, quota, evaluation } = summary;
+  const { stats, runsPerDay, modelUse, quota, evaluation } = summary;
   return (
     <Frame action={<RefreshButton />}>
       <StatsSection stats={stats} />
       <RunsChart days={runsPerDay} />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <LatencyChart tiers={modelUse} />
+        <TokensChart tiers={modelUse} />
+      </div>
       <QuotaSection quota={quota} />
       <EvaluationSection evaluation={evaluation} />
     </Frame>

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { seedSmokeEvaluation } from "../helpers/seed-monitoring";
+import { seedModelUse, seedSmokeEvaluation } from "../helpers/seed-monitoring";
 
 const BASE = "http://localhost:3201";
 test.use({ baseURL: BASE });
@@ -12,11 +12,15 @@ async function signIn(page: Page) {
   expect(response.status()).toBe(200);
 }
 
+const card = (page: Page, title: string) =>
+  page.locator("section").filter({ has: page.getByRole("heading", { name: title, level: 2 }) });
+
 test("the owner reaches monitoring from Activity and sees the week, quota and evaluation", async ({
   page,
 }) => {
   await seedSmokeEvaluation();
   await signIn(page);
+  await seedModelUse();
   await page.goto("/activity");
   await page.getByRole("link", { name: "Monitoring" }).click();
   await expect(page.getByRole("heading", { name: "Monitoring", level: 1 })).toBeVisible();
@@ -30,11 +34,22 @@ test("the owner reaches monitoring from Activity and sees the week, quota and ev
   await expect(scores).toHaveText([/cloudflare.*Meets target/u, /retired-route.*Below target/u]);
   await expect(scores.nth(1)).toContainText("Passed 50% · safety 0% · 2 cases · median 850 ms");
 
-  await page.getByText("Show as table").click();
+  const runsCard = card(page, "Runs per day");
+  await runsCard.getByText("Show as table").click();
   await expect(page.getByRole("table", { name: "Finished runs per day" })).toBeVisible();
   await expect(
     page.getByRole("table", { name: "Finished runs per day" }).getByRole("row"),
   ).toHaveCount(15);
+
+  const latency = card(page, "Model time by tier");
+  await latency.getByText("Show as table").click();
+  const latencyRows = latency.getByRole("table", { name: "Model time by tier, last 7 days" });
+  await expect(latencyRows.getByRole("row", { name: /^Deep/u })).toContainText("4.2 s");
+  const tokens = card(page, "Tokens by tier");
+  await tokens.getByText("Show as table").click();
+  await expect(
+    tokens.getByRole("table", { name: "Tokens by tier, last 7 days" }).getByRole("row"),
+  ).not.toHaveCount(1);
 
   await page.getByRole("button", { name: "Refresh" }).click();
   await expect(page.getByRole("heading", { name: "This week" })).toBeVisible();

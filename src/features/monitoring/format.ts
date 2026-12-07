@@ -1,7 +1,7 @@
 /**
  * Plain words for monitoring numbers. Responsibility: percentages, durations and the evaluation
  * run line, so the screen never shows a raw fraction or "null".
- * Public: percentText, durationText, evalRunText, EVAL_KIND_LABELS.
+ * Public: percentText, durationText, countText, evalRunText, EVAL_KIND_LABELS.
  */
 import type { MonitoringSummary } from "@/contracts/monitoring";
 
@@ -24,6 +24,13 @@ export function percentText(share: number): string {
 export function durationText(ms: number): string {
   if (ms < 1000) return `${String(Math.round(ms))} ms`;
   return `${(ms / 1000).toFixed(1)} s`;
+}
+
+const countFormat = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+
+/** A count as "950", "12.3K" or "1.2M". */
+export function countText(value: number): string {
+  return countFormat.format(value);
 }
 
 /** "Smoke evaluation, 20 cases · finished 7 Dec, 09:10", "… · running", "… · stopped early". */

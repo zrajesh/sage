@@ -6,6 +6,7 @@
  */
 import type { DailyRunCounts } from "@/contracts/monitoring";
 import { Card } from "@/components/ui/surface";
+import { TableToggle } from "./table-toggle";
 
 const SERIES = [
   { key: "completed", label: "Completed", fill: "bg-success" },
@@ -105,12 +106,9 @@ export function RunsChart({ days }: { days: readonly DailyRunCounts[] }) {
           </li>
         ))}
       </ul>
-      <details className="mt-2 text-sm">
-        <summary className="cursor-pointer text-accent underline [@media(pointer:coarse)]:flex [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:items-center">
-          Show as table
-        </summary>
+      <TableToggle>
         <RunsTable days={days} />
-      </details>
+      </TableToggle>
     </Card>
   );
 }

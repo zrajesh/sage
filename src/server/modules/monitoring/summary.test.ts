@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_ROUTES } from "@/server/platform/llm/routes";
 import {
   fillDays,
+  fillTiers,
   lastDays,
   routeQuotas,
   routeScores,
@@ -87,5 +88,28 @@ describe("lastDays and fillDays", () => {
       { day: "2027-02-28", completed: 0, failed: 0, cancelled: 0 },
       { day: "2027-03-01", completed: 2, failed: 1, cancelled: 1 },
     ]);
+  });
+});
+
+describe("fillTiers", () => {
+  const use = (tier: string, calls: number) => ({
+    tier,
+    calls,
+    p50Ms: 10,
+    p90Ms: 20,
+    p99Ms: 30,
+    inputTokens: 5,
+    outputTokens: 2,
+  });
+
+  it("gives every tier in order, zeros where nothing ran, and keeps unknown tiers last", () => {
+    const filled = fillTiers(["light", "deep"], [use("old", 1), use("deep", 4), use("a-old", 2)]);
+    expect(filled.map(({ tier, calls }) => [tier, calls])).toEqual([
+      ["light", 0],
+      ["deep", 4],
+      ["a-old", 2],
+      ["old", 1],
+    ]);
+    expect(filled[0]).toMatchObject({ p50Ms: null, inputTokens: 0, outputTokens: 0 });
   });
 });

@@ -69,7 +69,16 @@ afterAll(async () => {
 
 describe("monitoring summary", () => {
   it("starts empty: no rates, every route at zero use, no evaluation yet", async () => {
-    const { stats, quota, evaluation } = await readMonitoringSummary(sql, { userId: owner, now });
+    const { stats, modelUse, quota, evaluation } = await readMonitoringSummary(sql, {
+      userId: owner,
+      now,
+    });
+    expect(modelUse.map(({ tier, calls, p50Ms }) => [tier, calls, p50Ms])).toEqual([
+      ["guard", 0, null],
+      ["light", 0, null],
+      ["standard", 0, null],
+      ["deep", 0, null],
+    ]);
     expect(stats).toEqual({
       tasksCompletedThisWeek: 0,
       successRate: null,
@@ -123,6 +132,17 @@ describe("monitoring summary", () => {
     expect(runsPerDay.at(-1)).toMatchObject({ completed: 2, failed: 1, cancelled: 0 });
     const strangerView = await readMonitoringSummary(sql, { userId: stranger, now });
     expect(strangerView.stats).toMatchObject({ finishedRuns: 1, approvalsWaiting: 0 });
+  });
+
+  it("reads model time percentiles and tokens per tier from the owner's calls only", async () => {
+    await reply(stranger, "completed", 9000);
+    const { modelUse } = await readMonitoringSummary(sql, { userId: owner, now });
+    const standard = modelUse.find(({ tier }) => tier === "standard");
+    expect(standard).toMatchObject({ calls: 3, p50Ms: 2000, inputTokens: 30, outputTokens: 15 });
+    const { p90Ms, p99Ms } = standard ?? {};
+    expect(p90Ms).toBeCloseTo(2800);
+    expect(p99Ms).toBeCloseTo(2980);
+    expect(modelUse.find(({ tier }) => tier === "deep")).toMatchObject({ calls: 0, p99Ms: null });
   });
 });
 

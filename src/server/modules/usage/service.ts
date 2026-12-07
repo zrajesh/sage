@@ -10,10 +10,12 @@ import type { Tx } from "@/server/platform/db/tx";
 export { listRuns, type RunView } from "./run-list";
 export {
   medianReplyMs,
+  modelUseByTier,
   runOutcomes,
   runsPerDay,
   type DailyRuns,
   type RunOutcomes,
+  type TierUse,
 } from "./run-stats";
 export {
   beginRunSlice,
