@@ -1,7 +1,7 @@
 /**
  * Shared set-up for the agent loop tests: a simulated model behind the real router, four tools
- * (trusted read, untrusted web fetch with egress, sensitive mail, failing write) behind the real
- * executor, and checkpoints captured in memory. Every tool is offered unless a test narrows it.
+ * (trusted read, untrusted web fetch with egress, sensitive mail, failing write) and an outside
+ * action offered only on request, behind the real executor, and checkpoints captured in memory. Every tool is offered unless a test narrows it.
  */
 import { z } from "zod";
 import { defineTool } from "@/server/modules/tools/define-tool";
@@ -81,7 +81,24 @@ const brokenTool = defineTool({
   execute: () => Promise.reject(new Error("db down")),
 });
 
+/** An outside action (ACT-1): registered, but offered only to tests that ask for it. */
+const formTool = defineTool({
+  id: "form.send",
+  version: 1,
+  description: "send a form",
+  input: z.object({}),
+  output: z.object({ sent: z.boolean() }),
+  risk: "external_write",
+  timeoutMs: 100,
+  outputTrust: "trusted",
+  hasEgress: true,
+  effect: "act",
+  execute: () => Promise.resolve({ sent: true }),
+});
+
 const ALL_TOOLS = [readTool, webTool, mailTool, brokenTool];
+/** The read tool and the form-sending act tool, for tests of per-tool owner requests. */
+export const ACT_TOOLS = modelToolsOf([readTool, formTool]);
 
 export const call = (id: string, name: string, args: Record<string, unknown>): SimulatedStep => ({
   kind: "tool_calls",
@@ -96,6 +113,8 @@ export function setup(
     cancelAfter?: number;
     clock?: () => number;
     tools?: ToolDefinition[];
+    /** Acting tools the owner's message asked for (RunState.requestedTools). */
+    requestedTools?: string[];
   } = {},
 ) {
   const {
@@ -104,11 +123,12 @@ export function setup(
     cancelAfter = Infinity,
     clock = () => 0,
     tools = modelToolsOf(ALL_TOOLS),
+    requestedTools = [],
   } = options;
   const providers = new Map([["sim", createSimulatedModel({ id: "sim", script })]]);
   const router = createModelRouter({ routes: [route], providers, ledger: createMemoryLedger() });
   const executor = createToolExecutor({
-    registry: createRegistry(ALL_TOOLS),
+    registry: createRegistry([...ALL_TOOLS, formTool]),
     permissions: { modeFor: () => Promise.resolve("allow") },
     sources: { isEnabled: () => Promise.resolve(true) },
     approvals: { consume: () => Promise.resolve(approveAll) },
@@ -130,6 +150,7 @@ export function setup(
     runId: "r1",
     userId: "u1",
     messages: [{ role: "user", content: "help" }],
+    requestedTools,
   });
   const run = (from: RunState = state) =>
     loop.run({ state: from, tools, limits, priority: "interactive" });

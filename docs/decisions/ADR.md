@@ -1942,3 +1942,27 @@ A tool switched off is not offered to the model at all, and the executor denies 
 **Alternatives.** A pseudo-integration "Sandbox" on the Integrations screen (it has nothing to
 connect, no account and no health); a single on/off switch for all three (the owner may want pages
 read but no code run).
+
+## ADR-089: A run started from the owner's message may act only with the tools that message asks for (task 8.2)
+
+**Status.** Accepted, 2026-12-07.
+
+**Context.** Chat derives an explicit request (ACT-1, ACT-2) per tool call from the owner's own
+words (ADR-036). Background runs carried only a run-wide `explicitRequest`, which handoff runs never
+set, so `browser.submit_form` was always refused there; setting it run-wide would have let one
+request ("sign me up") count for every acting tool, and would have lifted the tainted-run guard for
+all of them.
+
+**Decision.** Run state carries `requestedTools`: the acting tools the owner's message asks for by
+name, fixed when the run starts and stored in its checkpoint (older checkpoints read as none). The
+loop counts a call as explicitly requested only when the run-wide flag is set or the call's tool is
+in that list. A chat handoff reads it from the owner's last message only (`requestedActs` in the
+sandbox module): form words (submit, fill in or out, sign up, register, enrol, apply, RSVP, send
+the form) request `browser.submit_form`. Sub-runs request nothing. Approval is still asked for
+every submission (ACT-3), and the approval shows everything that would be sent (ADR-087).
+
+**Alternatives.** Let the model declare what the owner asked for (the model reads untrusted pages);
+a run-wide flag from any acting words (one request would unlock every outside action).
+
+**Revisit** when more acting tools are offered to background runs: add their words to
+`requestedActs` with tests.

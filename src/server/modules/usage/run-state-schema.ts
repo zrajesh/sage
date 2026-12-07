@@ -21,6 +21,8 @@ const stateSchema = z.object({
   toolCallCount: z.number().int().nonnegative(),
   isTainted: z.boolean(),
   explicitRequest: z.boolean(),
+  // Checkpoints written before per-tool requests asked for no tool by name.
+  requestedTools: z.array(z.string().max(100)).max(20).default([]),
   pending: z.array(toolCallSchema),
   callCounts: z.record(z.string(), z.number().int().nonnegative()),
   summaries: z.array(z.object({ toolId: z.string(), status: z.string() })),

@@ -236,3 +236,31 @@ describe("chat handoff limits", () => {
     expect(rows[0]).toMatchObject({ status: "completed" });
   });
 });
+
+describe("chat handoff owner requests (ADR-089)", () => {
+  it("lets the run propose only the acts the owner's last message asks for", async () => {
+    const requested = async (conversationId: string) => {
+      const { runId } = await handoff(owner, conversationId);
+      const rows = await as(
+        owner,
+        (tx) => tx<{ tools: string[] }[]>`
+          select state->'requestedTools' as tools from agent_runs where id = ${runId}`,
+      );
+      return rows[0]?.tools;
+    };
+    const asks = await chatWith("Fill in the sign-up form on events.example.test for me.");
+    expect(await requested(asks)).toEqual(["browser.submit_form"]);
+    // An earlier message or a reply asking for it does not count: only the owner's last message.
+    const reads = await chatWith("Submit the feedback form.");
+    // Separate transactions, as in the app: messages are ordered by their time.
+    for (const [role, content] of [
+      ["assistant", "Shall I sign you up?"],
+      ["user", "Just summarise the page instead."],
+    ] as const) {
+      await as(owner, (tx) =>
+        appendMessage(tx, { userId: owner, conversationId: reads, role, content }),
+      );
+    }
+    expect(await requested(reads)).toEqual([]);
+  });
+});

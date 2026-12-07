@@ -116,7 +116,7 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
   const { maxToolCalls, maxIdenticalCalls } = limits;
   const { pending, toolCallCount, callCounts, messages, summaries, userId, runId, isTainted } =
     state;
-  const { explicitRequest, dataClass: runDataClass } = state;
+  const { explicitRequest, requestedTools, dataClass: runDataClass } = state;
   const [call] = pending;
   if (call === undefined) {
     return { state, stop: undefined };
@@ -140,7 +140,7 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
     rawInput: args,
     idempotencyKey: `${runId}:${state.iteration}:${summaries.length}`,
     isTainted,
-    explicitRequest,
+    explicitRequest: explicitRequest || requestedTools.includes(name),
   });
   if (outcome.status === "needs_approval") {
     return { state, stop: { status: "awaiting_approval", toolId: name } };

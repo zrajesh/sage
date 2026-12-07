@@ -28,14 +28,24 @@ export async function startBackgroundRun(
     messages: ChatMessage[];
     conversationId?: string;
     explicitRequest?: boolean;
+    /** Acting tools the owner's own message asks for (ADR-089). */
+    requestedTools?: string[];
     dataClass?: DataClass;
     profile?: ProfileId;
   },
 ): Promise<string> {
   const { userId, messages, conversationId, explicitRequest = false } = input;
-  const { dataClass = "personal", profile = "general" } = input;
+  const { requestedTools = [], dataClass = "personal", profile = "general" } = input;
   const runId = uuidv7();
-  const state = newRunState({ runId, userId, messages, explicitRequest, dataClass, profile });
+  const state = newRunState({
+    runId,
+    userId,
+    messages,
+    explicitRequest,
+    requestedTools,
+    dataClass,
+    profile,
+  });
   await insertWorkflowRun(tx, { state, conversationId: conversationId ?? null });
   return runId;
 }

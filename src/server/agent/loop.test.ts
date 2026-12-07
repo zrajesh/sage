@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SimulatedStep } from "@/server/platform/llm/simulated-model";
-import { call, setup } from "./loop-fixture";
+import { ACT_TOOLS, call, setup } from "./loop-fixture";
 import { BACKGROUND_LIMITS, CHAT_LIMITS } from "./types";
 
 describe("agent loop", () => {
@@ -86,6 +86,38 @@ describe("agent loop", () => {
     ]);
     const { state } = await run();
     expect(state.summaries).toEqual([{ toolId: "tasks.create", status: "failed" }]);
+  });
+});
+
+describe("agent loop owner requests", () => {
+  const script: SimulatedStep[] = [call("c1", "form.send", {}), { kind: "text", text: "Sent!" }];
+
+  it("refuses an outside action the owner's message did not ask for", async () => {
+    const { run } = setup(script, { tools: ACT_TOOLS, approveAll: true });
+    const { state } = await run();
+    expect(state.summaries).toEqual([{ toolId: "form.send", status: "refused" }]);
+  });
+
+  it("asks for approval of an action the owner's message asked for, and runs it once approved", async () => {
+    const asked = setup(script, { tools: ACT_TOOLS, requestedTools: ["form.send"] });
+    const { outcome, state } = await asked.run();
+    expect(outcome).toEqual({ status: "awaiting_approval", toolId: "form.send" });
+    const resumed = setup([{ kind: "text", text: "Sent!" }], {
+      tools: ACT_TOOLS,
+      approveAll: true,
+    });
+    const { state: done } = await resumed.run(state);
+    expect(done.summaries).toEqual([{ toolId: "form.send", status: "ok" }]);
+  });
+
+  it("counts a request for one tool for that tool only", async () => {
+    const { run } = setup(script, {
+      tools: ACT_TOOLS,
+      approveAll: true,
+      requestedTools: ["mail.send"],
+    });
+    const { state } = await run();
+    expect(state.summaries).toEqual([{ toolId: "form.send", status: "refused" }]);
   });
 });
 

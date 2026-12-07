@@ -5,7 +5,8 @@
  * completes (workflows/agent-run.ts). The run reads the same instructions, memory and history as
  * the chat reply, but no new document passages (their citations could not be checked once the
  * chat has moved on); it routes as sensitive when the chat's document or any document a reply cited
- * is sensitive. One handoff per unanswered message: asking again returns the run already started.
+ * is sensitive. The run may propose only the acting tools the owner's last message asks for
+ * (ADR-089). One handoff per unanswered message: asking again returns the run already started.
  * Public: startChatHandoff, isBackgroundActive, assertNoBackgroundAnswer, readsSensitiveDocument.
  */
 import {
@@ -16,6 +17,7 @@ import {
 import { anySensitiveDocument } from "@/server/modules/knowledge/service";
 import { retrievedContext } from "@/server/modules/memory/service";
 import { openProjectNames } from "@/server/modules/projects/service";
+import { requestedActs } from "@/server/modules/sandbox/service";
 import { startBackgroundRun } from "@/server/modules/usage/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
@@ -88,6 +90,8 @@ export async function startChatHandoff(
     userId,
     conversationId,
     messages: modelMessages({ memory, sources: [], history, projects }),
+    // Only the owner's own last message can ask for an action, one tool at a time (ADR-089).
+    requestedTools: requestedActs(query),
     dataClass: isSensitive ? "sensitive" : "personal",
   });
   return { runId, isNew: true };

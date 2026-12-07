@@ -41,6 +41,11 @@ export type RunState = {
   isTainted: boolean;
   /** True only when the owner explicitly asked for this run's drafts or actions (ACT-1, ACT-2). */
   explicitRequest: boolean;
+  /**
+   * Acting tools the owner's own message asks for, each counted as an explicit request for that
+   * tool only (ACT-1, ACT-2). Derived from the owner's words when the run starts, never from the model.
+   */
+  requestedTools: string[];
   /** Calls the model requested that have not run yet. The head may be waiting for approval. */
   pending: ToolCall[];
   /** Counts of identical calls, keyed by tool and canonical arguments. */
@@ -81,15 +86,18 @@ export function newRunState(input: {
   userId: string;
   messages: ChatMessage[];
   explicitRequest?: boolean;
+  requestedTools?: string[];
   dataClass?: DataClass;
   profile?: ProfileId;
   depth?: number;
   limits?: AgentLimits;
 }): RunState {
   const { explicitRequest = false, dataClass = "personal", profile = "general", depth = 0 } = input;
+  const { requestedTools = [] } = input;
   return {
     ...input,
     explicitRequest,
+    requestedTools,
     dataClass,
     profile,
     depth,
