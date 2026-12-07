@@ -61,6 +61,15 @@ describe("readPage", () => {
     expect(second?.isBlocked).toBe(true);
     expect(third).toMatchObject({ isBlocked: true, fixedValues: {} });
   });
+});
+
+describe("page reader edge cases", () => {
+  it("reads a quoted > inside an attribute as part of the value", () => {
+    const html = `<a href="/x" title="a > b">Link</a><input value='1>2'><p>After</p>`;
+    const { links, text } = readPage(html, URL_BASE);
+    expect(links).toEqual([{ text: "Link", url: "https://docs.example/x" }]);
+    expect(text).toBe("Link\nAfter");
+  });
 
   it("caps the text, links and forms", () => {
     const links = Array.from({ length: 80 }, (_, i) => `<a href="/l${i}">l</a>`).join("");

@@ -246,6 +246,28 @@ function finish(state: State): BrowserPage {
   };
 }
 
+/**
+ * Where the tag starting at `from` ends: the first ">" outside a quoted attribute value, or -1.
+ * Every character is read once, so the scan stays linear.
+ */
+function tagEnd(html: string, from: number): number {
+  let at = from;
+  while (at < html.length) {
+    const char = html[at];
+    if (char === ">") return at;
+    at += 1;
+    if (char !== "=") continue;
+    while (at < html.length && /\s/u.test(html[at] ?? "")) at += 1;
+    const quote = html[at];
+    if (quote === '"' || quote === "'") {
+      const end = html.indexOf(quote, at + 1);
+      if (end === -1) return -1;
+      at = end + 1;
+    }
+  }
+  return -1;
+}
+
 /** Applies one tag; returns where reading continues. */
 function onTag(state: State, input: { tag: Tag; html: string; lower: string; at: number }): number {
   const { tag, html, lower, at } = input;
@@ -289,7 +311,7 @@ export function readPage(html: string, pageUrl: string): BrowserPage {
       at = end + 3;
       continue;
     }
-    const close = html.indexOf(">", open);
+    const close = tagEnd(html, open);
     if (close === -1) break;
     at = close + 1;
     const tag = parseTag(html.slice(open + 1, close));
