@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import { createSimulatedBrowser } from "./simulated-browser";
+
+const DOCS = ["docs.example"];
+
+describe("simulated browser", () => {
+  it("opens a page on the allowed list", async () => {
+    const result = await createSimulatedBrowser().open({
+      url: "https://docs.example/handbook",
+      allowedHosts: DOCS,
+    });
+    expect(result).toMatchObject({ status: "ok", page: { title: "Team handbook" } });
+  });
+
+  it("refuses hosts off the list, address literals and private networks", async () => {
+    const browser = createSimulatedBrowser();
+    const open = (url: string, allowedHosts = DOCS) => browser.open({ url, allowedHosts });
+    expect(await open("https://notes.example.test/weekly-review")).toEqual({
+      status: "refused",
+      message: "That site is not on your allowed list.",
+    });
+    expect(await open("https://93.184.215.14/handbook")).toMatchObject({ status: "refused" });
+    expect(await open("http://docs.example/handbook")).toMatchObject({ status: "refused" });
+    expect(await open("https://internal.example/admin", ["internal.example"])).toMatchObject({
+      status: "refused",
+    });
+  });
+
+  it("checks every redirect against the list", async () => {
+    const browser = createSimulatedBrowser();
+    const url = "https://docs.example/redirect-notes";
+    expect(await browser.open({ url, allowedHosts: DOCS })).toMatchObject({ status: "refused" });
+    const both = [...DOCS, "notes.example.test"];
+    expect(await browser.open({ url, allowedHosts: both })).toMatchObject({
+      status: "ok",
+      page: { url: "https://notes.example.test/weekly-review" },
+    });
+  });
+
+  it("submits a form with the page's hidden values and records it", async () => {
+    const browser = createSimulatedBrowser();
+    const fields = { name: "Sam", topic: "Docs", message: "Synthetic note" };
+    const result = await browser.submitForm({
+      ...{ url: "https://docs.example/feedback", allowedHosts: DOCS },
+      ...{ formIndex: 0, fields },
+    });
+    expect(result).toMatchObject({ status: "ok", page: { title: "Thank you" } });
+    expect(browser.submissions()).toEqual([
+      {
+        action: "https://docs.example/feedback/send",
+        method: "post",
+        fields: { form_version: "3", ...fields },
+      },
+    ]);
+  });
+
+  it("refuses values that do not fit the form, and password forms", async () => {
+    const browser = createSimulatedBrowser();
+    const submit = (url: string, fields: Record<string, string>, formIndex = 0) =>
+      browser.submitForm({ url, allowedHosts: DOCS, formIndex, fields });
+    const feedback = "https://docs.example/feedback";
+    const base = { name: "Sam", message: "Hi" };
+    expect(await submit(feedback, { ...base, form_version: "9" })).toMatchObject({
+      status: "invalid_form",
+    });
+    expect(await submit(feedback, { ...base, topic: "Billing" })).toMatchObject({
+      status: "invalid_form",
+    });
+    expect(await submit(feedback, { name: "Sam" })).toEqual({
+      status: "invalid_form",
+      message: '"message" is required.',
+    });
+    expect(await submit(feedback, base, 3)).toMatchObject({ status: "invalid_form" });
+    expect(await submit("https://docs.example/sign-in", { user: "sam" })).toMatchObject({
+      status: "invalid_form",
+      message: "This form asks for a password or a file, which Sage never fills.",
+    });
+    expect(browser.submissions()).toEqual([]);
+  });
+
+  it("does nothing once cancelled", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const result = await createSimulatedBrowser().open({
+      ...{ url: "https://docs.example/handbook", allowedHosts: DOCS },
+      signal: controller.signal,
+    });
+    expect(result.status).toBe("unavailable");
+  });
+});

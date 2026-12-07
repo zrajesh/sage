@@ -113,7 +113,9 @@ export async function publicAddressOf(url: URL, resolve: Resolver) {
   const literalFamily = isIP(hostname);
   const addresses =
     literalFamily === 0
-      ? await resolve(hostname).catch(() => {
+      ? await resolve(hostname).catch((error: unknown) => {
+          // A resolver may refuse a name itself (the browser's allowed list); keep its reason.
+          if (error instanceof FetchRefusedError) throw error;
           throw new FetchRefusedError("That address could not be found.", "unavailable");
         })
       : [{ address: hostname, family: literalFamily }];
