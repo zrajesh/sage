@@ -27,7 +27,9 @@ const request: ModelRequest = {
 
 const start = new Date("2026-01-05T10:00:00Z");
 
-function setup(routes: ModelRoute[], scripts: Record<string, SimulatedStep[]> = {}) {
+type Rank = Parameters<typeof createModelRouter>[0]["rank"];
+
+function setup(routes: ModelRoute[], scripts: Record<string, SimulatedStep[]> = {}, rank?: Rank) {
   let clock = start;
   const providers = new Map<string, ModelProvider>(
     routes.map(({ providerId }) => [
@@ -42,6 +44,7 @@ function setup(routes: ModelRoute[], scripts: Record<string, SimulatedStep[]> = 
     ledger,
     now: () => clock,
     circuitSeconds: 60,
+    ...(rank === undefined ? {} : { rank }),
   });
   return {
     router,
@@ -101,6 +104,28 @@ describe("model router", () => {
     expect(await router.generate(request)).toMatchObject({ routeKey: "backup" });
     advance(31);
     expect(await router.generate(request)).toMatchObject({ routeKey: "primary" });
+  });
+});
+
+describe("model router ranking", () => {
+  const backup = route({ key: "backup", providerId: "backup", order: 2 });
+  const publicOnly = route({ key: "public", providerId: "public", allowedClasses: ["public"] });
+
+  it("tries routes in the ranked order and still falls back down it", async () => {
+    const rank: Rank = async (candidates) => await Promise.resolve(candidates.toReversed());
+    const { router } = setup([route({}), backup], { backup: [{ kind: "timeout" }] }, rank);
+    expect(await router.generate(request)).toMatchObject({ status: "ok", routeKey: "primary" });
+  });
+
+  it("ignores a ranked route that is not allowed for the request and keeps dropped ones last", async () => {
+    const seen: string[][] = [];
+    const rank: Rank = async (candidates) => {
+      seen.push(candidates.map(({ key }) => key));
+      return await Promise.resolve([publicOnly]);
+    };
+    const { router } = setup([route({}), backup, publicOnly], {}, rank);
+    expect(await router.generate(request)).toMatchObject({ status: "ok", routeKey: "primary" });
+    expect(seen).toEqual([["primary", "backup"]]);
   });
 });
 

@@ -24,6 +24,11 @@ export type RouterOptions = {
   ledger: QuotaLedger;
   now?: () => Date;
   circuitSeconds?: number;
+  /**
+   * Orders the allowed candidates by measured quality, quota and latency (ADR-091). It receives
+   * only routes already allowed for the request; anything else it returns is ignored.
+   */
+  rank?: (candidates: readonly ModelRoute[], request: ModelRequest) => Promise<ModelRoute[]>;
 };
 
 const DEFAULT_CIRCUIT_SECONDS = 60;
@@ -104,9 +109,16 @@ function earlier(current: Date | undefined, candidate: Date | undefined): Date |
   return current === undefined || candidate < current ? candidate : current;
 }
 
+/** The ranked routes that were allowed, each once; an allowed route the ranking dropped goes last. */
+function onlyAllowed(ranked: readonly ModelRoute[], allowed: readonly ModelRoute[]): ModelRoute[] {
+  const kept = allowed.filter((route) => ranked.includes(route));
+  const order = [...new Set(ranked.filter((route) => kept.includes(route)))];
+  return [...order, ...allowed.filter((route) => !order.includes(route))];
+}
+
 export function createModelRouter(options: RouterOptions) {
   const { routes, providers, ledger, now = () => new Date() } = options;
-  const { circuitSeconds = DEFAULT_CIRCUIT_SECONDS } = options;
+  const { circuitSeconds = DEFAULT_CIRCUIT_SECONDS, rank } = options;
   const context: Context = { providers, ledger, circuits: createCircuits(now), circuitSeconds };
 
   async function generate(
@@ -116,10 +128,12 @@ export function createModelRouter(options: RouterOptions) {
     if (request.dataClass === "secret") {
       return { status: "no_route", reason: "secret_data" };
     }
-    const candidates = candidateRoutes(routes, request);
-    if (candidates.length === 0) {
+    const allowed = candidateRoutes(routes, request);
+    if (allowed.length === 0) {
       return { status: "no_route", reason: "no_allowed_provider" };
     }
+    const candidates =
+      rank === undefined ? allowed : onlyAllowed(await rank(allowed, request), allowed);
     const needed = inputEstimate(request);
     const fitting = candidates.filter(({ maxInputTokens }) => needed <= maxInputTokens);
     if (fitting.length === 0) {

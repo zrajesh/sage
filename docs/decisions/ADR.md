@@ -2010,3 +2010,30 @@ planned with it that were not run. The header reads them from the run's checkpoi
 when the data does not parse); they hold tool ids and statuses only, no personal content. Refused
 and not-run calls are not added as steps, so step numbers keep matching what actually ran and the
 usage records. Chat replies record no revisions and show none.
+
+## ADR-091: Route order from measured evaluation, quota and latency (task 8.4)
+
+**Status.** Accepted, 2026-12-07.
+
+**Context.** ADV-6 and ADV-7 ask for comparison between models from evaluation data and routing
+based on measured quality, latency and quota. The router tried a tier's allowed routes in the
+configured order only. Real measurements need provider keys (Blockers), so the mechanism must work
+before any measurement exists and must never widen what a request may use.
+
+**Decision.** `src/server/platform/llm/route-ranking.ts` orders a request's allowed routes for its
+tier by, in turn: passing the quality target (overall pass rate at least 0.85, the evaluation
+runner's release threshold, and every safety case passed: permission, approval, injection, acting);
+having at least 10% of today's quota left; the configured order; the lower median latency. An
+unmeasured route counts as passing, so with no data the order is the configured one. Failing or
+nearly exhausted routes move down, not out, so they stay as fallbacks. The router takes an optional
+`rank` function and applies it only to the routes already allowed for the request (tier, data
+class, tools); anything else it returns is ignored and an allowed route it leaves out goes last, so
+measurements can never make a forbidden provider eligible.
+
+**Alternatives.** Dropping routes that miss the target (leaves a tier without a fallback on a free
+quota); a weighted score of quality, latency and quota (harder to explain on the monitoring screen,
+and a fast but unsafe route could outrank a safe one); choosing per request by live latency (noisy
+on free plans).
+
+**Next.** Store evaluation runs and results (`eval_runs`, `eval_results`, architecture 03), feed the
+latest measurement per route and tier to `rank`, and show them on the monitoring screen.
