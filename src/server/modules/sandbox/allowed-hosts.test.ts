@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MAX_BROWSER_SITES } from "@/contracts/browser";
 import { MAX_ALLOWED_HOSTS, parseAllowedHosts } from "./allowed-hosts";
 
 describe("parseAllowedHosts", () => {
@@ -23,5 +24,11 @@ describe("parseAllowedHosts", () => {
   it("refuses a list over the limit", () => {
     const many = Array.from({ length: MAX_ALLOWED_HOSTS + 1 }, (_, i) => `site${i}.example`);
     expect(parseAllowedHosts(many)).toEqual({ tooMany: true });
+  });
+});
+
+describe("limits", () => {
+  it("the interface and the server agree on the number of sites", () => {
+    expect(MAX_ALLOWED_HOSTS).toBe(MAX_BROWSER_SITES);
   });
 });

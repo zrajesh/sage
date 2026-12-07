@@ -1,8 +1,9 @@
 "use client";
 /**
  * Settings (design 04 section 21). Today it holds the Autonomy section (PRO-4): the level as a radio
- * list that saves at once and says "Saved", and the muted suggestions with a way to unmute each.
- * Other sections land with their features. Public: SettingsScreen.
+ * list that saves at once and says "Saved", and the muted suggestions with a way to unmute each;
+ * and the sites browser actions may open (ADV-3). Other sections land with their features.
+ * Public: SettingsScreen.
  */
 import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import { Card } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
 import type { AutonomyLevel, Suggestion } from "@/contracts/suggestions";
 import { LoadView } from "@/features/shell/load-view";
+import { BrowserSitesCard } from "./browser-sites-card";
 import { loadedValue, useLoad } from "@/features/shell/use-load";
 import {
   decide,
@@ -160,6 +162,7 @@ export function SettingsScreen() {
       <h1 className="text-2xl font-semibold">Settings</h1>
       <AutonomyCard />
       <MutedCard />
+      <BrowserSitesCard />
     </div>
   );
 }
