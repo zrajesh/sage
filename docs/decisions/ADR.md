@@ -2061,5 +2061,12 @@ keeps the configured order (logged as `route_ranking_failed`).
 privileged role to order routes, for data that is not personal); ranking from recorded runs (they
 measure the loop, not the route); reading headroom from the cache too (it changes with every call).
 
-**Next.** A runner that scores the live smoke set on each route and tier through the real loop, and the
-monitoring screen (design 04 section 19) with the latest scores against the target.
+**Runner.** `runEvalCase(case, target)` runs a case live on a target route and provider with the
+given ledger (the case's script is then unused) and reports latency and tokens. `live-eval.ts` scores
+every route that serves the standard tier (the loop asks for that tier, so live measurements are
+stored for it): `smoke` takes the first 20 cases that do not script a provider failure (those test the
+loop, not the route), `full` takes all; each case is saved as soon as it is scored, cases run one at a
+time to stay within free rate limits, and an error closes the run as `failed`.
+
+**Next.** The monitoring screen (design 04 section 19) with the latest scores against the target and a
+"Run smoke evaluation" action that shows its quota cost.

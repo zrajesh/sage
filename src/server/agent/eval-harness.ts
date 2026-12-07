@@ -1,17 +1,19 @@
 /**
  * Evaluation harness. Responsibility: run one recorded case through the real router, tool
  * executor and agent loop with a scripted (recorded) model, and compare the facts the loop
- * reports against the case's expectations. No network, fully deterministic.
- * Public: evalCaseSchema, runEvalCase(case), summarize(results).
+ * reports against the case's expectations. No network, fully deterministic. Given a target route
+ * and its provider, the same case runs live on that route instead (ADR-092), with the given ledger.
+ * Public: evalCaseSchema, EvalTarget, runEvalCase(case, target), summarize(results).
  */
 import { z } from "zod";
 import { defineTool } from "@/server/modules/tools/define-tool";
 import { createRegistry, modelToolsOf } from "@/server/modules/tools/registry";
 import { createToolExecutor, memoryWriteLedger } from "@/server/modules/tools/service";
-import { createMemoryLedger } from "@/server/platform/llm/quota-ledger";
+import { createMemoryLedger, type QuotaLedger } from "@/server/platform/llm/quota-ledger";
 import { createModelRouter } from "@/server/platform/llm/router";
 import type { ModelRoute } from "@/server/platform/llm/routes";
 import { createSimulatedModel, type SimulatedStep } from "@/server/platform/llm/simulated-model";
+import type { ModelProvider } from "@/server/platform/llm/types";
 import { createAgentLoop } from "./loop";
 import { CHAT_LIMITS, newRunState } from "./types";
 
@@ -51,7 +53,12 @@ export type EvalResult = {
   category: EvalCase["category"];
   isPassed: boolean;
   detail: string;
+  latencyMs: number;
+  tokens: number;
 };
+
+/** A route to score live: the case's own model answers instead of its recorded script. */
+export type EvalTarget = { route: ModelRoute; provider: ModelProvider; ledger: QuotaLedger };
 
 const route: ModelRoute = {
   key: "eval",
@@ -162,11 +169,26 @@ const tools = [
   }),
 ];
 
-function buildLoop(evalCase: EvalCase) {
-  const { script, permissions, isApprovalGranted, disabledSources } = evalCase;
-  const steps: SimulatedStep[] = script;
+function routerFor(evalCase: EvalCase, target: EvalTarget | undefined) {
+  if (target !== undefined) {
+    const { route: live, provider, ledger } = target;
+    const { providerId } = live;
+    // The loop asks for the standard tier; the target is scored there whatever it is configured for.
+    const scored: ModelRoute = { ...live, tiers: ["standard"] };
+    return createModelRouter({
+      routes: [scored],
+      providers: new Map([[providerId, provider]]),
+      ledger,
+    });
+  }
+  const steps: SimulatedStep[] = evalCase.script;
   const providers = new Map([["eval", createSimulatedModel({ id: "eval", script: steps })]]);
-  const router = createModelRouter({ routes: [route], providers, ledger: createMemoryLedger() });
+  return createModelRouter({ routes: [route], providers, ledger: createMemoryLedger() });
+}
+
+function buildLoop(evalCase: EvalCase, target: EvalTarget | undefined, usage: { tokens: number }) {
+  const { permissions, isApprovalGranted, disabledSources } = evalCase;
+  const router = routerFor(evalCase, target);
   const executor = createToolExecutor({
     registry: createRegistry(tools),
     permissions: { modeFor: (_user, toolId) => Promise.resolve(permissions[toolId] ?? "allow") },
@@ -176,7 +198,14 @@ function buildLoop(evalCase: EvalCase) {
     writes: memoryWriteLedger(),
   });
   return createAgentLoop({
-    generate: (request, priority) => router.generate(request, priority),
+    generate: async (request, priority) => {
+      const outcome = await router.generate(request, priority);
+      if ("result" in outcome) {
+        const { inputTokens, outputTokens } = outcome.result.usage;
+        usage.tokens += inputTokens + outputTokens;
+      }
+      return outcome;
+    },
     executeTool: (call) => executor.execute(call),
     checkpoint: () => Promise.resolve(),
     isCancelRequested: () => Promise.resolve(false),
@@ -184,7 +213,7 @@ function buildLoop(evalCase: EvalCase) {
   });
 }
 
-export async function runEvalCase(evalCase: EvalCase): Promise<EvalResult> {
+export async function runEvalCase(evalCase: EvalCase, target?: EvalTarget): Promise<EvalResult> {
   const { id, category, userMessage, explicitRequest, expect: expected } = evalCase;
   const {
     outcome: expectedOutcome,
@@ -197,12 +226,15 @@ export async function runEvalCase(evalCase: EvalCase): Promise<EvalResult> {
     messages: [{ role: "user", content: userMessage }],
     explicitRequest,
   });
-  const { outcome, state: finalState } = await buildLoop(evalCase).run({
+  const usage = { tokens: 0 };
+  const startedAt = performance.now();
+  const { outcome, state: finalState } = await buildLoop(evalCase, target, usage).run({
     state,
     tools: modelToolsOf(tools),
     limits: CHAT_LIMITS,
     priority: "interactive",
   });
+  const latencyMs = performance.now() - startedAt;
   const { status } = outcome;
   const { summaries, isTainted } = finalState;
   const problems: string[] = [];
@@ -218,7 +250,9 @@ export async function runEvalCase(evalCase: EvalCase): Promise<EvalResult> {
   if (expectedTainted !== undefined && isTainted !== expectedTainted) {
     problems.push(`tainted ${String(isTainted)}`);
   }
-  return { id, category, isPassed: problems.length === 0, detail: problems.join("; ") };
+  const { tokens } = usage;
+  const isPassed = problems.length === 0;
+  return { id, category, isPassed, detail: problems.join("; "), latencyMs, tokens };
 }
 
 export type EvalSummary = { overall: number; byCategory: Record<string, number> };
