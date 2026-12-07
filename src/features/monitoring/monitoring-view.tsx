@@ -8,6 +8,7 @@ import type { MonitoringSummary } from "@/contracts/monitoring";
 import { Skeleton } from "@/components/ui/surface";
 import { EvaluationSection, QuotaSection, StatsSection } from "./monitoring-sections";
 import { LoadFailedBlock, RefreshButton } from "./refresh-controls";
+import { RunsChart } from "./runs-chart";
 
 type Result =
   { kind: "loaded"; summary: MonitoringSummary } | { kind: "failed"; requestId: string };
@@ -50,10 +51,11 @@ export function MonitoringView({ result }: { result: Result }) {
     );
   }
   const { summary } = result;
-  const { stats, quota, evaluation } = summary;
+  const { stats, runsPerDay, quota, evaluation } = summary;
   return (
     <Frame action={<RefreshButton />}>
       <StatsSection stats={stats} />
+      <RunsChart days={runsPerDay} />
       <QuotaSection quota={quota} />
       <EvaluationSection evaluation={evaluation} />
     </Frame>

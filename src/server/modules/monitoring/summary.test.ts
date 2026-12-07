@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_ROUTES } from "@/server/platform/llm/routes";
-import { routeQuotas, routeScores, successRateOf, weekStartOf } from "./summary";
+import {
+  fillDays,
+  lastDays,
+  routeQuotas,
+  routeScores,
+  successRateOf,
+  weekStartOf,
+} from "./summary";
 
 describe("weekStartOf", () => {
   it("returns the Monday on or before the date", () => {
@@ -59,5 +66,26 @@ describe("successRateOf", () => {
       successRate: 0.75,
       finishedRuns: 4,
     });
+  });
+});
+
+describe("lastDays and fillDays", () => {
+  it("lists the days ending today across a month end, oldest first", () => {
+    expect(lastDays("2027-03-01", 3)).toEqual(["2027-02-27", "2027-02-28", "2027-03-01"]);
+    expect(() => lastDays("soon", 3)).toThrow(RangeError);
+  });
+
+  it("fills days without runs with zeros and drops days outside the window", () => {
+    const filled = fillDays(
+      ["2027-02-28", "2027-03-01"],
+      [
+        { day: "2027-02-20", completed: 9, failed: 0, cancelled: 0 },
+        { day: "2027-03-01", completed: 2, failed: 1, cancelled: 1 },
+      ],
+    );
+    expect(filled).toEqual([
+      { day: "2027-02-28", completed: 0, failed: 0, cancelled: 0 },
+      { day: "2027-03-01", completed: 2, failed: 1, cancelled: 1 },
+    ]);
   });
 });

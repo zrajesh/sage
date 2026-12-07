@@ -118,6 +118,9 @@ describe("monitoring summary", () => {
       medianReplyMs: 2000,
       approvalsWaiting: 1,
     });
+    const { runsPerDay } = await readMonitoringSummary(sql, { userId: owner, now });
+    expect(runsPerDay).toHaveLength(14);
+    expect(runsPerDay.at(-1)).toMatchObject({ completed: 2, failed: 1, cancelled: 0 });
     const strangerView = await readMonitoringSummary(sql, { userId: stranger, now });
     expect(strangerView.stats).toMatchObject({ finishedRuns: 1, approvalsWaiting: 0 });
   });

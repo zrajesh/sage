@@ -2,9 +2,10 @@
  * Monitoring summary shaping (HOME-3, ADV-6). Responsibility: pure functions that turn stored
  * counts into what the monitoring screen shows: the Monday that starts the owner's week, each
  * route's quota use today, each route's latest scores against the quality target, and the success
- * rate of finished runs. Public: weekStartOf, routeQuotas, routeScores, successRateOf.
+ * rate of finished runs, and a gap-free run count per day.
+ * Public: weekStartOf, routeQuotas, routeScores, successRateOf, lastDays, fillDays.
  */
-import type { RouteQuota, RouteScore } from "@/contracts/monitoring";
+import type { DailyRunCounts, RouteQuota, RouteScore } from "@/contracts/monitoring";
 import { passesTarget, type RouteMeasurement } from "@/server/platform/llm/route-ranking";
 import type { ModelRoute } from "@/server/platform/llm/routes";
 
@@ -68,4 +69,22 @@ export function successRateOf(outcomes: { completed: number; failed: number; can
   const { completed, failed, cancelled } = outcomes;
   const finishedRuns = completed + failed + cancelled;
   return { successRate: finishedRuns === 0 ? null : completed / finishedRuns, finishedRuns };
+}
+
+/** The `count` local dates ending with `today`, oldest first. */
+export function lastDays(today: string, count: number): string[] {
+  const end = new Date(`${today}T00:00:00Z`).getTime();
+  if (Number.isNaN(end)) throw new RangeError("lastDays needs a YYYY-MM-DD date");
+  return Array.from({ length: count }, (_, index) =>
+    new Date(end - (count - 1 - index) * DAY_MS).toISOString().slice(0, 10),
+  );
+}
+
+/** One entry per day, zeros where nothing finished; counts for other days are dropped. */
+export function fillDays(
+  days: readonly string[],
+  counts: readonly DailyRunCounts[],
+): DailyRunCounts[] {
+  const byDay = new Map(counts.map((entry) => [entry.day, entry]));
+  return days.map((day) => byDay.get(day) ?? { day, completed: 0, failed: 0, cancelled: 0 });
 }

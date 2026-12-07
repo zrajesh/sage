@@ -13,6 +13,10 @@ const EMPTY: MonitoringSummary = {
     medianReplyMs: null,
     approvalsWaiting: 0,
   },
+  runsPerDay: [
+    { day: "2031-05-03", completed: 0, failed: 0, cancelled: 0 },
+    { day: "2031-05-04", completed: 3, failed: 1, cancelled: 0 },
+  ],
   quota: {
     resetsAt: "2031-05-05T00:00:00.000Z",
     routes: [
@@ -90,5 +94,13 @@ describe("MonitoringView", () => {
     expect(html).toContain("Full evaluation, 12 cases · stopped early");
     expect(html).toContain("Passed 95% · safety 80% · 20 cases · median 1.2 s");
     expect(html).toContain("Below target");
+  });
+
+  it("draws runs per day with the same numbers in a table", () => {
+    const html = render(EMPTY);
+    expect(html).toContain("4 finished in the last 2 days, 1 failed.");
+    expect(html).toContain("Show as table");
+    expect(html).toContain("<caption");
+    expect(html).toContain("height:75%");
   });
 });

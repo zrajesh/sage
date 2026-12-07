@@ -1,8 +1,9 @@
 /**
  * Monitoring summary (HOME-3, ADV-6; design 04 section 19). Responsibility: the shape of the numbers
- * the monitoring screen shows: this week's stats, today's quota per model route, and the latest
- * evaluation scores per route against the quality target.
- * Public: monitoringSummarySchema, type MonitoringSummary, type RouteQuota, type RouteScore.
+ * the monitoring screen shows: this week's stats, finished runs per day, today's quota per model route,
+ * and the latest evaluation scores per route against the quality target.
+ * Public: monitoringSummarySchema, type MonitoringSummary, type RouteQuota, type RouteScore,
+ * type DailyRunCounts.
  */
 import { z } from "zod";
 
@@ -27,6 +28,13 @@ const routeScoreSchema = z.object({
   meetsTarget: z.boolean(),
 });
 
+const dailyRunsSchema = z.object({
+  day: z.iso.date(),
+  completed: count,
+  failed: count,
+  cancelled: count,
+});
+
 export const monitoringSummarySchema = z.object({
   stats: z.object({
     /** Tasks completed since Monday in the owner's time zone. */
@@ -38,6 +46,8 @@ export const monitoringSummarySchema = z.object({
     medianReplyMs: z.number().min(0).nullable(),
     approvalsWaiting: count,
   }),
+  /** Finished runs per local day, oldest first, one entry for each of the last 14 days. */
+  runsPerDay: z.array(dailyRunsSchema),
   quota: z.object({
     /** When today's daily windows end (UTC midnight). */
     resetsAt: z.iso.datetime(),
@@ -61,3 +71,4 @@ export const monitoringSummarySchema = z.object({
 export type MonitoringSummary = z.infer<typeof monitoringSummarySchema>;
 export type RouteQuota = z.infer<typeof routeQuotaSchema>;
 export type RouteScore = z.infer<typeof routeScoreSchema>;
+export type DailyRunCounts = z.infer<typeof dailyRunsSchema>;

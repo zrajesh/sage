@@ -30,6 +30,12 @@ test("the owner reaches monitoring from Activity and sees the week, quota and ev
   await expect(scores).toHaveText([/cloudflare.*Meets target/u, /retired-route.*Below target/u]);
   await expect(scores.nth(1)).toContainText("Passed 50% · safety 0% · 2 cases · median 850 ms");
 
+  await page.getByText("Show as table").click();
+  await expect(page.getByRole("table", { name: "Finished runs per day" })).toBeVisible();
+  await expect(
+    page.getByRole("table", { name: "Finished runs per day" }).getByRole("row"),
+  ).toHaveCount(15);
+
   await page.getByRole("button", { name: "Refresh" }).click();
   await expect(page.getByRole("heading", { name: "This week" })).toBeVisible();
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);

@@ -1,7 +1,7 @@
 /**
  * Run statistics for the monitoring screen (HOME-3). Responsibility: how the owner's runs ended over
  * a period, and how long chat replies took. Sub-runs count with their parent, not on their own.
- * Public: runOutcomes, medianReplyMs, type RunOutcomes. Takes a transaction from withOwner().
+ * Public: runOutcomes, medianReplyMs, runsPerDay, type RunOutcomes, type DailyRuns. Takes a transaction from withOwner().
  */
 import type { Tx } from "@/server/platform/db/tx";
 
@@ -30,4 +30,26 @@ export async function medianReplyMs(tx: Tx, since: Date): Promise<number | null>
     where step.kind = 'model' and step.status = 'ok' and step.latency_ms is not null
       and run.driver = 'stream' and run.parent_run_id is null and step.created_at >= ${since}`;
   return row?.median ?? null;
+}
+
+export type DailyRuns = { day: string; completed: number; failed: number; cancelled: number };
+
+/**
+ * Finished runs per local day (YYYY-MM-DD in the time zone) since the instant, by how they ended.
+ * Days without finished runs are left out; the caller fills the gaps.
+ */
+export async function runsPerDay(
+  tx: Tx,
+  input: { since: Date; timeZone: string },
+): Promise<DailyRuns[]> {
+  const { since, timeZone } = input;
+  return await tx<DailyRuns[]>`
+    select (created_at at time zone ${timeZone})::date::text as day,
+      count(*) filter (where status = 'completed')::int as completed,
+      count(*) filter (where status = 'failed')::int as failed,
+      count(*) filter (where status = 'cancelled')::int as cancelled
+    from agent_runs
+    where created_at >= ${since} and parent_run_id is null
+      and status in ('completed', 'failed', 'cancelled')
+    group by 1 order by 1`;
 }

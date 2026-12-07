@@ -8,7 +8,13 @@
 import { uuidv7 } from "@/server/platform/db/ids";
 import type { Tx } from "@/server/platform/db/tx";
 export { listRuns, type RunView } from "./run-list";
-export { medianReplyMs, runOutcomes, type RunOutcomes } from "./run-stats";
+export {
+  medianReplyMs,
+  runOutcomes,
+  runsPerDay,
+  type DailyRuns,
+  type RunOutcomes,
+} from "./run-stats";
 export {
   beginRunSlice,
   endAbandonedRun,
