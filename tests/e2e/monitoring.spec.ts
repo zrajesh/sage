@@ -51,6 +51,9 @@ test("the owner reaches monitoring from Activity and sees the week, quota and ev
     tokens.getByRole("table", { name: "Tokens by tier, last 7 days" }).getByRole("row"),
   ).not.toHaveCount(1);
 
+  await expect(page.getByRole("progressbar", { name: "Database used" })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Workflow events used" })).toBeVisible();
+
   await page.getByRole("button", { name: "Refresh" }).click();
   await expect(page.getByRole("heading", { name: "This week" })).toBeVisible();
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);

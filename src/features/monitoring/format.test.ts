@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countText, durationText, evalRunText, percentText } from "./format";
+import { bytesText, countText, durationText, evalRunText, percentText } from "./format";
 
 describe("percentText", () => {
   it("never rounds a near miss up to 100% or a small share down to 0%", () => {
@@ -44,5 +44,14 @@ describe("countText", () => {
     expect(countText(950)).toBe("950");
     expect(countText(12_340)).toBe("12.3K");
     expect(countText(1_200_000)).toBe("1.2M");
+  });
+});
+
+describe("bytesText", () => {
+  it("uses binary units with one decimal below 100", () => {
+    expect(bytesText(512)).toBe("512 B");
+    expect(bytesText(3.45 * 1024 ** 2)).toBe("3.5 MB");
+    expect(bytesText(250 * 1024 ** 2)).toBe("250 MB");
+    expect(bytesText(1024 ** 3)).toBe("1 GB");
   });
 });

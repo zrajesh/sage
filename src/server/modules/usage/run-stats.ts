@@ -1,8 +1,8 @@
 /**
  * Run statistics for the monitoring screen (HOME-3). Responsibility: how the owner's runs ended over
  * a period, and how long chat replies took. Sub-runs count with their parent, not on their own.
- * Public: runOutcomes, medianReplyMs, runsPerDay, modelUseByTier, type RunOutcomes, type DailyRuns,
- * type TierUse. Takes a transaction from withOwner().
+ * Public: runOutcomes, medianReplyMs, runsPerDay, modelUseByTier, workflowSlicesSince,
+ * type RunOutcomes, type DailyRuns, type TierUse. Takes a transaction from withOwner().
  */
 import type { Tx } from "@/server/platform/db/tx";
 
@@ -97,4 +97,15 @@ export async function modelUseByTier(tx: Tx, since: Date): Promise<TierUse[]> {
     inputTokens: Number(input),
     outputTokens: Number(output),
   }));
+}
+
+/**
+ * Workflow steps (slices) taken by background runs started since the instant, sub-runs included:
+ * each slice is one durable step, so this drives the estimate of workflow events used.
+ */
+export async function workflowSlicesSince(tx: Tx, since: Date): Promise<number> {
+  const [row] = await tx<{ slices: string }[]>`
+    select coalesce(sum(checkpoint_seq), 0)::text as slices
+    from agent_runs where driver = 'workflow' and created_at >= ${since}`;
+  return Number(row?.slices ?? 0);
 }

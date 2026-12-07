@@ -16,6 +16,7 @@ export {
   type DailyRuns,
   type RunOutcomes,
   type TierUse,
+  workflowSlicesSince,
 } from "./run-stats";
 export {
   beginRunSlice,

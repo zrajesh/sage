@@ -1,6 +1,7 @@
 /**
  * Monitoring screen (design 04 section 19, HOME-3): how Sage is doing this week, how much model
- * quota is left today, and how each model route scored in the latest evaluation. Rendered on the
+ * quota is left today, how each model route scored in the latest evaluation, and how much of the
+ * free storage and workflow events is used. Rendered on the
  * server from the page's read, so it ships no data-loading code to the browser.
  * Public: MonitoringView, MonitoringPlaceholder.
  */
@@ -9,6 +10,7 @@ import { Skeleton } from "@/components/ui/surface";
 import { EvaluationSection, QuotaSection, StatsSection } from "./monitoring-sections";
 import { LoadFailedBlock, RefreshButton } from "./refresh-controls";
 import { RunsChart } from "./runs-chart";
+import { StorageSection } from "./storage-section";
 import { LatencyChart, TokensChart } from "./tier-charts";
 
 type Result =
@@ -52,7 +54,7 @@ export function MonitoringView({ result }: { result: Result }) {
     );
   }
   const { summary } = result;
-  const { stats, runsPerDay, modelUse, quota, evaluation } = summary;
+  const { stats, runsPerDay, modelUse, quota, storage, evaluation } = summary;
   return (
     <Frame action={<RefreshButton />}>
       <StatsSection stats={stats} />
@@ -63,6 +65,7 @@ export function MonitoringView({ result }: { result: Result }) {
       </div>
       <QuotaSection quota={quota} />
       <EvaluationSection evaluation={evaluation} />
+      <StorageSection storage={storage} />
     </Frame>
   );
 }

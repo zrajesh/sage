@@ -2093,3 +2093,14 @@ model time as "reply start" (not what it measures).
 
 **Next.** Charts with table toggles (runs per day by status, latency percentiles, tokens by tier), storage
 meters, and "Run smoke evaluation" with its quota cost.
+
+**Amendment (2026-12-07): tier charts and storage meters.** "Model time by tier" shows the median, 90th
+and 99th percentile of model time per tier over seven days, and "Tokens by tier" the tokens read and
+written, both from the owner's usage records and both with a "Show as table" alternative; tiers without
+calls are left out of the bars. Storage meters compare the database size on disk
+(`pg_database_size`, system-wide), the bytes of every stored original file version, and the workflow
+events used this calendar month (UTC) against the free plans in architecture 08 (1 GB, 1 GB, 50,000).
+Workflow events are not reported by the platform here, so they are estimated as the workflow steps
+(slices) of background runs started this month times three (architecture 07) and labelled "About" and
+"estimated". Sage has one owner, so the owner's files and runs are the whole use. Everything is still
+rendered on the server, so the client bundle is unchanged.

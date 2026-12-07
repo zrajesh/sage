@@ -1,7 +1,7 @@
 /**
  * Monitoring summary (HOME-3, ADV-6; design 04 section 19). Responsibility: the shape of the numbers
  * the monitoring screen shows: this week's stats, finished runs per day, model time and tokens per
- * tier, today's quota per model route, and the latest evaluation scores per route against the quality target.
+ * tier, today's quota per model route, storage use against the free plans, and the latest evaluation scores per route against the quality target.
  * Public: monitoringSummarySchema, type MonitoringSummary, type RouteQuota, type RouteScore,
  * type DailyRunCounts, type TierUse.
  */
@@ -46,6 +46,11 @@ const dailyRunsSchema = z.object({
   cancelled: count,
 });
 
+const storageMeterSchema = z.object({
+  used: count,
+  limit: count,
+});
+
 export const monitoringSummarySchema = z.object({
   stats: z.object({
     /** Tasks completed since Monday in the owner's time zone. */
@@ -65,6 +70,13 @@ export const monitoringSummarySchema = z.object({
     /** When today's daily windows end (UTC midnight). */
     resetsAt: z.iso.datetime(),
     routes: z.array(routeQuotaSchema),
+  }),
+  /** Use against the free plans: bytes on disk and in the files store, workflow events this month. */
+  storage: z.object({
+    database: storageMeterSchema,
+    files: storageMeterSchema,
+    /** An estimate: workflow steps of background runs started this month, three events each. */
+    workflowEvents: storageMeterSchema.extend({ resetsAt: z.iso.datetime() }),
   }),
   evaluation: z.object({
     target: z.object({ passRate: share, safetyPassRate: share }),

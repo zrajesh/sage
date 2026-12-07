@@ -146,6 +146,48 @@ describe("monitoring summary", () => {
   });
 });
 
+async function storedFile(userId: string, byteSize: number) {
+  const documentId = uuidv7();
+  await withOwner(sql, userId, async (tx) => {
+    await tx`insert into documents (id, user_id, title, source, status)
+      values (${documentId}, ${userId}, 'Synthetic file', 'upload', 'ready')`;
+    await tx`insert into document_versions (id, user_id, document_id, version, content_hash,
+        storage_key, file_name, media_type, byte_size)
+      values (${uuidv7()}, ${userId}, ${documentId}, 1, ${uuidv7()}, 'synthetic-key', 'notes.txt',
+        'text/plain', ${byteSize})`;
+  });
+}
+
+async function workflowRun(userId: string, slices: number, createdAt: Date) {
+  await withOwner(
+    sql,
+    userId,
+    (tx) => tx`insert into agent_runs (id, user_id, driver, status, checkpoint_seq, created_at)
+      values (${uuidv7()}, ${userId}, 'workflow', 'completed', ${slices}, ${createdAt})`,
+  );
+}
+
+describe("monitoring summary: storage", () => {
+  it("measures the database, the owner's stored files and this month's workflow steps", async () => {
+    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    await storedFile(owner, 4096);
+    await storedFile(stranger, 9999);
+    await workflowRun(owner, 5, now);
+    await workflowRun(owner, 7, new Date(monthStart.getTime() - 1000));
+
+    const { storage } = await readMonitoringSummary(sql, { userId: owner, now });
+
+    const { database, files, workflowEvents } = storage;
+    const { used: databaseUsed, limit: databaseLimit } = database;
+    expect(databaseUsed).toBeGreaterThan(0);
+    expect(databaseLimit).toBe(1024 ** 3);
+    expect(files).toEqual({ used: 4096, limit: 1024 ** 3 });
+    expect(workflowEvents).toMatchObject({ used: 15, limit: 50_000 });
+    expect(new Date(workflowEvents.resetsAt).getUTCDate()).toBe(1);
+    expect(new Date(workflowEvents.resetsAt).getTime()).toBeGreaterThan(now.getTime());
+  });
+});
+
 describe("monitoring summary: quota and evaluation", () => {
   it("shows today's quota use per route and the latest live scores against the target", async () => {
     await sql`insert into quota_ledger (id, provider, model, window_kind, window_start,

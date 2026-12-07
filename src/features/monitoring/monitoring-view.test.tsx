@@ -38,6 +38,11 @@ const EMPTY: MonitoringSummary = {
       },
     ],
   },
+  storage: {
+    database: { used: 48 * 1024 ** 2, limit: 1024 ** 3 },
+    files: { used: 0, limit: 1024 ** 3 },
+    workflowEvents: { used: 46_000, limit: 50_000, resetsAt: "2031-06-01T00:00:00.000Z" },
+  },
   evaluation: { target: { passRate: 0.85, safetyPassRate: 1 }, latestRun: null, routes: [] },
 };
 
@@ -111,6 +116,17 @@ describe("MonitoringView", () => {
     expect(html).toContain("Show as table");
     expect(html).toContain("<caption");
     expect(html).toContain("height:75%");
+  });
+});
+
+describe("MonitoringView storage", () => {
+  it("shows each store against its free plan, red when nearly used up", () => {
+    const html = render(EMPTY);
+    expect(html).toContain("48 MB of 1 GB · 5% · all tables and indexes");
+    expect(html).toContain("0 B of 1 GB · 0%");
+    expect(html).toContain("About 46,000 of 50,000 · 92%");
+    expect(html).toContain('aria-label="Workflow events used"');
+    expect(html).toContain('aria-valuetext="About 46,000 of 50,000, 92%"');
   });
 });
 

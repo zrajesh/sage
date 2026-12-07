@@ -4,7 +4,8 @@
  * projectCollectionOf, saveToProject), and the chat citation functions from citations.ts:
  * knowledgeSources, knowledgeRules, knowledgeData, knowledgeDataClass, resolveCitations, citationsIn, type KnowledgeSource,
  * htmlToText for reading fetched web pages, saveResearchReport for finished reports (the research
- * agent) and removeResearchReport for a report filed by a run that was cancelled meanwhile.
+ * agent), removeResearchReport for a report filed by a run that was cancelled meanwhile, and
+ * storedFileBytes for the monitoring screen's storage meter.
  * Project collection writes spend the same per-owner budgets as the Knowledge routes (limits.ts).
  */
 import type { Collection, IngestResult, ProjectDocuments } from "@/contracts/knowledge";
@@ -90,4 +91,11 @@ export async function saveResearchReport(
 /** Deletes a report a run filed just before it was cancelled (hard delete, like the owner's). */
 export async function removeResearchReport(userId: string, documentId: string): Promise<void> {
   await removeDocument(knowledgeOwner(userId), documentId);
+}
+
+/** Bytes of every stored original file version the owner keeps (the files store holds one per version). */
+export async function storedFileBytes(tx: Tx): Promise<number> {
+  const [row] = await tx<{ bytes: string }[]>`
+    select coalesce(sum(byte_size), 0)::text as bytes from document_versions`;
+  return Number(row?.bytes ?? 0);
 }
