@@ -2037,3 +2037,29 @@ on free plans).
 
 **Next.** Store evaluation runs and results (`eval_runs`, `eval_results`, architecture 03), feed the
 latest measurement per route and tier to `rank`, and show them on the monitoring screen.
+
+## ADR-092: Evaluation results as system data feeding the route order (task 8.4)
+
+**Status.** Accepted, 2026-12-07.
+
+**Context.** ADR-091 left the ranking without data. Architecture 03 lists `eval_runs` and
+`eval_results` with the usage tables. The router is shared by every request and has no owner while it
+orders routes, and evaluation cases are synthetic, so the results hold nothing personal.
+
+**Decision.** `eval_runs` (kind `recorded`, `smoke` or `full`; status `running`, `completed` or
+`failed`; `started_by` set to null when the user is deleted) and `eval_results` (one row per case,
+route and tier: category, passed, latency, tokens) are system tables like `quota_ledger`, without row
+security. `eval-store.ts` opens, fills and closes a run; a run is closed once, and a case saved twice
+is kept once. `route-measurements.ts` reads, per route and tier, the results of the latest completed
+live run (`smoke` or `full`) that covered it: recorded runs score the code with a scripted model, and a
+run cut short or failed never changes the order. It also reads today's quota share left per route
+from the ledger (the scarcer of requests and tokens). `getChatModel` passes `createMeasuredRank` to
+the router: measurements are cached for a minute, headroom is read on each call, and any read failure
+keeps the configured order (logged as `route_ranking_failed`).
+
+**Alternatives.** Owner rows with row security (the shared router would need an owner context or a
+privileged role to order routes, for data that is not personal); ranking from recorded runs (they
+measure the loop, not the route); reading headroom from the cache too (it changes with every call).
+
+**Next.** A runner that scores the live smoke set on each route and tier through the real loop, and the
+monitoring screen (design 04 section 19) with the latest scores against the target.

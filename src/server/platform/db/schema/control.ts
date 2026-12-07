@@ -2,6 +2,8 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -10,6 +12,7 @@ import {
   text,
   timestamp,
   unique,
+  uuid,
 } from "drizzle-orm/pg-core";
 import { users } from "./access";
 import { createdAt, ownerId, primaryKey } from "./common";
@@ -95,4 +98,52 @@ export const usageRecords = pgTable(
     createdAt: createdAt(),
   },
   ({ userId, createdAt: created }) => [index("usage_records_user_created").on(userId, created)],
+);
+
+/**
+ * One evaluation run (ADV-6, ADR-092). System data like the quota ledger: it measures model routes on
+ * synthetic cases, holds nothing personal, and the shared router reads it without an owner.
+ * `started_by` only records who asked for a run.
+ */
+export const evalRuns = pgTable(
+  "eval_runs",
+  {
+    id: primaryKey(),
+    kind: text("kind").notNull(),
+    status: text("status").notNull().default("running"),
+    startedBy: uuid("started_by").references(() => users.id, { onDelete: "set null" }),
+    caseCount: integer("case_count").notNull().default(0),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  ({ kind, status, createdAt: created }) => [
+    index("eval_runs_status_created").on(status, created),
+    check("eval_runs_kind", sql`${kind} in ('recorded', 'smoke', 'full')`),
+    check("eval_runs_status", sql`${status} in ('running', 'completed', 'failed')`),
+  ],
+);
+
+/** One case scored on one route and tier in an evaluation run. */
+export const evalResults = pgTable(
+  "eval_results",
+  {
+    id: primaryKey(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => evalRuns.id, { onDelete: "cascade" }),
+    routeKey: text("route_key").notNull(),
+    tier: text("tier").notNull(),
+    caseId: text("case_id").notNull(),
+    category: text("category").notNull(),
+    isPassed: boolean("is_passed").notNull(),
+    latencyMs: integer("latency_ms").notNull(),
+    tokens: integer("tokens").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  ({ runId, routeKey, tier, caseId, latencyMs, tokens }) => [
+    unique("eval_results_case").on(runId, routeKey, tier, caseId),
+    index("eval_results_route").on(routeKey, tier),
+    check("eval_results_latency", sql`${latencyMs} >= 0`),
+    check("eval_results_tokens", sql`${tokens} >= 0`),
+  ],
 );
