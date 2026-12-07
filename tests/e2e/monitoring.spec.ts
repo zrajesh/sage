@@ -81,3 +81,33 @@ test("the summary API answers the signed-in owner", async ({ page }) => {
     },
   });
 });
+
+test("Run smoke evaluation shows its quota cost and reports the outcome", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/monitoring");
+  const evaluation = card(page, "Evaluation");
+  await expect(evaluation.getByText(/^Uses about \d+ requests/u)).toBeVisible();
+  // A real start would change the scores the test above checks while it runs in parallel; the
+  // endpoint itself is covered by the integration tests, so the browser's post is answered here.
+  const posted: string[] = [];
+  await page.route("**/api/v1/monitoring/evaluations", async (route) => {
+    posted.push(route.request().method());
+    await route.fulfill({
+      status: 303,
+      headers: { location: "/monitoring?evaluation=queued#evaluation" },
+    });
+  });
+  const button = evaluation.getByRole("button", { name: "Run smoke evaluation" });
+  const box = await button.boundingBox();
+  if (test.info().project.name === "mobile") {
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+  }
+  await button.click();
+  await expect(page).toHaveURL(/evaluation=queued/u);
+  expect(posted).toEqual(["POST"]);
+  await expect(card(page, "Evaluation").getByRole("status")).toHaveText(
+    "Smoke evaluation started. Refresh to see its progress.",
+  );
+  const results = await new AxeBuilder({ page }).include("main").analyze();
+  expect(results.violations).toEqual([]);
+});

@@ -7,7 +7,7 @@
  * lapsed leases and taken-over work run without waiting for new work (architecture 07 section 2).
  * The daily reconciler also runs on a nudge at most once an hour per process, so automation runs are
  * planned even when the platform cron is missed (ADR-043). Agent runs have a lane of their own
- * (ADR-055), shared with research and shopping runs, so a long run never delays other work.
+ * (ADR-055), shared with research and shopping runs and evaluations, so a long run never delays other work.
  * Public: WORKFLOW_HANDLERS, WORKFLOW_BURIED_HANDLERS, kickDispatcher, nudgeDispatcher,
  * reconcileAndDispatch.
  */
@@ -24,6 +24,7 @@ import { log } from "@/server/platform/http/logger";
 import { agentRunBuried, runAgentWork } from "./agent-run";
 import { runAutomation } from "./automation-run";
 import { runBriefingWork } from "./briefing";
+import { evaluationRunBuried, runEvaluationWork } from "./evaluation-run";
 import { handedOffBuried } from "./handed-off";
 import { runPriceCheckWork } from "./price-check";
 import { indexDocumentVersion } from "./document-indexing";
@@ -44,6 +45,7 @@ export const WORKFLOW_HANDLERS: WorkflowHandlers = {
   shopping_run: runShoppingWork,
   price_check: runPriceCheckWork,
   suggestion_scan: runSuggestionScan,
+  evaluation_run: runEvaluationWork,
 };
 
 /** Kinds whose subject must be ended when its work is buried after a stopped last attempt. */
@@ -53,6 +55,7 @@ export const WORKFLOW_BURIED_HANDLERS: BuriedHandlers = {
   shopping_run: shoppingRunBuried,
   briefing: handedOffBuried,
   price_check: handedOffBuried,
+  evaluation_run: evaluationRunBuried,
 };
 
 const NUDGE_INTERVAL_MS = 60_000;
@@ -101,9 +104,16 @@ function createLane(lane: DispatchLane): () => void {
  * Agent run slices can take minutes, so they run in a lane of their own, drained independently: a
  * long run never holds up memory extraction, indexing, automations or notifications behind it.
  */
+const LONG_KINDS: DispatchLane["kinds"] = [
+  "agent_run",
+  "research_run",
+  "shopping_run",
+  "evaluation_run",
+];
+
 const LANE_KICKS = [
-  createLane({ kinds: ["agent_run", "research_run", "shopping_run"], isExcept: false }),
-  createLane({ kinds: ["agent_run", "research_run", "shopping_run"], isExcept: true }),
+  createLane({ kinds: LONG_KINDS, isExcept: false }),
+  createLane({ kinds: LONG_KINDS, isExcept: true }),
 ];
 
 /** Starts dispatching due work in the background, in every lane. Never throws or waits. */

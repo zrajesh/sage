@@ -31,6 +31,7 @@ export const WORKFLOW_KINDS = [
   "shopping_run",
   "price_check",
   "suggestion_scan",
+  "evaluation_run",
 ] as const;
 export const WORKFLOW_STATUSES = ["queued", "running", "succeeded", "dead", "cancelled"] as const;
 

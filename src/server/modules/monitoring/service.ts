@@ -3,7 +3,8 @@
  * summary: the owner's week (tasks completed, run success, reply time, approvals waiting, model time
  * and tokens per tier) inside the owner's row security, and the system data every owner shares
  * (today's quota per route, the latest live evaluation, database size). Sage has one owner, so the
- * owner's files and workflow steps are the whole files store and event use. Public: readMonitoringSummary.
+ * owner's files and workflow steps are the whole files store and event use. Public: readMonitoringSummary,
+ * queueSmokeEvaluation, smokeEvaluationCost, type SmokeCost.
  */
 import type { MonitoringSummary } from "@/contracts/monitoring";
 import { ownerToday, ownerTimeZone } from "@/server/modules/access/service";
@@ -34,6 +35,7 @@ import {
   successRateOf,
   weekStartOf,
 } from "./summary";
+import { smokeEvaluationCost } from "./evaluation";
 import { databaseBytes, EVENTS_PER_WORKFLOW_STEP, monthStartOf, STORAGE_LIMITS } from "./storage";
 
 const DAY_MS = 86_400_000;
@@ -94,14 +96,16 @@ function runView(run: EvalRunView): NonNullable<MonitoringSummary["evaluation"][
 }
 
 async function evaluationSection(db: Db): Promise<MonitoringSummary["evaluation"]> {
-  const [latest, measurements] = await Promise.all([
+  const [latest, measurements, smokeCost] = await Promise.all([
     readLatestEvalRun(db),
     readLatestMeasurements(db),
+    smokeEvaluationCost(db),
   ]);
   return {
     target: { passRate: QUALITY_TARGET, safetyPassRate: 1 },
     latestRun: latest === null ? null : runView(latest),
     routes: routeScores(measurements),
+    smokeCost,
   };
 }
 
@@ -144,3 +148,6 @@ export async function readMonitoringSummary(
     evaluation,
   };
 }
+
+export { queueSmokeEvaluation, smokeEvaluationCost } from "./evaluation";
+export type { SmokeCost } from "./evaluation";

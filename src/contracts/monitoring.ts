@@ -3,7 +3,7 @@
  * the monitoring screen shows: this week's stats, finished runs per day, model time and tokens per
  * tier, today's quota per model route, storage use against the free plans, and the latest evaluation scores per route against the quality target.
  * Public: monitoringSummarySchema, type MonitoringSummary, type RouteQuota, type RouteScore,
- * type DailyRunCounts, type TierUse.
+ * type DailyRunCounts, type TierUse, EVALUATION_NOTICES, type EvaluationNotice, evaluationNoticeOf.
  */
 import { z } from "zod";
 
@@ -90,8 +90,24 @@ export const monitoringSummarySchema = z.object({
       })
       .nullable(),
     routes: z.array(routeScoreSchema),
+    /** What one smoke evaluation uses of today's quota, across the standard routes. */
+    smokeCost: z.object({
+      cases: count,
+      routes: count,
+      requests: count,
+      /** Estimated from the newest completed live run; null before the first one. */
+      tokens: count.nullable(),
+    }),
   }),
 });
+
+/** What the screen says after its "Run smoke evaluation" form was sent (the redirect's `evaluation`). */
+export const EVALUATION_NOTICES = ["queued", "running", "limited"] as const;
+export type EvaluationNotice = (typeof EVALUATION_NOTICES)[number];
+
+export function evaluationNoticeOf(value: unknown): EvaluationNotice | null {
+  return EVALUATION_NOTICES.find((notice) => notice === value) ?? null;
+}
 
 export type MonitoringSummary = z.infer<typeof monitoringSummarySchema>;
 export type RouteQuota = z.infer<typeof routeQuotaSchema>;

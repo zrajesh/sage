@@ -84,6 +84,7 @@ async function dispatchAll(generate: AgentPorts["generate"], rounds = 4): Promis
         shopping_run: idle,
         price_check: idle,
         suggestion_scan: idle,
+        evaluation_run: idle,
       },
     });
   }

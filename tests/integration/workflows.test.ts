@@ -71,6 +71,7 @@ const run = (handler: WorkflowHandler) =>
       shopping_run: handler,
       price_check: handler,
       suggestion_scan: handler,
+      evaluation_run: handler,
     },
   });
 

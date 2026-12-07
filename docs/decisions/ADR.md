@@ -2104,3 +2104,30 @@ Workflow events are not reported by the platform here, so they are estimated as 
 (slices) of background runs started this month times three (architecture 07) and labelled "About" and
 "estimated". Sage has one owner, so the owner's files and runs are the whole use. Everything is still
 rendered on the server, so the client bundle is unchanged.
+
+## ADR-094: Smoke evaluation started from the monitoring screen (task 8.4)
+
+**Status.** Accepted, 2026-12-07.
+
+**Context.** Design 04 section 19 asks for a `secondary sm` "Run smoke evaluation" action that shows its
+quota cost. The live runner (ADR-092) existed only for tests and scripts, and the client bundle has
+0.8 KB left, so the action cannot add client code.
+
+**Decision.** `POST /api/v1/monitoring/evaluations` (session, origin check, 6 starts an hour) opens a
+smoke run in `eval_runs` and queues an `evaluation_run` workflow (migration 0044 adds the kind) in one
+owner transaction, under a transaction advisory lock so two submits cannot both start a run; a live run
+still running refuses a new one (409 `evaluation_running`) unless it started over two hours ago (its work
+was lost). The work has one attempt and runs in the long lane with agent runs: the handler scores the
+smoke cases (shipped with the app, the same file `pnpm eval` reads) on each route, renews its lease after
+every case and stops without closing the run once the lease is lost; a failure closes the run as failed,
+and buried work closes it as failed too. The screen's button is a plain HTML form: a form post gets a 303
+back to `/monitoring?evaluation=queued|running|limited#evaluation`, shown as a status or warning banner
+(unknown values are ignored); JSON clients get 202 with the run ID. The cost shown beside it is the smoke
+cases times the scored routes in requests (one per recorded model step, "about"), plus tokens from the
+newest completed live run's mean per case once one exists. Only routes that serve the standard tier and
+may read personal data are scored, since every case runs as personal data: a public-only route
+(`gemini-public`) would refuse every case and be ranked last for public requests it serves well.
+
+**Alternatives.** A client button calling the API (over the bundle budget); a server action (not used
+elsewhere in the code base); running the evaluation inside the request (minutes long, no lease or
+retry story); a unique index for one running run (would also stop the test and script runners).

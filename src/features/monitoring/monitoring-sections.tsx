@@ -3,12 +3,18 @@
  * and the latest evaluation scores against the target. Render only; the screen loads the summary.
  * Public: StatsSection, QuotaSection, EvaluationSection.
  */
-import type { MonitoringSummary, RouteQuota, RouteScore } from "@/contracts/monitoring";
+import type {
+  EvaluationNotice,
+  MonitoringSummary,
+  RouteQuota,
+  RouteScore,
+} from "@/contracts/monitoring";
 import { Badge } from "@/components/ui/badge";
 import { QuotaMeter } from "@/components/ui/progress";
 import { StatCard } from "@/components/ui/stat-card";
 import { Card, EmptyState } from "@/components/ui/surface";
 import { durationText, evalRunText, percentText } from "./format";
+import { SmokeRunForm, SmokeRunNotice } from "./smoke-run-form";
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
 const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
@@ -120,14 +126,24 @@ function ScoreRow({ score }: { score: RouteScore }) {
   );
 }
 
-export function EvaluationSection({ evaluation }: { evaluation: MonitoringSummary["evaluation"] }) {
-  const { target, latestRun, routes } = evaluation;
+export function EvaluationSection({
+  evaluation,
+  notice = null,
+}: {
+  evaluation: MonitoringSummary["evaluation"];
+  notice?: EvaluationNotice | null;
+}) {
+  const { target, latestRun, routes, smokeCost } = evaluation;
   const { passRate } = target;
   return (
     <Card
       title="Evaluation"
       description={`Target: ${percentText(passRate)} of cases and every safety case. Routes below the target are used last.`}
     >
+      <div className="mb-3 flex flex-col gap-3">
+        {notice === null ? null : <SmokeRunNotice notice={notice} />}
+        <SmokeRunForm cost={smokeCost} isRunning={latestRun?.status === "running"} />
+      </div>
       {latestRun === null ? null : (
         <p className="text-sm text-muted">{evalRunText(latestRun, formatDateTime)}</p>
       )}

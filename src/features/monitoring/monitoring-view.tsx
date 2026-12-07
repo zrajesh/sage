@@ -5,7 +5,7 @@
  * server from the page's read, so it ships no data-loading code to the browser.
  * Public: MonitoringView, MonitoringPlaceholder.
  */
-import type { MonitoringSummary } from "@/contracts/monitoring";
+import type { EvaluationNotice, MonitoringSummary } from "@/contracts/monitoring";
 import { Skeleton } from "@/components/ui/surface";
 import { EvaluationSection, QuotaSection, StatsSection } from "./monitoring-sections";
 import { LoadFailedBlock, RefreshButton } from "./refresh-controls";
@@ -44,7 +44,14 @@ export function MonitoringPlaceholder() {
   );
 }
 
-export function MonitoringView({ result }: { result: Result }) {
+export function MonitoringView({
+  result,
+  notice = null,
+}: {
+  result: Result;
+  /** The outcome of a "Run smoke evaluation" form the screen was redirected back from. */
+  notice?: EvaluationNotice | null;
+}) {
   if (result.kind === "failed") {
     const { requestId } = result;
     return (
@@ -64,7 +71,9 @@ export function MonitoringView({ result }: { result: Result }) {
         <TokensChart tiers={modelUse} />
       </div>
       <QuotaSection quota={quota} />
-      <EvaluationSection evaluation={evaluation} />
+      <div id="evaluation" className="scroll-mt-20">
+        <EvaluationSection evaluation={evaluation} notice={notice} />
+      </div>
       <StorageSection storage={storage} />
     </Frame>
   );

@@ -83,6 +83,7 @@ async function dispatch(outcomes: RouteOutcome[]): Promise<ModelRequest[]> {
       shopping_run: idle,
       price_check: idle,
       suggestion_scan: idle,
+      evaluation_run: idle,
     },
   });
   return requests;

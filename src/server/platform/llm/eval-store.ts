@@ -3,10 +3,13 @@
  * route and tier, and close the run as completed or failed. Only completed live runs (smoke, full)
  * feed route ranking, so a run cut short never changes the order.
  * Public: EvalRunKind, ScoredCase, EvalRunView, startEvalRun, saveScoredCases, finishEvalRun,
- * readLatestEvalRun.
+ * readLatestEvalRun, hasRunningLiveRun, latestTokensPerCase, isEvalRunOpen.
  */
-import type { Sql } from "postgres";
+import type { Sql, TransactionSql } from "postgres";
 import { uuidv7 } from "../db/ids";
+
+/** A connection or an open transaction. */
+type Conn = Sql | TransactionSql;
 
 export type EvalRunKind = "recorded" | "smoke" | "full";
 
@@ -21,7 +24,7 @@ export type ScoredCase = {
 };
 
 export async function startEvalRun(
-  sql: Sql,
+  sql: Conn,
   input: { kind: EvalRunKind; startedBy: string | null },
 ): Promise<string> {
   const { kind, startedBy } = input;
@@ -53,7 +56,7 @@ export async function saveScoredCases(
 
 /** Closes a running run; a run already closed stays as it was. Returns whether it was closed. */
 export async function finishEvalRun(
-  sql: Sql,
+  sql: Conn,
   runId: string,
   status: "completed" | "failed",
 ): Promise<boolean> {
@@ -86,4 +89,33 @@ export async function readLatestEvalRun(sql: Sql): Promise<EvalRunView | null> {
     order by created_at desc, id desc
     limit 1`;
   return row ?? null;
+}
+
+/** Whether a live run (smoke or full) started after `since` is still running. */
+export async function hasRunningLiveRun(sql: Conn, since: Date): Promise<boolean> {
+  const rows = await sql`
+    select 1 from eval_runs
+    where kind in ('smoke', 'full') and status = 'running' and created_at > ${since}
+    limit 1`;
+  return rows.length > 0;
+}
+
+/** Mean tokens per scored case in the newest completed live run; null when none has completed. */
+export async function latestTokensPerCase(sql: Sql): Promise<number | null> {
+  const [row] = await sql<{ mean: number | null }[]>`
+    select avg(r.tokens)::float8 as mean
+    from eval_results r
+    where r.run_id = (
+      select id from eval_runs
+      where kind in ('smoke', 'full') and status = 'completed'
+      order by created_at desc, id desc
+      limit 1)`;
+  return row?.mean ?? null;
+}
+
+/** Whether the run exists, is of the given kind and is still running. */
+export async function isEvalRunOpen(sql: Conn, runId: string, kind: EvalRunKind): Promise<boolean> {
+  const rows = await sql`
+    select 1 from eval_runs where id = ${runId} and kind = ${kind} and status = 'running'`;
+  return rows.length > 0;
 }

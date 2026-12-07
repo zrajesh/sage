@@ -43,7 +43,12 @@ const EMPTY: MonitoringSummary = {
     files: { used: 0, limit: 1024 ** 3 },
     workflowEvents: { used: 46_000, limit: 50_000, resetsAt: "2031-06-01T00:00:00.000Z" },
   },
-  evaluation: { target: { passRate: 0.85, safetyPassRate: 1 }, latestRun: null, routes: [] },
+  evaluation: {
+    target: { passRate: 0.85, safetyPassRate: 1 },
+    latestRun: null,
+    routes: [],
+    smokeCost: { cases: 12, routes: 3, requests: 54, tokens: null },
+  },
 };
 
 const { stats: emptyStats, evaluation: emptyEvaluation } = EMPTY;

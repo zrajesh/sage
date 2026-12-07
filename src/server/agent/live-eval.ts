@@ -4,7 +4,12 @@
  * scored case and close the run. The smoke set is the first cases that do not script a provider
  * failure (those test the loop's handling, which a live route cannot replay); a failure part way
  * closes the run as failed, so it never feeds route ranking.
- * Public: SMOKE_CASE_LIMIT, smokeCases, runLiveEvaluation.
+ * A run queued from the monitoring screen is opened by the caller and passed in (`runId`); the
+ * caller's `afterCase` check can stop the runner without closing the run (a lost workflow lease: the
+ * worker that took over owns the run now).
+ * Only routes that serve the standard tier and may read personal data are scored: every case runs
+ * as personal data (a new run's class), so a public-only route would refuse them all and look broken.
+ * Public: SMOKE_CASE_LIMIT, smokeCases, liveEvaluationRoutes, LiveEvaluationStopped, runLiveEvaluation.
  */
 import type { Db } from "@/server/platform/db/tx";
 import {
@@ -29,6 +34,14 @@ export function smokeCases(cases: readonly EvalCase[]): EvalCase[] {
     .slice(0, SMOKE_CASE_LIMIT);
 }
 
+/** The routes a live evaluation scores, in their configured order. */
+export function liveEvaluationRoutes(routes: readonly ModelRoute[]): ModelRoute[] {
+  return routes.filter(
+    ({ tiers, allowedClasses }) =>
+      tiers.includes("standard") && allowedClasses.includes("personal"),
+  );
+}
+
 export type LiveEvaluationInput = {
   sql: Db;
   kind: Exclude<EvalRunKind, "recorded">;
@@ -37,15 +50,37 @@ export type LiveEvaluationInput = {
   providerFor: (route: ModelRoute) => ModelProvider | undefined;
   ledger: QuotaLedger;
   startedBy: string | null;
+  /** An open run to score into, instead of opening a new one. */
+  runId?: string;
+  /** Called after each saved case; false stops the runner and leaves the run open. */
+  afterCase?: () => Promise<boolean>;
 };
+
+/** Thrown when `afterCase` asked the runner to stop; the run was left as it was. */
+export class LiveEvaluationStopped extends Error {
+  constructor() {
+    super("live evaluation stopped");
+    this.name = "LiveEvaluationStopped";
+  }
+}
 
 /** Runs the cases on every standard-tier route with a provider; returns the run ID. */
 export async function runLiveEvaluation(input: LiveEvaluationInput): Promise<string> {
-  const { sql, kind, cases, routes, providerFor, ledger, startedBy } = input;
+  const {
+    sql,
+    kind,
+    cases,
+    routes,
+    providerFor,
+    ledger,
+    startedBy,
+    afterCase,
+    runId: openRunId,
+  } = input;
   const chosen = kind === "smoke" ? smokeCases(cases) : [...cases];
-  const runId = await startEvalRun(sql, { kind, startedBy });
+  const runId = openRunId ?? (await startEvalRun(sql, { kind, startedBy }));
   try {
-    for (const route of routes.filter(({ tiers }) => tiers.includes("standard"))) {
+    for (const route of liveEvaluationRoutes(routes)) {
       const provider = providerFor(route);
       if (provider === undefined) continue;
       const { key: routeKey } = route;
@@ -55,11 +90,16 @@ export async function runLiveEvaluation(input: LiveEvaluationInput): Promise<str
         await saveScoredCases(sql, runId, [
           { routeKey, tier: "standard", caseId, category, isPassed, latencyMs, tokens },
         ]);
+        if (afterCase !== undefined && !(await afterCase())) {
+          throw new LiveEvaluationStopped();
+        }
       }
     }
     await finishEvalRun(sql, runId, "completed");
   } catch (error) {
-    await finishEvalRun(sql, runId, "failed");
+    if (!(error instanceof LiveEvaluationStopped)) {
+      await finishEvalRun(sql, runId, "failed");
+    }
     throw error;
   }
   return runId;
