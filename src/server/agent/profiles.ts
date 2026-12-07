@@ -22,11 +22,11 @@ const HOUR_MS = 60 * 60 * 1000;
 
 /** Specialist limits: a narrower job than a general background run, so a smaller budget. */
 function specialist(scale: number, wallTimeMs: number): AgentLimits {
-  const { maxIterations, maxToolCalls, maxIdenticalCalls } = BACKGROUND_LIMITS;
+  const { maxIterations, maxToolCalls, maxIdenticalCalls, maxPlanRevisions } = BACKGROUND_LIMITS;
   return {
     maxIterations: Math.round(maxIterations * scale),
     maxToolCalls: Math.round(maxToolCalls * scale),
-    ...{ wallTimeMs, maxIdenticalCalls },
+    ...{ wallTimeMs, maxIdenticalCalls, maxPlanRevisions },
   };
 }
 

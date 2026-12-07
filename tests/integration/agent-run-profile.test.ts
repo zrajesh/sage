@@ -31,7 +31,20 @@ const AVAILABLE = [
   tool("knowledge.search"),
   tool("github.list_issues"),
   tool("tasks.create"),
+  tool("tasks.list"),
 ];
+
+/** A model step that lists tasks; each call differs, so no repeat guard or failure ends the run. */
+const listTasks = (index: number): RouteOutcome => ({
+  status: "ok",
+  routeKey: "sim:standard",
+  result: {
+    text: "",
+    toolCalls: [{ id: `call-${String(index)}`, name: "tasks.list", arguments: { page: index } }],
+    usage: { inputTokens: 10, outputTokens: 5 },
+    finishReason: "tool_calls",
+  },
+});
 
 /** Runs due work with a scripted model; returns every request the model received. */
 async function dispatch(outcomes: RouteOutcome[]): Promise<ModelRequest[]> {
@@ -126,7 +139,8 @@ describe("capability profiles on background runs", () => {
   it("a planning run stops at the planning profile's iteration limit", async () => {
     const runId = await start("planning");
     const { maxIterations } = PROFILES.planning.limits;
-    const requests = await dispatch(Array.from({ length: maxIterations + 5 }, () => ASK_TOOL));
+    const steps = Array.from({ length: maxIterations + 5 }, (_, index) => listTasks(index));
+    const requests = await dispatch(steps);
     expect(requests).toHaveLength(maxIterations);
     expect(await runOf(runId)).toEqual({ status: "failed", error_code: "limit_iterations" });
   });

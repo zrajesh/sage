@@ -219,7 +219,7 @@ describe("GitHub reads offered to background runs", () => {
       { toolId: "github.list_issues", outcome: "ok" },
     ]);
     const lastMessages = requests[2]?.messages ?? [];
-    expect(lastMessages.at(-1)?.content).toBe(JSON.stringify({ error: "tool_not_offered" }));
+    expect(lastMessages.at(-1)?.content).toContain('{"error":"tool_not_offered","revise":');
     expect(await runOf(runId)).toEqual({ status: "completed", is_tainted: true });
   });
 

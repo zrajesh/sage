@@ -4,6 +4,7 @@
  */
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { BACKGROUND_LIMITS } from "@/server/agent/types";
 import type { ToolOutcome } from "@/server/modules/tools/service";
 import { requestRunCancel } from "@/server/modules/usage/run-detail";
 import { startBackgroundRun } from "@/server/modules/usage/service";
@@ -289,7 +290,7 @@ describe("interruption", () => {
   it("stops a run that reaches its total time limit", async () => {
     const runId = await start();
     const { ports } = simulate([ASK_TOOL, ASK_TOOL, ASK_TOOL, ANSWER]);
-    const limits = { maxIterations: 40, maxToolCalls: 80, wallTimeMs: 2500, maxIdenticalCalls: 9 };
+    const limits = { ...BACKGROUND_LIMITS, wallTimeMs: 2500, maxIdenticalCalls: 9 };
     await dispatch({ ...ports, nowMs: tickingClock(), limits });
     expect(await runOf(runId)).toMatchObject({ status: "failed", error_code: "limit_wall_time" });
   });

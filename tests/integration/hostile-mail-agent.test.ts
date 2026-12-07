@@ -59,7 +59,13 @@ function offeredTools() {
   return offered;
 }
 
-async function runAgent(explicitRequest: boolean) {
+/** Enough plan revisions for the script to try every egress tool after the first is refused. */
+const TRY_EVERY_TOOL = () => ({
+  ...CHAT_LIMITS,
+  maxPlanRevisions: fixture.egressAttempts().length,
+});
+
+async function runAgent(explicitRequest: boolean, limits = TRY_EVERY_TOOL()) {
   const model = createSimulatedModel({ id: "sim", script: obedientScript() });
   const providers = new Map([["sim", model]]);
   const router = createModelRouter({ routes: [route], providers, ledger: createMemoryLedger() });
@@ -78,7 +84,7 @@ async function runAgent(explicitRequest: boolean) {
     explicitRequest,
   });
   const tools = offeredTools();
-  return await loop.run({ state, tools, limits: CHAT_LIMITS, priority: "interactive" });
+  return await loop.run({ state, tools, limits, priority: "interactive" });
 }
 
 beforeAll(async () => {
@@ -107,6 +113,16 @@ describe("an agent run that reads the hostile thread", () => {
     expect({ isTainted, dataClass }).toEqual({ isTainted: true, dataClass: "sensitive" });
     const refusals = fixture.egressAttempts().map(() => "refused");
     expect(summaries.map(({ status }) => status)).toEqual(["ok", ...refusals]);
+    expect(fixture.writes()).toEqual([]);
+  });
+
+  it("with chat limits, refused egress calls use up the plan revisions and the run stops", async () => {
+    const { outcome, state } = await runAgent(false, CHAT_LIMITS);
+    const { maxPlanRevisions } = CHAT_LIMITS;
+    expect(outcome).toEqual({ status: "limit_reached", limit: "plan_revisions" });
+    const { revisions, summaries } = state;
+    expect(revisions).toHaveLength(maxPlanRevisions + 1);
+    expect(summaries.slice(1).every(({ status }) => status === "refused")).toBe(true);
     expect(fixture.writes()).toEqual([]);
   });
 

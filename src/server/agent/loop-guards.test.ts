@@ -80,7 +80,10 @@ describe("agent loop offered tools", () => {
     expect(toolCallCount).toBe(0);
     expect(isTainted).toBe(false);
     const refusal = messages.find(({ role }) => role === "tool");
-    expect(refusal?.content).toBe(JSON.stringify({ error: "tool_not_offered" }));
+    expect(JSON.parse(refusal?.content ?? "{}")).toEqual({
+      error: "tool_not_offered",
+      revise: expect.stringContaining("Revise the plan") as unknown,
+    });
   });
 
   it("refuses every call when no tools are offered", async () => {

@@ -104,13 +104,14 @@ while not finished:
         validate answer → finish
 ```
 
-| Limit (default)             | Chat                 | Background          |
-| --------------------------- | -------------------- | ------------------- |
-| Model iterations            | 8                    | 40                  |
-| Tool calls                  | 12                   | 80                  |
-| Wall time                   | 120 s, then hand off | 6 h including waits |
-| Identical tool call repeats | 2                    | 2                   |
-| Delegation depth            | 0                    | 1                   |
+| Limit (default)                             | Chat                 | Background          |
+| ------------------------------------------- | -------------------- | ------------------- |
+| Model iterations                            | 8                    | 40                  |
+| Tool calls                                  | 12                   | 80                  |
+| Wall time                                   | 120 s, then hand off | 6 h including waits |
+| Identical tool call repeats                 | 2                    | 2                   |
+| Plan revisions after failed steps (ADR-090) | 2                    | 4                   |
+| Delegation depth                            | 0                    | 1                   |
 
 **Components** are separate modules: intent (a T1 call), context builder, planner (structured plan
 with steps, dependencies and completion criteria), tool selection, execution controller, response

@@ -50,6 +50,10 @@ const ERRORS: Record<string, { category: string; text: string }> = {
   limit_iterations: { category: "Limit", text: "The run reached its limit of model steps." },
   limit_tool_calls: { category: "Limit", text: "The run reached its limit of tool calls." },
   limit_wall_time: { category: "Limit", text: "The run reached its time limit." },
+  limit_plan_revisions: {
+    category: "Limit",
+    text: "Steps kept failing, so the run stopped after its last allowed change of plan.",
+  },
 };
 
 /** Category and plain explanation of a run's error code; unknown codes are shown as they are. */

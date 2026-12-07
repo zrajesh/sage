@@ -1966,3 +1966,39 @@ a run-wide flag from any acting words (one request would unlock every outside ac
 
 **Revisit** when more acting tools are offered to background runs: add their words to
 `requestedActs` with tests.
+
+## ADR-090: A failed step makes the run revise its plan, within a revision limit (task 8.3)
+
+**Status.** Accepted, 2026-12-07.
+
+**Context.** ADV-5 asks for plan revision after failed steps. The loop fed a failed call's error
+back to the model but then ran every other call the model had planned in the same step, although
+they were planned on the assumption that the failed one worked; nothing limited how many times a
+run could fail and try again besides the overall iteration and tool-call limits.
+
+**Decision.** A step fails when its tool result is `unknown_tool`, `invalid_input`, `denied`,
+`refused`, `failed` or `outcome_unknown`, or when the loop refuses it (`tool_not_offered`,
+`repeated_call_blocked`). On a failure the loop (`src/server/agent/revision.ts`):
+
+- leaves the rest of that step's calls unrun and answers each with `not_run_after_failure`, so every
+  call the model made has a result and none runs on a broken plan;
+- adds a `revise` instruction to the failed call's result: take another way that does not repeat the
+  failed call, or tell the owner what cannot be done, with the number of revisions left;
+- records the failure in run state (`revisions`: iteration, tool, status, calls not run), which is
+  checkpointed with the run and read back as none from older checkpoints.
+
+Limits gain `maxPlanRevisions`: 2 in chat, 4 for background and specialist runs (stored sub-run
+limits without it read as 4). After that many revisions, the next failure tells the model that no
+revisions are left and the following model call is offered no tools, so the run ends with a report
+of what was done, what failed and what is unfinished (AGT-6). If the model still asks for a tool,
+the run stops as `limit_reached` with `plan_revisions`, shown in Activity as "Steps kept failing, so
+the run stopped after its last allowed change of plan." A failed call is never retried by the loop
+itself; an unknown outcome keeps its "ask the owner to check" note.
+
+**Alternatives.** Retrying failed calls automatically (unsafe for writes, and the executor already
+retries what is safe to retry); a separate planner call after each failure (one more model call per
+failure on a free quota, with the same information the model already has); stopping the run at the
+first failure (gives up on work another tool could do).
+
+**Revisit** with plan cards (AGT-3): when runs carry a structured plan, mark the failed step on the
+card and show the revised steps, using the recorded revisions.

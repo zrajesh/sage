@@ -15,7 +15,8 @@ import {
   type ToolCall,
 } from "@/server/platform/llm/types";
 import type { ToolOutcome } from "@/server/modules/tools/service";
-import type { AgentOutcome, AgentRunInput, RunState } from "./types";
+import { isFailedStatus, isOutOfRevisions, reviseAfterFailure, revisionNote } from "./revision";
+import type { AgentLimits, AgentOutcome, AgentRunInput, RunState } from "./types";
 
 type Priority = "interactive" | "background";
 
@@ -48,7 +49,17 @@ const MAX_TOOLS_OFFERED = 8;
 const UNKNOWN_OUTCOME_NOTE =
   "This action may or may not have happened. Do not try it again; ask the owner to check.";
 
-function toolMessage(toolName: string, outcome: ToolOutcome): string {
+/** The run as it stands when a call fails, and its limits. */
+type FailureContext = { state: RunState; limits: AgentLimits };
+
+/** A failed call's result as the model sees it, with the instruction to revise the plan. */
+function failureMessage(fields: Record<string, string>, context: FailureContext) {
+  const { state, limits } = context;
+  const revise = revisionNote(state.revisions.length + 1, limits);
+  return JSON.stringify({ ...fields, revise });
+}
+
+function toolMessage(toolName: string, outcome: ToolOutcome, context: FailureContext): string {
   const { status } = outcome;
   if (status === "ok") {
     const { output, trust } = outcome;
@@ -58,9 +69,10 @@ function toolMessage(toolName: string, outcome: ToolOutcome): string {
   }
   if (status === "outcome_unknown") {
     // Architecture 07, unknown outcome: never retried blindly; the owner checks.
-    return JSON.stringify({ error: status, tool: toolName, note: UNKNOWN_OUTCOME_NOTE });
+    const fields = { error: status, tool: toolName, note: UNKNOWN_OUTCOME_NOTE };
+    return failureMessage(fields, context);
   }
-  return JSON.stringify({ error: status, tool: toolName });
+  return failureMessage({ error: status, tool: toolName }, context);
 }
 
 function isUntrustedResult(outcome: ToolOutcome): boolean {
@@ -91,19 +103,18 @@ function withoutHead(state: RunState): RunState {
 
 type Refusal = "repeated_call_blocked" | "tool_not_offered";
 
-/** Answers the head call with a refusal; nothing runs and the model sees why. */
-function refused(state: RunState, call: ToolCall, error: Refusal): Step {
+/** Answers the head call with a refusal; nothing runs, the model sees why and revises its plan. */
+function refused(context: FailureContext, call: ToolCall, error: Refusal): Step {
   const { id, name } = call;
+  const { state } = context;
   const { messages, summaries } = state;
+  const content = failureMessage({ error }, context);
   const next = {
     ...withoutHead(state),
-    messages: [
-      ...messages,
-      { role: "tool" as const, toolCallId: id, content: JSON.stringify({ error }) },
-    ],
+    messages: [...messages, { role: "tool" as const, toolCallId: id, content }],
     summaries: [...summaries, { toolId: name, status: error }],
   };
-  return { state: next, stop: undefined };
+  return { state: reviseAfterFailure(next, { toolId: name, status: error }), stop: undefined };
 }
 
 /** The tools the model is shown. A call to any other tool is refused (capability profiles, ADR-085). */
@@ -126,12 +137,12 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
   }
   const { id, name, arguments: args } = call;
   if (!offeredTools(input).some((tool) => tool.name === name)) {
-    return refused(state, call, "tool_not_offered");
+    return refused({ state, limits }, call, "tool_not_offered");
   }
   const key = `${name}:${canonicalJson(args)}`;
   const repeats = callCounts[key] ?? 0;
   if (repeats >= maxIdenticalCalls) {
-    return refused(state, call, "repeated_call_blocked");
+    return refused({ state, limits }, call, "repeated_call_blocked");
   }
   const outcome = await ports.executeTool({
     userId,
@@ -155,9 +166,16 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
     toolCallCount: toolCallCount + 1,
     isTainted: isTainted || isUntrustedResult(outcome),
     dataClass: raisedDataClass(runDataClass, outcome),
-    messages: [...messages, { role: "tool", toolCallId: id, content: toolMessage(name, outcome) }],
+    messages: [
+      ...messages,
+      { role: "tool", toolCallId: id, content: toolMessage(name, outcome, { state, limits }) },
+    ],
     summaries: [...summaries, { toolId: name, status: outcome.status }],
   };
+  if (isFailedStatus(outcome.status)) {
+    const failed = { toolId: name, status: outcome.status };
+    return { state: reviseAfterFailure(next, failed), stop: undefined };
+  }
   return { state: next, stop: undefined };
 }
 
@@ -167,11 +185,13 @@ async function stepModel(ports: AgentPorts, input: AgentRunInput): Promise<Step>
   if (iteration >= limits.maxIterations) {
     return { state, stop: { status: "limit_reached", limit: "iterations" } };
   }
+  // Out of revisions, the tools are withdrawn so the model can only report (ADR-090).
+  const isReportOnly = isOutOfRevisions(state, limits);
   const request: ModelRequest = {
     tier: "standard",
     dataClass,
     messages,
-    tools: offeredTools(input),
+    tools: isReportOnly ? [] : offeredTools(input),
     maxOutputTokens: MAX_OUTPUT_TOKENS,
   };
   const outcome = await ports.generate(request, priority);
@@ -191,6 +211,9 @@ async function stepModel(ports: AgentPorts, input: AgentRunInput): Promise<Step>
       messages: [...messages, { role: "assistant" as const, content: text }],
     };
     return { state: done, stop: { status: "completed", text } };
+  }
+  if (isReportOnly) {
+    return { state, stop: { status: "limit_reached", limit: "plan_revisions" } };
   }
   return {
     state: { ...state, iteration: iteration + 1, pending: [...toolCalls] },

@@ -26,6 +26,17 @@ const stateSchema = z.object({
   pending: z.array(toolCallSchema),
   callCounts: z.record(z.string(), z.number().int().nonnegative()),
   summaries: z.array(z.object({ toolId: z.string(), status: z.string() })),
+  // Checkpoints written before plan revision (ADR-090) had no failed steps recorded.
+  revisions: z
+    .array(
+      z.object({
+        iteration: z.number().int().nonnegative(),
+        toolId: z.string(),
+        status: z.string(),
+        notRun: z.array(z.string()),
+      }),
+    )
+    .default([]),
   elapsedMs: z.number().nonnegative(),
   // Checkpoints written before runs carried a data class were all personal.
   dataClass: z.enum(DATA_CLASSES).default("personal"),
@@ -38,6 +49,8 @@ const stateSchema = z.object({
       maxToolCalls: z.number().int().positive(),
       wallTimeMs: z.number().positive(),
       maxIdenticalCalls: z.number().int().positive(),
+      // Stored limits are a sub-run's, which is a background run.
+      maxPlanRevisions: z.number().int().nonnegative().default(4),
     })
     .optional(),
 });

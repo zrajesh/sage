@@ -13,6 +13,8 @@ export type AgentLimits = {
   maxToolCalls: number;
   wallTimeMs: number;
   maxIdenticalCalls: number;
+  /** How many failed steps the run may revise its plan after (ADV-5, ADR-090). */
+  maxPlanRevisions: number;
 };
 
 export const CHAT_LIMITS: AgentLimits = {
@@ -20,6 +22,7 @@ export const CHAT_LIMITS: AgentLimits = {
   maxToolCalls: 12,
   wallTimeMs: 120_000,
   maxIdenticalCalls: 2,
+  maxPlanRevisions: 2,
 };
 
 export const BACKGROUND_LIMITS: AgentLimits = {
@@ -27,10 +30,14 @@ export const BACKGROUND_LIMITS: AgentLimits = {
   maxToolCalls: 80,
   wallTimeMs: 6 * 60 * 60 * 1000,
   maxIdenticalCalls: 2,
+  maxPlanRevisions: 4,
 };
 
 /** Facts about what each tool call did, so the final report comes from results, not the model's claim. */
 export type ToolSummary = { toolId: string; status: string };
+
+/** A failed step the run revised its plan after: the call that failed and the calls left unrun. */
+export type PlanRevision = { iteration: number; toolId: string; status: string; notRun: string[] };
 
 export type RunState = {
   runId: string;
@@ -51,6 +58,8 @@ export type RunState = {
   /** Counts of identical calls, keyed by tool and canonical arguments. */
   callCounts: Record<string, number>;
   summaries: ToolSummary[];
+  /** Every failed step so far, oldest first; their count is checked against maxPlanRevisions. */
+  revisions: PlanRevision[];
   /** Wall time already spent in earlier slices of this run. */
   elapsedMs: number;
   /** The data class of everything the run reads; every model call is routed by it. */
@@ -70,7 +79,10 @@ export type AgentOutcome =
   /** The head call started a sub-run; the run resumes when the sub-run ends. */
   | { status: "awaiting_subrun"; subRunId: string }
   | { status: "handoff" }
-  | { status: "limit_reached"; limit: "iterations" | "tool_calls" | "wall_time" }
+  | {
+      status: "limit_reached";
+      limit: "iterations" | "tool_calls" | "wall_time" | "plan_revisions";
+    }
   | { status: "cancelled" }
   | { status: "failed"; reason: string };
 
@@ -107,6 +119,7 @@ export function newRunState(input: {
     pending: [],
     callCounts: {},
     summaries: [],
+    revisions: [],
     elapsedMs: 0,
   };
 }
