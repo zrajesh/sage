@@ -33,6 +33,8 @@ const fieldSchema = z.object({
   label: z.string(),
   isRequired: z.boolean(),
   options: z.array(z.string()).optional(),
+  value: z.string().optional(),
+  isChecked: z.boolean().optional(),
 });
 
 const pageSchema = z.object({
@@ -92,7 +94,8 @@ export function createBrowserTools(deps: BrowserToolDeps): Tool[] {
       description:
         "Fill and submit a form on a page from an allowed site. Give the page address and, " +
         "copied unchanged from browser.open_page, the form's index, action, method and " +
-        "fixedValues; then the values to fill by field name. The page's fixed values are sent " +
+        "fixedValues; then the values to fill by field name, restating any pre-filled value " +
+        "to keep (only the values given are sent). The page's fixed values are sent " +
         "as the page sets them, forms asking for a password or a file are refused, and the " +
         "submission is refused if the form changed. The owner approves every submission and " +
         "sees all of it.",

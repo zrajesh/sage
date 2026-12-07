@@ -90,6 +90,54 @@ describe("page reader edge cases", () => {
     readPage(`${"<a b=1 ".repeat(50_000)}>`, URL_BASE);
     readPage("<a>".repeat(100_000), URL_BASE);
     readPage("<select><option>".repeat(50_000), URL_BASE);
+    readPage("<form><textarea>".repeat(50_000), URL_BASE);
     expect(performance.now() - started).toBeLessThan(2_000);
+  });
+});
+
+describe("page reader pre-filled values", () => {
+  it("shows the page's own values: text, text area, selected option and checked boxes", () => {
+    const html = `<form><input name="city" value="Synthville"><input name="empty" value="">
+<textarea name="note">
+Line &amp; <b>not markup</b></textarea>
+<select name="size"><option value="s">S</option><option value="m" selected>M</option></select>
+<select name="colour"><option>Red</option><option selected> Blue </option></select>
+<input type="checkbox" name="news" checked><input type="checkbox" name="terms" value="yes">
+<input type="radio" name="plan" value="a"><input type="radio" name="plan" value="b" checked>
+<input name="long" value="${"x".repeat(2_001)}"></form>`;
+    const [form] = readPage(html, URL_BASE).forms;
+    if (form === undefined) throw new Error("missing form");
+    const { fields, isBlocked } = form;
+    const values = fields.map(({ name, value, isChecked }) => ({ name, value, isChecked }));
+    expect(values).toEqual([
+      { name: "city", value: "Synthville", isChecked: undefined },
+      { name: "empty", value: undefined, isChecked: undefined },
+      { name: "note", value: "Line & <b>not markup</b>", isChecked: undefined },
+      { name: "size", value: "m", isChecked: undefined },
+      { name: "colour", value: "Blue", isChecked: undefined },
+      { name: "news", value: "on", isChecked: true },
+      { name: "terms", value: "yes", isChecked: false },
+      { name: "plan", value: "a", isChecked: false },
+      { name: "plan", value: "b", isChecked: true },
+      { name: "long", value: undefined, isChecked: undefined },
+    ]);
+    expect(isBlocked).toBe(false);
+  });
+
+  it("ignores a form opened inside another, as browsers do", () => {
+    const html = `<form action="/outer"><input name="a"><form action="/inner"><input name="b">
+</form><input name="c"></form>`;
+    const { forms } = readPage(html, URL_BASE);
+    expect(forms).toHaveLength(1);
+    expect(forms[0]?.action).toBe("https://docs.example/outer");
+    expect(forms[0]?.fields.map(({ name }) => name)).toEqual(["a", "b"]);
+  });
+
+  it("reads a text area's content as its value, not as page text or tags", () => {
+    const html = `<p>Before</p><form><textarea name="t"><a href="/x">no link</a></textarea></form>`;
+    const { links, text, forms } = readPage(html, URL_BASE);
+    expect(links).toEqual([]);
+    expect(text).toBe("Before");
+    expect(forms[0]?.fields[0]?.value).toBe('<a href="/x">no link</a>');
   });
 });

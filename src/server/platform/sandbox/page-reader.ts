@@ -3,15 +3,12 @@
  * browser tool returns: title, readable text, links and forms. A single forward pass (every search
  * starts after the previous one, and an unclosed tag ends the scan), so hostile input takes linear
  * time. Scripts, styles, comments and other raw-text elements are skipped whole; nothing is
- * executed.
+ * executed. Fields carry the page's own values (pre-filled text, selected option, checked boxes)
+ * so the agent can keep them; only values a submission restates are sent.
  * Public: readPage(html, pageUrl).
  */
-import {
-  BROWSER_LIMITS,
-  type BrowserForm,
-  type BrowserFormField,
-  type BrowserPage,
-} from "./browser-types";
+import { BROWSER_LIMITS, type BrowserFormField, type BrowserPage } from "./browser-types";
+import { addField, keepValue, type FormDraft, type Tag } from "./page-fields";
 
 const RAW_TEXT = new Set(["script", "style", "noscript", "template", "svg", "iframe", "object"]);
 const BLOCKS = new Set([
@@ -39,16 +36,7 @@ const ENTITIES: Readonly<Record<string, string>> = {
   nbsp: " ",
 };
 const ATTRIBUTE = /([a-zA-Z_:][a-zA-Z0-9_:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/gu;
-const NOT_FILLED = new Set(["submit", "button", "image", "reset", "hidden"]);
-const BLOCKING = new Set(["password", "file"]);
 const FIELD_TAGS = new Set(["input", "textarea", "select"]);
-/** Input types whose read-only value is always sent (a check box or radio is sent only when on). */
-const isText = (type: string) =>
-  !NOT_FILLED.has(type) && !BLOCKING.has(type) && type !== "checkbox" && type !== "radio";
-
-type Tag = { name: string; isClosing: boolean; attributes: Map<string, string> };
-
-type FormDraft = BrowserForm & { ids: Map<string, BrowserFormField> };
 
 type State = {
   base: URL;
@@ -60,6 +48,8 @@ type State = {
   link: { text: string[]; url: string } | undefined;
   label: { forId: string | undefined; text: string[] } | undefined;
   select: BrowserFormField | undefined;
+  /** The last option read, kept until its text is known; set as the select's value when selected. */
+  option: { isSelected: boolean } | undefined;
   isOptionTextPending: boolean;
   labels: Map<string, string>;
 };
@@ -100,13 +90,13 @@ function clean(parts: readonly string[]): string {
   return parts.join("").replace(/\s+/gu, " ").trim();
 }
 
-const { maxForms, maxFieldsPerForm, maxLinks, maxTextChars } = BROWSER_LIMITS;
-const { maxFieldValueChars, maxFieldNameChars } = BROWSER_LIMITS;
+const { maxForms, maxLinks, maxTextChars } = BROWSER_LIMITS;
 
 function openForm(state: State, tag: Tag): void {
   const { forms, base } = state;
   const { attributes } = tag;
-  if (forms.length >= maxForms) return;
+  // A form inside an open form is ignored, as browsers do; the first </form> closes the outer one.
+  if (forms.length >= maxForms || state.form !== undefined) return;
   const action = absolute(attributes.get("action") ?? "", base) ?? base.toString();
   const method = attributes.get("method")?.toLowerCase() === "post" ? "post" : "get";
   const form: FormDraft = {
@@ -117,58 +107,18 @@ function openForm(state: State, tag: Tag): void {
   state.form = form;
 }
 
-function fieldTypeOf(tag: Tag): string {
-  const { name, attributes } = tag;
-  return name === "input" ? (attributes.get("type") ?? "text").toLowerCase() : name;
-}
-
-/** Keeps a value the page sets itself; a form with more than a submission can restate is blocked. */
-function addFixed(form: FormDraft, name: string, value: string): void {
-  const { fixedValues } = form;
-  const isFull = Object.keys(fixedValues).length >= maxFieldsPerForm;
-  if (isFull || value.length > maxFieldValueChars || name.length > maxFieldNameChars) {
-    form.isBlocked = true;
-    return;
-  }
-  Object.defineProperty(fixedValues, name, { value, enumerable: true, writable: true });
-}
-
-/** Hidden fields, and read-only inputs whose value is always sent, keep the page's value. */
-function isFixed(tag: Tag, type: string): boolean {
-  const { name, attributes } = tag;
-  return type === "hidden" || (name === "input" && attributes.has("readonly") && isText(type));
-}
-
-function addField(form: FormDraft, tag: Tag): BrowserFormField | undefined {
-  const { fields, ids } = form;
-  const { attributes } = tag;
-  const name = attributes.get("name") ?? "";
-  const type = fieldTypeOf(tag);
-  if (name === "") return undefined;
-  if (BLOCKING.has(type)) form.isBlocked = true;
-  if (isFixed(tag, type)) {
-    addFixed(form, name, attributes.get("value") ?? "");
-    return undefined;
-  }
-  if (NOT_FILLED.has(type) || BLOCKING.has(type) || fields.length >= maxFieldsPerForm) {
-    return undefined;
-  }
-  const label = attributes.get("aria-label") ?? attributes.get("placeholder") ?? "";
-  const field: BrowserFormField = { name, type, label, isRequired: attributes.has("required") };
-  if (type === "select") field.options = [];
-  fields.push(field);
-  const id = attributes.get("id");
-  if (id !== undefined) ids.set(id, field);
-  return field;
-}
-
 function onOption(state: State, tag: Tag): void {
-  const options = state.select?.options;
-  if (options === undefined) return;
-  const value = tag.attributes.get("value");
+  const { select } = state;
+  const options = select?.options;
+  if (select === undefined || options === undefined) return;
+  const { attributes } = tag;
+  const value = attributes.get("value");
+  const isSelected = attributes.has("selected");
   options.push(value ?? "");
+  if (isSelected && value !== undefined) keepValue(select, value);
   // An option without a value attribute submits its text.
   state.isOptionTextPending = value === undefined;
+  state.option = { isSelected };
 }
 
 function onOpen(state: State, tag: Tag): void {
@@ -199,6 +149,7 @@ function onClose(state: State, name: string): void {
     state.form = undefined;
   } else if (name === "select") {
     state.select = undefined;
+    state.option = undefined;
   } else if (name === "label" && label !== undefined) {
     const { forId, text } = label;
     if (forId !== undefined) labels.set(forId, clean(text));
@@ -207,7 +158,7 @@ function onClose(state: State, name: string): void {
 }
 
 function onText(state: State, raw: string): void {
-  const { text: parts, link, label, select, isOptionTextPending } = state;
+  const { text: parts, link, label, select, option, isOptionTextPending } = state;
   const text = decode(raw);
   parts.push(text);
   link?.text.push(text);
@@ -216,6 +167,7 @@ function onText(state: State, raw: string): void {
   const trimmed = text.trim();
   if (isOptionTextPending && options !== undefined && trimmed !== "") {
     options[options.length - 1] = trimmed;
+    if (option?.isSelected === true && select !== undefined) keepValue(select, trimmed);
     state.isOptionTextPending = false;
   }
 }
@@ -268,6 +220,17 @@ function tagEnd(html: string, from: number): number {
   return -1;
 }
 
+/** A text area's content is its pre-filled value, read as text, not markup. */
+function onTextarea(state: State, input: { tag: Tag; html: string; lower: string; at: number }) {
+  const { tag, html, lower, at } = input;
+  const { form } = state;
+  const end = skipRaw(lower, "textarea", at);
+  const field = form === undefined ? undefined : addField(form, tag);
+  // A leading newline right after the tag is not part of the value (HTML parsing rules).
+  if (field !== undefined) keepValue(field, decode(html.slice(at, end)).replace(/^\r?\n/u, ""));
+  return end;
+}
+
 /** Applies one tag; returns where reading continues. */
 function onTag(state: State, input: { tag: Tag; html: string; lower: string; at: number }): number {
   const { tag, html, lower, at } = input;
@@ -283,6 +246,7 @@ function onTag(state: State, input: { tag: Tag; html: string; lower: string; at:
     return end;
   }
   if (RAW_TEXT.has(name)) return skipRaw(lower, name, at);
+  if (name === "textarea") return onTextarea(state, input);
   onOpen(state, tag);
   return at;
 }
@@ -293,7 +257,7 @@ export function readPage(html: string, pageUrl: string): BrowserPage {
   const state: State = {
     ...{ base, title: "", text: [], links: [], forms: [], labels: new Map() },
     ...{ form: undefined, link: undefined, label: undefined, select: undefined },
-    isOptionTextPending: false,
+    ...{ option: undefined, isOptionTextPending: false },
   };
   // ASCII lower case once (same length, so positions match), keeping each raw-text search forward.
   const lower = html.replace(/[A-Z]/gu, (letter) => letter.toLowerCase());

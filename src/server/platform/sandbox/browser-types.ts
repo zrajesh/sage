@@ -28,6 +28,13 @@ export type BrowserFormField = {
   isRequired: boolean;
   /** The allowed values of a select. */
   options?: string[];
+  /**
+   * The page's own value: pre-filled text, the selected option, or what a check box or radio
+   * sends when on. Shown so the agent can keep it; sent only when the request restates it.
+   */
+  value?: string;
+  /** Whether a check box or radio is on when the page loads. */
+  isChecked?: boolean;
 };
 
 export type BrowserForm = {
