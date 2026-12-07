@@ -2,7 +2,7 @@
 /**
  * Run detail (`/activity/runs/[id]`, design 04 section 18): status, trigger, timing, tokens,
  * models and taint, with Cancel while the run is unfinished, Retry (in its chat) when it failed,
- * and Copy run ID; then approvals and the step timeline. While the run is unfinished the screen
+ * and Copy run ID; then approvals, plan changes after failed steps and the step timeline. While the run is unfinished the screen
  * refreshes itself, steps included. A run that is gone or not the owner's shows a not-found state.
  * Public: RunDetailScreen.
  */
@@ -19,7 +19,7 @@ import { usePollWhile } from "@/features/shell/use-poll-while";
 import { fetchRun, requestCancel } from "./api";
 import { formatDuration, runError, runTitle, runTrigger } from "./run-format";
 import { runPill } from "./run-status";
-import { RunApprovals, RunSteps } from "./run-steps";
+import { RunApprovals, RunPlanChanges, RunSteps } from "./run-steps";
 
 const UNFINISHED = new Set(["queued", "running", "awaiting_approval", "awaiting_quota"]);
 const POLL_MS = 5000;
@@ -155,13 +155,14 @@ function RunErrorBanner({ code }: { code: string }) {
 }
 
 function RunBody({ run, onChanged }: { run: RunDetail; onChanged: () => void }) {
-  const { approvals, id, status, updatedAt, inputTokens, outputTokens } = run;
+  const { approvals, id, status, updatedAt, inputTokens, outputTokens, planChanges } = run;
   // Any change to the run (a new step adds tokens or touches it) reloads the steps.
   const stepsKey = `${status}|${updatedAt}|${inputTokens}|${outputTokens}`;
   return (
     <div className="flex flex-col gap-6">
       <RunHeader run={run} onChanged={onChanged} />
       <RunApprovals approvals={approvals} />
+      <RunPlanChanges changes={planChanges} />
       <RunSteps runId={id} isFinished={!UNFINISHED.has(status)} refreshKey={stepsKey} />
     </div>
   );

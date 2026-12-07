@@ -1,14 +1,35 @@
 /**
- * Run detail. Responsibility: read one run's header (status, timing, tokens, models, taint) and
- * mark an unfinished run for cancellation. Public: getRunHeader, requestRunCancel, cancelRun.
+ * Run detail. Responsibility: read one run's header (status, timing, tokens, models, taint, the
+ * plan changes it made after failed steps) and mark an unfinished run for cancellation. Public: getRunHeader, requestRunCancel, cancelRun.
  * Takes a transaction from withOwner(), so another owner's run is simply not found.
  */
+import { z } from "zod";
 import { expireRunApprovals } from "@/server/modules/approvals/service";
 import { wakeWorkflow } from "@/server/modules/workflows/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import { UNFINISHED_RUN_STATUSES } from "./run-list";
 import { unfinishedSubRuns, wakeParentRun } from "./sub-runs";
+
+/** A failed step and the calls planned with it that were not run (ADR-090): ids and statuses only. */
+export type PlanChange = { toolId: string; status: string; notRun: string[] };
+
+const MAX_PLAN_CHANGES = 20;
+const toolName = z.string().max(100);
+const planChangesSchema = z.array(
+  z.object({ toolId: toolName, status: toolName, notRun: z.array(toolName).max(20) }),
+);
+
+/** The checkpoint's recorded revisions; none for chat replies, older checkpoints or bad data. */
+function planChangesOf(stored: unknown): PlanChange[] {
+  const { success, data } = planChangesSchema.safeParse(stored);
+  if (!success) return [];
+  return data.slice(0, MAX_PLAN_CHANGES).map(({ toolId, status, notRun }) => ({
+    toolId,
+    status,
+    notRun,
+  }));
+}
 
 export type RunHeader = {
   id: string;
@@ -28,6 +49,7 @@ export type RunHeader = {
   profile: string;
   parentRunId: string | null;
   subRunIds: string[];
+  planChanges: PlanChange[];
 };
 
 type HeaderRow = {
@@ -47,6 +69,7 @@ type HeaderRow = {
   profile: string;
   parent_run_id: string | null;
   sub_run_ids: string[];
+  revisions: unknown;
 };
 
 function isUnfinished(status: string): boolean {
@@ -64,7 +87,8 @@ export async function getRunHeader(tx: Tx, runId: string): Promise<RunHeader> {
         where s.run_id = r.id and s.kind = 'model' and s.provider is not null), '{}') as models,
       coalesce(r.state->>'profile', 'general') as profile, r.parent_run_id,
       coalesce((select array_agg(c.id order by c.created_at, c.id) from agent_runs c
-        where c.parent_run_id = r.id), '{}') as sub_run_ids
+        where c.parent_run_id = r.id), '{}') as sub_run_ids,
+      r.state->'revisions' as revisions
     from agent_runs r where r.id = ${runId}`;
   if (row === undefined) throw errors.notFound();
   const {
@@ -84,6 +108,7 @@ export async function getRunHeader(tx: Tx, runId: string): Promise<RunHeader> {
     profile,
     parent_run_id: parentRunId,
     sub_run_ids: subRunIds,
+    revisions,
   } = row;
   const durationMs = isUnfinished(status)
     ? null
@@ -106,6 +131,7 @@ export async function getRunHeader(tx: Tx, runId: string): Promise<RunHeader> {
     profile,
     parentRunId,
     subRunIds,
+    planChanges: planChangesOf(revisions),
   };
 }
 

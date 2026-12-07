@@ -2002,3 +2002,11 @@ first failure (gives up on work another tool could do).
 
 **Revisit** with plan cards (AGT-3): when runs carry a structured plan, mark the failed step on the
 card and show the revised steps, using the recorded revisions.
+
+**Amendment (2026-12-07, run detail).** Run detail shows the recorded revisions as "Plan changes"
+(design 04 section 18): for each failed step, the tool, how it failed in plain words, and the calls
+planned with it that were not run. The header reads them from the run's checkpoint
+(`state->'revisions'`), parsed like outside data (at most 20, names capped at 100 characters, none
+when the data does not parse); they hold tool ids and statuses only, no personal content. Refused
+and not-run calls are not added as steps, so step numbers keep matching what actually ran and the
+usage records. Chat replies record no revisions and show none.

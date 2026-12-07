@@ -196,6 +196,7 @@ test("an unfinished run refreshes its status and steps until it finishes", async
         profile: "general",
         parentRunId: null,
         subRunIds: [],
+        planChanges: [],
         approvals: [],
       },
     });

@@ -115,6 +115,33 @@ describe("run detail", () => {
       models: ["groq-large"],
     });
     expect(durationMs).toBe(1500);
+    expect(header.planChanges).toEqual([]);
+  });
+
+  it("reads the plan changes a background run recorded, and none from bad checkpoint data", async () => {
+    const revised = uuidv7();
+    const garbled = uuidv7();
+    const revisions = [
+      { iteration: 1, toolId: "web.fetch", status: "failed", notRun: ["notes.create"] },
+      { iteration: 2, toolId: "mail.send", status: "denied", notRun: [] },
+    ];
+    await withOwner(sql, owner, async (tx) => {
+      await tx`insert into agent_runs (id, user_id, status, driver, state)
+        values (${revised}, ${owner}, 'completed', 'workflow', ${tx.json({ revisions })}),
+          (${garbled}, ${owner}, 'completed', 'workflow', ${tx.json({ revisions: [{ toolId: 7 }] })})`;
+    });
+    const header = await withOwner(sql, owner, (tx) => getRunHeader(tx, revised));
+    expect(header.planChanges).toEqual([
+      { toolId: "web.fetch", status: "failed", notRun: ["notes.create"] },
+      { toolId: "mail.send", status: "denied", notRun: [] },
+    ]);
+    const bad = await withOwner(sql, owner, (tx) => getRunHeader(tx, garbled));
+    expect(bad.planChanges).toEqual([]);
+    await withOwner(
+      sql,
+      owner,
+      (tx) => tx`delete from agent_runs where id in (${revised}, ${garbled})`,
+    );
   });
 
   it("hides another owner's run as not found", async () => {

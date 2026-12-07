@@ -64,6 +64,10 @@ export const runDetailSchema = z.object({
   parentRunId: z.uuid().nullable(),
   /** The sub-runs this run delegated to, oldest first. */
   subRunIds: z.array(z.uuid()),
+  /** Failed steps after which the run changed its plan, oldest first (ADR-090). */
+  planChanges: z.array(
+    z.object({ toolId: z.string(), status: z.string(), notRun: z.array(z.string()) }),
+  ),
   approvals: z.array(runApprovalSchema),
 });
 
@@ -90,4 +94,5 @@ export const runStepPageSchema = z.object({
 
 export type RunDetail = z.infer<typeof runDetailSchema>;
 export type RunStep = z.infer<typeof runStepSchema>;
+export type PlanChange = RunDetail["planChanges"][number];
 export type RunApproval = z.infer<typeof runApprovalSchema>;

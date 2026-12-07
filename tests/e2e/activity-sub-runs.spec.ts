@@ -35,6 +35,7 @@ function run(id: string, extra: Record<string, unknown>) {
     profile: "general",
     parentRunId: null,
     subRunIds: [],
+    planChanges: [],
     approvals: [],
     ...extra,
   };
@@ -69,4 +70,36 @@ test("a sub-run names its profile and links to the run that delegated it, and ba
   await expect(page.getByRole("heading", { level: 1, name: "Background work" })).toBeVisible();
   await page.getByRole("link", { name: "Open sub-run" }).click();
   await expect(page).toHaveURL(new RegExp(`/activity/runs/${SUB}$`));
+});
+
+test("run detail lists the plan changes made after failed steps, with the calls not run", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.route("**/api/v1/activity/runs/*/steps*", async (route) => {
+    await route.fulfill({ json: { items: [], nextCursor: null } });
+  });
+  await page.route(`**/api/v1/activity/runs/${PARENT}`, async (route) => {
+    await route.fulfill({
+      json: run(PARENT, {
+        planChanges: [
+          { toolId: "web.fetch", status: "failed", notRun: ["notes.create", "tasks.create"] },
+          { toolId: "mail.send", status: "denied", notRun: [] },
+        ],
+      }),
+    });
+  });
+  await page.goto(`/activity/runs/${PARENT}`);
+  const changes = page.getByRole("list", { name: "Plan changes" });
+  await expect(page.getByRole("heading", { level: 2, name: "Plan changes" })).toBeVisible();
+  await expect(changes.getByRole("listitem")).toHaveCount(2);
+  await expect(
+    changes.getByText("Not run, as they were planned with it: notes.create, tasks.create."),
+  ).toBeVisible();
+  await expect(changes.getByText("was not approved")).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
 });

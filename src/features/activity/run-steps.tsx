@@ -1,13 +1,13 @@
 "use client";
 /**
  * Run detail body (design 04, section 18): the step timeline, loaded a page at a time and loaded
- * again whenever `refreshKey` changes (the run moved on), and the
- * approvals the run asked for. Steps hold ids, counts and outcomes only (no personal content);
+ * again whenever `refreshKey` changes (the run moved on), the approvals the run asked for, and the
+ * plan changes it made after failed steps (ADR-090). Steps hold ids, counts and outcomes only (no personal content);
  * an approval's target is personal, so it stays hidden until the owner chooses Show.
- * Public: RunSteps, RunApprovals.
+ * Public: RunSteps, RunApprovals, RunPlanChanges.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { RunApproval, RunStep } from "@/contracts/activity";
+import type { PlanChange, RunApproval, RunStep } from "@/contracts/activity";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorBlock } from "@/components/ui/surface";
@@ -221,6 +221,58 @@ export function RunApprovals({ approvals }: { approvals: readonly RunApproval[] 
           <ApprovalRow key={approval.id} approval={approval} />
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** How a failed step went wrong, in words; unknown statuses are shown as they are. */
+const FAILURE: Record<string, string> = {
+  failed: "failed",
+  refused: "was refused",
+  denied: "was not approved",
+  outcome_unknown: "ended with an unknown outcome",
+  invalid_input: "got input it could not use",
+  unknown_tool: "is not a known tool",
+  tool_not_offered: "is not one of this run's tools",
+  repeated_call_blocked: "was repeated too often",
+};
+
+function PlanChangeRow({ change, number }: { change: PlanChange; number: number }) {
+  const { toolId, status, notRun } = change;
+  return (
+    <li className="flex flex-col gap-1 border-b border-border py-3 last:border-b-0">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="min-w-0 break-words">
+          {number}. <span className="font-mono text-sm">{toolId}</span>{" "}
+          {FAILURE[status] ?? status.replaceAll("_", " ")}
+        </p>
+        <Badge tone="warning">Plan changed</Badge>
+      </div>
+      <p className="min-w-0 break-words text-sm text-muted">
+        {notRun.length === 0
+          ? "Nothing else was planned with it."
+          : `Not run, as they were planned with it: ${notRun.join(", ")}.`}
+      </p>
+    </li>
+  );
+}
+
+/** Failed steps after which the run changed its plan instead of going on (ADR-090). */
+export function RunPlanChanges({ changes }: { changes: readonly PlanChange[] }) {
+  if (changes.length === 0) return null;
+  return (
+    <section aria-labelledby="run-plan-changes" className="flex flex-col gap-2">
+      <h2 id="run-plan-changes" className="text-lg font-semibold">
+        Plan changes
+      </h2>
+      <p className="text-sm text-muted">
+        When a step failed, Sage left the rest of that step unrun and chose another way.
+      </p>
+      <ol aria-label="Plan changes">
+        {changes.map((change, index) => (
+          <PlanChangeRow key={index} change={change} number={index + 1} />
+        ))}
+      </ol>
     </section>
   );
 }
