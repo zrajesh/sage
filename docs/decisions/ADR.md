@@ -1911,3 +1911,15 @@ change in the owner's hands.
 an attacker controls on shared hosts); letting the model fill hidden fields (the page's own state
 would be at the model's mercy); a list per run chosen when the run starts (more prompts, no gain for
 a single owner).
+
+**Amendment (2026-12-07, review finding I1).** An approval used to show only the page address, the
+form index and the filled values, so the owner could not see where the form would go or what the
+page itself would add. Now `browser.open_page` lists each form's `fixedValues` (hidden fields and
+read-only text inputs, which keep the page's values), and `browser.submit_form` must restate the
+form's action, method and fixed values. The approval therefore shows everything that would be sent
+and the action hash covers it; when the submission runs, the browser opens the page again and sends
+nothing unless the form still has exactly that action, method and those fixed values. A form whose
+fixed data a submission could not restate (more than 20 values, or one longer than 2,000 characters)
+is blocked. Rejected: resolving the form before asking (it would fetch the page before approval, which
+a tainted run may not do) and hiding fixed values behind a fingerprint (the owner would approve data
+they cannot read).

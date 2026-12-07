@@ -6,6 +6,7 @@
  */
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { decideApproval } from "@/server/modules/approvals/service";
 import { getAllowedHosts, setAllowedHosts } from "@/server/modules/sandbox/allowed-hosts";
 import { createBrowserTools } from "@/server/modules/sandbox/browser-tools";
 import {
@@ -14,7 +15,11 @@ import {
   modelToolsOf,
 } from "@/server/modules/tools/service";
 import { startBackgroundRun } from "@/server/modules/usage/service";
-import { dispatchDue, type WorkflowHandler } from "@/server/modules/workflows/service";
+import {
+  dispatchDue,
+  wakeWorkflow,
+  type WorkflowHandler,
+} from "@/server/modules/workflows/service";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { runMigrations } from "@/server/platform/db/migrate";
 import type { Tx } from "@/server/platform/db/tx";
@@ -118,8 +123,33 @@ const openPage = (url: string): ToolCall => ({
 const feedback = {
   url: "https://docs.example/feedback",
   formIndex: 0,
+  action: "https://docs.example/feedback/send",
+  method: "post",
+  fixedValues: { form_version: "3" },
   fields: { name: "Sam", message: "Synthetic feedback" },
 };
+const submitCall = (args: object): ToolCall => ({
+  id: "c1",
+  name: "browser.submit_form",
+  arguments: { ...args },
+});
+
+const approvalInputs = (runId: string) =>
+  as(
+    (tx) => tx<{ input: unknown }[]>`
+    select input from approval_requests where run_id = ${runId} order by created_at`,
+  );
+
+async function approveAndResume(runId: string, outcomes: RouteOutcome[]): Promise<void> {
+  const [request] = await as(
+    (tx) => tx<{ id: string }[]>`select id from approval_requests where run_id = ${runId}`,
+  );
+  await as(async (tx) => {
+    await decideApproval(tx, { id: request?.id ?? "", decision: "approved", now: new Date() });
+    await wakeWorkflow(tx, { kind: "agent_run", subjectId: runId });
+  });
+  await dispatch(outcomes);
+}
 
 beforeAll(async () => {
   await runMigrations(TEST_DATABASE_URL);
@@ -191,19 +221,49 @@ describe("browser.open_page in background runs", () => {
 describe("browser.submit_form in background runs", () => {
   it("is refused when the owner did not ask for it", async () => {
     const runId = await start(false);
-    const call = { id: "c1", name: "browser.submit_form", arguments: feedback };
-    await dispatch([callTool(call), answer("I did not send it.")]);
+    await dispatch([callTool(submitCall(feedback)), answer("I did not send it.")]);
     expect(await toolOutcomes(runId)).toEqual([
       { toolId: "browser.submit_form", outcome: "refused" },
     ]);
     expect(browser.submissions()).toEqual([]);
   });
 
-  it("waits for the owner's approval before anything is sent", async () => {
+  it("waits for the owner's approval, which shows everything that would be sent", async () => {
     const runId = await start(true);
-    const call = { id: "c1", name: "browser.submit_form", arguments: feedback };
-    await dispatch([callTool(call)]);
+    await dispatch([callTool(submitCall(feedback))]);
     expect((await runOf(runId))?.status).toBe("awaiting_approval");
     expect(browser.submissions()).toEqual([]);
+    const [request] = await approvalInputs(runId);
+    expect(JSON.stringify(request?.input)).toContain('"form_version":"3"');
+    expect(JSON.stringify(request?.input)).toContain("https://docs.example/feedback/send");
+  });
+
+  it("sends exactly the approved form once approved", async () => {
+    const before = browser.submissions().length;
+    const runId = await start(true);
+    await dispatch([callTool(submitCall(feedback))]);
+    await approveAndResume(runId, [answer("Sent.")]);
+    expect(await toolOutcomes(runId)).toEqual([
+      { toolId: "browser.submit_form", outcome: "needs_approval" },
+      { toolId: "browser.submit_form", outcome: "ok" },
+    ]);
+    expect(browser.submissions().slice(before)).toEqual([
+      {
+        action: "https://docs.example/feedback/send",
+        method: "post",
+        fields: { form_version: "3", name: "Sam", message: "Synthetic feedback" },
+      },
+    ]);
+  });
+
+  it("sends nothing when the page's form is not the approved one", async () => {
+    const before = browser.submissions().length;
+    const runId = await start(true);
+    const changed = { ...feedback, fixedValues: { form_version: "2" } };
+    await dispatch([callTool(submitCall(changed))]);
+    const requests: RouteOutcome[] = [answer("The form changed.")];
+    await approveAndResume(runId, requests);
+    expect(browser.submissions()).toHaveLength(before);
+    expect((await runOf(runId))?.status).toBe("completed");
   });
 });

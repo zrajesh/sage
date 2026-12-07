@@ -66,11 +66,20 @@ describe("browser tools", () => {
     const input = {
       url: "https://docs.example/feedback",
       formIndex: 0,
+      action: "https://docs.example/feedback/send",
+      method: "post",
+      fixedValues: { form_version: "3" },
       fields: { name: "Sam", message: "Synthetic" },
     };
     expect(submit.parseInput(input).invalidFields).toEqual([]);
     const result = await submit.run(input, context());
     expect(result).toMatchObject({ status: "ok", page: { title: "Thank you" } });
     expect(browser.submissions()).toHaveLength(1);
+  });
+
+  it("requires the form's action, method and fixed values, so the approval shows them", () => {
+    const submit = tool(BROWSER_SUBMIT_FORM_TOOL_ID);
+    const input = { url: "https://docs.example/feedback", formIndex: 0, fields: {} };
+    expect(submit.parseInput(input).invalidFields).toEqual(["action", "method", "fixedValues"]);
   });
 });

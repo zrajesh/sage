@@ -21,13 +21,14 @@ describe("readPage", () => {
 <input id="n" name="name" required><select name="topic"><option>Docs</option><option value="x">Other</option></select>
 <textarea name="body" placeholder="Your message"></textarea><input type="hidden" name="v" value="3">
 <button type="submit">Send</button></form><form><input type="password" name="p"></form>`;
-    const { forms, hiddenFields } = readPage(html, URL_BASE);
+    const { forms } = readPage(html, URL_BASE);
     const [first, second] = forms;
     expect(first).toEqual({
       index: 0,
       action: "https://docs.example/send",
       method: "post",
       isBlocked: false,
+      fixedValues: { v: "3" },
       fields: [
         { name: "name", type: "text", label: "Name", isRequired: true },
         { name: "topic", type: "select", label: "", isRequired: false, options: ["Docs", "x"] },
@@ -35,7 +36,30 @@ describe("readPage", () => {
       ],
     });
     expect(second).toMatchObject({ index: 1, method: "get", isBlocked: true, fields: [] });
-    expect(hiddenFields[0]).toEqual(new Map([["v", "3"]]));
+  });
+
+  it("keeps read-only values fixed, skips comments and blocks forms with too much fixed data", () => {
+    const html = `<!-- <form action="/fake"><input name="x"></form> -->
+<form action="/a"><input name="ref" value="R-7" readonly><input type="checkbox" name="c" readonly>
+<input type="hidden" name="__proto__" value="p"></form>
+<form>${Array.from({ length: 21 }, (_, i) => `<input type="hidden" name="k${i}" value="v">`).join(
+      "",
+    )}</form>
+<form><input type="hidden" name="long" value="${"x".repeat(2_001)}"></form>`;
+    const { forms } = readPage(html, URL_BASE);
+    const [first, second, third] = forms;
+    expect(forms).toHaveLength(3);
+    if (first === undefined) throw new Error("missing form");
+    const { action, fields, fixedValues } = first;
+    expect(action).toBe("https://docs.example/a");
+    expect(fields.map(({ name }) => name)).toEqual(["c"]);
+    expect(Object.entries(fixedValues)).toEqual([
+      ["ref", "R-7"],
+      ["__proto__", "p"],
+    ]);
+    expect(Object.getPrototypeOf(fixedValues)).toBe(Object.prototype);
+    expect(second?.isBlocked).toBe(true);
+    expect(third).toMatchObject({ isBlocked: true, fixedValues: {} });
   });
 
   it("caps the text, links and forms", () => {

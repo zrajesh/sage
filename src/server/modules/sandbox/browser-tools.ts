@@ -4,7 +4,9 @@
  * (allowed-hosts.ts), read on every call, never chosen by the model; every redirect is checked
  * against it. Pages are untrusted, and both tools count as egress (an address can carry what the
  * run read), so a tainted run asks first. Submitting a form changes something outside Sage, so it
- * always needs the owner's request and approval (ACT-1 to ACT-3). Public: createBrowserTools(deps),
+ * always needs the owner's request and approval (ACT-1 to ACT-3); the request restates the form's
+ * action, method and fixed values, so the approval shows everything that would be sent and its
+ * hash covers it, and the browser refuses when the page's form no longer matches. Public: createBrowserTools(deps),
  * BROWSER_OPEN_PAGE_TOOL_ID, BROWSER_SUBMIT_FORM_TOOL_ID.
  */
 import { z } from "zod";
@@ -15,7 +17,7 @@ export const BROWSER_OPEN_PAGE_TOOL_ID = "browser.open_page";
 export const BROWSER_SUBMIT_FORM_TOOL_ID = "browser.submit_form";
 
 const TIMEOUT_MS = 30_000;
-const { maxForms, maxFieldsPerForm, maxFieldValueChars } = BROWSER_LIMITS;
+const { maxForms, maxFieldsPerForm, maxFieldValueChars, maxFieldNameChars } = BROWSER_LIMITS;
 
 export type BrowserToolDeps = {
   browser: Browser;
@@ -45,6 +47,7 @@ const pageSchema = z.object({
       action: z.string(),
       method: z.enum(["get", "post"]),
       fields: z.array(fieldSchema),
+      fixedValues: z.record(z.string(), z.string()),
       isBlocked: z.boolean(),
     }),
   ),
@@ -55,8 +58,8 @@ const resultSchema = z.discriminatedUnion("status", [
   z.object({ status: z.enum(["refused", "unavailable", "invalid_form"]), message: z.string() }),
 ]);
 
-const fieldsSchema = z
-  .record(z.string().max(200), z.string().max(maxFieldValueChars))
+const valuesSchema = z
+  .record(z.string().max(maxFieldNameChars), z.string().max(maxFieldValueChars))
   .refine((fields) => Object.keys(fields).length <= maxFieldsPerForm, {
     error: `A form has at most ${maxFieldsPerForm} fields.`,
   });
@@ -87,10 +90,12 @@ export function createBrowserTools(deps: BrowserToolDeps): Tool[] {
       id: BROWSER_SUBMIT_FORM_TOOL_ID,
       version: 1,
       description:
-        "Fill and submit a form on a page from an allowed site. Give the page address, the form's " +
-        "index from browser.open_page and the values by field name; hidden fields keep the " +
-        "page's values, and forms asking for a password or a file are refused. The owner must " +
-        "approve every submission.",
+        "Fill and submit a form on a page from an allowed site. Give the page address and, " +
+        "copied unchanged from browser.open_page, the form's index, action, method and " +
+        "fixedValues; then the values to fill by field name. The page's fixed values are sent " +
+        "as the page sets them, forms asking for a password or a file are refused, and the " +
+        "submission is refused if the form changed. The owner approves every submission and " +
+        "sees all of it.",
       input: z.strictObject({
         url,
         formIndex: z
@@ -98,7 +103,10 @@ export function createBrowserTools(deps: BrowserToolDeps): Tool[] {
           .int()
           .min(0)
           .max(maxForms - 1),
-        fields: fieldsSchema,
+        action: url,
+        method: z.enum(["get", "post"]),
+        fixedValues: valuesSchema,
+        fields: valuesSchema,
       }),
       output: resultSchema,
       risk: "external_write",
@@ -107,8 +115,11 @@ export function createBrowserTools(deps: BrowserToolDeps): Tool[] {
       hasEgress: true,
       effect: "act",
       execute: async (input, { userId, signal }) => {
+        const { url: pageUrl, formIndex, action, method, fixedValues, fields } = input;
         const allowedHosts = await allowedHostsFor(userId);
-        return await browser.submitForm({ ...input, allowedHosts, signal });
+        const expected = { action, method, fixedValues };
+        const request = { url: pageUrl, formIndex, expected, fields };
+        return await browser.submitForm({ ...request, allowedHosts, signal });
       },
     }),
   ];

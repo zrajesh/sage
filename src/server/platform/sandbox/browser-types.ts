@@ -4,7 +4,7 @@
  * every redirect included, with no application secrets and no cookies kept between calls. What it
  * returns is untrusted. The simulated browser (simulated-browser.ts) serves development and tests;
  * the hosted browser is added with the hosted sandbox at deployment. Public: types Browser,
- * BrowserPage, BrowserForm, BrowserFormField, BrowseResult, BROWSER_LIMITS.
+ * BrowserPage, BrowserForm, BrowserFormField, BrowseResult, ExpectedForm, BROWSER_LIMITS.
  */
 
 export const BROWSER_LIMITS = {
@@ -15,6 +15,8 @@ export const BROWSER_LIMITS = {
   maxFieldsPerForm: 20,
   /** One field value, in characters. */
   maxFieldValueChars: 2_000,
+  /** One field name, in characters. */
+  maxFieldNameChars: 200,
 } as const;
 
 export type BrowserFormField = {
@@ -34,9 +36,18 @@ export type BrowserForm = {
   /** Absolute address the form sends to. */
   action: string;
   method: "get" | "post";
-  /** Fields the agent may fill; hidden fields keep the page's own values and are not listed. */
+  /** Fields the agent may fill; hidden and read-only fields are in fixedValues instead. */
   fields: BrowserFormField[];
-  /** True when the form asks for a password or a file, which the browser never fills. */
+  /**
+   * Values the page sets itself (hidden and read-only fields), sent as the page set them. A
+   * submission restates them with the action and method, so the owner approves exactly what is
+   * sent, and is refused when the page no longer matches.
+   */
+  fixedValues: Record<string, string>;
+  /**
+   * True when the form asks for a password or a file, which the browser never fills, or sets
+   * more fixed data than a submission can restate (BROWSER_LIMITS).
+   */
   isBlocked: boolean;
 };
 
@@ -65,8 +76,16 @@ export type OpenPageRequest = {
   signal?: AbortSignal | undefined;
 };
 
+/** What the owner approved about the form itself; the page must still match it when sent. */
+export type ExpectedForm = {
+  action: string;
+  method: "get" | "post";
+  fixedValues: Readonly<Record<string, string>>;
+};
+
 export type SubmitFormRequest = OpenPageRequest & {
   formIndex: number;
+  expected: ExpectedForm;
   fields: Readonly<Record<string, string>>;
 };
 

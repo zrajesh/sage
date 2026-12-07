@@ -4,7 +4,7 @@
  * and adds the owner's allowed list on every hop (name lookups and requests alike, so a redirect or
  * an address literal cannot leave the list). Form submissions are answered by the simulated web
  * and recorded, never sent anywhere. Each call starts fresh: no cookies or state are kept.
- * Public: createSimulatedBrowser().
+ * Public: createSimulatedBrowser(), formProblem, matchesExpected.
  */
 import {
   checkedUrl,
@@ -24,6 +24,7 @@ import {
   type Browser,
   type BrowseResult,
   type BrowserForm,
+  type ExpectedForm,
   type OpenPageRequest,
   type SubmitFormRequest,
 } from "./browser-types";
@@ -44,7 +45,10 @@ export type SimulatedSubmission = {
   fields: Record<string, string>;
 };
 
-type Loaded = { result: BrowseResult; forms: BrowserForm[]; hidden: Map<string, string>[] };
+type Loaded = { result: BrowseResult; forms: BrowserForm[] };
+
+/** The simulator keeps only the latest submissions, for tests and the development console. */
+const MAX_RECORDED = 100;
 
 function listedResolver(allowedHosts: readonly string[]): Resolver {
   return async (hostname) => {
@@ -74,13 +78,13 @@ function failure(error: unknown): BrowseResult {
 
 function pageOf(html: string, url: string, mediaType: string): Loaded {
   if (mediaType === "text/html") {
-    const { hiddenFields, ...page } = readPage(html, url);
-    return { result: { status: "ok", page }, forms: page.forms, hidden: hiddenFields };
+    const page = readPage(html, url);
+    return { result: { status: "ok", page }, forms: page.forms };
   }
   const isTruncated = html.length > maxTextChars;
   const text = html.slice(0, maxTextChars);
   const page = { url, title: "", text, isTruncated, links: [], forms: [] };
-  return { result: { status: "ok", page }, forms: [], hidden: [] };
+  return { result: { status: "ok", page }, forms: [] };
 }
 
 async function load(url: string, allowedHosts: readonly string[]): Promise<Loaded> {
@@ -88,7 +92,7 @@ async function load(url: string, allowedHosts: readonly string[]): Promise<Loade
     const { bytes, url: finalUrl, mediaType } = await fetcherFor(allowedHosts).fetch(url);
     return pageOf(new TextDecoder().decode(bytes), finalUrl, mediaType);
   } catch (error) {
-    return { result: failure(error), forms: [], hidden: [] };
+    return { result: failure(error), forms: [] };
   }
 }
 
@@ -97,9 +101,12 @@ export function formProblem(
   form: BrowserForm,
   fields: Readonly<Record<string, string>>,
 ): string | undefined {
-  const { isBlocked, fields: formFields } = form;
-  if (isBlocked) return "This form asks for a password or a file, which Sage never fills.";
+  const { isBlocked, fields: formFields, fixedValues } = form;
+  if (isBlocked) {
+    return "This form asks for a password or a file, or sets more data than Sage can show you.";
+  }
   for (const [name, value] of Object.entries(fields)) {
+    if (Object.hasOwn(fixedValues, name)) return "A field the page sets itself cannot be filled.";
     const options = formFields.find((candidate) => candidate.name === name)?.options;
     if (!formFields.some((candidate) => candidate.name === name)) {
       return `The form has no field named "${name}".`;
@@ -113,6 +120,25 @@ export function formProblem(
     ({ name, isRequired }) => isRequired && !(Object.hasOwn(fields, name) && fields[name]?.trim()),
   );
   return missing === undefined ? undefined : `"${missing.name}" is required.`;
+}
+
+const CHANGED =
+  "The form on the page is not the one you approved (its address, method or fixed values " +
+  "changed). Open the page again.";
+
+/** True when the page's form is exactly what was approved: action, method and fixed values. */
+export function matchesExpected(form: BrowserForm, expected: ExpectedForm): boolean {
+  const { action, method, fixedValues } = form;
+  const { action: approvedAction, method: approvedMethod, fixedValues: approved } = expected;
+  const sameAction = action === approvedAction && method === approvedMethod;
+  const expectedEntries = Object.entries(approved);
+  return (
+    sameAction &&
+    expectedEntries.length === Object.keys(fixedValues).length &&
+    expectedEntries.every(
+      ([name, value]) => Object.hasOwn(fixedValues, name) && fixedValues[name] === value,
+    )
+  );
 }
 
 async function send(input: {
@@ -153,25 +179,23 @@ export function createSimulatedBrowser(): Browser & { submissions(): SimulatedSu
       if (isStopped(signal)) return cancelled;
       return (await load(url, allowedHosts)).result;
     },
-    async submitForm({ url, allowedHosts, signal, formIndex, fields }: SubmitFormRequest) {
+    async submitForm(request: SubmitFormRequest) {
+      const { url, allowedHosts, signal, formIndex, expected, fields } = request;
       if (isStopped(signal)) return cancelled;
-      const { result, forms, hidden } = await load(url, allowedHosts);
+      const { result, forms } = await load(url, allowedHosts);
       if (result.status !== "ok") return result;
       const form = forms[formIndex];
       if (form === undefined)
         return { status: "invalid_form", message: "There is no such form on the page." };
+      if (!matchesExpected(form, expected)) return { status: "invalid_form", message: CHANGED };
       const problem = formProblem(form, fields);
       if (problem !== undefined) return { status: "invalid_form", message: problem };
-      const pageValues = hidden[formIndex] ?? new Map<string, string>();
-      if (Object.keys(fields).some((name) => pageValues.has(name))) {
-        return {
-          status: "invalid_form",
-          message: "A field the page sets itself cannot be filled.",
-        };
-      }
       if (isStopped(signal)) return cancelled;
-      const values = { ...Object.fromEntries(pageValues), ...fields };
-      const record = (submission: SimulatedSubmission) => submitted.push(submission);
+      const values = { ...form.fixedValues, ...fields };
+      const record = (submission: SimulatedSubmission) => {
+        submitted.push(submission);
+        if (submitted.length > MAX_RECORDED) submitted.shift();
+      };
       return await send({ form, values, allowedHosts, record });
     },
     submissions: () => submitted.map((submission) => ({ ...submission })),

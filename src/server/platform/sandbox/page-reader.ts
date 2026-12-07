@@ -2,7 +2,8 @@
  * Page reader for the simulated browser (ADV-3). Responsibility: turn one HTML page into what a
  * browser tool returns: title, readable text, links and forms. A single forward pass (every search
  * starts after the previous one, and an unclosed tag ends the scan), so hostile input takes linear
- * time. Scripts, styles and other raw-text elements are skipped whole; nothing is executed.
+ * time. Scripts, styles, comments and other raw-text elements are skipped whole; nothing is
+ * executed.
  * Public: readPage(html, pageUrl).
  */
 import {
@@ -41,13 +42,13 @@ const ATTRIBUTE = /([a-zA-Z_:][a-zA-Z0-9_:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|
 const NOT_FILLED = new Set(["submit", "button", "image", "reset", "hidden"]);
 const BLOCKING = new Set(["password", "file"]);
 const FIELD_TAGS = new Set(["input", "textarea", "select"]);
+/** Input types whose read-only value is always sent (a check box or radio is sent only when on). */
+const isText = (type: string) =>
+  !NOT_FILLED.has(type) && !BLOCKING.has(type) && type !== "checkbox" && type !== "radio";
 
 type Tag = { name: string; isClosing: boolean; attributes: Map<string, string> };
 
-type FormDraft = BrowserForm & {
-  hidden: Map<string, string>;
-  ids: Map<string, BrowserFormField>;
-};
+type FormDraft = BrowserForm & { ids: Map<string, BrowserFormField> };
 
 type State = {
   base: URL;
@@ -100,6 +101,7 @@ function clean(parts: readonly string[]): string {
 }
 
 const { maxForms, maxFieldsPerForm, maxLinks, maxTextChars } = BROWSER_LIMITS;
+const { maxFieldValueChars, maxFieldNameChars } = BROWSER_LIMITS;
 
 function openForm(state: State, tag: Tag): void {
   const { forms, base } = state;
@@ -109,7 +111,7 @@ function openForm(state: State, tag: Tag): void {
   const method = attributes.get("method")?.toLowerCase() === "post" ? "post" : "get";
   const form: FormDraft = {
     ...{ index: forms.length, action, method, fields: [], isBlocked: false },
-    ...{ hidden: new Map(), ids: new Map() },
+    ...{ fixedValues: {}, ids: new Map() },
   };
   forms.push(form);
   state.form = form;
@@ -120,14 +122,34 @@ function fieldTypeOf(tag: Tag): string {
   return name === "input" ? (attributes.get("type") ?? "text").toLowerCase() : name;
 }
 
+/** Keeps a value the page sets itself; a form with more than a submission can restate is blocked. */
+function addFixed(form: FormDraft, name: string, value: string): void {
+  const { fixedValues } = form;
+  const isFull = Object.keys(fixedValues).length >= maxFieldsPerForm;
+  if (isFull || value.length > maxFieldValueChars || name.length > maxFieldNameChars) {
+    form.isBlocked = true;
+    return;
+  }
+  Object.defineProperty(fixedValues, name, { value, enumerable: true, writable: true });
+}
+
+/** Hidden fields, and read-only inputs whose value is always sent, keep the page's value. */
+function isFixed(tag: Tag, type: string): boolean {
+  const { name, attributes } = tag;
+  return type === "hidden" || (name === "input" && attributes.has("readonly") && isText(type));
+}
+
 function addField(form: FormDraft, tag: Tag): BrowserFormField | undefined {
-  const { hidden, fields, ids } = form;
+  const { fields, ids } = form;
   const { attributes } = tag;
   const name = attributes.get("name") ?? "";
   const type = fieldTypeOf(tag);
   if (name === "") return undefined;
   if (BLOCKING.has(type)) form.isBlocked = true;
-  if (type === "hidden") hidden.set(name, attributes.get("value") ?? "");
+  if (isFixed(tag, type)) {
+    addFixed(form, name, attributes.get("value") ?? "");
+    return undefined;
+  }
   if (NOT_FILLED.has(type) || BLOCKING.has(type) || fields.length >= maxFieldsPerForm) {
     return undefined;
   }
@@ -204,9 +226,7 @@ function skipRaw(lower: string, name: string, from: number): number {
   return end === -1 ? lower.length : end;
 }
 
-type ReadPage = BrowserPage & { hiddenFields: Map<string, string>[] };
-
-function finish(state: State): ReadPage {
+function finish(state: State): BrowserPage {
   const { base, text, forms: drafts, labels, title, links } = state;
   const full = text
     .join("")
@@ -214,16 +234,15 @@ function finish(state: State): ReadPage {
     .replace(/ *\n[\n ]*/gu, "\n")
     .trim();
   const isTruncated = full.length > maxTextChars;
-  const forms = drafts.map(({ index, action, method, fields, isBlocked, ids }) => {
+  const forms = drafts.map(({ ids, ...form }) => {
     for (const [id, field] of ids) {
       if (field.label === "") field.label = labels.get(id) ?? "";
     }
-    return { index, action, method, fields, isBlocked };
+    return form;
   });
   return {
     ...{ url: base.toString(), title, isTruncated, links, forms },
     text: isTruncated ? full.slice(0, maxTextChars) : full,
-    hiddenFields: drafts.map(({ hidden }) => hidden),
   };
 }
 
@@ -246,11 +265,8 @@ function onTag(state: State, input: { tag: Tag; html: string; lower: string; at:
   return at;
 }
 
-/**
- * Reads one page. `hiddenFields[i]` holds the hidden values of form i, which a submission sends
- * as the page set them.
- */
-export function readPage(html: string, pageUrl: string): ReadPage {
+/** Reads one page; each form lists the values the page sets itself in fixedValues. */
+export function readPage(html: string, pageUrl: string): BrowserPage {
   const base = new URL(pageUrl);
   const state: State = {
     ...{ base, title: "", text: [], links: [], forms: [], labels: new Map() },
@@ -267,6 +283,12 @@ export function readPage(html: string, pageUrl: string): ReadPage {
       break;
     }
     onText(state, html.slice(at, open));
+    if (html.startsWith("<!--", open)) {
+      const end = html.indexOf("-->", open + 4);
+      if (end === -1) break;
+      at = end + 3;
+      continue;
+    }
     const close = html.indexOf(">", open);
     if (close === -1) break;
     at = close + 1;
