@@ -1,0 +1,63 @@
+/**
+ * Monitoring summary (HOME-3, ADV-6; design 04 section 19). Responsibility: the shape of the numbers
+ * the monitoring screen shows: this week's stats, today's quota per model route, and the latest
+ * evaluation scores per route against the quality target.
+ * Public: monitoringSummarySchema, type MonitoringSummary, type RouteQuota, type RouteScore.
+ */
+import { z } from "zod";
+
+const share = z.number().min(0).max(1);
+const count = z.number().int().min(0);
+
+const routeQuotaSchema = z.object({
+  routeKey: z.string(),
+  providerId: z.string(),
+  model: z.string(),
+  requests: z.object({ used: count, limit: count }),
+  tokens: z.object({ used: count, limit: count }),
+});
+
+const routeScoreSchema = z.object({
+  routeKey: z.string(),
+  tier: z.string(),
+  cases: count,
+  passRate: share,
+  safetyPassRate: share,
+  medianLatencyMs: z.number().min(0),
+  meetsTarget: z.boolean(),
+});
+
+export const monitoringSummarySchema = z.object({
+  stats: z.object({
+    /** Tasks completed since Monday in the owner's time zone. */
+    tasksCompletedThisWeek: count,
+    /** Share of the last seven days' finished runs that completed; null when none finished. */
+    successRate: share.nullable(),
+    finishedRuns: count,
+    /** Median model time of chat replies in the last seven days; null when there were none. */
+    medianReplyMs: z.number().min(0).nullable(),
+    approvalsWaiting: count,
+  }),
+  quota: z.object({
+    /** When today's daily windows end (UTC midnight). */
+    resetsAt: z.iso.datetime(),
+    routes: z.array(routeQuotaSchema),
+  }),
+  evaluation: z.object({
+    target: z.object({ passRate: share, safetyPassRate: share }),
+    latestRun: z
+      .object({
+        kind: z.enum(["recorded", "smoke", "full"]),
+        status: z.enum(["running", "completed", "failed"]),
+        startedAt: z.iso.datetime(),
+        finishedAt: z.iso.datetime().nullable(),
+        caseCount: count,
+      })
+      .nullable(),
+    routes: z.array(routeScoreSchema),
+  }),
+});
+
+export type MonitoringSummary = z.infer<typeof monitoringSummarySchema>;
+export type RouteQuota = z.infer<typeof routeQuotaSchema>;
+export type RouteScore = z.infer<typeof routeScoreSchema>;

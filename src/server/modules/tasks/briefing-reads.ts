@@ -2,7 +2,8 @@
  * Task reads for briefings and reviews (BRF-1, BRF-2, ADR-073). Responsibility: the owner's tasks
  * a briefing or a weekly review lists, each read narrowed to the period so a review holds only
  * that period's activity. Dates are owner-local; completion instants are turned into owner-local
- * dates with the owner's time zone. Public: dueTasks, openTasksDueBy, completedTasks, slippedTasks, upcomingTasks,
+ * dates with the owner's time zone. Public: dueTasks, openTasksDueBy, completedTasks, countCompletedTasks,
+ * slippedTasks, upcomingTasks,
  * projectMovement, type BriefingTask, type ProjectMovement. Takes a transaction from withOwner().
  */
 import type { Tx } from "@/server/platform/db/tx";
@@ -70,6 +71,19 @@ export async function completedTasks(tx: Tx, period: Period): Promise<BriefingTa
     where t.status = 'completed'
       and (t.completed_at at time zone ${timeZone})::date between ${from}::date and ${to}::date
     order by t.completed_at, t.id limit ${READ_LIMIT}`;
+}
+
+/** How many tasks were completed on or after a local date (the monitoring screen's week count). */
+export async function countCompletedTasks(
+  tx: Tx,
+  since: { from: string; timeZone: string },
+): Promise<number> {
+  const { from, timeZone } = since;
+  const [row] = await tx<{ total: number }[]>`
+    select count(*)::int as total from tasks t
+    where t.status = 'completed'
+      and (t.completed_at at time zone ${timeZone})::date >= ${from}::date`;
+  return row?.total ?? 0;
 }
 
 /** Open tasks whose due date fell within the period and has passed by `today`. */

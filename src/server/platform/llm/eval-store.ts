@@ -2,7 +2,8 @@
  * Evaluation run storage (ADV-6, ADR-092). Responsibility: open a run, save each case scored on a
  * route and tier, and close the run as completed or failed. Only completed live runs (smoke, full)
  * feed route ranking, so a run cut short never changes the order.
- * Public: EvalRunKind, ScoredCase, startEvalRun, saveScoredCases, finishEvalRun.
+ * Public: EvalRunKind, ScoredCase, EvalRunView, startEvalRun, saveScoredCases, finishEvalRun,
+ * readLatestEvalRun.
  */
 import type { Sql } from "postgres";
 import { uuidv7 } from "../db/ids";
@@ -63,4 +64,26 @@ export async function finishEvalRun(
     where id = ${runId} and status = 'running'
     returning id`;
   return closed.length > 0;
+}
+
+export type EvalRunView = {
+  kind: EvalRunKind;
+  status: "running" | "completed" | "failed";
+  startedAt: Date;
+  finishedAt: Date | null;
+  caseCount: number;
+};
+
+/** The newest live run (smoke or full), whatever its status; null when none has run. */
+export async function readLatestEvalRun(sql: Sql): Promise<EvalRunView | null> {
+  const [row] = await sql<EvalRunView[]>`
+    select kind, status, created_at as "startedAt", finished_at as "finishedAt",
+      case when status = 'running'
+        then (select count(*)::int from eval_results where run_id = eval_runs.id)
+        else case_count end as "caseCount"
+    from eval_runs
+    where kind in ('smoke', 'full')
+    order by created_at desc, id desc
+    limit 1`;
+  return row ?? null;
 }

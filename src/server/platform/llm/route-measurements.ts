@@ -5,7 +5,7 @@
  * from both. Recorded runs score the code with a scripted model, not a route, so they are ignored.
  * A failed read never stops a model call: the router then keeps the configured order.
  * Public: SAFETY_CATEGORIES, MeasuredResult, measurementsFrom, headroomOf, readLatestMeasurements,
- * readHeadroom, createMeasuredRank.
+ * readDailyUse, readHeadroom, createMeasuredRank.
  */
 import type { Sql } from "postgres";
 import { log } from "../http/logger";
@@ -109,22 +109,31 @@ export async function readLatestMeasurements(sql: Sql): Promise<RouteMeasurement
   return measurementsFrom(rows);
 }
 
-/** Each route's share of today's quota left; a route with no ledger row today has all of it. */
-export async function readHeadroom(
+/** Requests and tokens each route has used or reserved today; a route with no row has used none. */
+export async function readDailyUse(
   sql: Sql,
-  routes: readonly ModelRoute[],
   now: Date,
-): Promise<Map<string, number>> {
+): Promise<Map<string, { requests: number; tokens: number }>> {
   const rows = await sql<{ routeKey: string; requests: number; tokens: number }[]>`
     select provider as "routeKey",
       requests_reserved + requests_used as requests,
       (tokens_reserved + tokens_used)::float8 as tokens
     from quota_ledger
     where model = '' and window_kind = 'day' and window_start = ${windowStartOf(now)}`;
+  return new Map(rows.map(({ routeKey, requests, tokens }) => [routeKey, { requests, tokens }]));
+}
+
+/** Each route's share of today's quota left; a route with no ledger row today has all of it. */
+export async function readHeadroom(
+  sql: Sql,
+  routes: readonly ModelRoute[],
+  now: Date,
+): Promise<Map<string, number>> {
+  const used = await readDailyUse(sql, now);
   return new Map(
     routes.map(({ key, limits }) => {
-      const used = rows.find(({ routeKey }) => routeKey === key);
-      return [key, used === undefined ? 1 : headroomOf(used, limits)];
+      const spent = used.get(key);
+      return [key, spent === undefined ? 1 : headroomOf(spent, limits)];
     }),
   );
 }
