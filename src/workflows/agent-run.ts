@@ -25,6 +25,8 @@ import {
 import { appendBackgroundAnswer } from "@/server/modules/conversations/service";
 import { githubDepsFor } from "@/server/modules/github/endpoints";
 import { createGithubReadTools, offeredGithubReads } from "@/server/modules/github/tools";
+import { createBrowserTools } from "@/server/modules/sandbox/browser-tools";
+import { getAllowedHosts } from "@/server/modules/sandbox/allowed-hosts";
 import { createSandboxTools } from "@/server/modules/sandbox/tools";
 import {
   createPostgresExecutor,
@@ -56,7 +58,7 @@ import { withOwner } from "@/server/platform/db/with-owner";
 import { log } from "@/server/platform/http/logger";
 import { getChatModel } from "@/server/platform/llm/chat-model";
 import type { ToolDefinition } from "@/server/platform/llm/types";
-import { getSandbox } from "@/server/platform/sandbox/get-sandbox";
+import { getBrowser, getSandbox } from "@/server/platform/sandbox/get-sandbox";
 
 const inputSchema = z.object({ runId: z.uuid() });
 
@@ -302,7 +304,8 @@ let shared: WorkflowHandler | undefined;
  * The production handler. A background run (a chat handed off) may read the owner's chosen GitHub
  * repositories (ADR-062, ADR-071): the six reads, offered only while GitHub is usable, with a
  * refused credential marking the connection for reconnecting. Their output is untrusted and raises
- * the run to sensitive. It may also run code in a sandbox when this environment has one (ADR-086).
+ * the run to sensitive. It may also run code in a sandbox when this environment has one (ADR-086),
+ * and open pages and submit forms on the sites the owner allowed (ADR-087).
  * No writes are offered; the research agent (task 6.1) has its own workflow.
  */
 export const runAgentWork: WorkflowHandler = async (job) => {
@@ -312,7 +315,11 @@ export const runAgentWork: WorkflowHandler = async (job) => {
     const githubReads = createGithubReadTools(githubDepsFor);
     const sandbox = getSandbox();
     const sandboxTools = sandbox === undefined ? [] : createSandboxTools(sandbox);
-    const registry = createRegistry([...githubReads, ...sandboxTools]);
+    const browser = getBrowser();
+    const allowedHostsFor = (userId: string) => withOwner(db, userId, getAllowedHosts);
+    const browserTools =
+      browser === undefined ? [] : createBrowserTools({ browser, allowedHostsFor });
+    const registry = createRegistry([...githubReads, ...sandboxTools, ...browserTools]);
     const executor = createPostgresExecutor({ db, registry });
     shared = createAgentRunHandler({
       db,
@@ -321,6 +328,8 @@ export const runAgentWork: WorkflowHandler = async (job) => {
       tools: async (tx) => [
         ...(await offeredGithubReads(tx, githubReads)),
         ...modelToolsOf(sandboxTools),
+        // Browser actions only once the owner has allowed a site.
+        ...((await getAllowedHosts(tx)).length > 0 ? modelToolsOf(browserTools) : []),
       ],
     });
   }

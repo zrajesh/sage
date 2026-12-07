@@ -1875,3 +1875,39 @@ model removes the easiest exfiltration path.
 **Alternatives.** `node:vm` alone (no isolation at all); a network namespace per run (needs
 privileges that CI and serverless hosts do not give); letting the model name allowed hosts (an
 injected instruction could send data anywhere).
+
+## ADR-087: Browser actions on the owner's allowed sites (task 8.2)
+
+**Status.** Accepted, 2026-12-07.
+
+**Context.** ADV-3 asks for browser actions inside an isolated sandbox with an allowed-domain list,
+and for approval before a form is submitted. The hosted browser comes with the hosted sandbox
+(ADR-086), so development, tests and the unattended build need a stand-in with the same contract.
+
+**Decision.** (1) A browser contract (`src/server/platform/sandbox/browser-types.ts`): open a page
+or submit one of its forms, given the allowed host names; the result is the page (title, text up to
+20,000 characters, up to 50 links, up to 5 forms with their visible fields) or a refusal, a site
+failure or a form mismatch, never an exception. Every call starts a fresh browser: no cookies or
+state are kept. (2) The allowed list belongs to the owner, under `browserAllowedHosts` in
+`user_settings.settings`, at most 10 public host names matched exactly (host policy of ADR-086). The
+model can neither name nor widen it, it is read again on every call, and a stored entry that fails
+the policy empties the list instead of widening it. With an empty list no browser tool is offered.
+(3) Every hop is checked: the name lookup and the request (so address literals cannot skip the
+lookup), and every redirect, on top of the guarded fetcher's HTTPS, private-address and size rules.
+(4) Forms: the agent fills only visible fields by name; hidden fields keep the page's values; select
+values must be one of the options; forms asking for a password or a file are never filled (signing
+in and uploading are out of scope). (5) Tools: `browser.open_page` (read, untrusted output, egress,
+since an address can carry what the run read) and `browser.submit_form` (external write, effect
+`act`: refused unless the owner asked for it, and approved by the owner every time, ACT-1 to ACT-3).
+(6) The simulated browser reads the simulated web through the real guarded fetcher and records form
+submissions instead of sending them; hosted deployments use it under the same rule as the simulated
+sandbox (`isSimulatedSandboxAllowed`).
+
+**Why.** Keeping the list with the owner and checking every hop means an injected instruction can
+neither reach a new site nor bounce through a redirect; approval per submission keeps every outside
+change in the owner's hands.
+
+**Alternatives.** Domain suffix matching (a listed domain would open every subdomain, including ones
+an attacker controls on shared hosts); letting the model fill hidden fields (the page's own state
+would be at the model's mercy); a list per run chosen when the run starts (more prompts, no gain for
+a single owner).

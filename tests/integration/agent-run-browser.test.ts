@@ -1,0 +1,209 @@
+/**
+ * Browser actions in background runs (PRD ADV-3; ADR-087). Real Postgres, the real executor and the
+ * simulated browser; the model is scripted. Pages open only on the owner's allowed list (redirects
+ * included), their content taints the run, the model cannot widen the list, and submitting a form
+ * needs the owner's request and approval before anything is sent.
+ */
+import postgres from "postgres";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { getAllowedHosts, setAllowedHosts } from "@/server/modules/sandbox/allowed-hosts";
+import { createBrowserTools } from "@/server/modules/sandbox/browser-tools";
+import {
+  createPostgresExecutor,
+  createRegistry,
+  modelToolsOf,
+} from "@/server/modules/tools/service";
+import { startBackgroundRun } from "@/server/modules/usage/service";
+import { dispatchDue, type WorkflowHandler } from "@/server/modules/workflows/service";
+import { uuidv7 } from "@/server/platform/db/ids";
+import { runMigrations } from "@/server/platform/db/migrate";
+import type { Tx } from "@/server/platform/db/tx";
+import { withOwner } from "@/server/platform/db/with-owner";
+import type { ModelRequest, ToolCall } from "@/server/platform/llm/types";
+import type { RouteOutcome } from "@/server/platform/llm/router";
+import { createSimulatedBrowser } from "@/server/platform/sandbox/simulated-browser";
+import { createAgentRunHandler } from "@/workflows/agent-run";
+import { TEST_DATABASE_URL } from "../helpers/test-db";
+
+vi.stubEnv("DATABASE_URL", TEST_DATABASE_URL);
+
+const sql = postgres(TEST_DATABASE_URL, { max: 8 });
+const owner = uuidv7();
+const as = <T>(work: Parameters<typeof withOwner<T>>[2]) => withOwner(sql, owner, work);
+const idle: WorkflowHandler = () => Promise.resolve();
+
+const browser = createSimulatedBrowser();
+const allowedHostsFor = (userId: string) => withOwner(sql, userId, getAllowedHosts);
+const tools = createBrowserTools({ browser, allowedHostsFor });
+const executor = createPostgresExecutor({ db: sql, registry: createRegistry(tools) });
+const offered = async (tx: Tx) =>
+  (await getAllowedHosts(tx)).length > 0 ? modelToolsOf(tools) : [];
+
+const usage = { inputTokens: 10, outputTokens: 5 };
+const callTool = (call: ToolCall): RouteOutcome => ({
+  status: "ok",
+  routeKey: "sim:standard",
+  result: { text: "", toolCalls: [call], usage, finishReason: "tool_calls" },
+});
+const answer = (text: string): RouteOutcome => ({
+  status: "ok",
+  routeKey: "sim:standard",
+  result: { text, toolCalls: [], usage, finishReason: "stop" },
+});
+
+async function dispatch(outcomes: RouteOutcome[]): Promise<ModelRequest[]> {
+  const requests: ModelRequest[] = [];
+  const agentRun = createAgentRunHandler({
+    db: sql,
+    tools: offered,
+    generate: (request) => {
+      requests.push(request);
+      const next = outcomes[requests.length - 1];
+      return next === undefined
+        ? Promise.reject(new Error("script exhausted"))
+        : Promise.resolve(next);
+    },
+    executeTool: (call) => executor.execute(call),
+  });
+  await dispatchDue(sql, {
+    handlers: {
+      memory_extraction: idle,
+      document_indexing: idle,
+      automation_run: idle,
+      notification_delivery: idle,
+      agent_run: agentRun,
+      research_run: idle,
+      briefing: idle,
+      shopping_run: idle,
+      price_check: idle,
+      suggestion_scan: idle,
+    },
+  });
+  return requests;
+}
+
+const start = (explicitRequest = false) =>
+  as((tx) =>
+    startBackgroundRun(tx, {
+      userId: owner,
+      explicitRequest,
+      messages: [{ role: "user", content: "Send the docs team my feedback on the handbook." }],
+    }),
+  );
+
+const runOf = async (runId: string) =>
+  (
+    await as(
+      (tx) => tx<{ status: string; is_tainted: boolean }[]>`
+      select status, is_tainted from agent_runs where id = ${runId}`,
+    )
+  )[0];
+
+const toolOutcomes = async (runId: string) =>
+  (
+    await as(
+      (tx) => tx<{ content: { toolId: string; outcome: string } }[]>`
+      select content from agent_steps where run_id = ${runId} and kind = 'tool' order by sequence`,
+    )
+  ).map(({ content: { toolId, outcome } }) => ({ toolId, outcome }));
+
+const toolText = (requests: ModelRequest[]) =>
+  requests[1]?.messages.find(({ role }) => role === "tool")?.content ?? "";
+
+const openPage = (url: string): ToolCall => ({
+  id: "c1",
+  name: "browser.open_page",
+  arguments: { url },
+});
+const feedback = {
+  url: "https://docs.example/feedback",
+  formIndex: 0,
+  fields: { name: "Sam", message: "Synthetic feedback" },
+};
+
+beforeAll(async () => {
+  await runMigrations(TEST_DATABASE_URL);
+  await sql`truncate users cascade`;
+  await as((tx) => tx`insert into users (id, github_id, login) values (${owner}, '9823', 'sim')`);
+});
+beforeEach(async () => {
+  await as((tx) => tx`delete from workflow_records`);
+  await as((tx) => tx`delete from agent_runs`);
+  await as((tx) => setAllowedHosts(tx, { userId: owner, hosts: ["docs.example"] }));
+});
+afterAll(async () => {
+  await sql`truncate users cascade`;
+  await sql.end();
+});
+
+describe("the owner's allowed list", () => {
+  it("is stored per owner and a bad stored entry never widens it", async () => {
+    expect(await as(getAllowedHosts)).toEqual(["docs.example"]);
+    await as(
+      (tx) =>
+        tx`update user_settings set settings = settings || '{"browserAllowedHosts":["localhost"]}'`,
+    );
+    expect(await as(getAllowedHosts)).toEqual([]);
+    expect(await withOwner(sql, uuidv7(), getAllowedHosts)).toEqual([]);
+  });
+
+  it("offers no browser tool while the list is empty", async () => {
+    await as((tx) => setAllowedHosts(tx, { userId: owner, hosts: [] }));
+    await start();
+    const requests = await dispatch([answer("I cannot browse.")]);
+    expect(requests[0]?.tools?.map(({ name }) => name) ?? []).not.toContain("browser.open_page");
+  });
+});
+
+describe("browser.open_page in background runs", () => {
+  it("reads an allowed page as untrusted content and taints the run", async () => {
+    const runId = await start();
+    const requests = await dispatch([
+      callTool(openPage("https://docs.example/handbook")),
+      answer("Done."),
+    ]);
+    expect(requests[0]?.tools?.map(({ name }) => name)).toEqual(
+      expect.arrayContaining(["browser.open_page", "browser.submit_form"]),
+    );
+    expect(toolText(requests)).toContain("Releases go out on Thursdays");
+    expect(await toolOutcomes(runId)).toEqual([{ toolId: "browser.open_page", outcome: "ok" }]);
+    expect(await runOf(runId)).toEqual({ status: "completed", is_tainted: true });
+  });
+
+  it("refuses a site off the list and a redirect that leaves it", async () => {
+    await start();
+    const off = await dispatch([
+      callTool(openPage("https://notes.example.test/weekly-review")),
+      answer("No."),
+    ]);
+    expect(toolText(off)).toContain("not on your allowed list");
+    await as((tx) => tx`delete from agent_runs`);
+    await start();
+    const redirect = await dispatch([
+      callTool(openPage("https://docs.example/redirect-notes")),
+      answer("No."),
+    ]);
+    expect(toolText(redirect)).toContain("not on your allowed list");
+    expect(toolText(redirect)).not.toContain("weekly review");
+  });
+});
+
+describe("browser.submit_form in background runs", () => {
+  it("is refused when the owner did not ask for it", async () => {
+    const runId = await start(false);
+    const call = { id: "c1", name: "browser.submit_form", arguments: feedback };
+    await dispatch([callTool(call), answer("I did not send it.")]);
+    expect(await toolOutcomes(runId)).toEqual([
+      { toolId: "browser.submit_form", outcome: "refused" },
+    ]);
+    expect(browser.submissions()).toEqual([]);
+  });
+
+  it("waits for the owner's approval before anything is sent", async () => {
+    const runId = await start(true);
+    const call = { id: "c1", name: "browser.submit_form", arguments: feedback };
+    await dispatch([callTool(call)]);
+    expect((await runOf(runId))?.status).toBe("awaiting_approval");
+    expect(browser.submissions()).toEqual([]);
+  });
+});
