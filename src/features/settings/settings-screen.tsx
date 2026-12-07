@@ -13,6 +13,7 @@ import { useToast } from "@/components/ui/toast";
 import type { AutonomyLevel, Suggestion } from "@/contracts/suggestions";
 import { LoadView } from "@/features/shell/load-view";
 import { BrowserSitesCard } from "./browser-sites-card";
+import { SandboxToolsCard } from "./sandbox-tools-card";
 import { loadedValue, useLoad } from "@/features/shell/use-load";
 import {
   decide,
@@ -163,6 +164,7 @@ export function SettingsScreen() {
       <AutonomyCard />
       <MutedCard />
       <BrowserSitesCard />
+      <SandboxToolsCard />
     </div>
   );
 }

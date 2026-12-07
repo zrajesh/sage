@@ -2,8 +2,8 @@
  * Tool permissions chosen by the owner (design 04 section 16; PRD 03 risk levels). Responsibility:
  * read the owner's mode for a set of tools (a tool with no row follows its risk, see defaultMode) and
  * change one, refusing "allow" for sensitive tools and for tools that act outside Sage, which always
- * ask (ACT-3). Every change is audited. Public (through service.ts): toolModes, setToolMode,
- * canAllow, type PermissionTarget.
+ * ask (ACT-3). Every change is audited. Public (through service.ts): toolModes, permissionRows,
+ * setToolMode, canAllow, type PermissionTarget.
  */
 import { uuidv7 } from "@/server/platform/db/ids";
 import type { Tx } from "@/server/platform/db/tx";
@@ -39,6 +39,18 @@ export async function toolModes(
       return [id, mode === "allow" && !canAllow(tool) ? "ask" : mode];
     }),
   );
+}
+
+/** Each tool with the owner's mode and whether it may run automatically, for a settings list. */
+export async function permissionRows(
+  tx: Tx,
+  tools: readonly (PermissionTarget & { label: string })[],
+): Promise<{ id: string; label: string; risk: Risk; mode: Mode; canAllow: boolean }[]> {
+  const modes = await toolModes(tx, tools);
+  return tools.map((tool) => {
+    const { id, label, risk } = tool;
+    return { id, label, risk, mode: modes.get(id) ?? "ask", canAllow: canAllow(tool) };
+  });
 }
 
 /** False when the mode is not allowed for this tool; nothing is stored then. */

@@ -9,10 +9,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { decideApproval } from "@/server/modules/approvals/service";
 import { getAllowedHosts, setAllowedHosts } from "@/server/modules/sandbox/allowed-hosts";
 import { createBrowserTools } from "@/server/modules/sandbox/browser-tools";
+import { offeredSandboxTools, SANDBOX_TOOL_CATALOG } from "@/server/modules/sandbox/tool-catalog";
 import {
   createPostgresExecutor,
   createRegistry,
-  modelToolsOf,
+  defaultMode,
+  setToolMode,
 } from "@/server/modules/tools/service";
 import { startBackgroundRun } from "@/server/modules/usage/service";
 import {
@@ -41,8 +43,7 @@ const browser = createSimulatedBrowser();
 const allowedHostsFor = (userId: string) => withOwner(sql, userId, getAllowedHosts);
 const tools = createBrowserTools({ browser, allowedHostsFor });
 const executor = createPostgresExecutor({ db: sql, registry: createRegistry(tools) });
-const offered = async (tx: Tx) =>
-  (await getAllowedHosts(tx)).length > 0 ? modelToolsOf(tools) : [];
+const offered = (tx: Tx) => offeredSandboxTools(tx, tools);
 
 const usage = { inputTokens: 10, outputTokens: 5 };
 const callTool = (call: ToolCall): RouteOutcome => ({
@@ -175,6 +176,32 @@ describe("the owner's allowed list", () => {
     );
     expect(await as(getAllowedHosts)).toEqual([]);
     expect(await withOwner(sql, uuidv7(), getAllowedHosts)).toEqual([]);
+  });
+
+  it("does not offer a tool the owner switched off, and the executor denies it", async () => {
+    const tool = SANDBOX_TOOL_CATALOG.find(({ id }) => id === "browser.open_page");
+    if (tool === undefined) throw new Error("missing catalog entry");
+    const { id: toolId, risk } = tool;
+    await as((tx) => setToolMode(tx, { userId: owner, tool, mode: "off" }));
+    try {
+      const runId = await start();
+      const requests = await dispatch([
+        callTool(openPage("https://docs.example/handbook")),
+        answer("Switched off."),
+      ]);
+      const names = requests[0]?.tools?.map(({ name }) => name) ?? [];
+      expect(names).toContain("browser.submit_form");
+      expect(names).not.toContain("browser.open_page");
+      expect(await toolOutcomes(runId)).toEqual([]);
+      const direct = await executor.execute({
+        ...{ userId: owner, runId, toolId, idempotencyKey: "k-off" },
+        ...{ rawInput: { url: "https://docs.example/handbook" }, isTainted: false },
+        explicitRequest: true,
+      });
+      expect(direct).toEqual({ status: "denied" });
+    } finally {
+      await as((tx) => setToolMode(tx, { userId: owner, tool, mode: defaultMode(risk) }));
+    }
   });
 
   it("offers no browser tool while the list is empty", async () => {

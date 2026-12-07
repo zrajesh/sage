@@ -109,3 +109,80 @@ test("the API keeps public names only and refuses writes from another origin", a
   });
   expect(await saved.json()).toEqual({ allowedHosts: ["docs.example"] });
 });
+
+const TOOLS = [
+  { id: "sandbox.run_code", label: "Run code in a sandbox", risk: "read", canAllow: true },
+  { id: "browser.open_page", label: "Open pages on allowed sites", risk: "read", canAllow: true },
+  {
+    id: "browser.submit_form",
+    label: "Submit forms on allowed sites",
+    risk: "external_write",
+    canAllow: false,
+  },
+] as const;
+
+test("the owner switches a code or browser tool off, and form submission always asks", async ({
+  page,
+}) => {
+  await signIn(page);
+  const modes = new Map<string, string>([
+    ["sandbox.run_code", "allow"],
+    ["browser.open_page", "allow"],
+    ["browser.submit_form", "ask"],
+  ]);
+  const listed = () => TOOLS.map((tool) => ({ ...tool, mode: modes.get(tool.id) ?? "ask" }));
+  await page.route("**/api/v1/settings/tools", async (route) => {
+    await route.fulfill({ json: { tools: listed() } });
+  });
+  const saves: string[] = [];
+  await page.route("**/api/v1/settings/tools/*", async (route) => {
+    const request = route.request();
+    const toolId = decodeURIComponent(request.url().split("/").pop() ?? "");
+    const { mode } = z.object({ mode: z.string() }).parse(request.postDataJSON());
+    saves.push(`${toolId}=${mode}`);
+    modes.set(toolId, mode);
+    await route.fulfill({ json: { tool: listed().find(({ id }) => id === toolId) } });
+  });
+  await page.goto("/settings");
+  const card = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Code and browser tools" }) });
+  const list = card.getByRole("list", { name: "Code and browser tools" });
+  await expect(list.getByRole("listitem")).toHaveCount(3);
+  const submitRow = list.getByRole("listitem").filter({ hasText: "Submit forms" });
+  await expect(submitRow.getByText("Always asks")).toBeVisible();
+  await expect(submitRow.getByRole("radio", { name: "Automatic" })).toHaveCount(0);
+
+  const sandbox = card.getByRole("radiogroup", { name: "Permission for Run code in a sandbox" });
+  await sandbox.getByRole("radio", { name: "Off" }).click();
+  await expect(sandbox.getByRole("radio", { name: "Off" })).toHaveAttribute("aria-checked", "true");
+  expect(saves).toEqual(["sandbox.run_code=off"]);
+  const results = await new AxeBuilder({ page }).include("main").analyze();
+  expect(results.violations).toEqual([]);
+});
+
+test("the tools API lists the switches and refuses what is never allowed", async ({ page }) => {
+  await signIn(page);
+  const listed = await page.request.get("/api/v1/settings/tools");
+  const body = z
+    .object({ tools: z.array(z.object({ id: z.string(), canAllow: z.boolean() })) })
+    .parse(await listed.json());
+  expect(body.tools.map(({ id, canAllow }) => [id, canAllow])).toEqual(
+    TOOLS.map(({ id, canAllow }) => [id, canAllow]),
+  );
+  const always = await page.request.put("/api/v1/settings/tools/browser.submit_form", {
+    headers: { origin: BASE },
+    data: { mode: "allow" },
+  });
+  expect(always.status()).toBe(409);
+  const unknown = await page.request.put("/api/v1/settings/tools/github.merge_pull_request", {
+    headers: { origin: BASE },
+    data: { mode: "allow" },
+  });
+  expect(unknown.status()).toBe(404);
+  const foreign = await page.request.put("/api/v1/settings/tools/sandbox.run_code", {
+    headers: { origin: "https://elsewhere.example" },
+    data: { mode: "off" },
+  });
+  expect(foreign.status()).toBe(403);
+});

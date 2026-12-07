@@ -3,12 +3,20 @@ import { createCalendarTools } from "@/server/modules/calendar/tools";
 import { createGithubTools } from "@/server/modules/github/tools";
 import { createGmailTools } from "@/server/modules/gmail/tools";
 import { TOOL_CATALOG } from "@/server/modules/integrations/catalog";
+import { createBrowserTools } from "@/server/modules/sandbox/browser-tools";
+import { SANDBOX_TOOL_CATALOG } from "@/server/modules/sandbox/tool-catalog";
+import { createSandboxTools } from "@/server/modules/sandbox/tools";
 import { canAllow } from "@/server/modules/tools/service";
+import type { Browser } from "@/server/platform/sandbox/browser-types";
+import type { Sandbox } from "@/server/platform/sandbox/types";
 
 /** The factories only read their dependencies when a tool runs, which never happens here. */
 function unused(): never {
   throw new Error("tool dependencies are not needed to read definitions");
 }
+
+const unusedSandbox: Sandbox = { runCode: unused };
+const unusedBrowser: Browser = { open: unused, submitForm: unused };
 
 const definitions = {
   github: createGithubTools(unused),
@@ -41,5 +49,25 @@ describe("integration tool catalog", () => {
     expect(automatic.every(({ risk, isActing }) => risk !== "sensitive" && !isActing)).toBe(true);
     expect(canAllow({ risk: "external_write", isActing: true })).toBe(false);
     expect(canAllow({ risk: "read", isActing: false })).toBe(true);
+  });
+});
+
+describe("sandbox and browser tool catalog", () => {
+  it("matches the tool definitions (IDs, risk and acting)", () => {
+    const tools = [
+      ...createSandboxTools(unusedSandbox),
+      ...createBrowserTools({ browser: unusedBrowser, allowedHostsFor: unused }),
+    ];
+    const fromDefinitions = tools.map(({ id, risk, effect }) => ({
+      id,
+      risk,
+      isActing: effect === "act",
+    }));
+    const fromCatalog = SANDBOX_TOOL_CATALOG.map(({ id, risk, isActing }) => ({
+      id,
+      risk,
+      isActing,
+    }));
+    expect(fromCatalog).toEqual(fromDefinitions);
   });
 });

@@ -1923,3 +1923,22 @@ fixed data a submission could not restate (more than 20 values, or one longer th
 is blocked. Rejected: resolving the form before asking (it would fetch the page before approval, which
 a tainted run may not do) and hiding fixed values behind a fingerprint (the owner would approve data
 they cannot read).
+
+## ADR-088: Owner switches for the sandbox and browser tools (task 8.2)
+
+**Status.** Accepted, 2026-12-07.
+
+**Context.** `sandbox.run_code`, `browser.open_page` and `browser.submit_form` belong to no
+integration, so the Manage sheet could not switch them off or make them ask; the owner had no way to
+keep Sage from running code or opening pages.
+
+**Decision.** A fixed catalog of the three tools (`src/server/modules/sandbox/tool-catalog.ts`, kept
+equal to the definitions by a unit test) uses the same tool permissions as integration tools: Off,
+Ask, or Automatic where allowed, defaults by risk, every change audited, and form submission always
+asks (ACT-3). Settings shows them in a "Code and browser tools" card with the Manage sheet's row
+(`GET /api/v1/settings/tools`, `PUT /api/v1/settings/tools/{toolId}`, same-origin and rate limited).
+A tool switched off is not offered to the model at all, and the executor denies it if called anyway.
+
+**Alternatives.** A pseudo-integration "Sandbox" on the Integrations screen (it has nothing to
+connect, no account and no health); a single on/off switch for all three (the owner may want pages
+read but no code run).

@@ -27,11 +27,11 @@ import { githubDepsFor } from "@/server/modules/github/endpoints";
 import { createGithubReadTools, offeredGithubReads } from "@/server/modules/github/tools";
 import { createBrowserTools } from "@/server/modules/sandbox/browser-tools";
 import { getAllowedHosts } from "@/server/modules/sandbox/allowed-hosts";
+import { offeredSandboxTools } from "@/server/modules/sandbox/tool-catalog";
 import { createSandboxTools } from "@/server/modules/sandbox/tools";
 import {
   createPostgresExecutor,
   createRegistry,
-  modelToolsOf,
   type ToolOutcome,
 } from "@/server/modules/tools/service";
 import {
@@ -327,9 +327,8 @@ export const runAgentWork: WorkflowHandler = async (job) => {
       executeTool: (call) => executor.execute(call),
       tools: async (tx) => [
         ...(await offeredGithubReads(tx, githubReads)),
-        ...modelToolsOf(sandboxTools),
-        // Browser actions only once the owner has allowed a site.
-        ...((await getAllowedHosts(tx)).length > 0 ? modelToolsOf(browserTools) : []),
+        // Not switched off by the owner; browser actions only once a site is allowed.
+        ...(await offeredSandboxTools(tx, [...sandboxTools, ...browserTools])),
       ],
     });
   }

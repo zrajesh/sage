@@ -14,7 +14,7 @@ import {
   type IntegrationTool,
 } from "@/contracts/integrations";
 import { OAUTH_STATE_TTL_MS, verifyOAuthState } from "@/server/modules/access/service";
-import { canAllow, setToolMode, toolModes } from "@/server/modules/tools/service";
+import { permissionRows, setToolMode } from "@/server/modules/tools/service";
 import { getConfig } from "@/server/platform/config/config";
 import { createKeyring } from "@/server/platform/crypto/secret-box";
 import { getDb } from "@/server/platform/db/client";
@@ -173,12 +173,7 @@ async function toolsOf(
   userId: string,
   provider: IntegrationProviderId,
 ): Promise<IntegrationTool[]> {
-  const catalog = TOOL_CATALOG[provider];
-  const modes = await withOwner(getDb(), userId, (tx) => toolModes(tx, catalog));
-  return catalog.map((tool) => {
-    const { id, label, risk } = tool;
-    return { id, label, risk, mode: modes.get(id) ?? "ask", canAllow: canAllow(tool) };
-  });
+  return await withOwner(getDb(), userId, (tx) => permissionRows(tx, TOOL_CATALOG[provider]));
 }
 
 export async function manageIntegrationResponse(input: ProviderRoute): Promise<Response> {

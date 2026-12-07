@@ -82,7 +82,7 @@ export type ToolPermissionMode = (typeof TOOL_PERMISSION_MODE_VALUES)[number];
 
 export const TOOL_RISK_VALUES = ["read", "internal_write", "external_write", "sensitive"] as const;
 
-const integrationToolSchema = z.object({
+export const integrationToolSchema = z.object({
   id: z.string(),
   label: z.string(),
   risk: z.enum(TOOL_RISK_VALUES),
