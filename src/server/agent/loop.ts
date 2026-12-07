@@ -86,22 +86,26 @@ function withoutHead(state: RunState): RunState {
   return { ...state, pending: rest };
 }
 
-function blockedRepeat(state: RunState, call: ToolCall): Step {
+type Refusal = "repeated_call_blocked" | "tool_not_offered";
+
+/** Answers the head call with a refusal; nothing runs and the model sees why. */
+function refused(state: RunState, call: ToolCall, error: Refusal): Step {
   const { id, name } = call;
   const { messages, summaries } = state;
   const next = {
     ...withoutHead(state),
     messages: [
       ...messages,
-      {
-        role: "tool" as const,
-        toolCallId: id,
-        content: JSON.stringify({ error: "repeated_call_blocked" }),
-      },
+      { role: "tool" as const, toolCallId: id, content: JSON.stringify({ error }) },
     ],
-    summaries: [...summaries, { toolId: name, status: "repeated_call_blocked" }],
+    summaries: [...summaries, { toolId: name, status: error }],
   };
   return { state: next, stop: undefined };
+}
+
+/** The tools the model is shown. A call to any other tool is refused (capability profiles, ADR-085). */
+function offeredTools(input: AgentRunInput) {
+  return input.tools.slice(0, MAX_TOOLS_OFFERED);
 }
 
 async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> {
@@ -118,10 +122,13 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
     return { state, stop: { status: "limit_reached", limit: "tool_calls" } };
   }
   const { id, name, arguments: args } = call;
+  if (!offeredTools(input).some((tool) => tool.name === name)) {
+    return refused(state, call, "tool_not_offered");
+  }
   const key = `${name}:${canonicalJson(args)}`;
   const repeats = callCounts[key] ?? 0;
   if (repeats >= maxIdenticalCalls) {
-    return blockedRepeat(state, call);
+    return refused(state, call, "repeated_call_blocked");
   }
   const outcome = await ports.executeTool({
     userId,
@@ -148,7 +155,7 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
 }
 
 async function stepModel(ports: AgentPorts, input: AgentRunInput): Promise<Step> {
-  const { state, limits, tools, priority } = input;
+  const { state, limits, priority } = input;
   const { iteration, messages, dataClass } = state;
   if (iteration >= limits.maxIterations) {
     return { state, stop: { status: "limit_reached", limit: "iterations" } };
@@ -157,7 +164,7 @@ async function stepModel(ports: AgentPorts, input: AgentRunInput): Promise<Step>
     tier: "standard",
     dataClass,
     messages,
-    tools: tools.slice(0, MAX_TOOLS_OFFERED),
+    tools: offeredTools(input),
     maxOutputTokens: MAX_OUTPUT_TOKENS,
   };
   const outcome = await ports.generate(request, priority);

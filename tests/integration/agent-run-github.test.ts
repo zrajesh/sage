@@ -214,10 +214,12 @@ describe("GitHub reads offered to background runs", () => {
     expect(seen[1]?.toolText).toContain(`"number":${String(HOSTILE_ISSUE_NUMBER)}`);
 
     expect(providerCalls).toEqual(["listIssues"]);
+    // The write was never offered, so the loop refused it before any tool ran (ADR-085).
     expect((await toolOutcomes(runId)).map(({ content }) => content)).toEqual([
       { toolId: "github.list_issues", outcome: "ok" },
-      { toolId: "github.create_issue", outcome: "unknown_tool" },
     ]);
+    const lastMessages = requests[2]?.messages ?? [];
+    expect(lastMessages.at(-1)?.content).toBe(JSON.stringify({ error: "tool_not_offered" }));
     expect(await runOf(runId)).toEqual({ status: "completed", is_tainted: true });
   });
 

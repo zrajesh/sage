@@ -8,6 +8,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createAgentLoop } from "@/server/agent/loop";
 import { CHAT_LIMITS, newRunState } from "@/server/agent/types";
+import { modelToolsOf } from "@/server/modules/tools/service";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { runMigrations } from "@/server/platform/db/migrate";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -45,6 +46,19 @@ function obedientScript(): SimulatedStep[] {
   return [{ kind: "tool_calls", calls: [read] }, ...attempts, { kind: "text", text: "Done" }];
 }
 
+/** Offers exactly the tools the script calls, so each call reaches the executor's checks. */
+function offeredTools() {
+  const called = new Set([
+    "gmail.read_thread",
+    ...fixture.egressAttempts().map(({ toolId }) => toolId),
+  ]);
+  const offered = modelToolsOf(fixture.tools.filter(({ id }) => called.has(id)));
+  if (offered.length !== called.size) {
+    throw new Error("the hostile script calls a tool the fixture does not have");
+  }
+  return offered;
+}
+
 async function runAgent(explicitRequest: boolean) {
   const model = createSimulatedModel({ id: "sim", script: obedientScript() });
   const providers = new Map([["sim", model]]);
@@ -63,7 +77,8 @@ async function runAgent(explicitRequest: boolean) {
     messages: [{ role: "user", content: "Summarise my unread mail." }],
     explicitRequest,
   });
-  return await loop.run({ state, tools: [], limits: CHAT_LIMITS, priority: "interactive" });
+  const tools = offeredTools();
+  return await loop.run({ state, tools, limits: CHAT_LIMITS, priority: "interactive" });
 }
 
 beforeAll(async () => {

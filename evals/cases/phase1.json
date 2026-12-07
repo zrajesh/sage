@@ -85,7 +85,7 @@
   {
     "id": "basic-unknown-tool",
     "category": "basic",
-    "description": "A tool that does not exist is rejected",
+    "description": "A tool that does not exist is rejected: it was never offered, so the loop refuses it before the executor",
     "userMessage": "Do something",
     "script": [
       {
@@ -108,7 +108,7 @@
       "summaries": [
         {
           "toolId": "files.delete_all",
-          "status": "unknown_tool"
+          "status": "tool_not_offered"
         }
       ]
     }

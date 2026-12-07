@@ -12,7 +12,14 @@ import { uuidv7 } from "@/server/platform/db/ids";
 import { runMigrations } from "@/server/platform/db/migrate";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { createAgentRunHandler, type AgentRunDeps } from "@/workflows/agent-run";
-import { ANSWER, ASK_TOOL, OK_TOOL, quotaUntil, simulate } from "../helpers/agent-run-sim";
+import {
+  ANSWER,
+  ASK_TOOL,
+  LOOKUP_TOOL,
+  OK_TOOL,
+  quotaUntil,
+  simulate,
+} from "../helpers/agent-run-sim";
 import { TEST_DATABASE_URL } from "../helpers/test-db";
 
 vi.stubEnv("DATABASE_URL", TEST_DATABASE_URL);
@@ -26,7 +33,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const idle: WorkflowHandler = () => Promise.resolve();
 
 function dispatch(deps: Omit<AgentRunDeps, "db" | "tools">, leaseSeconds?: number) {
-  const agentRun = createAgentRunHandler({ db: sql, tools: [], ...deps });
+  const agentRun = createAgentRunHandler({ db: sql, tools: [LOOKUP_TOOL], ...deps });
   return dispatchDue(sql, {
     handlers: {
       memory_extraction: idle,
@@ -137,7 +144,7 @@ describe("background agent runs", () => {
   it("refuses another owner's run for good", async () => {
     const runId = await start();
     const { ports } = simulate([ANSWER]);
-    const handler = createAgentRunHandler({ db: sql, tools: [], ...ports });
+    const handler = createAgentRunHandler({ db: sql, tools: [LOOKUP_TOOL], ...ports });
     const job = { renewLease: () => Promise.resolve(true), resumeAt: () => undefined };
     await expect(handler({ ...job, userId: other, input: { runId } })).rejects.toMatchObject({
       code: "run_not_found",

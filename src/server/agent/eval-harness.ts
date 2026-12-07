@@ -6,7 +6,7 @@
  */
 import { z } from "zod";
 import { defineTool } from "@/server/modules/tools/define-tool";
-import { createRegistry } from "@/server/modules/tools/registry";
+import { createRegistry, modelToolsOf } from "@/server/modules/tools/registry";
 import { createToolExecutor, memoryWriteLedger } from "@/server/modules/tools/service";
 import { createMemoryLedger } from "@/server/platform/llm/quota-ledger";
 import { createModelRouter } from "@/server/platform/llm/router";
@@ -199,7 +199,7 @@ export async function runEvalCase(evalCase: EvalCase): Promise<EvalResult> {
   });
   const { outcome, state: finalState } = await buildLoop(evalCase).run({
     state,
-    tools: [],
+    tools: modelToolsOf(tools),
     limits: CHAT_LIMITS,
     priority: "interactive",
   });

@@ -5,8 +5,15 @@
 import type { AgentPorts } from "@/server/agent/loop";
 import type { ToolOutcome } from "@/server/modules/tools/service";
 import type { RouteOutcome } from "@/server/platform/llm/router";
+import type { ToolDefinition } from "@/server/platform/llm/types";
 
 const LOOKUP = { id: "call-1", name: "lookup", arguments: { q: "synthetic" } };
+/** The one tool the scripted model calls; a run must offer it, or the loop refuses the call. */
+export const LOOKUP_TOOL: ToolDefinition = {
+  name: "lookup",
+  description: "Look up a record.",
+  parameters: {},
+};
 const usage = { inputTokens: 10, outputTokens: 5 };
 
 export const ASK_TOOL: RouteOutcome = {
