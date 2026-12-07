@@ -17,6 +17,7 @@ import { withOwner } from "@/server/platform/db/with-owner";
 import type { RouteOutcome } from "@/server/platform/llm/router";
 import type { ModelRequest } from "@/server/platform/llm/types";
 import { createAgentRunHandler } from "@/workflows/agent-run";
+import { SUBRUN_PROMPT } from "@/server/modules/usage/sub-runs";
 import { ANSWER, LOOKUP_TOOL, OK_TOOL, quotaUntil } from "../helpers/agent-run-sim";
 import { TEST_DATABASE_URL } from "../helpers/test-db";
 
@@ -52,8 +53,8 @@ function scripted(parent: RouteOutcome[], sub: RouteOutcome) {
   const parentRequests: ModelRequest[] = [];
   const subRequests: ModelRequest[] = [];
   const generate: AgentPorts["generate"] = (request) => {
-    const [first] = request.messages;
-    if (first?.content === TASK) {
+    const [, task] = request.messages;
+    if (task?.content.includes(TASK) === true) {
       subRequests.push(request);
       return Promise.resolve(sub);
     }
@@ -142,7 +143,7 @@ describe("delegation to a sub-run", () => {
     expect(stored?.state.limits?.maxIterations).toBe(maxIterations);
     // A research sub-run is offered neither the parent's other tools nor delegation.
     expect(subRequests[0]?.tools ?? []).toEqual([]);
-    expect(parentRequests[0]?.tools?.map(({ name }) => name)).toEqual(["lookup", "agent.delegate"]);
+    expect(parentRequests[0]?.tools?.map(({ name }) => name)).toEqual(["agent.delegate", "lookup"]);
 
     // Activity shows the link both ways and the sub-run's profile.
     const subId = sub?.id ?? "";
@@ -158,6 +159,67 @@ describe("delegation to a sub-run", () => {
     expect(toolMessage).toContain('"delegated":true');
   });
 
+  it("hands the task to the sub-run as data from another run, under fixed instructions", async () => {
+    await start();
+    const reason = { kind: "isolation", detail: "untrusted pages" };
+    const { generate, subRequests } = scripted([delegateCall(reason), answer("ok")], {
+      ...answer(SUB_ANSWER),
+    });
+    await dispatchAll(generate);
+    const [system, task] = subRequests[0]?.messages ?? [];
+    expect(system).toEqual({ role: "system", content: SUBRUN_PROMPT });
+    expect(task).toEqual({ role: "user", content: `<delegated_task>${TASK}</delegated_task>` });
+  });
+});
+
+describe("delegation limits", () => {
+  it("keeps a sub-run within what its parent had left", async () => {
+    const parentId = await start();
+    // With its delegating step the parent has used 37 of its 40 iterations: 3 are left, one of
+    // them for reading the summary, so the sub-run gets 2.
+    await as(
+      (tx) => tx`
+        update agent_runs set state = jsonb_set(state, '{iteration}', '36') where id = ${parentId}`,
+    );
+    const reason = { kind: "isolation", detail: "untrusted pages" };
+    const looping: RouteOutcome = {
+      status: "ok",
+      routeKey: "sim:standard",
+      result: {
+        text: "",
+        toolCalls: [{ id: "x", name: "research.none", arguments: {} }],
+        usage,
+        finishReason: "tool_calls",
+      },
+    };
+    const { generate, subRequests } = scripted([delegateCall(reason), answer("ok")], looping);
+    await dispatchAll(generate);
+    expect(subRequests).toHaveLength(2);
+    const [parent, sub] = await runsOf();
+    const rows = await as(
+      (tx) => tx<{ status: string; error_code: string | null }[]>`
+        select status, error_code from agent_runs where id = ${sub?.id ?? ""}`,
+    );
+    expect(rows).toEqual([{ status: "failed", error_code: "limit_iterations" }]);
+    expect(parent?.status).toBe("completed");
+  });
+
+  it("delegates at most once per run", async () => {
+    const reason = { kind: "isolation", detail: "untrusted pages" };
+    await start();
+    const { generate, parentRequests } = scripted(
+      [delegateCall(reason), delegateCall(reason), answer("ok")],
+      answer(SUB_ANSWER),
+    );
+    // The second call comes at a later step, so it has its own key.
+    await dispatchAll(generate, 6);
+    expect(await runsOf()).toHaveLength(2);
+    const refusal = parentRequests[2]?.messages.at(-1)?.content ?? "";
+    expect(JSON.parse(refusal)).toEqual({ delegated: false, reason: "already_delegated" });
+  });
+});
+
+describe("delegation refusals, taint and cancelling", () => {
   it("refuses a delegation with too little benefit and starts nothing", async () => {
     const parentId = await start();
     const reason = { kind: "measured_benefit", estimatedTokens: 500 };

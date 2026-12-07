@@ -39,7 +39,7 @@ import {
   loadBackgroundRun,
   recordRunStep,
   saveRunCheckpoint,
-  wakeParentRun,
+  settleRunEnd,
 } from "@/server/modules/usage/service";
 import {
   PermanentWorkflowError,
@@ -204,8 +204,8 @@ async function endSlice(
       await appendBackgroundAnswer(tx, { userId, conversationId, content });
     }
     if (isApplied) {
-      // A sub-run that has ended wakes its parent in the same transaction.
-      await wakeParentRun(tx, runId);
+      // An ended sub-run wakes its parent; an ended parent stops its sub-runs.
+      await settleRunEnd(tx, runId);
     }
     return isApplied;
   });
@@ -224,12 +224,14 @@ async function runSlice(deps: AgentRunDeps, job: WorkflowJob, runId: string): Pr
     return;
   }
   const { state, conversationId } = stored;
-  const { elapsedMs, profile } = state;
-  const { limits = PROFILES[profile].limits } = deps;
+  const { elapsedMs, profile, depth, limits: cutLimits } = state;
+  // A sub-run keeps the limits cut from what its parent had left (ADR-085).
+  const limits = deps.limits ?? cutLimits ?? PROFILES[profile].limits;
   const available = typeof tools === "function" ? await withOwner(db, userId, tools) : tools;
   // Only a run the owner started may delegate (depth limit 1); its profile may still leave it out.
-  const delegation = state.depth < MAX_RUN_DEPTH ? [DELEGATE_TOOL] : [];
-  const offered = profileTools(profile, [...available, ...delegation]);
+  const delegation = depth < MAX_RUN_DEPTH ? [DELEGATE_TOOL] : [];
+  // First, so the cap on offered tools never drops it while a delegate call waits.
+  const offered = profileTools(profile, [...delegation, ...available]);
   const sliceLimits = { ...limits, wallTimeMs: Math.min(limits.wallTimeMs, elapsedMs + sliceMs) };
   const loop = createAgentLoop(slicePorts(deps, { userId, runId, seq, job, limits }));
   const { outcome } = await loop.run({
@@ -281,7 +283,10 @@ export function createAgentRunHandler(deps: AgentRunDeps): WorkflowHandler {
       if (isLastAttempt && !(error instanceof PermanentWorkflowError)) {
         // No attempt follows: the run must not stay "running" (and its chat waiting) for ever.
         const { runId } = data;
-        await withOwner(deps.db, userId, (tx) => failUnfinishedRun(tx, runId, "retries_exhausted"));
+        await withOwner(deps.db, userId, async (tx) => {
+          await failUnfinishedRun(tx, runId, "retries_exhausted");
+          await settleRunEnd(tx, runId);
+        });
       }
       throw error;
     }
@@ -319,6 +324,8 @@ export const runAgentWork: WorkflowHandler = async (job) => {
 export const agentRunBuried: NonNullable<BuriedHandlers["agent_run"]> = async (tx, job) => {
   const { success, data } = inputSchema.safeParse(job.input);
   if (success) {
-    await endAbandonedRun(tx, data.runId);
+    const { runId } = data;
+    await endAbandonedRun(tx, runId);
+    await settleRunEnd(tx, runId);
   }
 };

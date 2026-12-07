@@ -1823,7 +1823,10 @@ data class, no explicit request, and the cut limits stored in its checkpoint. Th
 waiting (its status stays `running`: its work goes on in the sub-run); the sub-run's end wakes it, with
 a 15-minute recheck as the fallback. The parent then reads the sub-run's report (profile, status, tool
 outcomes from facts, answer cut to 4,000 characters) as untrusted data at the sub-run's data class.
-A refused call returns the reason and starts nothing. Cancelling a run cancels its sub-runs. Activity
+A run delegates at most once, so with the cut limits it never spends more than twice what it had
+left; the sub-run gets fixed read-only instructions and the task wrapped as data from another run,
+not as the owner's words. Any end of a sub-run (finished, failed after its last attempt, buried,
+cancelled while waiting) wakes its parent, and any end of a parent stops its sub-runs. A refused call returns the reason and starts nothing. Cancelling a run cancels its sub-runs. Activity
 names a specialist run after its profile and links parent and sub-runs both ways.
 
 **Why.** Writes stay with the run the owner started, so a sub-run can never act on the owner's

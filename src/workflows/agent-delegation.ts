@@ -12,6 +12,7 @@ import type { AgentLimits } from "@/server/agent/types";
 import type { ToolOutcome } from "@/server/modules/tools/service";
 import {
   findSubRun,
+  hasSubRun,
   loadBackgroundRun,
   startSubRun,
   subRunReport,
@@ -36,7 +37,8 @@ export const DELEGATE_TOOL: ToolDefinition = {
   description:
     "Hand one read-only part of this job to a specialist sub-run (research, engineering or " +
     "planning) and wait for its summary. Only when it keeps a lot of tool output out of this run " +
-    "(estimate the tokens) or isolates untrusted or sensitive material (say what). The sub-run " +
+    "(estimate the tokens) or isolates untrusted or sensitive material (say what). Once per run. " +
+    "The sub-run " +
     "cannot act or write; its summary comes back as data.",
   parameters: z.toJSONSchema(inputSchema),
 };
@@ -59,6 +61,14 @@ async function startIfAllowed(
   const { success, error, data } = inputSchema.safeParse(rawInput);
   if (!success) {
     return { status: "invalid_input", fields: invalidFields(error) };
+  }
+  if (await hasSubRun(tx, runId)) {
+    // One sub-run per run, so a parent can never spend more than twice what it had left.
+    return {
+      status: "ok",
+      trust: "trusted",
+      output: { delegated: false, reason: "already_delegated" },
+    };
   }
   const stored = await loadBackgroundRun(tx, runId);
   if (stored === undefined) {

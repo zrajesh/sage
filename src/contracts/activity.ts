@@ -1,6 +1,9 @@
 /** Activity contracts shared by the API and the interface. */
 import { z } from "zod";
 
+/** Capability profiles (ADR-085). */
+export const runProfileSchema = z.enum(["general", "research", "engineering", "planning"]);
+
 export const runItemSchema = z.object({
   id: z.uuid(),
   conversationId: z.uuid().nullable(),
@@ -14,7 +17,7 @@ export const runItemSchema = z.object({
   /** Steps recorded so far (model calls and tool calls). */
   stepCount: z.number().int().nonnegative(),
   /** Capability profile: general, research, engineering or planning (ADR-085). */
-  profile: z.string(),
+  profile: runProfileSchema,
   /** Set for a sub-run: the run that delegated to it. */
   parentRunId: z.uuid().nullable(),
 });
@@ -57,7 +60,7 @@ export const runDetailSchema = z.object({
   inputTokens: z.number().int().nonnegative(),
   outputTokens: z.number().int().nonnegative(),
   models: z.array(z.string()),
-  profile: z.string(),
+  profile: runProfileSchema,
   parentRunId: z.uuid().nullable(),
   /** The sub-runs this run delegated to, oldest first. */
   subRunIds: z.array(z.uuid()),

@@ -8,7 +8,7 @@ import { wakeWorkflow } from "@/server/modules/workflows/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import { UNFINISHED_RUN_STATUSES } from "./run-list";
-import { unfinishedSubRuns } from "./sub-runs";
+import { unfinishedSubRuns, wakeParentRun } from "./sub-runs";
 
 export type RunHeader = {
   id: string;
@@ -128,7 +128,11 @@ export async function requestRunCancel(tx: Tx, runId: string): Promise<void> {
           and status in ('queued', 'awaiting_quota', 'awaiting_approval')
         then null else resume_at end
     where id = ${runId} and status = any(${unfinished}::text[]) returning id`;
-  if (updated.length === 1) return;
+  if (updated.length === 1) {
+    // A sub-run cancelled while it waited wakes its parent at once.
+    await wakeParentRun(tx, runId);
+    return;
+  }
   await getRunHeader(tx, runId);
   throw errors.conflict("run_finished", "This run has already finished.");
 }

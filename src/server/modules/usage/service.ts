@@ -24,9 +24,11 @@ export {
 } from "./background-runs";
 export {
   findSubRun,
+  hasSubRun,
   startSubRun,
   subRunReport,
   unfinishedSubRuns,
+  settleRunEnd,
   wakeParentRun,
   type SubRun,
 } from "./sub-runs";

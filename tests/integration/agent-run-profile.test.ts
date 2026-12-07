@@ -103,8 +103,8 @@ describe("capability profiles on background runs", () => {
     const [first] = await dispatch([ANSWER]);
     // A run the owner started may also delegate (ADR-085).
     expect(first?.tools?.map(({ name }) => name)).toEqual([
-      ...AVAILABLE.map(({ name }) => name),
       "agent.delegate",
+      ...AVAILABLE.map(({ name }) => name),
     ]);
   });
 
