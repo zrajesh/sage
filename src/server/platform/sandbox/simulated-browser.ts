@@ -87,9 +87,14 @@ function pageOf(html: string, url: string, mediaType: string): Loaded {
   return { result: { status: "ok", page }, forms: [] };
 }
 
-async function load(url: string, allowedHosts: readonly string[]): Promise<Loaded> {
+async function load(
+  url: string,
+  allowedHosts: readonly string[],
+  signal?: AbortSignal,
+): Promise<Loaded> {
   try {
-    const { bytes, url: finalUrl, mediaType } = await fetcherFor(allowedHosts).fetch(url);
+    const fetcher = fetcherFor(allowedHosts);
+    const { bytes, url: finalUrl, mediaType } = await fetcher.fetch(url, { signal });
     return pageOf(new TextDecoder().decode(bytes), finalUrl, mediaType);
   } catch (error) {
     return { result: failure(error), forms: [] };
@@ -146,8 +151,9 @@ async function send(input: {
   values: Record<string, string>;
   allowedHosts: readonly string[];
   record: (submission: SimulatedSubmission) => void;
+  signal: AbortSignal | undefined;
 }): Promise<BrowseResult> {
-  const { form, values, allowedHosts, record } = input;
+  const { form, values, allowedHosts, record, signal } = input;
   const { action, method } = form;
   try {
     const target = checkedUrl(action);
@@ -156,7 +162,7 @@ async function send(input: {
     await publicAddressOf(target, listedResolver(allowedHosts));
     if (method === "get") {
       target.search = new URLSearchParams(values).toString();
-      const { result } = await load(target.toString(), allowedHosts);
+      const { result } = await load(target.toString(), allowedHosts, signal);
       if (result.status === "ok") record({ action, method, fields: values });
       return result;
     }
@@ -177,12 +183,12 @@ export function createSimulatedBrowser(): Browser & { submissions(): SimulatedSu
   return {
     async open({ url, allowedHosts, signal }: OpenPageRequest) {
       if (isStopped(signal)) return cancelled;
-      return (await load(url, allowedHosts)).result;
+      return (await load(url, allowedHosts, signal)).result;
     },
     async submitForm(request: SubmitFormRequest) {
       const { url, allowedHosts, signal, formIndex, expected, fields } = request;
       if (isStopped(signal)) return cancelled;
-      const { result, forms } = await load(url, allowedHosts);
+      const { result, forms } = await load(url, allowedHosts, signal);
       if (result.status !== "ok") return result;
       const form = forms[formIndex];
       if (form === undefined)
@@ -196,7 +202,7 @@ export function createSimulatedBrowser(): Browser & { submissions(): SimulatedSu
         submitted.push(submission);
         if (submitted.length > MAX_RECORDED) submitted.shift();
       };
-      return await send({ form, values, allowedHosts, record });
+      return await send({ form, values, allowedHosts, record, signal });
     },
     submissions: () => submitted.map((submission) => ({ ...submission })),
   };

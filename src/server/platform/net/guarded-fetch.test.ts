@@ -163,4 +163,23 @@ describe("guarded fetch redirects and limits", () => {
     expect(failure).toBeInstanceOf(FetchRefusedError);
     expect(String(failure)).not.toContain("93.184");
   });
+
+  it("stops when the caller's signal aborts, before its own timeout", async () => {
+    const fetcher = createGuardedFetcher({
+      resolve: () => Promise.resolve([{ address: PUBLIC, family: 4 }]),
+      transport: ({ signal }) =>
+        new Promise((_resolve, reject) => {
+          if (signal.aborted) reject(new Error("aborted"));
+          signal.addEventListener("abort", () => {
+            reject(new Error("aborted"));
+          });
+        }),
+    });
+    const controller = new AbortController();
+    const pending = fetcher.fetch("https://docs.example/", { signal: controller.signal });
+    setTimeout(() => {
+      controller.abort();
+    }, 10);
+    await expect(pending).rejects.toThrow("The page load was stopped.");
+  });
 });

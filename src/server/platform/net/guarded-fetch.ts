@@ -18,7 +18,11 @@ const TIMEOUT_MS = 10_000;
 
 export type FetchedPage = { url: string; mediaType: string; bytes: Uint8Array };
 
-export type PageFetcher = { readonly id: string; fetch(url: string): Promise<FetchedPage> };
+export type PageFetcher = {
+  readonly id: string;
+  /** `signal` stops the fetch early (a cancelled run); the fetcher's own timeout always applies. */
+  fetch(url: string, options?: { signal?: AbortSignal | undefined }): Promise<FetchedPage>;
+};
 
 /**
  * A refusal or failure the owner can read; never carries addresses or internal detail.
@@ -176,25 +180,29 @@ async function fetchHops(input: {
   throw new FetchRefusedError("That page redirects too many times.");
 }
 
+function failureMessage(timeout: AbortSignal, stop: AbortSignal | undefined): string {
+  if (stop?.aborted === true) return "The page load was stopped.";
+  return timeout.aborted ? "That page took too long to answer." : "That page could not be fetched.";
+}
+
 export function createGuardedFetcher(
   options: { resolve?: Resolver; transport?: Transport; timeoutMs?: number } = {},
 ): PageFetcher {
   const { resolve = defaultResolver, transport = httpsTransport, timeoutMs = TIMEOUT_MS } = options;
   return {
     id: "guarded-web",
-    async fetch(raw) {
+    async fetch(raw, options = {}) {
+      const { signal: stop } = options;
       const start = checkedUrl(raw);
-      const signal = AbortSignal.timeout(timeoutMs);
+      const timeout = AbortSignal.timeout(timeoutMs);
+      const signal = stop === undefined ? timeout : AbortSignal.any([timeout, stop]);
       try {
         return await fetchHops({ start, resolve, transport, signal });
       } catch (error) {
         if (error instanceof FetchRefusedError) {
           throw error;
         }
-        throw new FetchRefusedError(
-          signal.aborted ? "That page took too long to answer." : "That page could not be fetched.",
-          "unavailable",
-        );
+        throw new FetchRefusedError(failureMessage(timeout, stop), "unavailable");
       }
     },
   };
