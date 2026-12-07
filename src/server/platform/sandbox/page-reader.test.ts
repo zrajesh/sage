@@ -54,7 +54,9 @@ describe("readPage", () => {
     const started = performance.now();
     readPage("<a".repeat(200_000), URL_BASE);
     readPage("<script>".repeat(100_000), URL_BASE);
-    readPage(`<a href="${"x".repeat(500_000)}`, URL_BASE);
+    readPage(`${"<a b=1 ".repeat(50_000)}>`, URL_BASE);
+    readPage("<a>".repeat(100_000), URL_BASE);
+    readPage("<select><option>".repeat(50_000), URL_BASE);
     expect(performance.now() - started).toBeLessThan(2_000);
   });
 });

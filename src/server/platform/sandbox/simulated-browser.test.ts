@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSimulatedBrowser } from "./simulated-browser";
+import { createSimulatedBrowser, formProblem } from "./simulated-browser";
 
 const DOCS = ["docs.example"];
 
@@ -86,5 +86,31 @@ describe("simulated browser", () => {
       signal: controller.signal,
     });
     expect(result.status).toBe("unavailable");
+  });
+});
+
+describe("form actions", () => {
+  it("never sends a form to a host off the list or to an address literal, by POST or GET", async () => {
+    const browser = createSimulatedBrowser();
+    for (const formIndex of [0, 1, 2, 3]) {
+      const result = await browser.submitForm({
+        ...{ url: "https://docs.example/elsewhere-forms", allowedHosts: DOCS },
+        ...{ formIndex, fields: { q: "data" } },
+      });
+      expect(result).toEqual({
+        status: "refused",
+        message: "That site is not on your allowed list.",
+      });
+    }
+    expect(browser.submissions()).toEqual([]);
+  });
+
+  it("reports a required field named like an object property as missing instead of throwing", () => {
+    const form = {
+      ...{ index: 0, action: "https://docs.example/x", method: "post" as const },
+      fields: [{ name: "constructor", type: "text", label: "", isRequired: true }],
+      isBlocked: false,
+    };
+    expect(formProblem(form, {})).toBe('"constructor" is required.');
   });
 });

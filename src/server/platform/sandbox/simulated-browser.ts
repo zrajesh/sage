@@ -109,7 +109,9 @@ export function formProblem(
       return `"${name}" must be one of: ${options.join(", ")}.`;
     }
   }
-  const missing = formFields.find(({ name, isRequired }) => isRequired && !fields[name]?.trim());
+  const missing = formFields.find(
+    ({ name, isRequired }) => isRequired && !(Object.hasOwn(fields, name) && fields[name]?.trim()),
+  );
   return missing === undefined ? undefined : `"${missing.name}" is required.`;
 }
 
@@ -123,6 +125,8 @@ async function send(input: {
   const { action, method } = form;
   try {
     const target = checkedUrl(action);
+    // An address literal skips the lookup, so the action's host is checked against the list here.
+    if (!isAllowedHost(target.hostname, allowedHosts)) throw new FetchRefusedError(NOT_LISTED);
     await publicAddressOf(target, listedResolver(allowedHosts));
     if (method === "get") {
       target.search = new URLSearchParams(values).toString();
@@ -158,8 +162,15 @@ export function createSimulatedBrowser(): Browser & { submissions(): SimulatedSu
         return { status: "invalid_form", message: "There is no such form on the page." };
       const problem = formProblem(form, fields);
       if (problem !== undefined) return { status: "invalid_form", message: problem };
+      const pageValues = hidden[formIndex] ?? new Map<string, string>();
+      if (Object.keys(fields).some((name) => pageValues.has(name))) {
+        return {
+          status: "invalid_form",
+          message: "A field the page sets itself cannot be filled.",
+        };
+      }
       if (isStopped(signal)) return cancelled;
-      const values = { ...Object.fromEntries(hidden[formIndex] ?? []), ...fields };
+      const values = { ...Object.fromEntries(pageValues), ...fields };
       const record = (submission: SimulatedSubmission) => submitted.push(submission);
       return await send({ form, values, allowedHosts, record });
     },

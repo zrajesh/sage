@@ -104,7 +104,8 @@ test("arrow keys only move focus; Space chooses the level", async ({ page, isMob
   expect(bodies).toEqual([]);
   await page.keyboard.press("Space");
   await expect(second).toHaveAttribute("aria-checked", "true");
-  expect(bodies).toEqual([{ autonomy: "act_low_risk" }]);
+  // The level shows at once; the save reaches the route a moment later.
+  await expect.poll(() => bodies).toEqual([{ autonomy: "act_low_risk" }]);
 });
 
 test("a failed save says so and shows the saved level again", async ({ page }) => {

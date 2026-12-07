@@ -23,8 +23,15 @@ const FOCUS_RING =
   "rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 const FIELD_ID = "browser-site";
 
-function SiteRow(props: { host: string; onRemove: (host: string) => Promise<void> }) {
-  const { host, onRemove } = props;
+/** `problem` is the server's reason for refusing an entry, shown under the field. */
+type SaveOutcome = { isSaved: boolean; problem: string | undefined };
+
+function SiteRow(props: {
+  host: string;
+  isLocked: boolean;
+  onRemove: (host: string) => Promise<void>;
+}) {
+  const { host, isLocked, onRemove } = props;
   const [isBusy, setIsBusy] = useState(false);
   return (
     <li
@@ -36,6 +43,7 @@ function SiteRow(props: { host: string; onRemove: (host: string) => Promise<void
         size="sm"
         variant="ghost"
         loading={isBusy}
+        disabled={isLocked && !isBusy}
         aria-label={`Remove ${host}`}
         onClick={() => {
           setIsBusy(true);
@@ -52,9 +60,10 @@ function SiteRow(props: { host: string; onRemove: (host: string) => Promise<void
 
 function AddSiteForm(props: {
   isFull: boolean;
-  onAdd: (entry: string) => Promise<string | undefined>;
+  isLocked: boolean;
+  onAdd: (entry: string) => Promise<SaveOutcome>;
 }) {
-  const { isFull, onAdd } = props;
+  const { isFull, isLocked, onAdd } = props;
   const [entry, setEntry] = useState("");
   const [error, setError] = useState<string | undefined>(undefined);
   const [isBusy, setIsBusy] = useState(false);
@@ -66,10 +75,11 @@ function AddSiteForm(props: {
       return;
     }
     setIsBusy(true);
-    const problem = await onAdd(trimmed);
+    const { isSaved, problem } = await onAdd(trimmed);
     setIsBusy(false);
     setError(problem);
-    if (problem === undefined) setEntry("");
+    // A failed save keeps what the owner typed, so they can try again.
+    if (isSaved) setEntry("");
   };
   const help = isFull
     ? `You have allowed ${MAX_BROWSER_SITES} sites, the most there can be. Remove one to add another.`
@@ -105,7 +115,7 @@ function AddSiteForm(props: {
         type="submit"
         variant="secondary"
         loading={isBusy}
-        disabled={isFull}
+        disabled={isFull || (isLocked && !isBusy)}
         className="sm:mt-6"
       >
         Add site
@@ -121,22 +131,33 @@ export function BrowserSitesCard() {
   const hosts = loadedValue(view)?.allowedHosts;
   const items = useMemo(() => hosts?.map((host) => ({ id: host })), [hosts]);
   const { containerRef, track } = useFocusAfterRemoval(items);
+  // One save at a time: each sends the whole list, so a second save started before the first
+  // returns could bring back a site the first removed.
+  const [isSaving, setIsSaving] = useState(false);
 
-  const save = async (next: string[]): Promise<string | undefined> => {
+  const send = async (next: string[]): Promise<SaveOutcome> => {
     const result = await saveBrowserSites(next);
     if (result.kind === "saved") {
       const { allowedHosts } = result;
       update(() => ({ allowedHosts }));
       toast({ tone: "success", title: "Saved" });
-      return undefined;
+      return { isSaved: true, problem: undefined };
     }
     if (result.kind === "refused") {
       const { message } = result;
-      return message;
+      return { isSaved: false, problem: message };
     }
     toast({ tone: "danger", title: "Could not save. Showing the latest." });
     await reload();
-    return undefined;
+    return { isSaved: false, problem: undefined };
+  };
+  const save = async (next: string[]): Promise<SaveOutcome> => {
+    setIsSaving(true);
+    try {
+      return await send(next);
+    } finally {
+      setIsSaving(false);
+    }
   };
   const remove = async (host: string) => {
     track(host);
@@ -163,7 +184,7 @@ export function BrowserSitesCard() {
               ) : (
                 <ul data-removal-list aria-label="Allowed sites" className="flex flex-col">
                   {allowedHosts.map((host) => (
-                    <SiteRow key={host} host={host} onRemove={remove} />
+                    <SiteRow key={host} host={host} isLocked={isSaving} onRemove={remove} />
                   ))}
                 </ul>
               )
@@ -173,6 +194,7 @@ export function BrowserSitesCard() {
         {hosts === undefined ? null : (
           <AddSiteForm
             isFull={hosts.length >= MAX_BROWSER_SITES}
+            isLocked={isSaving}
             onAdd={(entry) => save([...hosts, entry])}
           />
         )}
