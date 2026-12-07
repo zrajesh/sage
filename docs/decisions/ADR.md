@@ -1836,3 +1836,42 @@ saves too little context is refused instead of adding a model call.
 **Alternatives.** Profiles chosen by the model at will (no limit on cost); letting sub-runs write
 (approvals would have to be shown for a run the owner never saw); a fixed share of the parent's
 budget (wastes budget on short sub-tasks).
+
+## ADR-086: Sandbox contract and the simulated sandbox (task 8.2)
+
+**Status.** Accepted, 2026-12-07.
+
+**Context.** ADV-4 asks for code execution with no secrets and network denied by default; ADV-3 for
+browser actions limited to an allowed-domain list. The hosted sandbox (Vercel Sandbox, architecture 08)
+needs keys, so development, tests and the unattended build need a stand-in with the same contract.
+
+**Decision.** (1) A sandbox contract (`src/server/platform/sandbox/types.ts`): `runCode` takes the
+language (JavaScript in release 1), the code, the allowed host names and a time limit, and returns
+the status (`ok`, `error`, `timeout`, `output_limit`, `cancelled`), exit code and output; limits are
+32 KB of code, 30 seconds, 64 KB of output and 128 MB of memory. (2) Allowed hosts are public DNS
+names only, matched exactly (no address literals, single labels or local and internal suffixes),
+so a list can never open the way to the machine or its network. (3) The simulated sandbox starts a
+fresh Node process per run with the permission model (files only inside a new temporary folder; no
+child processes, workers, add-ons or `process.binding`), an empty environment (only a fixed
+`NODE_ENV`), a heap cap plus a watch on resident memory (256 MB, so buffers count), and a guard
+installed before the code runs: TCP and TLS only to a listed name (the host read once and pinned,
+no custom lookup), address lookups only for listed names and never to a private address, no other
+DNS queries, no UDP sockets, no listening, and no signals to other processes; every replaced
+function is locked so the code cannot swap it back. It is stopped at the time, output or memory
+limit and its folder is deleted afterwards (a failed removal is logged). It is a stand-in, not a
+boundary for hostile code: only a local machine outside production may use it (config
+`isSimulatedSandboxAllowed`, false on any hosted deployment), so without the hosted sandbox no
+sandbox tool is offered there. (4) `sandbox.run_code` is offered to background runs. Its input has
+no network option (unknown keys are refused), so the model cannot open the network; allowed hosts
+will come only from a list the owner keeps (browser actions, ADV-3). Its output is untrusted, so a
+run that reads it is tainted. It counts as egress although its network is closed: the network rule
+belongs to the sandbox, so a tainted run asks the owner before running code, and a gap in that rule
+cannot carry what the run read without a yes.
+
+**Why.** A real process with real limits makes the acceptance test meaningful (secrets unreadable,
+unlisted hosts unreachable) while nothing leaves the machine; keeping network choices away from the
+model removes the easiest exfiltration path.
+
+**Alternatives.** `node:vm` alone (no isolation at all); a network namespace per run (needs
+privileges that CI and serverless hosts do not give); letting the model name allowed hosts (an
+injected instruction could send data anywhere).

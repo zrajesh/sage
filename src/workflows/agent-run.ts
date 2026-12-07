@@ -25,9 +25,11 @@ import {
 import { appendBackgroundAnswer } from "@/server/modules/conversations/service";
 import { githubDepsFor } from "@/server/modules/github/endpoints";
 import { createGithubReadTools, offeredGithubReads } from "@/server/modules/github/tools";
+import { createSandboxTools } from "@/server/modules/sandbox/tools";
 import {
   createPostgresExecutor,
   createRegistry,
+  modelToolsOf,
   type ToolOutcome,
 } from "@/server/modules/tools/service";
 import {
@@ -54,6 +56,7 @@ import { withOwner } from "@/server/platform/db/with-owner";
 import { log } from "@/server/platform/http/logger";
 import { getChatModel } from "@/server/platform/llm/chat-model";
 import type { ToolDefinition } from "@/server/platform/llm/types";
+import { getSandbox } from "@/server/platform/sandbox/get-sandbox";
 
 const inputSchema = z.object({ runId: z.uuid() });
 
@@ -299,19 +302,26 @@ let shared: WorkflowHandler | undefined;
  * The production handler. A background run (a chat handed off) may read the owner's chosen GitHub
  * repositories (ADR-062, ADR-071): the six reads, offered only while GitHub is usable, with a
  * refused credential marking the connection for reconnecting. Their output is untrusted and raises
- * the run to sensitive. No writes are offered; the research agent (task 6.1) has its own workflow.
+ * the run to sensitive. It may also run code in a sandbox when this environment has one (ADR-086).
+ * No writes are offered; the research agent (task 6.1) has its own workflow.
  */
 export const runAgentWork: WorkflowHandler = async (job) => {
   if (shared === undefined) {
     const db = getDb();
     const model = getChatModel();
     const githubReads = createGithubReadTools(githubDepsFor);
-    const executor = createPostgresExecutor({ db, registry: createRegistry(githubReads) });
+    const sandbox = getSandbox();
+    const sandboxTools = sandbox === undefined ? [] : createSandboxTools(sandbox);
+    const registry = createRegistry([...githubReads, ...sandboxTools]);
+    const executor = createPostgresExecutor({ db, registry });
     shared = createAgentRunHandler({
       db,
       generate: (request, priority) => model.generate(request, priority),
       executeTool: (call) => executor.execute(call),
-      tools: (tx) => offeredGithubReads(tx, githubReads),
+      tools: async (tx) => [
+        ...(await offeredGithubReads(tx, githubReads)),
+        ...modelToolsOf(sandboxTools),
+      ],
     });
   }
   await shared(job);

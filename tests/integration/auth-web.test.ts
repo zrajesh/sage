@@ -20,6 +20,7 @@ const config = {
   allowedGithubId: "1001",
   environment: "test" as const,
   isTestSignInEnabled: true,
+  isSimulatedSandboxAllowed: true,
 };
 
 beforeAll(async () => {

@@ -65,6 +65,12 @@ describe("loadConfig", () => {
       false,
     );
   });
+
+  it("allows the simulated sandbox only on a local machine outside production", () => {
+    expect(loadConfig({}).isSimulatedSandboxAllowed).toBe(true);
+    expect(loadConfig({ VERCEL: "1" }).isSimulatedSandboxAllowed).toBe(false);
+    expect(loadConfig(production).isSimulatedSandboxAllowed).toBe(false);
+  });
 });
 
 describe("cron secret", () => {

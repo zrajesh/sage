@@ -40,6 +40,8 @@ const envSchema = z.object({
   BLOB_READ_WRITE_TOKEN: optionalText,
   ENABLE_WEB_FETCH: z.enum(["true", "false"]).default("false"),
   FILE_STORE_DIR: optionalText,
+  /** Set by the hosting platform on every deployment (preview and production alike). */
+  VERCEL: optionalText,
 });
 
 export type ProviderMode = "real" | "simulated";
@@ -76,6 +78,11 @@ export type Config = {
   fileStoreDir: string;
   /** Test-only sign-in. Always false in production, whatever the variable says. */
   isTestSignInEnabled: boolean;
+  /**
+   * The simulated sandbox runs code in a local process; it is a stand-in, so only a local
+   * development or test machine may use it, never any hosted deployment (ADR-086).
+   */
+  isSimulatedSandboxAllowed: boolean;
   providers: Record<ProviderName, ProviderMode>;
 };
 
@@ -157,7 +164,7 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
   const { NODE_ENV, APP_URL, DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY } = env;
   const { ALLOWED_GITHUB_ID, ENABLE_TEST_SIGN_IN } = env;
   const { GITHUB_OAUTH_CLIENT_ID, GITHUB_OAUTH_CLIENT_SECRET, FILE_STORE_DIR } = env;
-  const { CRON_SECRET, GITHUB_WEBHOOK_SECRET } = env;
+  const { CRON_SECRET, GITHUB_WEBHOOK_SECRET, VERCEL } = env;
   const isProduction = NODE_ENV === "production";
   if (isProduction) {
     if (!APP_URL.startsWith("https://")) {
@@ -180,6 +187,7 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
     githubWebhookSecret: GITHUB_WEBHOOK_SECRET,
     fileStoreDir: FILE_STORE_DIR ?? ".data/files",
     isTestSignInEnabled: !isProduction && ENABLE_TEST_SIGN_IN === "true",
+    isSimulatedSandboxAllowed: !isProduction && VERCEL === undefined,
     providers: providerModes(env),
   };
 }
