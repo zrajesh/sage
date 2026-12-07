@@ -1,6 +1,13 @@
 /** Agent run state and results (architecture 04, section 5). State is plain data so any driver can resume it. */
 import type { ChatMessage, DataClass, ToolCall, ToolDefinition } from "@/server/platform/llm/types";
 
+/** Capability profiles (ADR-085); the tools and limits of each are in profiles.ts. */
+export const PROFILE_IDS = ["general", "research", "engineering", "planning"] as const;
+export type ProfileId = (typeof PROFILE_IDS)[number];
+
+/** Delegation depth limit: a run the owner started is at 0, its sub-run at 1, and no deeper. */
+export const MAX_RUN_DEPTH = 1;
+
 export type AgentLimits = {
   maxIterations: number;
   maxToolCalls: number;
@@ -43,6 +50,10 @@ export type RunState = {
   elapsedMs: number;
   /** The data class of everything the run reads; every model call is routed by it. */
   dataClass: DataClass;
+  /** The capability profile: which offered tools the run may use, and its limits. */
+  profile: ProfileId;
+  /** 0 for a run the owner started, 1 for a sub-run it delegated to. */
+  depth: number;
 };
 
 export type AgentOutcome =
@@ -67,12 +78,16 @@ export function newRunState(input: {
   messages: ChatMessage[];
   explicitRequest?: boolean;
   dataClass?: DataClass;
+  profile?: ProfileId;
+  depth?: number;
 }): RunState {
-  const { explicitRequest = false, dataClass = "personal" } = input;
+  const { explicitRequest = false, dataClass = "personal", profile = "general", depth = 0 } = input;
   return {
     ...input,
     explicitRequest,
     dataClass,
+    profile,
+    depth,
     iteration: 0,
     toolCallCount: 0,
     isTainted: false,

@@ -18,7 +18,7 @@ import {
   type DataClass,
 } from "@/server/platform/llm/types";
 import type { AgentOutcome, RunState } from "@/server/agent/types";
-import { newRunState } from "@/server/agent/types";
+import { MAX_RUN_DEPTH, newRunState, PROFILE_IDS, type ProfileId } from "@/server/agent/types";
 
 const MAX_ATTEMPTS = 5;
 
@@ -42,6 +42,9 @@ const stateSchema = z.object({
   elapsedMs: z.number().nonnegative(),
   // Checkpoints written before runs carried a data class were all personal.
   dataClass: z.enum(DATA_CLASSES).default("personal"),
+  // Checkpoints written before capability profiles were all general runs the owner started.
+  profile: z.enum(PROFILE_IDS).default("general"),
+  depth: z.number().int().min(0).max(MAX_RUN_DEPTH).default(0),
 });
 
 /**
@@ -56,12 +59,13 @@ export async function startBackgroundRun(
     conversationId?: string;
     explicitRequest?: boolean;
     dataClass?: DataClass;
+    profile?: ProfileId;
   },
 ): Promise<string> {
   const { userId, messages, conversationId, explicitRequest = false } = input;
-  const { dataClass = "personal" } = input;
+  const { dataClass = "personal", profile = "general" } = input;
   const runId = uuidv7();
-  const state = newRunState({ runId, userId, messages, explicitRequest, dataClass });
+  const state = newRunState({ runId, userId, messages, explicitRequest, dataClass, profile });
   await tx`
     insert into agent_runs (id, user_id, conversation_id, status, driver, state)
     values (${runId}, ${userId}, ${conversationId ?? null}, 'queued', 'workflow', ${tx.json(state)})`;

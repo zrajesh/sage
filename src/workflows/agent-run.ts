@@ -10,12 +10,8 @@
  */
 import { z } from "zod";
 import { createAgentLoop, type AgentPorts } from "@/server/agent/loop";
-import {
-  BACKGROUND_LIMITS,
-  type AgentLimits,
-  type AgentOutcome,
-  type RunState,
-} from "@/server/agent/types";
+import { PROFILES, profileTools } from "@/server/agent/profiles";
+import type { AgentLimits, AgentOutcome, RunState } from "@/server/agent/types";
 import {
   actionApprovalState,
   APPROVAL_TTL_MS,
@@ -72,8 +68,12 @@ export type AgentRunDeps = {
   db: Db;
   generate: AgentPorts["generate"];
   executeTool: AgentPorts["executeTool"];
-  /** The tools offered to the model: the same for every run, or chosen per owner at each slice. */
+  /**
+   * The tools that may be offered: the same for every run, or chosen per owner at each slice. The
+   * run's capability profile narrows them further.
+   */
   tools: ToolDefinition[] | ((tx: Tx) => Promise<ToolDefinition[]>);
+  /** Overrides the limits of the run's profile (tests). */
   limits?: AgentLimits;
   sliceMs?: number;
   nowMs?: () => number;
@@ -184,7 +184,7 @@ async function endSlice(
 }
 
 async function runSlice(deps: AgentRunDeps, job: WorkflowJob, runId: string): Promise<void> {
-  const { db, tools, limits = BACKGROUND_LIMITS, sliceMs = SLICE_MS } = deps;
+  const { db, tools, sliceMs = SLICE_MS } = deps;
   const { userId } = job;
   const stored = await withOwner(db, userId, (tx) => loadBackgroundRun(tx, runId));
   if (stored === undefined) {
@@ -196,8 +196,10 @@ async function runSlice(deps: AgentRunDeps, job: WorkflowJob, runId: string): Pr
     return;
   }
   const { state, conversationId } = stored;
-  const offered = typeof tools === "function" ? await withOwner(db, userId, tools) : tools;
-  const { elapsedMs } = state;
+  const { elapsedMs, profile } = state;
+  const { limits = PROFILES[profile].limits } = deps;
+  const available = typeof tools === "function" ? await withOwner(db, userId, tools) : tools;
+  const offered = profileTools(profile, available);
   const sliceLimits = { ...limits, wallTimeMs: Math.min(limits.wallTimeMs, elapsedMs + sliceMs) };
   const loop = createAgentLoop(slicePorts(deps, { userId, runId, seq, job }));
   const { outcome } = await loop.run({

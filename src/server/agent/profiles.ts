@@ -7,10 +7,9 @@
  * type ProfileId, type Profile, type DelegationReason, type DelegationDecision.
  */
 import type { ToolDefinition } from "@/server/platform/llm/types";
-import { BACKGROUND_LIMITS, type AgentLimits } from "./types";
+import { BACKGROUND_LIMITS, MAX_RUN_DEPTH, type AgentLimits, type ProfileId } from "./types";
 
-export const PROFILE_IDS = ["general", "research", "engineering", "planning"] as const;
-export type ProfileId = (typeof PROFILE_IDS)[number];
+export { PROFILE_IDS, type ProfileId } from "./types";
 
 export type Profile = {
   id: ProfileId;
@@ -115,7 +114,7 @@ export function decideDelegation(input: {
 }): DelegationDecision {
   const { priority, depth, parentProfile, profile, reason, remaining } = input;
   if (priority === "interactive") return { allowed: false, reason: "chat" };
-  if (depth >= 1) return { allowed: false, reason: "depth" };
+  if (depth >= MAX_RUN_DEPTH) return { allowed: false, reason: "depth" };
   if (profile === parentProfile) return { allowed: false, reason: "same_profile" };
   if (!holds(reason)) return { allowed: false, reason: "no_benefit" };
   const { limits } = PROFILES[profile];

@@ -1812,7 +1812,10 @@ isolation reason must name what is being isolated, and a measured benefit must e
 8,000 tokens of tool output the sub-run reads instead of the parent. (3) The sub-run's limits are
 its profile's, cut to what the parent has left, keeping one parent step to read the summary; with
 nothing left the split is refused. The rules are pure (`src/server/agent/profiles.ts`); the run
-table, the delegate tool and the summary hand-back follow in 8.1.
+table, the delegate tool and the summary hand-back follow in 8.1. (4) The profile and the depth are part of
+the run's checkpointed state (older checkpoints read as a general run at depth 0); each slice offers
+only the profile's share of the available tools and uses the profile's limits, and the agent loop
+refuses a call to any tool it did not offer (`tool_not_offered`), before the executor runs.
 
 **Why.** Writes stay with the run the owner started, so a sub-run can never act on the owner's
 behalf without the parent's approvals; a sub-run can never outspend its parent; and a split that
