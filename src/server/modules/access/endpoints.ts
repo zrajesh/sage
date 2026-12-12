@@ -10,7 +10,15 @@ import { assertSameOrigin } from "@/server/platform/http/origin";
 import { log } from "@/server/platform/http/logger";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { createProviders } from "@/server/platform/providers";
-import { beginGithubSignIn, finishGithubSignIn, requireSession, signOut, testSignIn } from "./web";
+import {
+  beginGithubSignIn,
+  finishGithubSignIn,
+  requireSession,
+  returnCookies,
+  returnPathOf,
+  signOut,
+  testSignIn,
+} from "./web";
 
 function withCookies(response: Response, cookies: string[]): Response {
   const { headers } = response;
@@ -29,10 +37,11 @@ async function limitSignIn(): Promise<void> {
   await enforceRateLimit(getDb(), { bucket: "auth:sign-in", limit: 30, windowSeconds: 60 });
 }
 
-export async function startGithub(): Promise<Response> {
+export async function startGithub(request: Request): Promise<Response> {
   await limitSignIn();
-  const { location, cookie } = beginGithubSignIn(getConfig(), new Date());
-  return redirect(location, [cookie]);
+  const config = getConfig();
+  const { location, cookie } = beginGithubSignIn(config, new Date());
+  return redirect(location, [cookie, ...returnCookies(config, request)]);
 }
 
 function signInFailure(appUrl: string, error: unknown): Response {
@@ -62,7 +71,8 @@ export async function completeGithub(request: Request): Promise<Response> {
       request,
       now: new Date(),
     });
-    return redirect(new URL("/", config.appUrl).toString(), cookies);
+    const { path, cookies: returnCleared } = returnPathOf(config, request);
+    return redirect(new URL(path, config.appUrl).toString(), [...cookies, ...returnCleared]);
   } catch (error) {
     logSignInFailure(error);
     return signInFailure(config.appUrl, error);

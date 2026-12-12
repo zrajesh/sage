@@ -1,6 +1,6 @@
 /**
  * Access service: sign-in by allowlisted GitHub identity, server-side sessions, revocation.
- * Public: signInWithGithub, resolveSession, revokeSession, revokeOtherSessions.
+ * Public: signInWithGithub, resolveSession, assertRecentSignIn, revokeSession, revokeOtherSessions.
  * Tokens are random, shown once, and stored only as a SHA-256 hash. A missing, expired, idle or
  * revoked session all look the same to the caller (undefined), so nothing is learned by probing.
  */
@@ -8,7 +8,8 @@ import { createHash, randomBytes } from "node:crypto";
 import type { Db } from "@/server/platform/db/tx";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { withOwner } from "@/server/platform/db/with-owner";
-import { errors } from "@/server/platform/http/api-error";
+import { REAUTH_REQUIRED } from "@/contracts/data";
+import { ApiError, errors } from "@/server/platform/http/api-error";
 
 export { ownerTimeZone, ownerToday } from "./profile";
 export { profileContext } from "./profile-settings";
@@ -17,10 +18,13 @@ export { createOAuthState, OAUTH_STATE_TTL_MS, verifyOAuthState } from "./oauth-
 const DAY_MS = 86_400_000;
 export const SESSION_ABSOLUTE_MS = 30 * DAY_MS;
 export const SESSION_IDLE_MS = 7 * DAY_MS;
+/** Export and deletion need a sign-in at most this old (security 6). */
+export const RECENT_SIGN_IN_MS = 15 * 60_000;
 const TOKEN_BYTES = 32;
 
 export type SessionHandle = { token: string; expiresAt: Date };
-export type ResolvedSession = { userId: string; sessionId: string };
+/** `signedInAt` is when this session was created by a sign-in (security 6: recent sign-in checks). */
+export type ResolvedSession = { userId: string; sessionId: string; signedInAt: Date };
 export type GithubIdentity = { id: string; login: string };
 
 function hashToken(token: string): Buffer {
@@ -90,8 +94,8 @@ async function createSession(
     sql,
     userId,
     (tx) =>
-      tx`insert into sessions (id, user_id, token_hash, expires_at, last_seen_at, user_agent)
-       values (${uuidv7()}, ${userId}, ${hashToken(token)}, ${expiresAt}, ${now}, ${userAgent})`,
+      tx`insert into sessions (id, user_id, token_hash, expires_at, last_seen_at, user_agent, created_at)
+       values (${uuidv7()}, ${userId}, ${hashToken(token)}, ${expiresAt}, ${now}, ${userAgent}, ${now})`,
   );
   return { token, expiresAt };
 }
@@ -116,6 +120,7 @@ type SessionRow = {
   expires_at: Date;
   revoked_at: Date | null;
   last_seen_at: Date;
+  created_at: Date;
 };
 
 /** Resolves a token to a session, refreshing its last-seen time. Undefined for anything not valid. */
@@ -129,7 +134,7 @@ export async function resolveSession(
     await tx`select set_config('app.session_hash', ${hashHex}, true)`;
     const [row] = await tx<
       SessionRow[]
-    >`select id, user_id, expires_at, revoked_at, last_seen_at from sessions`;
+    >`select id, user_id, expires_at, revoked_at, last_seen_at, created_at from sessions`;
     if (row === undefined) {
       return undefined;
     }
@@ -139,14 +144,26 @@ export async function resolveSession(
       expires_at: expiresAt,
       revoked_at: revokedAt,
       last_seen_at: lastSeenAt,
+      created_at: signedInAt,
     } = row;
     const isIdle = now.getTime() - lastSeenAt.getTime() > SESSION_IDLE_MS;
     if (revokedAt !== null || expiresAt <= now || isIdle) {
       return undefined;
     }
     await tx`update sessions set last_seen_at = ${now}, updated_at = ${now}`;
-    return { userId, sessionId: id };
+    return { userId, sessionId: id, signedInAt };
   });
+}
+
+/** Refuses (403 `reauth_required`) a session whose sign-in is older than RECENT_SIGN_IN_MS. */
+export function assertRecentSignIn(session: ResolvedSession, now: Date): void {
+  if (now.getTime() - session.signedInAt.getTime() > RECENT_SIGN_IN_MS) {
+    throw new ApiError({
+      status: 403,
+      code: REAUTH_REQUIRED,
+      message: "For your security, sign in again to continue.",
+    });
+  }
 }
 
 /** Revokes one of the owner's sessions. Foreign or unknown IDs are a 404. */

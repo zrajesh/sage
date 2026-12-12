@@ -1,7 +1,8 @@
 /**
  * Web sign-in flow built on the access service: OAuth start and callback, test-only sign-in,
  * cookie handling and the per-request session check.
- * Public: beginGithubSignIn, finishGithubSignIn, testSignIn, requireSession, signOut.
+ * Public: beginGithubSignIn, finishGithubSignIn, testSignIn, requireSession, signOut,
+ * returnCookies, returnPathOf.
  */
 import type { Config } from "@/server/platform/config/config";
 import {
@@ -30,6 +31,43 @@ type WebConfig = Pick<
 
 const SESSION_COOKIE = "sage_session";
 const STATE_COOKIE = "sage_oauth_state";
+const RETURN_COOKIE = "sage_return";
+
+/**
+ * Where a sign-in may return to (ADR-097: signing in again before export or deletion). A fixed
+ * allowlist, so the value can never become an open redirect.
+ */
+const RETURN_PATHS = { "settings-data": "/settings#data" } as const;
+type ReturnTarget = keyof typeof RETURN_PATHS;
+
+function isReturnTarget(value: string | null | undefined): value is ReturnTarget {
+  return value !== null && value !== undefined && Object.hasOwn(RETURN_PATHS, value);
+}
+
+/** The cookie that remembers an allowlisted return target for the sign-in now starting. */
+export function returnCookies(config: WebConfig, request: Request): string[] {
+  const target = new URL(request.url).searchParams.get("return");
+  if (!isReturnTarget(target)) return [];
+  const secure = isSecure(config);
+  return [
+    serializeCookie(cookieName(RETURN_COOKIE, secure), target, {
+      secure,
+      maxAgeSeconds: OAUTH_STATE_TTL_MS / 1000,
+    }),
+  ];
+}
+
+/** The path a finished sign-in goes to ("/" unless an allowlisted target was set), and the clearing cookie. */
+export function returnPathOf(
+  config: WebConfig,
+  request: Request,
+): { path: string; cookies: string[] } {
+  const secure = isSecure(config);
+  const name = cookieName(RETURN_COOKIE, secure);
+  const target = readCookie(request, name);
+  if (!isReturnTarget(target)) return { path: "/", cookies: [] };
+  return { path: RETURN_PATHS[target], cookies: [clearCookie(name, secure)] };
+}
 
 function isSecure(config: WebConfig): boolean {
   return config.appUrl.startsWith("https://");

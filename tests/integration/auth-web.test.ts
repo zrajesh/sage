@@ -5,6 +5,8 @@ import {
   beginGithubSignIn,
   finishGithubSignIn,
   requireSession,
+  returnCookies,
+  returnPathOf,
   signOut,
   testSignIn,
 } from "@/server/modules/access/web";
@@ -166,5 +168,30 @@ describe("concurrent first sign-in", () => {
       ),
     );
     expect(new Set(owners.map(({ userId }) => userId)).size).toBe(1);
+  });
+});
+
+describe("returning after sign-in", () => {
+  const start = (query: string) =>
+    new Request(`http://localhost:3000/api/v1/auth/github/start${query}`);
+  const back = (cookie: string | undefined) =>
+    new Request("http://localhost:3000/api/v1/auth/github/callback", {
+      headers: cookie === undefined ? {} : { cookie },
+    });
+
+  it("returns to Settings → Data only for the allowlisted target", () => {
+    const [cookie] = returnCookies(config, start("?return=settings-data"));
+    expect(cookie).toMatch(/^sage_return=settings-data;.*HttpOnly/u);
+    const { path, cookies } = returnPathOf(config, back(cookiePair(cookie ?? "")));
+    expect(path).toBe("/settings#data");
+    expect(cookies[0]).toMatch(/^sage_return=;/u);
+  });
+
+  it("ignores unknown targets, so the value cannot become an open redirect", () => {
+    expect(returnCookies(config, start("?return=https://evil.example"))).toEqual([]);
+    expect(returnCookies(config, start(""))).toEqual([]);
+    expect(returnPathOf(config, back("sage_return=//evil.example")).path).toBe("/");
+    expect(returnPathOf(config, back("sage_return=constructor")).path).toBe("/");
+    expect(returnPathOf(config, back(undefined))).toEqual({ path: "/", cookies: [] });
   });
 });

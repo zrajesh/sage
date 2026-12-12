@@ -2185,3 +2185,29 @@ The rows are a list that stacks on phones rather than a table. Passkeys stay ope
 
 **Alternatives.** Storing IP addresses for a location column (more personal data for little gain in a
 single-owner app); letting Revoke end the current session (the same as Sign out, but easier to hit by mistake).
+
+## ADR-097: Data export and the recent sign-in rule (task 9.1c, part 1)
+
+**Status.** Accepted, 2026-12-12.
+
+**Context.** ACC-5 asks for all data as a downloadable archive; its acceptance says the export contains
+every user-owned record type. Security 6 asks for a recent sign-in before export and deletion. Design 04
+section 21 puts "Export data" in the Settings Data section.
+
+**Decision.** `POST /api/v1/data/export` (same origin, 5 per 10 minutes per owner) returns
+`sage-export-YYYY-MM-DD.zip`: `manifest.json` (format, version 1, time, row count per table, the tables
+left out and why), `data/account.json`, one `data/<table>.json` per owner table and the original uploads
+under `files/<version id>/<safe name>`. Rows are read in one read-only repeatable-read snapshot under the
+owner's row-level security plus an explicit owner filter; the export is written to the audit log first.
+The access module reads the other modules' tables here, a deliberate exception to "modules talk through
+services": the export is generic over the schema, and a fixed list (`data-tables.ts`) is checked by an
+integration test against every table with a `user_id` column, so a new table cannot be missed. Left out:
+sealed integration credentials, embedding vectors (rebuilt), idempotency keys; columns dropped: session
+token hashes, MCP sealed credentials, push subscription keys. The ZIP is a small in-house stored-entry
+writer (no new dependency; no ZIP64, fine for a single owner). Recent sign-in means the session was
+created at most 15 minutes ago (`assertRecentSignIn`, 403 `reauth_required`); the card then offers "Sign
+in again", which starts sign-in with `return=settings-data` and comes back to `/settings#data` (an
+allowlisted target in a short-lived cookie, never a free URL).
+
+**Alternatives.** Per-module export functions (27 modules to change, and a forgotten module stays silent);
+a ZIP library (a new dependency for a fixed, small format); a GET download (no origin check).

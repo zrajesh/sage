@@ -1,6 +1,8 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  assertRecentSignIn,
+  RECENT_SIGN_IN_MS,
   resolveSession,
   revokeSession,
   signInWithGithub,
@@ -24,6 +26,7 @@ const signIn = (identity: typeof owner, userAgent: string | null, at = now) =>
 
 beforeAll(async () => {
   await runMigrations(TEST_DATABASE_URL);
+  await sql`truncate users cascade`;
   for (const { id } of [owner, stranger]) {
     await sql`insert into allowed_identities (id, provider, external_id)
       values (gen_random_uuid(), 'github', ${id}) on conflict do nothing`;
@@ -31,7 +34,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await sql`delete from users where github_id in (${owner.id}, ${stranger.id})`;
+  // Row-level security hides users from a plain delete; truncate empties the disposable database.
+  await sql`truncate users cascade`;
   await sql`delete from allowed_identities where external_id in (${owner.id}, ${stranger.id})`;
   await sql.end();
 });
@@ -61,5 +65,21 @@ describe("session list", () => {
     ]);
     expect(old.userId).toBe(userId);
     expect(phone.userId).toBe(userId);
+  });
+});
+
+describe("recent sign-in", () => {
+  it("allows export and deletion only within 15 minutes of signing in", async () => {
+    const signedIn = await signIn(owner, null);
+    const resolved = await resolveSession(sql, { token: signedIn.token, now });
+    if (resolved === undefined) throw new Error("no session");
+    expect(resolved.signedInAt.toISOString()).toBe(now.toISOString());
+    const later = (ms: number) => new Date(now.getTime() + ms);
+    expect(() => {
+      assertRecentSignIn(resolved, later(RECENT_SIGN_IN_MS));
+    }).not.toThrow();
+    expect(() => {
+      assertRecentSignIn(resolved, later(RECENT_SIGN_IN_MS + 1000));
+    }).toThrow(expect.objectContaining({ status: 403, code: "reauth_required" }));
   });
 });

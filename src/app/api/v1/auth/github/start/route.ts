@@ -4,4 +4,4 @@ import { route } from "@/server/platform/http/handler";
 
 export const dynamic = "force-dynamic";
 
-export const GET = route(() => startGithub());
+export const GET = route((request) => startGithub(request));
