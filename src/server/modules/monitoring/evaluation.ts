@@ -48,6 +48,13 @@ export async function smokeEvaluationCost(db: Db): Promise<SmokeCost> {
 }
 
 /** Queues a smoke evaluation for the owner and returns its run ID; 409 while one is running. */
+/** A cheap check before the start is counted against the hourly limit; the queue checks again. */
+export async function refuseWhileEvaluationRuns(db: Db, now: Date): Promise<void> {
+  if (await hasRunningLiveRun(db, new Date(now.getTime() - STALE_RUN_MS))) {
+    throw errors.conflict("evaluation_running", "An evaluation is already running.");
+  }
+}
+
 export async function queueSmokeEvaluation(
   db: Db,
   input: { userId: string; now: Date },

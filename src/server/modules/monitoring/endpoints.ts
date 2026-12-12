@@ -16,7 +16,7 @@ import { log } from "@/server/platform/http/logger";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { kickDispatcher } from "@/workflows/dispatcher";
-import { queueSmokeEvaluation, readMonitoringSummary } from "./service";
+import { queueSmokeEvaluation, readMonitoringSummary, refuseWhileEvaluationRuns } from "./service";
 
 const START_LIMIT = { limit: 6, windowSeconds: 3600 };
 
@@ -25,37 +25,52 @@ function isFormPost(request: Request): boolean {
   return type.startsWith("application/x-www-form-urlencoded");
 }
 
+function seeOther(location: string): Response {
+  return new Response(null, { status: 303, headers: { location } });
+}
+
 function backToScreen(notice: EvaluationNotice): Response {
-  return new Response(null, {
-    status: 303,
-    headers: { location: `/monitoring?evaluation=${notice}#evaluation` },
+  return seeOther(`/monitoring?evaluation=${notice}#evaluation`);
+}
+
+/** The page a failed form post lands on: never a raw JSON error (design 05 section 1). */
+function formAnswerOf(error: unknown): Response {
+  const code = error instanceof ApiError ? error.code : undefined;
+  if (code === "unauthenticated") return seeOther("/sign-in");
+  if (code === "evaluation_running") return backToScreen("running");
+  if (code === "rate_limited") return backToScreen("limited");
+  logStartFailure(error);
+  return backToScreen("failed");
+}
+
+function logStartFailure(cause: unknown): void {
+  log("error", "monitoring.evaluation_start_failed", {
+    requestId: randomUUID(),
+    causeName: cause instanceof Error ? cause.name : typeof cause,
   });
 }
 
-/** The notice a refusal becomes for the form; other failures stay errors. */
-function noticeOf(error: unknown): EvaluationNotice | undefined {
-  if (!(error instanceof ApiError)) return undefined;
-  if (error.code === "evaluation_running") return "running";
-  if (error.code === "rate_limited") return "limited";
-  return undefined;
-}
-
+/** `ownerOf` resolves the session inside, so an expired one sends the form to sign-in. */
 export async function startSmokeEvaluationResponse(input: {
   request: Request;
-  userId: string;
+  ownerOf: (request: Request) => Promise<string>;
 }): Promise<Response> {
-  const { request, userId } = input;
+  const { request, ownerOf } = input;
+  // A cross-site post stays a plain refusal: nothing to be friendly about.
   assertSameOrigin(request, getConfig().appUrl);
   const isForm = isFormPost(request);
   try {
+    const userId = await ownerOf(request);
+    const now = new Date();
+    // A start refused because one is running does not use up the hourly limit.
+    await refuseWhileEvaluationRuns(getDb(), now);
     await enforceRateLimit(getDb(), { bucket: `evaluation:start:${userId}`, ...START_LIMIT });
-    const runId = await queueSmokeEvaluation(getDb(), { userId, now: new Date() });
+    const runId = await queueSmokeEvaluation(getDb(), { userId, now });
     kickDispatcher();
     return isForm ? backToScreen("queued") : Response.json({ runId }, { status: 202 });
   } catch (error) {
-    const notice = isForm ? noticeOf(error) : undefined;
-    if (notice === undefined) throw error;
-    return backToScreen(notice);
+    if (!isForm) throw error;
+    return formAnswerOf(error);
   }
 }
 

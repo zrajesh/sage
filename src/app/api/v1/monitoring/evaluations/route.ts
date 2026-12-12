@@ -6,6 +6,4 @@ import { route } from "@/server/platform/http/handler";
 export const dynamic = "force-dynamic";
 
 export const POST = (request: Request) =>
-  route(
-    async () => await startSmokeEvaluationResponse({ request, userId: await ownerOf(request) }),
-  )(request);
+  route(async () => await startSmokeEvaluationResponse({ request, ownerOf }))(request);

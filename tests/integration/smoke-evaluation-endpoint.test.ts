@@ -13,13 +13,20 @@ const { uuidv7 } = await import("@/server/platform/db/ids");
 const { runMigrations } = await import("@/server/platform/db/migrate");
 const { withOwner } = await import("@/server/platform/db/with-owner");
 const { route } = await import("@/server/platform/http/handler");
+const { errors } = await import("@/server/platform/http/api-error");
 const { startSmokeEvaluationResponse } = await import("@/server/modules/monitoring/endpoints");
 
 const APP_URL = "http://localhost:3000";
 const sql = postgres(TEST_DATABASE_URL, { max: 4 });
 const owner = uuidv7();
 
-function post(kind: "form" | "json", origin = APP_URL): Promise<Response> {
+const signedIn = () => Promise.resolve(owner);
+
+function post(
+  kind: "form" | "json",
+  origin = APP_URL,
+  ownerOf: (request: Request) => Promise<string> = signedIn,
+): Promise<Response> {
   const request = new Request(`${APP_URL}/api/v1/monitoring/evaluations`, {
     method: "POST",
     headers: {
@@ -28,7 +35,7 @@ function post(kind: "form" | "json", origin = APP_URL): Promise<Response> {
     },
     body: kind === "form" ? "" : "{}",
   });
-  return route(() => startSmokeEvaluationResponse({ request, userId: owner }))(request);
+  return route(() => startSmokeEvaluationResponse({ request, ownerOf }))(request);
 }
 
 async function clean() {
@@ -88,5 +95,26 @@ describe("POST /api/v1/monitoring/evaluations", () => {
     }
     const limited = await post("form");
     expect(limited.headers.get("location")).toBe("/monitoring?evaluation=limited#evaluation");
+  });
+
+  it("does not count a start refused while one runs against the hourly limit", async () => {
+    await post("form");
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      await post("form");
+    }
+    await sql`update eval_runs set status = 'completed', finished_at = now()`;
+    const { headers } = await post("form");
+    expect(headers.get("location")).toBe("/monitoring?evaluation=queued#evaluation");
+  });
+
+  it("sends a form whose session expired to sign-in, and other failures back with a notice", async () => {
+    const { status, headers } = await post("form", APP_URL, () =>
+      Promise.reject(errors.unauthenticated()),
+    );
+    expect([status, headers.get("location")]).toEqual([303, "/sign-in"]);
+    const broken = await post("form", APP_URL, () => Promise.reject(new Error("db down")));
+    expect(broken.headers.get("location")).toBe("/monitoring?evaluation=failed#evaluation");
+    const json = await post("json", APP_URL, () => Promise.reject(errors.unauthenticated()));
+    expect(json.status).toBe(401);
   });
 });

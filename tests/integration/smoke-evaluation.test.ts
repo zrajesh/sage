@@ -26,11 +26,15 @@ const standardRoutes = liveEvaluationRoutes(DEFAULT_ROUTES).length;
 
 const handler = createEvaluationRunHandler(() => ({
   db: sql,
-  model: createSimulatedModel({ id: "live" }),
+  model: () => createSimulatedModel({ id: "live" }),
 }));
 
-function jobFor(runId: string, renewLease = () => Promise.resolve(true)): WorkflowJob {
-  return { userId: owner, input: { runId }, renewLease, resumeAt: () => undefined };
+function jobFor(
+  runId: string,
+  renewLease = () => Promise.resolve(true),
+  isLastAttempt = false,
+): WorkflowJob {
+  return { userId: owner, input: { runId }, renewLease, resumeAt: () => undefined, isLastAttempt };
 }
 
 async function runStatus(runId: string): Promise<string | undefined> {
@@ -140,6 +144,30 @@ describe("smoke evaluation work", () => {
     const [{ count } = { count: 0 }] = await sql<{ count: number }[]>`
       select count(*)::int as count from eval_results where run_id = ${runId}`;
     expect(count).toBe(1);
+  });
+
+  it("closes the run as failed when its last attempt fails before scoring starts", async () => {
+    const runId = await queueSmokeEvaluation(sql, { userId: owner, now });
+    const unbuildable = createEvaluationRunHandler(() => ({
+      db: sql,
+      model: () => {
+        throw new Error("provider not configured");
+      },
+    }));
+    await expect(unbuildable(jobFor(runId))).rejects.toThrow("provider not configured");
+    expect(await runStatus(runId)).toBe("running");
+    await expect(unbuildable(jobFor(runId, undefined, true))).rejects.toThrow(
+      "provider not configured",
+    );
+    expect(await runStatus(runId)).toBe("failed");
+  });
+
+  it("keeps the run open for the new owner when the lease is lost on the last attempt", async () => {
+    const runId = await queueSmokeEvaluation(sql, { userId: owner, now });
+    await expect(handler(jobFor(runId, () => Promise.resolve(false), true))).rejects.toThrow(
+      "live evaluation stopped",
+    );
+    expect(await runStatus(runId)).toBe("running");
   });
 
   it("does nothing for a run that was already closed", async () => {

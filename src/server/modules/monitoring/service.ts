@@ -149,5 +149,5 @@ export async function readMonitoringSummary(
   };
 }
 
-export { queueSmokeEvaluation, smokeEvaluationCost } from "./evaluation";
+export { queueSmokeEvaluation, refuseWhileEvaluationRuns, smokeEvaluationCost } from "./evaluation";
 export type { SmokeCost } from "./evaluation";

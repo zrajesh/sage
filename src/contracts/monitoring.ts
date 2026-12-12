@@ -102,7 +102,7 @@ export const monitoringSummarySchema = z.object({
 });
 
 /** What the screen says after its "Run smoke evaluation" form was sent (the redirect's `evaluation`). */
-export const EVALUATION_NOTICES = ["queued", "running", "limited"] as const;
+export const EVALUATION_NOTICES = ["queued", "running", "limited", "failed"] as const;
 export type EvaluationNotice = (typeof EVALUATION_NOTICES)[number];
 
 export function evaluationNoticeOf(value: unknown): EvaluationNotice | null {

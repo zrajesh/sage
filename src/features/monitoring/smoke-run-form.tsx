@@ -24,6 +24,7 @@ const NOTICE_TEXT: Record<EvaluationNotice, { tone: "info" | "warning"; text: st
   queued: { tone: "info", text: "Smoke evaluation started. Refresh to see its progress." },
   running: { tone: "warning", text: "An evaluation is already running. Wait for it to finish." },
   limited: { tone: "warning", text: "Too many evaluations started recently. Try again later." },
+  failed: { tone: "warning", text: "The smoke evaluation could not start. Try again in a moment." },
 };
 
 export function SmokeRunNotice({ notice }: { notice: EvaluationNotice }) {
