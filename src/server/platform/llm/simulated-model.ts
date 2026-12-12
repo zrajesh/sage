@@ -13,6 +13,7 @@
  */
 import { ProviderError, ProviderTimeoutError, RateLimitError } from "../errors";
 import { simulatedEngineeringReply } from "./simulated-engineering";
+import { simulatedSummaryReply } from "./simulated-summary";
 import { simulatedResearchReply } from "./simulated-research";
 import { simulatedShoppingReply } from "./simulated-shopping";
 import { simulatedTaskCall } from "./simulated-tasks";
@@ -98,12 +99,13 @@ function resultFor(step: SimulatedStep, request: ModelRequest): ModelResult {
   };
 }
 
-/** Research, shopping and engineering prompts get well-formed answers; anything else is echoed. */
+/** Research, shopping, engineering and summary prompts get well-formed answers; anything else is echoed. */
 function scriptedReply(request: ModelRequest): string {
   return (
     simulatedResearchReply(request) ??
     simulatedShoppingReply(request) ??
     simulatedEngineeringReply(request) ??
+    simulatedSummaryReply(request) ??
     echoReply(request)
   );
 }

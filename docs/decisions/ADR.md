@@ -2236,3 +2236,28 @@ integration tests and a live check cover the real deletion.
 
 **Alternatives.** Soft deletion with a grace period (the data model asks for hard deletion); one
 category per table (too fine to be useful); deleting audit logs with activity (they record the deletions).
+
+## ADR-099: Rolling conversation summaries and the chat history budget (task 9.1d)
+
+**Status.** Accepted, 2026-12-12.
+
+**Context.** CHAT-8 asks that older messages are summarized so long conversations keep working; AGT-2
+asks for a context built within a token budget, with the conversation summary in it. The chat sent only
+the newest 30 messages and dropped the rest. Architecture 04 section 6 gives "conversation summary and
+recent turns" 25 % of the input; the data model lists `conversation_summaries`.
+
+**Decision.** One rolling summary per conversation (`conversation_summaries`, migration 0045, row-level
+security, exported with the data archive, deleted with its chat). It records the last message it covers
+and how many messages that is. After a reply is saved, a `conversation_summary` workflow is queued in the
+same transaction once 24 messages follow the summarized part; it asks a light model, with no tools, to fold
+the previous summary and the older messages (all but the newest 12; at most 2,000 characters per message
+and 24,000 per call, so a long backlog is summarized in steps) into at most 250 words. Messages and the
+previous summary are delimited data, and a chat that read a sensitive document is summarized as sensitive.
+A reply (and a chat handed to a background run) sees the summary as a delimited data message first, then
+as many recent messages as fit 8,000 tokens (25 % of the light routes' 32k window), whole messages only,
+at most 30, the newest always kept. An older summary never replaces one covering more messages. Edit and
+resend deletes a summary whose last message it removed; the next due run rebuilds it from the start.
+
+**Alternatives.** Summarizing inside the reply request (delays the answer and spends interactive quota);
+keeping every summary version (no screen needs them, and old versions would keep text the owner edited
+away); putting the summary in the system prompt (it can quote documents, so it is data, not instructions).

@@ -2,7 +2,7 @@
  * Conversations service (CHAT: history, search, rename, archive, delete). Public:
  * createConversation, listConversationPage, getConversation, updateConversation,
  * removeConversation, removeFromMessage, appendMessage, appendBackgroundAnswer, chatRunOf,
- * lockConversation. Functions take a transaction from withOwner().
+ * lockConversation, and the summary functions from ./summary (ADR-099). Functions take a transaction from withOwner().
  * A conversation may be scoped to one knowledge document; this module stores only its id, and the
  * endpoints ask the knowledge module for its title.
  */
@@ -27,6 +27,15 @@ import {
 import { latestChatRun } from "@/server/modules/usage/service";
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import * as repository from "./repository";
+
+export {
+  chatHistory,
+  isSummaryDue,
+  pendingSummary,
+  storedSummary,
+  storeSummary,
+  type Turn,
+} from "./summary";
 
 const DEFAULT_TITLE = "New chat";
 const TITLE_FROM_MESSAGE = 60;
@@ -145,6 +154,7 @@ export async function removeFromMessage(
   if (!(await repository.deleteFromMessage(tx, input))) {
     throw errors.notFound();
   }
+  await repository.deleteStaleSummary(tx, input.conversationId);
 }
 
 /** Adds a message. The first owner message names an untitled conversation. */

@@ -72,6 +72,7 @@ const run = (handler: WorkflowHandler) =>
       price_check: handler,
       suggestion_scan: handler,
       evaluation_run: handler,
+      conversation_summary: handler,
     },
   });
 

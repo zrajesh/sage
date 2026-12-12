@@ -10,6 +10,7 @@
  * Public: startChatHandoff, isBackgroundActive, assertNoBackgroundAnswer, readsSensitiveDocument.
  */
 import {
+  chatHistory,
   chatRunOf,
   getConversation,
   lockConversation,
@@ -21,11 +22,9 @@ import { requestedActs } from "@/server/modules/sandbox/service";
 import { startBackgroundRun } from "@/server/modules/usage/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
-import type { ChatMessage } from "@/server/platform/llm/types";
 import type { EmbeddingProvider } from "@/server/platform/embeddings/types";
 import { modelMessages } from "./reply";
 
-const HISTORY_LIMIT = 30;
 const ACTIVE = new Set(["queued", "running", "awaiting_quota", "awaiting_approval"]);
 
 /**
@@ -80,9 +79,7 @@ export async function startChatHandoff(
     const { id: runId } = existing;
     return { runId, isNew: false };
   }
-  const history: ChatMessage[] = messages
-    .slice(-HISTORY_LIMIT)
-    .map(({ role, content }) => ({ role, content }));
+  const { messages: history } = await chatHistory(tx, conversation);
   const memory = await retrievedContext(tx, { userId, query, embeddings });
   const projects = await openProjectNames(tx);
   const isSensitive = await readsSensitiveDocument(tx, conversation);

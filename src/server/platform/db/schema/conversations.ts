@@ -1,7 +1,9 @@
 /** Conversations and their messages. */
+import { sql } from "drizzle-orm";
 import {
   check,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -55,5 +57,32 @@ export const conversationMessages = pgTable(
     uniqueIndex("conversation_messages_id_owner").on(id, userId),
     index("conversation_messages_conversation_created").on(conversationId, createdAt),
     check("conversation_messages_role_check", oneOf("role", MESSAGE_ROLES)),
+  ],
+);
+
+/**
+ * The rolling summary of a conversation's older messages (CHAT-8, ADR-099). One row per
+ * conversation, replaced as the chat grows. `throughMessageId` is the last message the summary
+ * covers; when that message is gone (edit and resend removed it), the summary is ignored and rebuilt.
+ */
+export const conversationSummaries = pgTable(
+  "conversation_summaries",
+  {
+    id: primaryKey(),
+    userId: ownerId().references(() => users.id, { onDelete: "cascade" }),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    throughMessageId: uuid("through_message_id").notNull(),
+    /** How many messages the summary covers, so a newer summary never loses to an older one. */
+    messageCount: integer("message_count").notNull(),
+    content: text("content").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  ({ conversationId }) => [
+    uniqueIndex("conversation_summaries_conversation").on(conversationId),
+    check("conversation_summaries_count", sql`message_count > 0`),
+    check("conversation_summaries_length", sql`char_length(content) between 1 and 6000`),
   ],
 );

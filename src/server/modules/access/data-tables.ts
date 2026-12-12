@@ -14,6 +14,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { name: "sessions", omit: ["token_hash"] },
   { name: "conversations" },
   { name: "conversation_messages" },
+  { name: "conversation_summaries" },
   { name: "memories" },
   { name: "memory_sources" },
   { name: "knowledge_collections" },

@@ -24,6 +24,7 @@ import { log } from "@/server/platform/http/logger";
 import { agentRunBuried, runAgentWork } from "./agent-run";
 import { runAutomation } from "./automation-run";
 import { runBriefingWork } from "./briefing";
+import { summarizeChat } from "./conversation-summary";
 import { evaluationRunBuried, runEvaluationWork } from "./evaluation-run";
 import { handedOffBuried } from "./handed-off";
 import { runPriceCheckWork } from "./price-check";
@@ -46,6 +47,7 @@ export const WORKFLOW_HANDLERS: WorkflowHandlers = {
   price_check: runPriceCheckWork,
   suggestion_scan: runSuggestionScan,
   evaluation_run: runEvaluationWork,
+  conversation_summary: summarizeChat,
 };
 
 /** Kinds whose subject must be ended when its work is buried after a stopped last attempt. */

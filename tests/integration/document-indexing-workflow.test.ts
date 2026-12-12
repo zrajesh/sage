@@ -83,6 +83,7 @@ const dispatch = () =>
       price_check: () => Promise.resolve(),
       suggestion_scan: () => Promise.resolve(),
       evaluation_run: () => Promise.resolve(),
+      conversation_summary: () => Promise.resolve(),
       document_indexing: async ({ input }) => {
         await indexDocument(owner, z.object({ documentId: z.string() }).parse(input).documentId);
       },

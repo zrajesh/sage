@@ -48,6 +48,7 @@ function dispatch(deps: Omit<AgentRunDeps, "db" | "tools">, leaseSeconds?: numbe
       price_check: idle,
       suggestion_scan: idle,
       evaluation_run: idle,
+      conversation_summary: idle,
     },
     ...(leaseSeconds === undefined ? {} : { leaseSeconds }),
   });

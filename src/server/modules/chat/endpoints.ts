@@ -5,7 +5,9 @@
 import { sendMessageBodySchema } from "@/contracts/chat";
 import {
   appendMessage,
+  chatHistory,
   getConversation,
+  isSummaryDue,
   removeFromMessage,
 } from "@/server/modules/conversations/service";
 import { validId } from "@/server/modules/conversations/service";
@@ -23,7 +25,6 @@ import { errors } from "@/server/platform/http/api-error";
 import { log } from "@/server/platform/http/logger";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
-import type { ChatMessage } from "@/server/platform/llm/types";
 import { openProjectNames } from "@/server/modules/projects/service";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { assertNoBackgroundAnswer, readsSensitiveDocument, startChatHandoff } from "./handoff";
@@ -31,8 +32,6 @@ import { replyEvents, toEventStream, type ReplyPorts } from "./reply";
 import { chatTools } from "./tools";
 import { createProviders } from "@/server/platform/providers";
 import { getChatModel } from "@/server/platform/llm/chat-model";
-
-const HISTORY_LIMIT = 30;
 
 /**
  * One reply at a time per conversation, so two tabs cannot interleave messages. Held in this
@@ -43,7 +42,8 @@ const PAUSE_MS = 15;
 
 /**
  * Saves the reply and queues memory extraction for the owner's message in one transaction (outbox,
- * ADR-040). Extraction runs after the commit and never delays the reply.
+ * ADR-040), and a new summary of older messages once one is due (ADR-099). Both run after the
+ * commit and never delay the reply.
  */
 async function saveReplyAndQueueExtraction(
   db: Db,
@@ -58,6 +58,11 @@ async function saveReplyAndQueueExtraction(
       const input = { conversationId, messageId: ownerMessageId };
       await enqueueWorkflow(tx, {
         ...{ userId, kind: "memory_extraction", subjectId: ownerMessageId, input },
+      });
+    }
+    if (await isSummaryDue(tx, conversationId)) {
+      await enqueueWorkflow(tx, {
+        ...{ userId, kind: "conversation_summary", subjectId: replyId, input: { conversationId } },
       });
     }
     return replyId;
@@ -105,9 +110,7 @@ function portsFor(input: { userId: string; conversationId: string }): {
         const conversation = await getConversation(tx, conversationId);
         const { messages, documentId } = conversation;
         const isSensitive = await readsSensitiveDocument(tx, conversation);
-        const history: ChatMessage[] = messages
-          .slice(-HISTORY_LIMIT)
-          .map(({ role, content: text }) => ({ role, content: text }));
+        const { messages: history } = await chatHistory(tx, conversation);
         ({ content: ownerText = "", id: ownerMessageId } =
           messages.findLast(({ role }) => role === "user") ?? {});
         const memories = await retrievedContext(tx, { userId, query: ownerText, embeddings });
