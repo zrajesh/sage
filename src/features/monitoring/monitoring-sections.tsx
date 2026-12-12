@@ -13,15 +13,8 @@ import { Badge } from "@/components/ui/badge";
 import { QuotaMeter } from "@/components/ui/progress";
 import { StatCard } from "@/components/ui/stat-card";
 import { Card, EmptyState } from "@/components/ui/surface";
-import { durationText, evalRunText, percentText } from "./format";
+import { durationText, evalRunText, percentText, type OwnerDateFormats } from "./format";
 import { SmokeRunForm, SmokeRunNotice } from "./smoke-run-form";
-
-const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
-const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
-const formatDateTime = (iso: string) => dateTimeFormat.format(new Date(iso));
 
 export function StatsSection({ stats }: { stats: MonitoringSummary["stats"] }) {
   const { tasksCompletedThisWeek, successRate, finishedRuns, medianReplyMs, approvalsWaiting } =
@@ -86,9 +79,15 @@ function QuotaRow({ route, resetsAt }: { route: RouteQuota; resetsAt: string }) 
   );
 }
 
-export function QuotaSection({ quota }: { quota: MonitoringSummary["quota"] }) {
+export function QuotaSection({
+  quota,
+  dates,
+}: {
+  quota: MonitoringSummary["quota"];
+  dates: OwnerDateFormats;
+}) {
   const { resetsAt, routes } = quota;
-  const resetTime = timeFormat.format(new Date(resetsAt));
+  const resetTime = dates.time(resetsAt);
   return (
     <Card
       title="Model quota today"
@@ -129,9 +128,11 @@ function ScoreRow({ score }: { score: RouteScore }) {
 export function EvaluationSection({
   evaluation,
   notice = null,
+  dates,
 }: {
   evaluation: MonitoringSummary["evaluation"];
   notice?: EvaluationNotice | null;
+  dates: OwnerDateFormats;
 }) {
   const { target, latestRun, routes, smokeCost } = evaluation;
   const { passRate } = target;
@@ -145,7 +146,7 @@ export function EvaluationSection({
         <SmokeRunForm cost={smokeCost} isRunning={latestRun?.status === "running"} />
       </div>
       {latestRun === null ? null : (
-        <p className="text-sm text-muted">{evalRunText(latestRun, formatDateTime)}</p>
+        <p className="text-sm text-muted">{evalRunText(latestRun, dates.dateTime)}</p>
       )}
       {routes.length === 0 ? (
         <EmptyState

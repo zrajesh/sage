@@ -5,6 +5,8 @@
  */
 import type { MonitoringSummary } from "@/contracts/monitoring";
 
+const { DateTimeFormat, NumberFormat } = Intl;
+
 type LatestRun = NonNullable<MonitoringSummary["evaluation"]["latestRun"]>;
 
 export const EVAL_KIND_LABELS: Record<LatestRun["kind"], string> = {
@@ -14,6 +16,37 @@ export const EVAL_KIND_LABELS: Record<LatestRun["kind"], string> = {
 };
 
 /** A share from 0 to 1 as a whole percentage; a share just under 1 never rounds up to 100%. */
+/**
+ * Date formats in the owner's zone. The screen renders on the server, whose own zone is not the
+ * owner's (design 05 section 6); an unknown zone falls back to UTC rather than failing the page.
+ */
+export function ownerDateFormats(timeZone: string) {
+  const zone = isKnownZone(timeZone) ? timeZone : "UTC";
+  const time = new DateTimeFormat(undefined, { timeStyle: "short", timeZone: zone });
+  const dateTime = new DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: zone,
+  });
+  const day = new DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: zone });
+  return {
+    time: (iso: string) => time.format(new Date(iso)),
+    dateTime: (iso: string) => dateTime.format(new Date(iso)),
+    day: (iso: string) => day.format(new Date(iso)),
+  };
+}
+
+function isKnownZone(timeZone: string): boolean {
+  try {
+    new DateTimeFormat(undefined, { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export type OwnerDateFormats = ReturnType<typeof ownerDateFormats>;
+
 export function percentText(share: number): string {
   const percent = share * 100;
   const shown = share < 1 ? Math.min(99, Math.round(percent)) : 100;
@@ -22,11 +55,12 @@ export function percentText(share: number): string {
 
 /** Milliseconds as "850 ms" or "2.4 s". */
 export function durationText(ms: number): string {
-  if (ms < 1000) return `${String(Math.round(ms))} ms`;
+  const rounded = Math.round(ms);
+  if (rounded < 1000) return `${String(rounded)} ms`;
   return `${(ms / 1000).toFixed(1)} s`;
 }
 
-const countFormat = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+const countFormat = new NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
 /** A count as "950", "12.3K" or "1.2M". */
 export function countText(value: number): string {

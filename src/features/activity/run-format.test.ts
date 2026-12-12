@@ -6,6 +6,9 @@ describe("run wording", () => {
     expect(formatDuration(850)).toBe("850 ms");
     expect(formatDuration(1500)).toBe("1.5 s");
     expect(formatDuration(120_000)).toBe("2 min");
+    expect(formatDuration(999.6)).toBe("1 s");
+    expect(formatDuration(59_960)).toBe("1 min");
+    expect(formatDuration(119_600)).toBe("2 min");
     expect(formatDuration(125_000)).toBe("2 min 5 s");
   });
 

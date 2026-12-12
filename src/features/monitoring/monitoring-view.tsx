@@ -8,25 +8,15 @@
 import type { EvaluationNotice, MonitoringSummary } from "@/contracts/monitoring";
 import { Skeleton } from "@/components/ui/surface";
 import { EvaluationSection, QuotaSection, StatsSection } from "./monitoring-sections";
-import { LoadFailedBlock, RefreshButton } from "./refresh-controls";
+import { ownerDateFormats } from "./format";
+import { Frame } from "./frame";
+import { KeepLastLoaded } from "./refresh-controls";
 import { RunsChart } from "./runs-chart";
 import { StorageSection } from "./storage-section";
 import { LatencyChart, TokensChart } from "./tier-charts";
 
 type Result =
   { kind: "loaded"; summary: MonitoringSummary } | { kind: "failed"; requestId: string };
-
-function Frame({ action, children }: { action?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Monitoring</h1>
-        {action}
-      </header>
-      {children}
-    </div>
-  );
-}
 
 export function MonitoringPlaceholder() {
   return (
@@ -52,29 +42,42 @@ export function MonitoringView({
   /** The outcome of a "Run smoke evaluation" form the screen was redirected back from. */
   notice?: EvaluationNotice | null;
 }) {
-  if (result.kind === "failed") {
-    const { requestId } = result;
-    return (
-      <Frame>
-        <LoadFailedBlock requestId={requestId} />
-      </Frame>
-    );
-  }
-  const { summary } = result;
-  const { stats, runsPerDay, modelUse, quota, storage, evaluation } = summary;
+  const summary = "summary" in result ? result.summary : null;
+  // One element in both cases, so the last loaded numbers survive a failed refresh.
   return (
-    <Frame action={<RefreshButton />}>
+    <KeepLastLoaded
+      content={summary === null ? null : <LoadedSections summary={summary} notice={notice} />}
+      failedRequestId={requestIdOf(result)}
+    />
+  );
+}
+
+function requestIdOf(result: Result): string | null {
+  return "requestId" in result ? result.requestId : null;
+}
+
+function LoadedSections({
+  summary,
+  notice,
+}: {
+  summary: MonitoringSummary;
+  notice: EvaluationNotice | null;
+}) {
+  const { timeZone, stats, runsPerDay, modelUse, quota, storage, evaluation } = summary;
+  const dates = ownerDateFormats(timeZone);
+  return (
+    <>
       <StatsSection stats={stats} />
       <RunsChart days={runsPerDay} />
       <div className="grid gap-6 lg:grid-cols-2">
         <LatencyChart tiers={modelUse} />
         <TokensChart tiers={modelUse} />
       </div>
-      <QuotaSection quota={quota} />
+      <QuotaSection quota={quota} dates={dates} />
       <div id="evaluation" className="scroll-mt-20">
-        <EvaluationSection evaluation={evaluation} notice={notice} />
+        <EvaluationSection evaluation={evaluation} notice={notice} dates={dates} />
       </div>
-      <StorageSection storage={storage} />
-    </Frame>
+      <StorageSection storage={storage} dates={dates} />
+    </>
   );
 }

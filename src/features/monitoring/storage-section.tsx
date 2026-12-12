@@ -6,11 +6,10 @@
 import type { MonitoringSummary } from "@/contracts/monitoring";
 import { quotaTone } from "@/components/ui/progress";
 import { Card } from "@/components/ui/surface";
-import { bytesText, percentText } from "./format";
+import { bytesText, percentText, type OwnerDateFormats } from "./format";
 
 const FILL = { accent: "bg-accent", warning: "bg-warning", danger: "bg-danger" } as const;
-const { DateTimeFormat, NumberFormat } = Intl;
-const dayFormat = new DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const { NumberFormat } = Intl;
 const eventFormat = new NumberFormat("en-US");
 
 function Meter({
@@ -51,7 +50,13 @@ function Meter({
   );
 }
 
-export function StorageSection({ storage }: { storage: MonitoringSummary["storage"] }) {
+export function StorageSection({
+  storage,
+  dates,
+}: {
+  storage: MonitoringSummary["storage"];
+  dates: OwnerDateFormats;
+}) {
   const { database, files, workflowEvents } = storage;
   const { used: dbUsed, limit: dbLimit } = database;
   const { used: filesUsed, limit: filesLimit } = files;
@@ -78,7 +83,7 @@ export function StorageSection({ storage }: { storage: MonitoringSummary["storag
           used={eventsUsed}
           limit={eventsLimit}
           usedText={`${eventsUsed === 0 ? "" : "About "}${eventFormat.format(eventsUsed)} of ${eventFormat.format(eventsLimit)}`}
-          detail={`estimated from background run steps · resets ${dayFormat.format(new Date(resetsAt))}`}
+          detail={`estimated from background run steps · resets ${dates.day(resetsAt)}`}
         />
       </ul>
     </Card>

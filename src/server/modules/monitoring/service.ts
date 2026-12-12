@@ -46,7 +46,7 @@ async function ownerStats(
   db: Db,
   input: { userId: string; now: Date },
 ): Promise<
-  Pick<MonitoringSummary, "stats" | "runsPerDay" | "modelUse"> & {
+  Pick<MonitoringSummary, "timeZone" | "stats" | "runsPerDay" | "modelUse"> & {
     fileBytes: number;
     slices: number;
   }
@@ -70,6 +70,7 @@ async function ownerStats(
     const fileBytes = await storedFileBytes(tx);
     const slices = await workflowSlicesSince(tx, monthStartOf(now));
     return {
+      timeZone,
       stats: {
         tasksCompletedThisWeek,
         ...successRateOf(outcomes),

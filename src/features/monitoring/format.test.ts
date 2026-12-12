@@ -15,6 +15,7 @@ describe("durationText", () => {
   it("shows milliseconds under a second and seconds above", () => {
     expect(durationText(850.4)).toBe("850 ms");
     expect(durationText(2400)).toBe("2.4 s");
+    expect(durationText(999.6)).toBe("1.0 s");
   });
 });
 

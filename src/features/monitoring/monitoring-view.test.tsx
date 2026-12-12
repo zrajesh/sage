@@ -6,6 +6,7 @@ import { MonitoringPlaceholder, MonitoringView } from "./monitoring-view";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 
 const EMPTY: MonitoringSummary = {
+  timeZone: "UTC",
   stats: {
     tasksCompletedThisWeek: 0,
     successRate: null,
@@ -132,6 +133,18 @@ describe("MonitoringView storage", () => {
     expect(html).toContain("About 46,000 of 50,000 · 92%");
     expect(html).toContain('aria-label="Workflow events used"');
     expect(html).toContain('aria-valuetext="About 46,000 of 50,000, 92%"');
+  });
+
+  it("shows reset times in the owner's zone, not the server's", () => {
+    const zoned = { ...EMPTY, timeZone: "America/Los_Angeles" };
+    const reset = new Intl.DateTimeFormat(undefined, {
+      timeStyle: "short",
+      timeZone: "America/Los_Angeles",
+    }).format(new Date("2031-05-05T00:00:00.000Z"));
+    expect(render(zoned)).toContain(reset);
+    // 1 June 00:00 UTC is still 31 May in Los Angeles.
+    expect(render(zoned)).toContain("resets May 31");
+    expect(render({ ...EMPTY, timeZone: "Not/AZone" })).toContain("resets Jun 1");
   });
 });
 

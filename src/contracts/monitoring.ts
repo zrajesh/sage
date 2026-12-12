@@ -52,6 +52,8 @@ const storageMeterSchema = z.object({
 });
 
 export const monitoringSummarySchema = z.object({
+  /** The owner's IANA time zone: every date and time on the screen is shown in it. */
+  timeZone: z.string().min(1),
   stats: z.object({
     /** Tasks completed since Monday in the owner's time zone. */
     tasksCompletedThisWeek: count,
