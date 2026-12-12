@@ -2166,3 +2166,22 @@ The total client bundle budget rises from 400 to 405 KB for this section (403.7 
 
 **Alternatives.** Rewriting the onboarding memories on each change (memories are the owner's history and
 a profile field is current state); a new table (the settings JSON already holds per-owner preferences).
+
+## ADR-096: Sessions and security in Settings (task 9.1b)
+
+**Status.** Accepted, 2026-12-12.
+
+**Context.** ACC-3 asks to list active sessions and devices and revoke one or all; design 04 section 21
+shows a sessions table with device, location, last active and a current badge.
+
+**Decision.** `GET /api/v1/settings/sessions` lists the owner's active sessions (not revoked, expired or
+idle), this device first, then newest activity, at most 50. `DELETE /api/v1/settings/sessions/{id}` revokes
+another session and `POST /api/v1/settings/sessions/revoke-others` signs out all others; both need the same
+origin and share a per-owner limit of 30 in 10 minutes. The current session cannot be revoked here (409
+`current_session`): Sign out ends it, so a stray tap cannot lock the owner out mid-page. The device name
+comes from the stored user agent ("Chrome on macOS"). Location is not shown: Sage stores no IP address or
+location for sessions, and adding one would collect personal data the security document does not ask for.
+The rows are a list that stacks on phones rather than a table. Passkeys stay open (see Blockers).
+
+**Alternatives.** Storing IP addresses for a location column (more personal data for little gain in a
+single-owner app); letting Revoke end the current session (the same as Sign out, but easier to hit by mistake).

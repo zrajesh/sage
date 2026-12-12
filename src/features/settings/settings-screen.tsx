@@ -1,6 +1,6 @@
 "use client";
 /**
- * Settings (design 04 section 21): Profile and Notifications (ACC-4), the Autonomy section (PRO-4):
+ * Settings (design 04 section 21): Profile and Notifications (ACC-4), Sessions and security (ACC-3), the Autonomy section (PRO-4):
  * the level as a radio list that saves at once and says "Saved", and the muted suggestions with a
  * way to unmute each; and the sites and tools background work may use (ADV-3).
  * Public: SettingsScreen.
@@ -15,6 +15,7 @@ import { LoadView } from "@/features/shell/load-view";
 import { BrowserSitesCard } from "./browser-sites-card";
 import { NotificationsSection } from "./notifications-section";
 import { ProfileCard } from "./profile-card";
+import { SessionsCard } from "./sessions-card";
 import { SandboxToolsCard } from "./sandbox-tools-card";
 import { loadedValue, useLoad } from "@/features/shell/use-load";
 import {
@@ -164,6 +165,7 @@ export function SettingsScreen() {
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
       <h1 className="text-2xl font-semibold">Settings</h1>
       <ProfileCard />
+      <SessionsCard />
       <h2 id="notifications" className="mt-2 text-lg font-semibold">
         Notifications
       </h2>
