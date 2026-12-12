@@ -21,7 +21,8 @@ export const summarizeChat: WorkflowHandler = async ({ userId, input }) => {
   if (outcome === "model_unavailable") {
     throw new Error("The model was not available for the summary.");
   }
-  if (outcome === "empty") {
-    throw new PermanentWorkflowError("empty_summary");
+  // No route accepts this request (data class or size): retrying cannot help.
+  if (outcome === "no_route" || outcome === "empty") {
+    throw new PermanentWorkflowError(outcome === "empty" ? "empty_summary" : "no_route");
   }
 };

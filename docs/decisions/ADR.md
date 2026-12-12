@@ -2251,10 +2251,12 @@ security, exported with the data archive, deleted with its chat). It records the
 and how many messages that is. After a reply is saved, a `conversation_summary` workflow is queued in the
 same transaction once 24 messages follow the summarized part; it asks a light model, with no tools, to fold
 the previous summary and the older messages (all but the newest 12; at most 2,000 characters per message
-and 24,000 per call, so a long backlog is summarized in steps) into at most 250 words. Messages and the
+and 14,000 per call, so the request fits the 6,000-token route windows and a long backlog is summarized
+in steps) into at most 250 words. Messages and the
 previous summary are delimited data, and a chat that read a sensitive document is summarized as sensitive.
 A reply (and a chat handed to a background run) sees the summary as a delimited data message first, then
-as many recent messages as fit 8,000 tokens (25 % of the light routes' 32k window), whole messages only,
+as many recent messages as fit 1,500 tokens (25 % of the smallest 6,000-token window of a route for
+personal data), whole messages only,
 at most 30, the newest always kept. An older summary never replaces one covering more messages. Edit and
 resend deletes a summary whose last message it removed; the next due run rebuilds it from the start.
 

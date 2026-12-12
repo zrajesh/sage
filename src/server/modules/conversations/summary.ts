@@ -19,14 +19,14 @@ const SUMMARY_DUE_AFTER = 24;
 /** The newest messages a new summary leaves out, so the model still reads them word for word. */
 const KEEP_VERBATIM = 12;
 /** Characters of old messages one summary call reads; a longer backlog is summarized in steps. */
-const MAX_SUMMARY_INPUT_CHARS = 24_000;
+const MAX_SUMMARY_INPUT_CHARS = 14_000;
 /** Characters of one message the summary call reads. */
 const MAX_MESSAGE_CHARS = 2_000;
 /**
- * Tokens for the summary and recent turns: 25 % of the input budget (architecture 04 section 6),
- * with the light routes' 32k-token context as the smallest window a chat reply may use.
+ * Tokens for the summary and recent turns: 25 % of the input (architecture 04 section 6) of the
+ * smallest window a route for personal data accepts (6,000 tokens, platform/llm/routes.ts).
  */
-export const HISTORY_TOKEN_BUDGET = 8_000;
+export const HISTORY_TOKEN_BUDGET = 1_500;
 const CHARS_PER_TOKEN = 4;
 
 export const SUMMARY_TAG = "summary";

@@ -71,9 +71,9 @@ describe("pendingSummary", () => {
 
   it("reads a long backlog in steps and caps each message", () => {
     const { turns: picked = [], messageCount } = pendingSummary(turns(60, 5000), undefined) ?? {};
-    // 2,000 characters per message, 24,000 per call: twelve messages this time.
-    expect(picked).toHaveLength(12);
+    // 2,000 characters per message, 14,000 per call: seven messages this time.
+    expect(picked).toHaveLength(7);
     expect(picked[0]?.content).toHaveLength(2000);
-    expect(messageCount).toBe(12);
+    expect(messageCount).toBe(7);
   });
 });
