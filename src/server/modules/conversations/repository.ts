@@ -23,6 +23,8 @@ export type MessageRow = {
   citations: unknown;
   /** Stored jsonb; parsed with the tool block contract before use. */
   tool_blocks: unknown;
+  /** Tokens per model route of the run that wrote the reply, routes in order of last use. */
+  usage: { routeKey: string; tokens: number }[] | null;
   created_at: Date;
 };
 
@@ -78,9 +80,18 @@ export async function findConversation(tx: Tx, id: string) {
 
 export async function listMessages(tx: Tx, conversationId: string): Promise<MessageRow[]> {
   return await tx<MessageRow[]>`
-    select id, role, content, citations, tool_blocks, created_at from conversation_messages
-    where conversation_id = ${conversationId} and role in ('user', 'assistant')
-    order by created_at, id`;
+    select m.id, m.role, m.content, m.citations, m.tool_blocks, m.created_at, u.usage
+    from conversation_messages m
+    left join lateral (
+      select json_agg(json_build_object('routeKey', r.route_key, 'tokens', r.tokens)
+        order by r.last_at, r.route_key) as usage
+      from (
+        select route_key, sum(input_tokens + output_tokens)::int as tokens, max(created_at) as last_at
+        from usage_records where run_id = m.run_id::text group by route_key
+      ) r
+    ) u on m.run_id is not null
+    where m.conversation_id = ${conversationId} and m.role in ('user', 'assistant')
+    order by m.created_at, m.id`;
 }
 
 export type NewMessage = {
@@ -90,16 +101,18 @@ export type NewMessage = {
   content: string;
   citations?: Citation[];
   tools?: ToolBlock[];
+  /** The run that wrote a reply; its usage records show the model and quota used (CHAT-10). */
+  runId?: string;
 };
 
 export async function insertMessage(tx: Tx, input: NewMessage): Promise<string> {
-  const { userId, conversationId, role, content, citations = [], tools = [] } = input;
+  const { userId, conversationId, role, content, citations = [], tools = [], runId } = input;
   const id = uuidv7();
   await tx`
     insert into conversation_messages
-      (id, user_id, conversation_id, role, content, citations, tool_blocks)
+      (id, user_id, conversation_id, role, content, citations, tool_blocks, run_id)
     values (${id}, ${userId}, ${conversationId}, ${role}, ${content},
-      ${tx.json(toJsonValue(citations))}, ${tx.json(toJsonValue(tools))})`;
+      ${tx.json(toJsonValue(citations))}, ${tx.json(toJsonValue(tools))}, ${runId ?? null})`;
   await tx`update conversations set updated_at = now() where id = ${conversationId}`;
   return id;
 }

@@ -6,7 +6,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { useToast } from "@/components/ui/toast";
-import { createConversation } from "@/features/chat/api";
+import { createConversation } from "@/features/chat/start";
 
 export function useAskAbout(documentId: string) {
   const router = useRouter();

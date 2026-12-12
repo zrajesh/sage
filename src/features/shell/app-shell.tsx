@@ -3,7 +3,7 @@
  * App shell (design 03). Responsibility: arrange chrome and own overlay state.
  * Public: AppShell. Sidebar on wide screens, bottom bar and "More" sheet on phones.
  */
-import { createConversation } from "@/features/chat/api";
+import { createConversation } from "@/features/chat/start";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState, type ReactNode } from "react";

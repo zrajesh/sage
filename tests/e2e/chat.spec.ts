@@ -39,11 +39,16 @@ test("a message gets a streamed reply, names the chat and appears in the list", 
     .catch(() => undefined);
   await page.getByRole("button", { name: "Copy reply" }).click();
   await expect(page.getByText("Copied").or(page.getByText("Could not copy"))).toBeVisible();
+  // Which model answered and the quota it used (CHAT-10), the same after a reload.
+  const usage = messages.getByTestId("reply-usage");
+  await expect(usage).toHaveText(/^Answered by \S.* · [\d,]+ tokens? · .+ % of today's quota$/);
+  const shown = await usage.textContent();
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations).toEqual([]);
   // History survives a reload.
   await page.reload();
   await expect(messages.getByText(`Simulated reply to: ${tag}`)).toBeVisible();
+  await expect(usage).toHaveText(shown ?? "");
 });
 
 test("search finds a chat by its text, and rename, archive and delete work", async ({ page }) => {

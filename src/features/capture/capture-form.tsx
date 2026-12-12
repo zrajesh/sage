@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/controls";
 import { Field, Select, Textarea } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
-import { createConversation, keepChatDraft } from "@/features/chat/api";
+import { createConversation, keepChatDraft } from "@/features/chat/start";
 import { fetchProjects } from "@/features/projects/api";
 import { resultValue } from "@/features/shell/load-result";
 import { MAX_CAPTURE_LENGTH, type CaptureKind } from "./queue";

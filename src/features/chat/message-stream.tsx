@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/field";
 import { BackgroundRunNotice, isBackgroundActive, QuotaNotice } from "./background-notice";
 import { MarkdownView } from "./markdown-view";
 import { ToolBlocks } from "./tool-block";
+import { replyUsageText } from "./reply-usage";
 import type { Phase } from "./run-reply";
 
 function CopyButton({ text }: { text: string }) {
@@ -120,7 +121,7 @@ function Bubble(props: {
   onEdit: (messageId: string, content: string) => void;
 }) {
   const { message, canEdit, onEdit } = props;
-  const { id, role, content, citations, tools } = message;
+  const { id, role, content, citations, tools, usage } = message;
   const isOwner = role === "user";
   const [isEditing, setIsEditing] = useState(false);
   if (isEditing) {
@@ -165,7 +166,15 @@ function Bubble(props: {
           </Button>
         ) : null
       ) : (
-        <CopyButton text={content} />
+        <div className="flex max-w-[85%] flex-wrap items-center gap-x-2">
+          <CopyButton text={content} />
+          {usage === null ? null : (
+            <p className="px-3 text-xs text-muted" data-testid="reply-usage">
+              <span className="sr-only">Answered by </span>
+              {replyUsageText(usage)}
+            </p>
+          )}
+        </div>
       )}
     </li>
   );

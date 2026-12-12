@@ -206,7 +206,7 @@ async function endSlice(
   return await withOwner(db, userId, async (tx) => {
     const isApplied = await endRunSlice(tx, { runId, seq, outcome });
     if (isApplied && content !== undefined && conversationId !== null) {
-      await appendBackgroundAnswer(tx, { userId, conversationId, content });
+      await appendBackgroundAnswer(tx, { userId, conversationId, content, runId });
     }
     if (isApplied) {
       // An ended sub-run wakes its parent; an ended parent stops its sub-runs.

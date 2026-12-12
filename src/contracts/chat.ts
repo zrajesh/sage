@@ -37,12 +37,25 @@ export const toolBlockSchema = z.object({
   link: z.object({ kind: z.literal("task"), id: z.uuid() }).nullable(),
 });
 
+/**
+ * Which model answered a reply and how much of the day's model quota it used (CHAT-10). `models`
+ * lists the model names in the order they were last used; the last one wrote the answer.
+ * `quotaPercent` is the reply's tokens as a share of each used route's daily token limit, summed.
+ */
+export const replyUsageSchema = z.object({
+  models: z.array(z.string()).min(1),
+  tokens: z.int().min(0),
+  quotaPercent: z.number().min(0),
+});
+
 export const messageSchema = z.object({
   id: z.uuid(),
   role: z.enum(["user", "assistant"]),
   content: z.string(),
   citations: z.array(citationSchema),
   tools: z.array(toolBlockSchema),
+  /** Set on replies a model wrote; null on owner messages and older replies. */
+  usage: replyUsageSchema.nullable(),
   createdAt: z.iso.datetime(),
 });
 
@@ -96,12 +109,14 @@ export const chatEventSchema = z.discriminatedUnion("type", [
     id: z.string(),
     citations: z.array(citationSchema),
     tools: z.array(toolBlockSchema),
+    usage: replyUsageSchema.nullable(),
   }),
   z.object({
     type: z.literal("stopped"),
     id: z.string().nullable(),
     citations: z.array(citationSchema),
     tools: z.array(toolBlockSchema),
+    usage: replyUsageSchema.nullable(),
   }),
   z.object({ type: z.literal("quota"), resetAt: z.string() }),
   z.object({ type: z.literal("error"), message: z.string() }),
@@ -114,3 +129,4 @@ export type ChatMessageView = z.infer<typeof messageSchema>;
 export type Citation = z.infer<typeof citationSchema>;
 export type ChatBackgroundRun = z.infer<typeof chatBackgroundRunSchema>;
 export type ToolBlock = z.infer<typeof toolBlockSchema>;
+export type ReplyUsage = z.infer<typeof replyUsageSchema>;

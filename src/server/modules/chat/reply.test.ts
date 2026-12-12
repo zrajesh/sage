@@ -91,7 +91,9 @@ describe("chat reply", () => {
     expect(pieces.length).toBeGreaterThan(1);
     expect(pieces.join("")).toBe(text);
     expect(events[0]).toEqual({ type: "user", id: "u1" });
-    expect(events.at(-1)).toEqual({ type: "done", id: "a1", citations: [], tools: [] });
+    // A route missing from the route table shows its key and no quota share.
+    const usage = { models: ["r"], tokens: 2, quotaPercent: 0 };
+    expect(events.at(-1)).toEqual({ type: "done", id: "a1", citations: [], tools: [], usage });
     expect(runs).toEqual(["completed"]);
     expect(saved).toEqual([text]);
   });
@@ -112,7 +114,8 @@ describe("chat reply", () => {
   it("keeps the partial text when stopped", async () => {
     const { ports, saved } = setup(ok("x".repeat(100)), { stopAfter: 2 });
     const events = await collect(replyEvents("hi", ports));
-    expect(events.at(-1)).toEqual({ type: "stopped", id: "a1", citations: [], tools: [] });
+    const usage = { models: ["r"], tokens: 2, quotaPercent: 0 };
+    expect(events.at(-1)).toEqual({ type: "stopped", id: "a1", citations: [], tools: [], usage });
     expect(saved).toEqual(["x".repeat(24)]);
   });
 
@@ -195,7 +198,7 @@ describe("chat reply citations", () => {
     const [first, second] = savedCitations[0] ?? [];
     expect(first).toMatchObject({ number: 1, chunkId: sources[1]?.chunkId, title: "Garden notes" });
     expect(second).toMatchObject({ number: 2, chunkId: sources[0]?.chunkId, page: 2 });
-    expect(events.at(-1)).toEqual({
+    expect(events.at(-1)).toMatchObject({
       type: "done",
       id: "a1",
       citations: savedCitations[0],

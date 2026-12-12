@@ -125,7 +125,7 @@ function portsFor(input: { userId: string; conversationId: string }): {
     },
     tools: () => chatTools({ db, userId, runId, messageId: ownerMessageId ?? runId, ownerText }),
     saveReply: async (content, citations, tools) => {
-      const reply = { userId, conversationId, content, citations, tools };
+      const reply = { userId, conversationId, content, citations, tools, runId };
       return await saveReplyAndQueueExtraction(db, { ...reply, ownerMessageId });
     },
     recordRun: async (summary) => {

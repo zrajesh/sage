@@ -42,6 +42,8 @@ test("a chat at today's limit moves to the background and its answer arrives in 
   // The run is quick with the simulated model: either the progress line or the answer shows first.
   await expect(progress.or(answer).first()).toBeVisible();
   await expect(answer.first()).toBeVisible({ timeout: 20_000 });
+  // The background answer also tells which model wrote it and the quota used (CHAT-10).
+  await expect(answer.first().getByTestId("reply-usage")).toContainText("of today's quota");
   await expect(progress).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: /message/i })).toBeEnabled();
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);

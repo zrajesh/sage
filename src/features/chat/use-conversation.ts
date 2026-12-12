@@ -5,7 +5,7 @@
  * Public: useConversation(id).
  */
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { ChatMessageView, Citation, ToolBlock } from "@/contracts/chat";
+import type { ChatMessageView, Citation, ReplyUsage, ToolBlock } from "@/contracts/chat";
 import { fetchConversation, startBackgroundReply, type SendBody } from "./api";
 import { isBackgroundActive } from "./background-notice";
 import { loadReducer, type LoadAction, type LoadState } from "./conversation-state";
@@ -17,14 +17,16 @@ function localMessage(input: {
   id?: string | undefined;
   citations?: Citation[];
   tools?: ToolBlock[];
+  usage?: ReplyUsage | null;
 }): ChatMessageView {
-  const { role, content, id, citations = [], tools = [] } = input;
+  const { role, content, id, citations = [], tools = [], usage = null } = input;
   return {
     id: id ?? crypto.randomUUID(),
     role,
     content,
     citations,
     tools,
+    usage,
     createdAt: new Date().toISOString(),
   };
 }
@@ -96,13 +98,14 @@ export function useConversation(id: string) {
               dispatch({ type: "renamed", fromId: localId, toId: serverId });
           },
           onReload: reload,
-          onReply: ({ id: replyId, text, citations, tools }) => {
+          onReply: ({ id: replyId, text, citations, tools, usage }) => {
             const message = localMessage({
               role: "assistant",
               content: text,
               id: replyId,
               citations,
               tools,
+              usage,
             });
             dispatch({ type: "message", message });
           },

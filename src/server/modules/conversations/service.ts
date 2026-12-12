@@ -24,7 +24,7 @@ import {
   type Page,
   type PageRequest,
 } from "@/server/platform/http/pagination";
-import { latestChatRun } from "@/server/modules/usage/service";
+import { latestChatRun, replyUsageOf } from "@/server/modules/usage/service";
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import * as repository from "./repository";
 
@@ -104,13 +104,15 @@ const storedCitations = z.array(citationSchema).catch([]);
 const storedTools = z.array(toolBlockSchema).catch([]);
 
 function toView(row: repository.MessageRow): ChatMessageView {
-  const { id, role, content, citations, tool_blocks, created_at } = row;
+  const { id, role, content, citations, tool_blocks, usage, created_at } = row;
+  const isReply = role === "assistant";
   return {
     id,
-    role: role === "assistant" ? "assistant" : "user",
+    role: isReply ? "assistant" : "user",
     content,
     citations: storedCitations.parse(citations),
     tools: storedTools.parse(tool_blocks),
+    usage: isReply ? replyUsageOf(usage ?? []) : null,
     createdAt: created_at.toISOString(),
   };
 }
@@ -211,7 +213,7 @@ export async function chatRunOf(
  */
 export async function appendBackgroundAnswer(
   tx: Tx,
-  input: { userId: string; conversationId: string; content: string },
+  input: { userId: string; conversationId: string; content: string; runId: string },
 ): Promise<boolean> {
   const { userId, conversationId } = input;
   if ((await repository.findConversation(tx, conversationId)) === undefined) {

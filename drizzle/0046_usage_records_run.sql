@@ -1,0 +1,1 @@
+CREATE INDEX "usage_records_run" ON "usage_records" USING btree ("run_id");

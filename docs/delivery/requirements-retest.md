@@ -47,9 +47,9 @@ production build, plus a code check of each requirement against PRD 01 and desig
 | CHAT-5  | live   | Tool blocks for chat tools (`chat-tasks.spec.ts`: the task tool's block and confirmation)                                                                                                                     |
 | CHAT-6  | failed | Approval cards work in the approvals sheet and run detail (`approvals.spec.ts`, `activity-approvals.spec.ts`; resume after a decision in loop unit tests), but the conversation shows no approval card inline |
 | CHAT-7  | live   | `chat-background.spec.ts`: a chat at today's limit moves to the background with a visible state and its answer arrives. Plan cards' "Run in background" not built (AGT-3)                                     |
-| CHAT-8  | failed | The prompt keeps only the last 30 messages; older messages are dropped, not summarized                                                                                                                        |
+| CHAT-8  | mocks  | Fixed in 9.1d (ADR-099): rolling summary of older messages in the context; `chat-summary.spec.ts` and integration tests (simulated model)                                                                     |
 | CHAT-9  | live   | `capture.spec.ts` and `shell.spec.ts`: quick capture from the top bar, the phone bottom bar and the share target saves a note or task                                                                         |
-| CHAT-10 | failed | Usage records hold the route and tokens per reply (Activity run detail), but the conversation does not show which model answered or the quota used                                                            |
+| CHAT-10 | mocks  | Fixed in 9.1e (ADR-100): `chat.spec.ts` and `chat-background.spec.ts` show the model, tokens and share of today's quota under streamed and background replies, kept after a reload (simulated model)          |
 
 ### AGT: Agent
 

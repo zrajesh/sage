@@ -8,7 +8,7 @@
  * when the model calls them, the reply is the tools' own confirmations, never its text (ADR-035).
  * Public: replyEvents(input) yields ChatEvent values; modelMessages; toEventStream(events, onCancel).
  */
-import type { Citation, ToolBlock } from "@/contracts/chat";
+import type { Citation, ReplyUsage, ToolBlock } from "@/contracts/chat";
 import {
   citationsIn,
   knowledgeData,
@@ -17,6 +17,7 @@ import {
   resolveCitations,
   type KnowledgeSource,
 } from "@/server/modules/knowledge/service";
+import { replyUsageOf } from "@/server/modules/usage/service";
 import { log } from "@/server/platform/http/logger";
 import type { ChatMessage, ToolCall, ToolDefinition } from "@/server/platform/llm/types";
 import type { ChatModel } from "@/server/platform/llm/chat-model";
@@ -25,8 +26,20 @@ import { projectsData, type ToolRun } from "./tools";
 export type ChatEvent =
   | { type: "user"; id: string }
   | { type: "delta"; text: string }
-  | { type: "done"; id: string; citations: Citation[]; tools: ToolBlock[] }
-  | { type: "stopped"; id: string | null; citations: Citation[]; tools: ToolBlock[] }
+  | {
+      type: "done";
+      id: string;
+      citations: Citation[];
+      tools: ToolBlock[];
+      usage: ReplyUsage | null;
+    }
+  | {
+      type: "stopped";
+      id: string | null;
+      citations: Citation[];
+      tools: ToolBlock[];
+      usage: ReplyUsage | null;
+    }
   | { type: "quota"; resetAt: string }
   | { type: "error"; message: string };
 
@@ -81,14 +94,14 @@ function chunksOf(text: string): string[] {
   return chunks;
 }
 
-type Reply = { text: string; citations: Citation[]; tools: ToolBlock[] };
+type Reply = { text: string; citations: Citation[]; tools: ToolBlock[]; usage: ReplyUsage | null };
 
 async function* streamText(
   reply: Reply,
   ports: ReplyPorts,
   record: (status: RunOutcome["status"]) => Promise<void>,
 ): AsyncGenerator<ChatEvent, void> {
-  const { text, citations, tools } = reply;
+  const { text, citations, tools, usage } = reply;
   let kept = "";
   for (const chunk of chunksOf(text)) {
     if (ports.isStopped()) {
@@ -97,7 +110,10 @@ async function* streamText(
       const isEmpty = kept === "" && tools.length === 0;
       const id = isEmpty ? null : await ports.saveReply(kept, keptCitations, tools);
       await record("cancelled");
-      yield { type: "stopped", id, citations: id === null ? [] : keptCitations, tools };
+      yield {
+        ...{ type: "stopped", id, citations: id === null ? [] : keptCitations, tools },
+        usage: id === null ? null : usage,
+      };
       return;
     }
     kept += chunk;
@@ -106,14 +122,14 @@ async function* streamText(
   }
   const replyId = await ports.saveReply(text, citations, tools);
   await record("completed");
-  yield { type: "done", id: replyId, citations, tools };
+  yield { type: "done", id: replyId, citations, tools, usage };
 }
 
 /** Runs the model's tool calls one by one; the reply is their confirmations. */
 async function toolReply(
   calls: readonly ToolCall[],
   run: (call: ToolCall) => Promise<ToolRun>,
-): Promise<Reply> {
+): Promise<Omit<Reply, "usage">> {
   const runs: ToolRun[] = [];
   for (const call of calls.slice(0, MAX_TOOL_CALLS)) {
     runs.push(await run(call));
@@ -183,13 +199,16 @@ export async function* replyEvents(
   switch (status) {
     case "ok": {
       const { result, routeKey } = outcome;
-      const { usage, text, toolCalls } = result;
-      const { inputTokens, outputTokens } = usage;
+      const { usage: spent, text, toolCalls } = result;
+      const { inputTokens, outputTokens } = spent;
       const model = { routeKey, tier: "standard", inputTokens, outputTokens };
-      const reply =
+      // What the conversation shows: the model that answered and the quota it used (CHAT-10).
+      const usage = replyUsageOf([{ routeKey, tokens: inputTokens + outputTokens }]);
+      const answer =
         toolCalls.length > 0
           ? await toolReply(toolCalls, (call) => run(call, isTainted))
           : { ...resolveCitations(text, sources), tools: [] };
+      const reply = { ...answer, usage };
       yield* streamText(reply, ports, async (status) => {
         await ports.recordRun({
           status,

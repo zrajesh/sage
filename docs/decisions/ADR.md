@@ -2263,3 +2263,26 @@ resend deletes a summary whose last message it removed; the next due run rebuild
 **Alternatives.** Summarizing inside the reply request (delays the answer and spends interactive quota);
 keeping every summary version (no screen needs them, and old versions would keep text the owner edited
 away); putting the summary in the system prompt (it can quote documents, so it is data, not instructions).
+
+## ADR-100: Model and quota shown per reply (task 9.1e)
+
+**Status.** Accepted, 2026-12-12.
+
+**Context.** CHAT-10 asks that the conversation shows which model answered and how much quota it used.
+Usage records already hold the route and tokens of every model call per run; replies did not point at
+their run, and design 04 section 5 gives no layout for the information.
+
+**Decision.** A reply stores the id of the run that wrote it (`conversation_messages.run_id`, for streamed
+replies and for answers from a background run handed off from the chat). Reading a conversation joins the
+run's usage records (index `usage_records_run`, migration 0046), grouped per route in order of last use.
+The view shows the model names, the tokens (input plus output) and the share of today's quota: for each
+route, its tokens as a share of that route's daily token limit, summed, with "under 0.1 %" for tiny
+shares so a reply never reads as free. The finished and stopped stream events carry the same data, so the
+line appears without a reload. It is one muted line beside Copy in the reply footer. Older replies
+without a run, and routes no longer in the route table (shown by key, no share), degrade quietly.
+Starting a chat and the kept drafts moved to `features/chat/start.ts`, so the shell no longer ships the
+chat contracts with every route.
+
+**Alternatives.** Copying the model and tokens onto the message (duplicates usage records and misses a
+background answer's later steps); a share of the request limit (tokens are the tighter limit on every
+route); showing it only in Activity run detail (the requirement asks for it in the conversation).

@@ -97,7 +97,11 @@ export const usageRecords = pgTable(
     latencyMs: integer("latency_ms"),
     createdAt: createdAt(),
   },
-  ({ userId, createdAt: created }) => [index("usage_records_user_created").on(userId, created)],
+  ({ userId, runId, createdAt: created }) => [
+    index("usage_records_user_created").on(userId, created),
+    // A chat reply shows its run's model and tokens (CHAT-10).
+    index("usage_records_run").on(runId),
+  ],
 );
 
 /**

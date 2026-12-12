@@ -241,3 +241,54 @@ describe("conversation ownership", () => {
     expect(messages.map(({ citations }) => citations)).toEqual([[], [citation]]);
   });
 });
+
+describe("reply usage", () => {
+  it("shows the model and quota a reply's run used, only to its owner (CHAT-10)", async () => {
+    const id = await as(owner, (tx) => createConversation(tx, { userId: owner, title: undefined }));
+    const runId = uuidv7();
+    await as(owner, (tx) =>
+      appendMessage(tx, { userId: owner, conversationId: id, role: "user", content: "hi" }),
+    );
+    await as(owner, (tx) =>
+      appendMessage(tx, {
+        userId: owner,
+        conversationId: id,
+        role: "assistant",
+        content: "Hello.",
+        runId,
+      }),
+    );
+    // An older reply without a run shows no usage.
+    await as(owner, (tx) =>
+      appendMessage(tx, { userId: owner, conversationId: id, role: "assistant", content: "Old." }),
+    );
+    // Two model steps on one route and a later one on another (a background answer).
+    await as(owner, async (tx) => {
+      const usage = [
+        ["groq-large", 800, 200, "2026-12-12T10:00:00Z"],
+        ["groq-large", 900, 100, "2026-12-12T10:00:01Z"],
+        ["cloudflare", 400, 100, "2026-12-12T10:00:02Z"],
+      ] as const;
+      for (const [route, input, output, at] of usage) {
+        await tx`insert into usage_records (id, user_id, run_id, route_key, tier, input_tokens, output_tokens, created_at)
+          values (${uuidv7()}, ${owner}, ${runId}, ${route}, 'standard', ${input}, ${output}, ${at})`;
+      }
+    });
+    const { messages } = await as(owner, (tx) => getConversation(tx, id));
+    expect(messages.map(({ usage }) => usage)).toEqual([
+      null,
+      // 2,000 of 200,000 tokens is 1 %, 500 of 100,000 is 0.5 %.
+      { models: ["openai/gpt-oss-120b", "glm-4.7-flash"], tokens: 2500, quotaPercent: 1.5 },
+      null,
+    ]);
+    // Row-level security: another owner's usage rows for the same run id are never counted.
+    await as(
+      stranger,
+      (tx) =>
+        tx`insert into usage_records (id, user_id, run_id, route_key, tier, input_tokens, output_tokens)
+        values (${uuidv7()}, ${stranger}, ${runId}, 'groq-large', 'standard', 100000, 0)`,
+    );
+    const again = await as(owner, (tx) => getConversation(tx, id));
+    expect(again.messages[1]?.usage?.tokens).toBe(2500);
+  });
+});
