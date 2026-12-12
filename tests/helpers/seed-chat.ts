@@ -32,3 +32,39 @@ export async function seedChatRunWaiting(conversationId: string, resumeAt: Date)
     );
   });
 }
+
+/** A chat with `pairs` owner messages ("<tag> request n"), each answered, a minute apart. */
+export async function seedLongChat(tag: string, pairs: number): Promise<string> {
+  return await withTestOwner(async (client) => {
+    const { rows } = await client.query(
+      `insert into conversations (id, user_id, title)
+       values (gen_random_uuid(), current_setting('app.user_id')::uuid, $1) returning id`,
+      [tag],
+    );
+    const id = z.object({ id: z.string() }).parse(rows[0]).id;
+    await client.query(
+      `insert into conversation_messages (id, user_id, conversation_id, role, content, created_at)
+       select gen_random_uuid(), current_setting('app.user_id')::uuid, $1,
+         case when n % 2 = 0 then 'user' else 'assistant' end,
+         case when n % 2 = 0 then $2 || ' request ' || (n / 2 + 1) else 'Seeded reply.' end,
+         now() - make_interval(mins => $3 * 2 - n)
+       from generate_series(0, $3 * 2 - 1) as n`,
+      [id, tag, pairs],
+    );
+    return id;
+  });
+}
+
+/** How many messages the chat's stored summary covers, and its text; undefined without one. */
+export async function chatSummaryOf(
+  conversationId: string,
+): Promise<{ messageCount: number; content: string } | undefined> {
+  return await withTestOwner(async (client) => {
+    const { rows } = await client.query(
+      `select message_count as "messageCount", content from conversation_summaries
+       where conversation_id = $1`,
+      [conversationId],
+    );
+    return z.object({ messageCount: z.number(), content: z.string() }).optional().parse(rows[0]);
+  });
+}
