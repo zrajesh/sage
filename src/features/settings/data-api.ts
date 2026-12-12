@@ -1,8 +1,17 @@
 /**
  * Data export client (ACC-5; ADR-097). Downloads the archive through a same-origin POST, so the
- * origin check and recent sign-in rule apply. Public: exportData, ExportOutcome.
+ * origin check and recent sign-in rule apply; deletes a category or the account (ACC-6).
+ * Public: exportData, needsReauth, deleteDataCategory, deleteWholeAccount.
  */
-import { EXPORT_URL, REAUTH_REQUIRED } from "@/contracts/data";
+import {
+  CATEGORIES_URL,
+  DELETE_ACCOUNT_PHRASE,
+  DELETE_ACCOUNT_URL,
+  deletedCountSchema,
+  EXPORT_URL,
+  REAUTH_REQUIRED,
+  type DataCategory,
+} from "@/contracts/data";
 import { apiFetch } from "@/features/shell/api-fetch";
 
 export type ExportOutcome = "downloaded" | "reauth" | "failed";
@@ -46,4 +55,27 @@ export async function exportData(): Promise<ExportOutcome> {
   if (blob === undefined) return "failed";
   saveBlob(blob, fileNameOf(response));
   return "downloaded";
+}
+
+export type DeleteOutcome = { kind: "deleted"; count: number } | { kind: "reauth" | "failed" };
+
+export async function deleteDataCategory(category: DataCategory): Promise<DeleteOutcome> {
+  const response = await apiFetch(`${CATEGORIES_URL}/${encodeURIComponent(category)}`, {
+    method: "DELETE",
+  }).catch(() => undefined);
+  if (response === undefined) return { kind: "failed" };
+  if (!response.ok) return { kind: (await needsReauth(response)) ? "reauth" : "failed" };
+  const { success, data } = deletedCountSchema.safeParse(await response.json().catch(() => null));
+  return success ? { kind: "deleted", count: data.deleted } : { kind: "failed" };
+}
+
+export async function deleteWholeAccount(): Promise<"deleted" | "reauth" | "failed"> {
+  const response = await apiFetch(DELETE_ACCOUNT_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ confirm: DELETE_ACCOUNT_PHRASE }),
+  }).catch(() => undefined);
+  if (response === undefined) return "failed";
+  if (response.ok) return "deleted";
+  return (await needsReauth(response)) ? "reauth" : "failed";
 }

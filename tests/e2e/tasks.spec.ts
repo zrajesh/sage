@@ -87,7 +87,7 @@ test("the task sheet edits fields, subtasks, comments and refuses a dependency l
   await expect(sheet.getByLabel("Title")).toHaveValue(`Build walls ${suffix}`);
 
   await sheet.getByLabel("Status").selectOption("planned");
-  await expect(sheet.getByText("Saved")).toBeVisible();
+  await expect(sheet.getByText("Saved", { exact: true })).toBeVisible();
   await sheet.getByLabel("New subtask").fill("Order bricks");
   await sheet.getByRole("button", { name: "Add", exact: true }).click();
   await expect(sheet.getByRole("checkbox", { name: "Order bricks" })).toBeVisible();

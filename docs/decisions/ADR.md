@@ -2211,3 +2211,28 @@ allowlisted target in a short-lived cookie, never a free URL).
 
 **Alternatives.** Per-module export functions (27 modules to change, and a forgotten module stays silent);
 a ZIP library (a new dependency for a fixed, small format); a GET download (no origin check).
+
+## ADR-098: Deleting a data category or the account (task 9.1c, part 2)
+
+**Status.** Accepted, 2026-12-12.
+
+**Context.** ACC-6 asks for permanent deletion of a record, a category or the whole account, with
+confirmation; design 04 section 21 asks for a `destructive-ghost` Delete per category and a danger-zone
+"Delete account" that needs re-authentication and typing "delete my account". Records already have their
+own Delete in each screen.
+
+**Decision.** Eight categories (`DATA_CATEGORIES`): conversations, memories, knowledge, projects, tasks,
+automations, reports (research, briefings, shopping) and activity (agent runs and usage records). Each
+maps to its parent tables; children, passages and embeddings go through cascading keys, and references
+between categories are set to null, so deleting one never deletes another (deleting projects keeps their
+tasks, memories and collections). `DELETE /api/v1/data/categories/{category}` and `POST
+/api/v1/data/delete-account` (body `{ "confirm": "delete my account" }`) need the same origin and a sign-in
+from the last 15 minutes (ADR-097). Category deletes are audited; stored originals are removed after the
+rows commit (best effort: an orphaned file is unreachable). Deleting the account deletes the `users` row,
+which cascades to every owner table, clears the session cookie, and the browser then runs the normal
+sign-out clean-up. The allowlist entry stays, so the owner can sign in again to a new, empty account.
+End-to-end tests stub the two destructive replies because every spec shares one synthetic owner;
+integration tests and a live check cover the real deletion.
+
+**Alternatives.** Soft deletion with a grace period (the data model asks for hard deletion); one
+category per table (too fine to be useful); deleting audit logs with activity (they record the deletions).

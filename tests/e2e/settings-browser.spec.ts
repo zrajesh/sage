@@ -64,7 +64,7 @@ test("the owner adds and removes allowed sites, and a refused entry is explained
   await card.getByRole("button", { name: "Add site" }).click();
   await expect(list.getByRole("listitem")).toHaveText([/docs\.example/u, /shop\.example\.org/u]);
   await expect(field).toHaveValue("");
-  await expect(page.getByText("Saved")).toBeVisible();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 
   await card.getByRole("button", { name: "Remove docs.example" }).click();
   await expect(list.getByRole("listitem")).toHaveText([/shop\.example\.org/u]);

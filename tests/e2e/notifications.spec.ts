@@ -117,7 +117,7 @@ test("rules save at once and a test notification can be sent", async ({ page }) 
   const push = card.getByRole("switch", { name: "Push" });
   const wasOn = (await push.getAttribute("aria-checked")) === "true";
   await push.click();
-  await expect(page.getByText("Saved").first()).toBeVisible();
+  await expect(page.getByText("Saved", { exact: true }).first()).toBeVisible();
   await page.reload();
   await expect(testCard(page).getByRole("switch", { name: "Push" })).toHaveAttribute(
     "aria-checked",

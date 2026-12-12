@@ -2,7 +2,7 @@
  * Web sign-in flow built on the access service: OAuth start and callback, test-only sign-in,
  * cookie handling and the per-request session check.
  * Public: beginGithubSignIn, finishGithubSignIn, testSignIn, requireSession, signOut,
- * returnCookies, returnPathOf.
+ * returnCookies, returnPathOf, clearSessionCookie.
  */
 import type { Config } from "@/server/platform/config/config";
 import {
@@ -210,4 +210,10 @@ export async function signOut(input: {
   await revokeSession(sql, { userId, sessionId, now });
   const secure = isSecure(config);
   return { cookies: [clearCookie(cookieName(SESSION_COOKIE, secure), secure)] };
+}
+
+/** The cookie that removes the session from this browser (after the account itself is deleted). */
+export function clearSessionCookie(config: WebConfig): string {
+  const secure = isSecure(config);
+  return clearCookie(cookieName(SESSION_COOKIE, secure), secure);
 }

@@ -1,7 +1,7 @@
 "use client";
 /**
  * Settings (design 04 section 21): Profile and Notifications (ACC-4), Sessions and security (ACC-3), the Autonomy section (PRO-4):
- * Data export (ACC-5), the level as a radio list that saves at once and says "Saved", and the muted suggestions with a
+ * Data export and deletion (ACC-5, ACC-6), the level as a radio list that saves at once and says "Saved", and the muted suggestions with a
  * way to unmute each; and the sites and tools background work may use (ADV-3).
  * Public: SettingsScreen.
  */
@@ -14,6 +14,7 @@ import type { AutonomyLevel, Suggestion } from "@/contracts/suggestions";
 import { LoadView } from "@/features/shell/load-view";
 import { BrowserSitesCard } from "./browser-sites-card";
 import { DataCard } from "./data-card";
+import { DeleteAccountCard, DeleteCategoriesCard } from "./data-delete-cards";
 import { NotificationsSection } from "./notifications-section";
 import { ProfileCard } from "./profile-card";
 import { SessionsCard } from "./sessions-card";
@@ -182,6 +183,8 @@ export function SettingsScreen() {
         Data
       </h2>
       <DataCard />
+      <DeleteCategoriesCard />
+      <DeleteAccountCard />
     </div>
   );
 }
