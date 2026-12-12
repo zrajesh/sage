@@ -5,26 +5,18 @@
  * Public: NotificationRulesScreen.
  */
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { useToast } from "@/components/ui/toast";
 import type {
   NotificationRule,
   NotificationSettings,
-  UpdateNotificationPreferencesBody,
   UpdateNotificationRuleBody,
 } from "@/contracts/notifications";
 import { LoadView } from "@/features/shell/load-view";
 import { useLoad } from "@/features/shell/use-load";
-import { fetchSettings, savePreferences, saveRule, sendTest } from "./api";
-import { DeliveryCard } from "./delivery-card";
-import { PushDeviceCard } from "./push-device-card";
+import { fetchSettings, saveRule } from "./api";
+import { DeliverySection } from "./delivery-section";
 import { RuleCard } from "./rule-card";
-
-const TEST_MESSAGES = {
-  sent: { tone: "success", title: "Test notification sent" },
-  cooldown: { tone: "neutral", title: "A test was just sent. Try again in a minute." },
-  failed: { tone: "danger", title: "Could not send a test. Try again." },
-} as const;
 
 /** The rule with the fields the change sets; fields left out keep their value. */
 function merged(rule: NotificationRule, change: UpdateNotificationRuleBody): NotificationRule {
@@ -38,7 +30,6 @@ function merged(rule: NotificationRule, change: UpdateNotificationRuleBody): Not
 export function NotificationRulesScreen() {
   const load = useCallback(() => fetchSettings(), []);
   const { view, reload, update } = useLoad(load);
-  const [isTesting, setIsTesting] = useState(false);
   const toast = useToast();
 
   const saved = (isDone: boolean) => {
@@ -54,17 +45,6 @@ export function NotificationRulesScreen() {
     }));
     saved(await saveRule(rule.type, change));
   };
-  const changePreferences = async (change: UpdateNotificationPreferencesBody) => {
-    const next = await savePreferences(change);
-    if (next !== null) update((settings) => ({ ...settings, preferences: next }));
-    saved(next !== null);
-  };
-  const test = async () => {
-    setIsTesting(true);
-    toast(TEST_MESSAGES[await sendTest()]);
-    setIsTesting(false);
-  };
-
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
       <div className="flex flex-col gap-1">
@@ -77,18 +57,11 @@ export function NotificationRulesScreen() {
         <h1 className="text-2xl font-semibold">Notification rules</h1>
       </div>
       <LoadView view={view} what="notification settings" onRetry={() => void reload()}>
-        {({ rules, preferences, pushDevices, pushPublicKey }) => (
+        {(settings) => (
           <>
-            <PushDeviceCard publicKey={pushPublicKey} onChanged={() => void reload()} />
-            <DeliveryCard
-              preferences={preferences}
-              pushDevices={pushDevices}
-              onChange={(change) => void changePreferences(change)}
-              onTest={() => void test()}
-              isTesting={isTesting}
-            />
+            <DeliverySection settings={settings} update={update} reload={() => void reload()} />
             <h2 className="mt-2 text-lg font-semibold">Types</h2>
-            {rules.map((rule) => (
+            {settings.rules.map((rule) => (
               <RuleCard
                 key={rule.type}
                 rule={rule}

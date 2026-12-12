@@ -1,8 +1,8 @@
 "use client";
 /**
- * Settings (design 04 section 21). Today it holds the Autonomy section (PRO-4): the level as a radio
- * list that saves at once and says "Saved", and the muted suggestions with a way to unmute each;
- * and the sites browser actions may open (ADV-3). Other sections land with their features.
+ * Settings (design 04 section 21): Profile and Notifications (ACC-4), the Autonomy section (PRO-4):
+ * the level as a radio list that saves at once and says "Saved", and the muted suggestions with a
+ * way to unmute each; and the sites and tools background work may use (ADV-3).
  * Public: SettingsScreen.
  */
 import { useCallback, useState } from "react";
@@ -13,6 +13,8 @@ import { useToast } from "@/components/ui/toast";
 import type { AutonomyLevel, Suggestion } from "@/contracts/suggestions";
 import { LoadView } from "@/features/shell/load-view";
 import { BrowserSitesCard } from "./browser-sites-card";
+import { NotificationsSection } from "./notifications-section";
+import { ProfileCard } from "./profile-card";
 import { SandboxToolsCard } from "./sandbox-tools-card";
 import { loadedValue, useLoad } from "@/features/shell/use-load";
 import {
@@ -161,8 +163,16 @@ export function SettingsScreen() {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
       <h1 className="text-2xl font-semibold">Settings</h1>
+      <ProfileCard />
+      <h2 id="notifications" className="mt-2 text-lg font-semibold">
+        Notifications
+      </h2>
+      <NotificationsSection />
       <AutonomyCard />
       <MutedCard />
+      <h2 id="background-work" className="mt-2 text-lg font-semibold">
+        Background work
+      </h2>
       <BrowserSitesCard />
       <SandboxToolsCard />
     </div>

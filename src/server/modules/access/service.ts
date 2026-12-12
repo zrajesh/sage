@@ -11,6 +11,7 @@ import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
 
 export { ownerTimeZone, ownerToday } from "./profile";
+export { profileContext } from "./profile-settings";
 export { createOAuthState, OAUTH_STATE_TTL_MS, verifyOAuthState } from "./oauth-state";
 
 const DAY_MS = 86_400_000;

@@ -11,6 +11,7 @@ import {
 import { validId } from "@/server/modules/conversations/service";
 import { recordRunSummary } from "@/server/modules/usage/service";
 import { retrievedContext } from "@/server/modules/memory/service";
+import { profileContext } from "@/server/modules/access/service";
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import { kickDispatcher } from "@/workflows/dispatcher";
 import { knowledgeSources, type KnowledgeSource } from "@/server/modules/knowledge/service";
@@ -109,7 +110,10 @@ function portsFor(input: { userId: string; conversationId: string }): {
           .map(({ role, content: text }) => ({ role, content: text }));
         ({ content: ownerText = "", id: ownerMessageId } =
           messages.findLast(({ role }) => role === "user") ?? {});
-        const memory = await retrievedContext(tx, { userId, query: ownerText, embeddings });
+        const memories = await retrievedContext(tx, { userId, query: ownerText, embeddings });
+        const memory = [await profileContext(tx), memories]
+          .filter((part) => part !== "")
+          .join("\n\n");
         const projects = await openProjectNames(tx);
         return { id, history, memory, documentId, projects, isSensitive };
       });

@@ -2144,3 +2144,25 @@ going is checked before the hourly limit, so it does not use up a start. Every f
 form lands back on the screen (`evaluation=failed`, logged with a request ID) or, for an expired
 session, on sign-in; a cross-site post is still refused outright. Open: every route is scored with the
 same provider object until real adapters pass each route's model (task 9.3).
+
+## ADR-095: Profile in Settings (task 9.1a)
+
+**Status.** Accepted, 2026-12-12.
+
+**Context.** ACC-4 and design 04 section 21 ask for a Profile section (name, role, time zone, working
+hours, answer style) and a Notifications section in Settings, saving per field. Onboarding saved name and
+time zone to `user_profiles` and the rest only as memories, so a later change in Settings had nowhere to go.
+
+**Decision.** `GET/PATCH /api/v1/settings/profile` (session; writes need the same origin and share a
+per-owner limit of 120 in 10 minutes) reads and saves any one or more fields. Name and time zone stay in
+`user_profiles`, which Home, tasks and briefings already read; role, working hours, answer length and tone
+go under the `profile` key of `user_settings.settings`, parsed field by field on read. An unknown time zone
+is refused. The chat prompt gets the fields the owner actually set as a delimited `<profile>` data block
+before memories, marked as newer than older memories; defaults never reach the model. Text and time fields
+save when left and choices save at once; each field shows "Saving…", then "✓ Saved" for two seconds, or the
+reason it was not saved, and a failed choice returns to the saved value. The Notifications section reuses
+the rules page's delivery cards (now one shared `DeliverySection`) and links to the per-type channels.
+The total client bundle budget rises from 400 to 405 KB for this section (403.7 KB after it).
+
+**Alternatives.** Rewriting the onboarding memories on each change (memories are the owner's history and
+a profile field is current state); a new table (the settings JSON already holds per-owner preferences).
