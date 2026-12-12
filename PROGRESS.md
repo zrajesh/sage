@@ -224,7 +224,15 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 
 ## Phase 9: Hardening and final verification
 
-- [ ] 9.1 Full retest of every requirement ID, live in the app
+- [~] 9.1 Full retest of every requirement ID, live in the app
+  - Pass 1 done (2026-12-12; `docs/delivery/requirements-retest.md`): ACC, ONB, CHAT, AGT retested with the full e2e suite on desktop and Pixel 7 plus a code check against PRD 01 and design 04. 11 requirements failed; fix tasks below. Next: pass 2 (MEM, KB, PRJ, TSK, WF, AUT, NTF, BRF, PRO, HOME), then pass 3 (TOOL, ACT, INT, GH, GML, CAL, MCP, RSH, SHOP, MSG, ENG, ADV)
+  - [ ] 9.1a Settings: Profile section (name, role, time zone, working hours, answer style) and Notifications section (channels, quiet hours, daily limit, test notification) with per-field Saved (ACC-4)
+  - [ ] 9.1b Settings: Sessions and security (sessions table, Revoke, Sign out other sessions) (ACC-3)
+  - [ ] 9.1c Settings: Data: export all data as an archive, delete a category, delete account with re-authentication and typed confirmation (ACC-5, ACC-6; verified again in 9.7)
+  - [ ] 9.1d Chat: summarize older messages so long conversations keep working; summary in the context (CHAT-8, AGT-2)
+  - [ ] 9.1e Chat: show which model answered and the quota used per reply (CHAT-10)
+  - [ ] 9.1f Chat: approval cards inline in the conversation and continue after the decision (CHAT-6)
+  - [ ] 9.1g Agent: intent classification and plan cards with steps, dependencies and completion criteria (AGT-1, AGT-3; closes 1.10's plan cards)
 - [ ] 9.2 Every screen at every target width, both themes (design 06)
   - Carried from 8.5 (minor, monitoring and activity): the queued notice stays in the URL after the run ends; no pending state on the smoke form submit and the failed-load Retry; empty quota list, sandbox tools and MCP scopes have no empty state; token bar segments differ only by colour (add a separator); "Median reply time" vs the spec's "Median reply start"; run steps reload resets extra pages every poll; "Open chat" links and the step Details summary lack 44 px touch targets and unique names; EmptyState heading nested in a Card heading
   - Carried from 5.7 (minor, integrations screens): F8 stale MCP effect after Check again, F9 shared busy slot, F10 skipped tools and add success not shown, F11 history stale after Check now, F12 no Retry on failed toasts, F13 "Ask every time" label and empty states, F14 unbounded repository list and thin component tests
