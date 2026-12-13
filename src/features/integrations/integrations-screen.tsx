@@ -53,13 +53,23 @@ function useIntegrationActions(reload: () => Promise<void>) {
     setChecking(provider);
     const isChecked = await checkHealth(provider);
     setChecking(null);
-    if (!isChecked) toast({ tone: "danger", title: "Could not check now. Try again." });
+    if (!isChecked) {
+      toast({
+        tone: "danger",
+        title: "Could not check now.",
+        action: { label: "Retry", run: () => void check(provider) },
+      });
+    }
     await reload();
   };
   const remove = async (provider: IntegrationProviderId) => {
     const result = await disconnect(provider);
     if (result === null) {
-      toast({ tone: "danger", title: "Could not disconnect. Try again." });
+      toast({
+        tone: "danger",
+        title: "Could not disconnect.",
+        action: { label: "Retry", run: () => void remove(provider) },
+      });
     } else if (result.isRevokedAtProvider) {
       toast({ tone: "success", title: "Disconnected and access revoked" });
     } else {

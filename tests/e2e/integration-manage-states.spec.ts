@@ -112,3 +112,66 @@ test("the Manage sheet shows a failure that Check now recorded", async ({ page }
   await expect(sheet.getByText("Last problem: revoked")).toBeVisible();
   await expect(history).toContainText("Access failed");
 });
+
+test("a permission that could not be saved offers Retry, which saves it", async ({ page }) => {
+  await signIn(page);
+  let mode = "ask";
+  let attempts = 0;
+  const readTool = () => ({
+    id: "gmail.search",
+    label: "Search mail",
+    risk: "read",
+    mode,
+    canAllow: true,
+  });
+  await page.route("**/api/v1/integrations", async (route) => {
+    await route.fulfill({
+      json: {
+        integrations: [
+          {
+            provider: "google",
+            name: "Google",
+            status: "connected",
+            accountLabel: "owner@example.test",
+            scopes: ["gmail.readonly"],
+            connectedAt: "2031-05-01T08:00:00.000Z",
+            lastCheckedAt: null,
+            lastErrorCode: null,
+            sources: [],
+          },
+        ],
+      },
+    });
+  });
+  await page.route("**/api/v1/integrations/google/manage", async (route) => {
+    await route.fulfill({ json: { tools: [readTool()], history: [] } });
+  });
+  await page.route("**/api/v1/integrations/google/tools/*", async (route) => {
+    attempts += 1;
+    if (attempts === 1) {
+      await route.fulfill({ status: 503, json: { error: { message: "Unavailable" } } });
+      return;
+    }
+    mode = "off";
+    await route.fulfill({ json: { tool: readTool() } });
+  });
+  await page.goto("/integrations");
+  await page.getByRole("button", { name: "Manage" }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Manage Google" });
+  const row = sheet.getByRole("list", { name: "Tool permissions" }).getByRole("listitem");
+  await expect(row.getByRole("radio", { name: "Ask every time" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await row.getByRole("radio", { name: "Off" }).click();
+  const failure = page.getByRole("alert").filter({ hasText: "Could not save." });
+  await expect(failure).toBeVisible();
+  // The refused save rolled back to the saved value.
+  await expect(row.getByRole("radio", { name: "Ask every time" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await failure.getByRole("button", { name: "Retry" }).click();
+  await expect(row.getByRole("radio", { name: "Off" })).toHaveAttribute("aria-checked", "true");
+  expect(attempts).toBe(2);
+});

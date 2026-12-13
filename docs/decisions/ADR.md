@@ -2913,3 +2913,23 @@ no sideways page scroll at any width, and on touch widths every control is at le
 pseudo-elements on every control (the sweep could not measure them, and they overlap neighbours).
 
 **Revisit** if a desktop with a touch screen reports coarse and the denser desktop layout is wanted.
+
+## ADR-126: Toasts render inside the open modal dialog; failed saves offer Retry (task 9.2)
+
+**Context.** Dialogs and sheets use the native `<dialog>` with `showModal()`, which makes the rest of
+the page inert. Toasts rendered at the end of the page, so a toast raised while the Manage sheet or a
+dialog was open (a failed save, a failed check) was drawn behind the sheet's backdrop and its buttons
+could not be clicked or focused. A popover in the top layer does not help: it is inert too while a
+modal dialog is open. The integrations audit (F12) also asked for Retry on failed toasts.
+
+**Decision.** The toast region renders through a portal into the topmost open modal dialog while one
+is open (found by watching `open` attributes), and in place otherwise. Failed saves, checks,
+disconnects and MCP writes on the integrations and settings screens show a short title with a Retry
+action that makes the same change again; `useSaveFailureToast` is the shared form for rows that save
+at once. The permission option reads "Ask every time", as design 04 section 16 names it.
+
+**Alternatives.** Each dialog rendering its own toast list (every dialog would need to know about
+toasts); closing the sheet on failure (loses the owner's place).
+
+**Revisit** if toasts move to a design that is not affected by modal inertness (for example, the
+`dialog` elements are replaced).

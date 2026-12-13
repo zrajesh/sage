@@ -9,7 +9,6 @@ import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/dialog";
-import { useToast } from "@/components/ui/toast";
 import type {
   IntegrationHistoryEntry,
   IntegrationSummary,
@@ -19,7 +18,7 @@ import { LoadView } from "@/features/shell/load-view";
 import { useLoad } from "@/features/shell/use-load";
 import { fetchManage, saveToolMode } from "./api";
 import { ToolRow } from "./tool-row";
-import { useRowSaves } from "./use-row-saves";
+import { useRowSaves, useSaveFailureToast } from "./use-row-saves";
 
 const ACTION_LABELS: Record<string, string> = {
   "integration.connected": "Connected",
@@ -83,16 +82,13 @@ function ManageBody(props: {
 }) {
   const { integration, isChecking, onCheck } = props;
   const { provider, accountLabel, scopes, lastCheckedAt, lastErrorCode } = integration;
-  const toast = useToast();
   const load = useCallback(() => fetchManage(provider), [provider]);
   const { view, reload } = useLoad(load);
   const save = useCallback(
     (toolId: string, mode: ToolPermissionMode) => saveToolMode(provider, toolId, mode),
     [provider],
   );
-  const onFailure = useCallback(() => {
-    toast({ tone: "danger", title: "Could not save. Try again." });
-  }, [toast]);
+  const onFailure = useSaveFailureToast();
   const { pending, change } = useRowSaves({ save, reload, onFailure });
   // A check (Check now) can add a history entry, such as a failure: load tools and history again.
   useReloadOnChange(`${lastCheckedAt ?? ""}|${lastErrorCode ?? ""}`, reload);

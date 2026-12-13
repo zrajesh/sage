@@ -6,20 +6,16 @@
  */
 import { useCallback } from "react";
 import { Card } from "@/components/ui/surface";
-import { useToast } from "@/components/ui/toast";
 import type { ToolPermissionMode } from "@/contracts/integrations";
 import { ToolRow } from "@/features/integrations/tool-row";
-import { useRowSaves } from "@/features/integrations/use-row-saves";
+import { useRowSaves, useSaveFailureToast } from "@/features/integrations/use-row-saves";
 import { LoadView } from "@/features/shell/load-view";
 import { useLoad } from "@/features/shell/use-load";
 import { fetchSandboxTools, saveSandboxToolMode } from "./browser-api";
 
 export function SandboxToolsCard() {
-  const toast = useToast();
   const { view, reload } = useLoad(fetchSandboxTools);
-  const onFailure = useCallback(() => {
-    toast({ tone: "danger", title: "Could not save. Try again." });
-  }, [toast]);
+  const onFailure = useSaveFailureToast();
   const save = useCallback(
     (toolId: string, mode: ToolPermissionMode) => saveSandboxToolMode(toolId, mode),
     [],

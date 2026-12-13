@@ -2,8 +2,19 @@
 /**
  * Toasts (design 02, section 6). Responsibility: transient feedback with an optional action.
  * Public: ToastProvider, useToast. Max 3 stacked; errors stay until closed, others last 5 s.
+ * While a modal dialog or sheet is open the rest of the page is inert, so the toasts render inside
+ * the topmost open one; otherwise their actions (Retry, Dismiss) could not be reached.
  */
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 import { Button } from "./button";
 
 export type ToastInput = {
@@ -24,6 +35,30 @@ export function useToast() {
   return push;
 }
 
+/** The last opened modal dialog, or null when none is open. */
+function topModal(): HTMLDialogElement | null {
+  const open = [...document.querySelectorAll("dialog[open]")].filter(
+    (dialog): dialog is HTMLDialogElement =>
+      dialog instanceof HTMLDialogElement && dialog.matches(":modal"),
+  );
+  return open.at(-1) ?? null;
+}
+
+/** Where toasts render: inside the topmost modal dialog while one is open, else in place. */
+function useToastHost(): HTMLDialogElement | null {
+  const [host, setHost] = useState<HTMLDialogElement | null>(null);
+  useEffect(() => {
+    const observer = new MutationObserver(() => {
+      setHost(topModal());
+    });
+    observer.observe(document.body, { attributeFilter: ["open"], subtree: true, childList: true });
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+  return host;
+}
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
   const dismiss = useCallback((id: number) => {
@@ -41,18 +76,22 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [dismiss],
   );
   const value = useMemo(() => push, [push]);
+  const host = useToastHost();
+  const region = (
+    <div
+      role="region"
+      aria-label="Notifications"
+      className="pointer-events-none fixed inset-x-4 top-4 z-50 flex flex-col gap-2 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:top-auto sm:w-[360px]"
+    >
+      {items.map((item) => (
+        <ToastCard key={item.id} item={item} onDismiss={dismiss} />
+      ))}
+    </div>
+  );
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div
-        role="region"
-        aria-label="Notifications"
-        className="pointer-events-none fixed inset-x-4 top-4 z-50 flex flex-col gap-2 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:top-auto sm:w-[360px]"
-      >
-        {items.map((item) => (
-          <ToastCard key={item.id} item={item} onDismiss={dismiss} />
-        ))}
-      </div>
+      {host === null ? region : createPortal(region, host)}
     </ToastContext.Provider>
   );
 }

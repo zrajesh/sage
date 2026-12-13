@@ -11,13 +11,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/controls";
 import { Card, EmptyState } from "@/components/ui/surface";
-import { useToast } from "@/components/ui/toast";
 import type { GithubEventKind, RepositoryAccessChoice, RepositoryChoice } from "@/contracts/github";
 import { LoadView } from "@/features/shell/load-view";
 import { useOverlays } from "@/features/shell/overlay-context";
 import { useLoad } from "@/features/shell/use-load";
 import { fetchGithubEvents, fetchRepositories, saveRepositoryAccess } from "./api";
-import { useRowSaves } from "./use-row-saves";
+import { useRowSaves, useSaveFailureToast } from "./use-row-saves";
 
 const ACCESS_OPTIONS = [
   { value: "none", label: "Off" },
@@ -112,12 +111,9 @@ function RecentEvents() {
 }
 
 export function GithubRepositories() {
-  const toast = useToast();
   const load = useCallback(() => fetchRepositories(), []);
   const { view, reload } = useLoad(load);
-  const onFailure = useCallback(() => {
-    toast({ tone: "danger", title: "Could not save. Try again." });
-  }, [toast]);
+  const onFailure = useSaveFailureToast();
   const { pending, change } = useRowSaves({ save: saveRepositoryAccess, reload, onFailure });
   const { askAboutCode } = useOverlays();
   return (

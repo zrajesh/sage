@@ -122,7 +122,11 @@ function useServerActions(reload: () => Promise<void>) {
     setBusy((keys) => new Set([...keys].filter((running) => running !== key)));
     if (result.kind === "failed") {
       const { message } = result;
-      toast({ tone: "danger", title: message });
+      toast({
+        tone: "danger",
+        title: message,
+        action: { label: "Retry", run: () => void run(key, write, done) },
+      });
     } else {
       const { skippedTools } = result;
       toast({ tone: "success", title: withSkipped(done, skippedTools) });
@@ -141,7 +145,11 @@ function useServerActions(reload: () => Promise<void>) {
     toast(
       isRemoved
         ? { tone: "success", title: "Server removed" }
-        : { tone: "danger", title: "Could not remove. Try again." },
+        : {
+            tone: "danger",
+            title: "Could not remove.",
+            action: { label: "Retry", run: () => void remove(id) },
+          },
     );
     await reload();
   };

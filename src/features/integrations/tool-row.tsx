@@ -1,6 +1,6 @@
 "use client";
 /**
- * One tool's permission row (design 04 section 16): its name, risk badge and Off, Ask or Automatic;
+ * One tool's permission row (design 04 section 16): its name, risk badge and Off, Ask every time or Automatic;
  * sensitive and acting tools always ask and show a lock. Used by the Manage sheet and Settings.
  * Public: ToolRow.
  */
@@ -20,7 +20,7 @@ const RISK_LABELS: Record<
 
 const ALL_MODES = [
   { value: "off", label: "Off" },
-  { value: "ask", label: "Ask" },
+  { value: "ask", label: "Ask every time" },
   { value: "allow", label: "Automatic" },
 ] as const satisfies readonly { value: ToolPermissionMode; label: string }[];
 
