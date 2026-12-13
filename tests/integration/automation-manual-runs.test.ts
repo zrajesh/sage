@@ -55,6 +55,7 @@ async function draft(title: string): Promise<string> {
         name: "Synthetic plan",
         trigger: { type: "schedule", schedule: { frequency: "weekdays", time: "08:00" } },
         action: { type: "create_task", title },
+        permissions: ["create_tasks"],
       },
     }),
   );

@@ -39,6 +39,7 @@ async function addAutomation(
         name: "Meeting prep",
         trigger,
         action: { type: "create_task", title: `Synthetic prep ${uuidv7()}` },
+        permissions: ["read_calendar", "create_tasks"],
       },
     }),
   );

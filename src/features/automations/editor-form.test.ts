@@ -27,6 +27,7 @@ describe("automation editor form", () => {
         trigger: { type: "schedule", schedule: { frequency: "weekdays", time: "08:00" } },
         action: { type: "create_task", title: "Plan the day" },
         conditions: [],
+        permissions: [],
       },
     });
   });
@@ -76,6 +77,8 @@ describe("automation editor form", () => {
       ...{ schedulePreview: "", actionPreview: "", nextRunAt: null, lastRun: null },
       ...{ trigger: { type: "schedule", schedule: { ...schedule, days: [2] } }, action },
       ...{ nextRuns: [], consecutiveFailures: 0, createdAt: "", updatedAt: "", conditions: [] },
+      ...{ requiredPermissions: ["read_web", "save_to_knowledge"] },
+      permissions: ["save_to_knowledge", "read_web"],
       estimate: { runsPerMonth: 4, workflowEventsPerMonth: 12, modelTokensPerRun: 1 },
     };
     const form = formFromDetail(detail);
@@ -87,6 +90,7 @@ describe("automation editor form", () => {
         trigger: { type: "schedule", schedule: { ...schedule, days: [2], time: "10:00" } },
         action,
         conditions: [],
+        permissions: ["read_web", "save_to_knowledge"],
       },
     });
   });
@@ -103,6 +107,7 @@ describe("automation editor form with a briefing action", () => {
         trigger: { type: "schedule", schedule: { frequency: "weekly", time: "08:00", days: [5] } },
         action: { type: "briefing", kind: "weekly" },
         conditions: [],
+        permissions: [],
       },
     });
     const detail: AutomationDetail = {
@@ -111,6 +116,7 @@ describe("automation editor form with a briefing action", () => {
       ...{ trigger: { type: "schedule", schedule: { frequency: "daily", time: "07:30" } } },
       action: { type: "briefing", kind: "weekly" },
       ...{ nextRuns: [], consecutiveFailures: 0, createdAt: "", updatedAt: "", conditions: [] },
+      ...{ requiredPermissions: [], permissions: [] },
       estimate: { runsPerMonth: 30, workflowEventsPerMonth: 90, modelTokensPerRun: 0 },
     };
     expect(formFromDetail(detail)).toMatchObject({
@@ -163,6 +169,7 @@ describe("automation editor form with a condition trigger (ADR-113)", () => {
       trigger: { type: "condition", condition: "project_inactive" },
       action: { type: "create_task", title: "Review stale projects" },
       ...{ nextRuns: [], consecutiveFailures: 0, createdAt: "", updatedAt: "", conditions: [] },
+      ...{ requiredPermissions: [], permissions: [] },
       estimate: { runsPerMonth: 30, workflowEventsPerMonth: 90, modelTokensPerRun: 1 },
     };
     expect(formFromDetail(detail)).toMatchObject({
@@ -247,6 +254,7 @@ function detailWith(trigger: AutomationDetail["trigger"]): AutomationDetail {
     trigger,
     action: { type: "create_task", title: "Finish it" },
     ...{ nextRuns: [], consecutiveFailures: 0, createdAt: "", updatedAt: "", conditions: [] },
+    ...{ requiredPermissions: [], permissions: [] },
     estimate: { runsPerMonth: 1, workflowEventsPerMonth: 3, modelTokensPerRun: 1 },
   };
 }

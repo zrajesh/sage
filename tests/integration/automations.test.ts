@@ -30,6 +30,7 @@ const body = (time = "08:00"): CreateAutomationBody => ({
   name: "Morning review",
   trigger: { type: "schedule", schedule: { frequency: "weekdays", time } },
   action: { type: "create_task", title: `Synthetic review ${uuidv7()}` },
+  permissions: ["create_tasks"],
 });
 
 const create = (user = owner, input = body()) =>
@@ -204,6 +205,7 @@ describe("automation failures", () => {
       ...body(),
       trigger: { type: "schedule", schedule: { frequency: "daily", time: "08:00" } },
       action: { type: "create_task", title },
+      permissions: ["create_tasks"],
     });
     await as(owner, (tx) => setAutomationStatus(tx, { userId: owner, id, status: "active" }));
     const [run] = await scheduledRuns(id);

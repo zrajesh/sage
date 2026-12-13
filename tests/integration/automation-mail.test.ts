@@ -40,6 +40,7 @@ async function addAutomation(user: string, trigger: AutomationTrigger): Promise<
         name: "Look at important mail",
         trigger,
         action: { type: "create_task", title: `Synthetic reply ${uuidv7()}` },
+        permissions: ["read_mail", "create_tasks"],
       },
     }),
   );

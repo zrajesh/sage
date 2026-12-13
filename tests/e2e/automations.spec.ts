@@ -28,6 +28,7 @@ async function createDraft(page: Page, name: string): Promise<string> {
       name,
       trigger: { type: "schedule", schedule: { frequency: "weekdays", time: "08:00" } },
       action: { type: "create_task", title: "Plan the day" },
+      permissions: ["create_tasks"],
     },
   });
   expect(response.status()).toBe(201);
@@ -163,6 +164,7 @@ test("a new automation is checked, saved as a draft, tested and activated", asyn
   // AUT-6: an unsaved change is saved first, then activation waits for the estimate to be seen.
   await page.getByRole("checkbox", { name: "Tuesday" }).uncheck();
   const activate = page.getByRole("button", { name: "Activate" }).filter({ visible: true });
+  await page.getByRole("switch", { name: "Create tasks" }).click();
   await activate.click();
   const confirm = page.getByRole("dialog", { name: "Turn on this automation?" });
   await expect(

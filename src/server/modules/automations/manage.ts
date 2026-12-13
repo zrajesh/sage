@@ -28,6 +28,12 @@ import {
   type CreateAutomationBody,
   type UpdateAutomationBody,
 } from "@/contracts/automations";
+import {
+  automationPermissionsSchema,
+  missingPermissions,
+  requiredPermissions,
+  PERMISSION_LABELS,
+} from "@/contracts/automation-permissions";
 import { estimateResearch } from "@/contracts/research-estimate";
 import { ownerTimeZone } from "@/server/modules/access/service";
 import type { Tx } from "@/server/platform/db/tx";
@@ -71,12 +77,29 @@ async function zoneOf(tx: Tx): Promise<string> {
 }
 
 function parsed(row: repository.DefinitionRow) {
-  const { trigger, action, conditions } = row;
+  const { trigger, action, conditions, permissions } = row;
   return {
     trigger: automationTriggerSchema.parse(trigger),
     action: automationActionSchema.parse(action),
     conditions: automationConditionsSchema.parse(conditions),
+    // A stored list that breaks the contract grants nothing; it never breaks the read (B1).
+    permissions: automationPermissionsSchema.catch([]).parse(permissions),
   };
+}
+
+/**
+ * Refuses an automation that would be active while a permission its trigger or action needs is off
+ * (AUT-2, ADR-119), naming each one, so it never runs unseen with less than it needs.
+ */
+function assertPermitted(row: repository.DefinitionRow): void {
+  const { trigger, action, permissions } = parsed(row);
+  const missing = missingPermissions(requiredPermissions({ trigger, action }), permissions);
+  if (missing.length === 0) return;
+  const names = missing.map((permission) => PERMISSION_LABELS[permission]).join(", ");
+  throw errors.conflict(
+    "permission_required",
+    `Turn on the permissions this automation needs first: ${names}.`,
+  );
 }
 
 /** Model tokens one run is expected to use (AUT-6): a research monitor's run is a whole research. */
@@ -163,7 +186,7 @@ export async function getAutomation(
   if (row === undefined) {
     throw errors.notFound();
   }
-  const { trigger, action, conditions } = parsed(row);
+  const { trigger, action, conditions, permissions } = parsed(row);
   const { consecutive_failures, created_at, updated_at } = row;
   const { nextRuns, runsPerMonth } = await runOutlook(tx, { trigger, now, meetings, mail });
   return {
@@ -171,6 +194,8 @@ export async function getAutomation(
     trigger,
     action,
     conditions,
+    requiredPermissions: requiredPermissions({ trigger, action }),
+    permissions,
     nextRuns: nextRuns.map((at) => at.toISOString()),
     consecutiveFailures: consecutive_failures,
     estimate: {
@@ -214,10 +239,16 @@ export async function updateAutomation(
 ): Promise<void> {
   const { userId, id, body, meetings } = input;
   const { name = null, trigger = null, action = null, conditions = null } = body;
-  const status = await repository.updateDefinition(tx, id, { name, trigger, action, conditions });
+  const { permissions = null } = body;
+  const status = await repository.updateDefinition(tx, id, {
+    ...{ name, trigger, action, conditions, permissions },
+  });
   if (status === null) {
     throw errors.notFound();
   }
+  // An active automation stays fully permitted: an edit that would leave it short is undone.
+  const row = status === "active" ? await repository.findDefinition(tx, id) : undefined;
+  if (row !== undefined) assertPermitted(row);
   if (trigger !== null) {
     // Runs planned for the old schedule would otherwise show as the next run until skipped.
     await repository.dropPlannedRuns(tx, id);
@@ -236,6 +267,11 @@ export async function setAutomationStatus(
   input: { userId: string; id: string; status: "active" | "paused"; meetings?: MeetingStarts },
 ): Promise<void> {
   const { userId, id, status, meetings } = input;
+  if (status === "active") {
+    const row = await repository.findDefinition(tx, id);
+    if (row === undefined) throw errors.notFound();
+    assertPermitted(row);
+  }
   if (!(await repository.setDefinitionStatus(tx, id, status))) {
     throw errors.notFound();
   }

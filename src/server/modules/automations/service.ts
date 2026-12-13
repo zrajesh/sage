@@ -18,14 +18,17 @@ import {
   priceWatchActionSchema,
   scheduleOfTrigger,
   type AutomationAction,
+  type AutomationTrigger,
   type PriceWatchAction,
 } from "@/contracts/automations";
+import { requiredPermissions } from "@/contracts/automation-permissions";
 import { ownerTimeZone } from "@/server/modules/access/service";
-import { notify } from "@/server/modules/notifications/service";
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { log } from "@/server/platform/http/logger";
 import { unmetConditionReason } from "./conditions";
+import { notifyPaused } from "./paused-notice";
+import { isPermitted } from "./permissions";
 import { deadlineStillDue } from "./deadlines";
 import { isMeetingTrigger, meetingStillStarts, type MeetingStarts } from "./meetings";
 import { queueRun, RUN_ATTEMPTS, triggerInstants } from "./planning";
@@ -91,6 +94,30 @@ export async function queueManualRun(
 const MAX_NAME_LENGTH = 120;
 
 /**
+ * Stores an automation the owner asked for from its own screen (a research monitor or a price watch)
+ * and turns it on at once; it is granted what its action needs (ADR-119).
+ */
+async function insertActive(
+  tx: Tx,
+  input: {
+    userId: string;
+    name: string;
+    trigger: AutomationTrigger;
+    action: AutomationAction;
+    now: Date;
+  },
+): Promise<string> {
+  const { userId, name, trigger, action, now } = input;
+  const id = await repository.insertDefinition(tx, {
+    ...{ userId, trigger, action, permissions: requiredPermissions({ trigger, action }) },
+    name: name.length > MAX_NAME_LENGTH ? `${name.slice(0, MAX_NAME_LENGTH - 1)}…` : name,
+  });
+  await repository.setDefinitionStatus(tx, id, "active");
+  await planOwner(tx, { userId, from: now });
+  return id;
+}
+
+/**
  * A weekly topic monitor for research the owner asked to repeat (RSH-5, ADR-069): an active
  * automation named "Watch: topic" that runs at this weekday and minute in the owner's time zone,
  * so the first repeat is a week from now. Returns the automation's id.
@@ -102,16 +129,11 @@ export async function createResearchMonitor(
   const { userId, action, now } = input;
   const { topic } = action;
   const { day, time } = weeklySlotAt(now, zoneOrUtc(await ownerTimeZone(tx)));
-  const name = `Watch: ${topic}`;
-  const id = await repository.insertDefinition(tx, {
-    userId,
-    name: name.length > MAX_NAME_LENGTH ? `${name.slice(0, MAX_NAME_LENGTH - 1)}…` : name,
-    trigger: { type: "schedule", schedule: { frequency: "weekly", time, days: [day] } },
-    action,
-  });
-  await repository.setDefinitionStatus(tx, id, "active");
-  await planOwner(tx, { userId, from: now });
-  return id;
+  const trigger: AutomationTrigger = {
+    type: "schedule",
+    schedule: { frequency: "weekly", time, days: [day] },
+  };
+  return await insertActive(tx, { userId, name: `Watch: ${topic}`, trigger, action, now });
 }
 
 /** Topics of the owner's active research monitors (RSH-5), for the topic detector (PRO-1). */
@@ -164,16 +186,8 @@ export async function watchPrice(
   );
   if (existing !== undefined) return existing.automationId;
   const { time } = weeklySlotAt(now, zoneOrUtc(await ownerTimeZone(tx)));
-  const name = `Price: ${product}`;
-  const id = await repository.insertDefinition(tx, {
-    userId,
-    name: name.length > MAX_NAME_LENGTH ? `${name.slice(0, MAX_NAME_LENGTH - 1)}…` : name,
-    trigger: { type: "schedule", schedule: { frequency: "daily", time } },
-    action,
-  });
-  await repository.setDefinitionStatus(tx, id, "active");
-  await planOwner(tx, { userId, from: now });
-  return id;
+  const trigger: AutomationTrigger = { type: "schedule", schedule: { frequency: "daily", time } };
+  return await insertActive(tx, { userId, name: `Price: ${product}`, trigger, action, now });
 }
 
 /** The price watch a run carries out, or undefined when the run is gone or watches no price. */
@@ -270,24 +284,6 @@ async function staleReason(
   return stillPlanned.length === 1 ? null : "schedule_changed";
 }
 
-/** Tells the owner Sage paused an automation (AUT-5, NTF-4); the same pause notifies once a day. */
-async function notifyPaused(
-  tx: Tx,
-  input: { userId: string; automationId: string },
-): Promise<void> {
-  const { userId, automationId } = input;
-  const name = (await repository.findDefinition(tx, automationId))?.name ?? "An automation";
-  await notify(tx, {
-    userId,
-    type: "automation_paused",
-    priority: "high",
-    title: `"${name}" was paused`,
-    reason: `It failed ${AUTO_PAUSE_FAILURES} times in a row. Open it to see why, then resume it.`,
-    link: `/automations/${automationId}`,
-    dedupeKey: `automation_paused:${automationId}`,
-  });
-}
-
 /**
  * Carries out one run in the owner's transaction. A run that is no longer wanted is skipped; a run
  * already finished is left alone. A meeting run checks its meeting against `meetings`, read by the
@@ -308,8 +304,10 @@ export async function runOccurrence(
   if (status !== "scheduled") {
     return "already_finished";
   }
-  // The owner's own runs (Run now, Retry) act at once; only planned runs check the "If" section.
-  const staleCode = reason === "schedule" ? await staleReason(tx, run, meetings) : null;
+  // No run acts with a permission the owner turned off (ADR-119). The owner's own runs (Run now,
+  // Retry) otherwise act at once; only planned runs check the "If" section.
+  const plannedCode = reason === "schedule" ? await staleReason(tx, run, meetings) : null;
+  const staleCode = isPermitted(run) ? plannedCode : "permission_off";
   const { success, data } = automationActionSchema.safeParse(action);
   if (staleCode !== null || !success) {
     const outcomeCode = staleCode ?? "invalid_action";

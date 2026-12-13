@@ -44,6 +44,10 @@ export const automationDefinitions = pgTable(
     conditions: jsonb("conditions")
       .notNull()
       .default(sql`'[]'::jsonb`),
+    /** `automationPermissionsSchema`: what the owner granted this automation (AUT-2, ADR-119). */
+    permissions: jsonb("permissions")
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     /** Failed runs in a row; reaching the limit pauses the automation (AUT-5). */
     consecutiveFailures: integer("consecutive_failures").notNull().default(0),
     /** Why it was paused by Sage rather than the owner ("repeated_failures"), else null. */
@@ -60,6 +64,10 @@ export const automationDefinitions = pgTable(
     check(
       "automation_definitions_conditions_check",
       sql`case when jsonb_typeof(conditions) = 'array' then jsonb_array_length(conditions) <= 3 else false end`,
+    ),
+    check(
+      "automation_definitions_permissions_check",
+      sql`case when jsonb_typeof(permissions) = 'array' then jsonb_array_length(permissions) <= 6 else false end`,
     ),
   ],
 );

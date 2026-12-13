@@ -27,6 +27,7 @@ const body = (trigger: ConditionTrigger): CreateAutomationBody => ({
   name: "Nudge me",
   trigger,
   action: { type: "create_task", title: `Synthetic nudge ${uuidv7()}` },
+  permissions: ["create_tasks"],
 });
 
 async function activeAutomation(trigger: ConditionTrigger, user = owner): Promise<string> {

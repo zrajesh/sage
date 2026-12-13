@@ -140,6 +140,7 @@ describe("automation auto-pause", () => {
           name: "Synthetic failing plan",
           trigger: { type: "schedule", schedule: { frequency: "daily", time: "08:00" } },
           action: { type: "create_task", title: "Synthetic" },
+          permissions: ["create_tasks"],
         },
       }),
     );

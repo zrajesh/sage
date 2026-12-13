@@ -2706,3 +2706,40 @@ conditions there are or how they combine.
 
 **Consequences.** A condition can hold at planning time and not at waking time (or the reverse); the
 waking check is the one that counts, so the Runs tab shows each skip with its reason.
+
+## ADR-119: Required permissions on automations (task 9.1l, AUT-2)
+
+**Status.** Accepted, 2026-12-13. Completes ADR-113 point 5.
+
+**Context.** AUT-2 asks for the permissions an automation needs, shown as a switch list in the
+editor's "Then" section (design 04 section 15), and ADR-113 says activation fails while one the
+action needs is off. Tool permissions (design 04 section 16) belong to tools the agent calls, not to
+what an automation does on a schedule, so they do not answer which automation may read mail.
+
+**Decision.**
+
+1. Six permissions, each in the owner's words: Read your mail, Read your calendar, Read activity in
+   your GitHub repositories, Read web pages, Create tasks, Save reports in Knowledge. What an
+   automation needs is derived in code from its trigger and action (`requiredPermissions` in
+   `src/contracts/automation-permissions.ts`): important mail needs mail, upcoming meeting needs
+   the calendar, GitHub activity needs GitHub, Create task needs tasks, a daily briefing needs mail
+   and calendar, research needs web pages and Knowledge, a price watch needs web pages. Schedules,
+   condition triggers, deadlines, "If" conditions and the weekly review read only Sage's own data and
+   need none.
+2. The owner grants them per automation; the grants are stored in a new `permissions` column
+   (migration 0051, a JSON array checked by the database and the contract). A new automation starts
+   with none; the editor sends only granted permissions its trigger and action still need.
+3. An automation cannot be active while a permission it needs is off: activation (editor or list
+   switch) and an edit of an active automation are refused with 409 `permission_required`, whose
+   message names each missing permission and is shown as written. To turn one off the owner pauses
+   the automation first. The editor checks the same rule before saving, so nothing is saved or asked.
+4. Every run checks the grants when it wakes, Run now and Retry included; a run that finds one off
+   is skipped with `permission_off` (not a failure, never counted towards the auto-pause).
+5. Research monitors and price watches are made from their own screens, where the owner asked for
+   them; they are granted what their action needs. Migration 0051 grants every existing automation
+   what it needs (the same rule written in SQL, with the owner policies lifted for that one update),
+   so nothing that ran before stops.
+
+**Consequences.** A new trigger or action must say what it needs in `requiredPermissions`, or it
+needs nothing. The grants are per automation, so turning off mail for one automation does not
+affect the daily briefing's own reads or the agent's tools.

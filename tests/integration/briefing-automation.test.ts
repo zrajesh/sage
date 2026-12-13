@@ -42,6 +42,7 @@ async function runOnce(kind: "daily" | "weekly"): Promise<string> {
         name: kind === "daily" ? "Morning briefing" : "Friday review",
         trigger: { type: "schedule", schedule: { frequency: "daily", time: "07:30" } },
         action: { type: "briefing", kind },
+        permissions: ["read_mail", "read_calendar"],
       },
     }),
   );
@@ -91,6 +92,7 @@ describe("briefing automations", () => {
             schedule: { frequency: "weekly", time: "17:00", days: [5] },
           },
           action: { type: "briefing", kind: "weekly" },
+          permissions: ["read_mail", "read_calendar"],
         },
       }),
     );
@@ -226,6 +228,7 @@ describe("next scheduled briefing", () => {
             name,
             trigger: { type: "schedule", schedule: { frequency: "daily", time } },
             action: { type: "briefing", kind },
+            permissions: ["read_mail", "read_calendar"],
           },
         }),
       );

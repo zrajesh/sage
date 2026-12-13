@@ -37,6 +37,7 @@ async function addAutomation(user: string, trigger: AutomationTrigger): Promise<
         name: "Look at GitHub",
         trigger,
         action: { type: "create_task", title: `Synthetic review ${uuidv7()}` },
+        permissions: ["read_github", "create_tasks"],
       },
     }),
   );

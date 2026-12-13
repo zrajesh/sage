@@ -20,10 +20,12 @@ import {
   type WriteResult,
 } from "./api";
 import {
+  activationError,
   checkForm,
   EMPTY_FORM,
   formFromDetail,
   type EditorForm,
+  type FormCheck,
   type FormErrors,
 } from "./editor-form";
 
@@ -132,6 +134,15 @@ function useActivation(deps: {
   };
 }
 
+/**
+ * What stops a save: the form's own errors, and for Activate a permission it needs that is off, so
+ * nothing is saved or asked while one is missing (ADR-119).
+ */
+function blockingErrors(check: FormCheck, blocked: string | undefined): FormErrors {
+  const errors: FormErrors = "errors" in check ? { ...check.errors } : {};
+  return blocked === undefined ? errors : { ...errors, permissions: blocked };
+}
+
 /** `initialForm` is where a new automation starts: empty, or a template's form. */
 export function useAutomationEditor(
   automationId: string | undefined,
@@ -149,14 +160,11 @@ export function useAutomationEditor(
   const failed = useFailureToast();
 
   /** Saves pending changes; answers with the automation's id, or undefined when it failed. */
-  const saveIfNeeded = async (): Promise<string | undefined> => {
+  const saveIfNeeded = async (action: EditorAction): Promise<string | undefined> => {
     const check = checkForm(form);
-    if (check.kind === "invalid") {
-      const { errors: found } = check;
-      setErrors(found);
-      return undefined;
-    }
-    setErrors({});
+    const found = blockingErrors(check, action === "activate" ? activationError(form) : undefined);
+    setErrors(found);
+    if (check.kind === "invalid" || Object.keys(found).length > 0) return undefined;
     if (automationId !== undefined && !isDirty) return automationId;
     const { body } = check;
     const isNew = automationId === undefined;
@@ -201,7 +209,7 @@ export function useAutomationEditor(
     setBusy(action);
     setTestPreview(null);
     try {
-      const id = await saveIfNeeded();
+      const id = await saveIfNeeded(action);
       if (id === undefined) return;
       await (action === "activate" ? askToActivate(id) : act(action, id));
     } finally {

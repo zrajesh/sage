@@ -7,6 +7,7 @@ import { BRIEFING_KIND_VALUES, type BriefingKind } from "@/contracts/briefings";
 import { MAX_TOPIC_LENGTH, RESEARCH_DEPTH_VALUES } from "@/contracts/research";
 import { formatPrice } from "@/contracts/shopping-words";
 import { wallTimeSchema } from "@/contracts/wall-time";
+import { automationPermissionsSchema } from "@/contracts/automation-permissions";
 
 export const SCHEDULE_FREQUENCY_VALUES = ["daily", "weekdays", "weekly"] as const;
 
@@ -282,6 +283,8 @@ export const createAutomationBodySchema = z.object({
   trigger: automationTriggerSchema,
   action: automationActionSchema,
   conditions: automationConditionsSchema.optional(),
+  /** Granted permissions (ADR-119); left out on create means none, on edit keeps them. */
+  permissions: automationPermissionsSchema.optional(),
 });
 
 export type CreateAutomationBody = z.infer<typeof createAutomationBodySchema>;
@@ -326,6 +329,9 @@ export const automationDetailSchema = automationSummarySchema.extend({
   trigger: automationTriggerSchema,
   action: automationActionSchema,
   conditions: automationConditionsSchema,
+  /** What the trigger and action need, and what the owner granted (ADR-119). */
+  requiredPermissions: automationPermissionsSchema,
+  permissions: automationPermissionsSchema,
   nextRuns: z.array(z.string()),
   consecutiveFailures: z.number().int(),
   estimate: automationEstimateSchema,

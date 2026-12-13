@@ -20,6 +20,7 @@ import type { BriefingKind } from "@/contracts/briefings";
 import type { ActionChoice, EditorForm, FormErrors } from "./editor-form";
 import { FixedThen } from "./fixed-action";
 import { IfFields } from "./if-fields";
+import { PermissionFields } from "./permission-fields";
 import { TriggerFields } from "./trigger-fields";
 import { templateForm } from "./templates";
 import { useAutomationEditor } from "./use-automation-editor";
@@ -113,9 +114,19 @@ function ActionFields({ form, errors, onChange }: ThenProps) {
 }
 
 function ThenFields(props: ThenProps) {
-  const { form, onChange } = props;
+  const { form, errors, onChange } = props;
+  const permissions = (
+    <PermissionFields form={form} error={errors.permissions} onChange={onChange} />
+  );
   const { actionType, fixed } = form;
-  if (fixed !== undefined) return <FixedThen action={fixed} />;
+  if (fixed !== undefined) {
+    return (
+      <>
+        <FixedThen action={fixed} />
+        {permissions}
+      </>
+    );
+  }
   return (
     <>
       <Field id="automation-action" label="Action">
@@ -129,6 +140,7 @@ function ThenFields(props: ThenProps) {
         />
       </Field>
       <ActionFields {...props} />
+      {permissions}
     </>
   );
 }

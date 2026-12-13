@@ -52,8 +52,9 @@ async function addAutomation(
   await as(
     user,
     (tx) => tx`
-      insert into automation_definitions (id, user_id, name, status, trigger, action)
-      values (${id}, ${user}, 'Synthetic', ${status}, ${tx.json(trigger)}, ${tx.json(action)})`,
+      insert into automation_definitions (id, user_id, name, status, trigger, action, permissions)
+      values (${id}, ${user}, 'Synthetic', ${status}, ${tx.json(trigger)}, ${tx.json(action)},
+              ${tx.json(["create_tasks"])})`,
   );
   return id;
 }

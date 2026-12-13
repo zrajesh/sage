@@ -64,6 +64,7 @@ test("a condition trigger is chosen in the editor, checked and saved (AUT-1)", a
     .getByRole("combobox", { name: "Condition" })
     .selectOption({ label: "A task is overdue" });
   await expect(page.getByLabel("Days without activity")).toBeHidden();
+  await page.getByRole("switch", { name: "Create tasks" }).click();
   await page.getByRole("button", { name: "Activate" }).filter({ visible: true }).click();
   const confirm = page.getByRole("dialog", { name: "Turn on this automation?" });
   await expect(confirm.getByText(/^About 30 runs a month/)).toBeVisible();

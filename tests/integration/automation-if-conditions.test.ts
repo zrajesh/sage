@@ -33,6 +33,7 @@ const body = (conditions: AutomationIfCondition[]): CreateAutomationBody => ({
   name: "Chase overdue work",
   trigger: { type: "schedule", schedule: { frequency: "daily", time: "07:00" } },
   action: { type: "create_task", title: TITLE },
+  permissions: ["create_tasks"],
   conditions,
 });
 

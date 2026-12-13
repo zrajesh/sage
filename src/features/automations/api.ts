@@ -64,6 +64,17 @@ function fieldOf(body: unknown, field: string): string {
   return typeof value === "string" ? value : "";
 }
 
+/** Refusals whose own words tell the owner what to do (ADR-119); others get the action's message. */
+const OWN_WORDS = new Set(["permission_required"]);
+const errorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
+
+function reasonOf(body: unknown, failure: string): string {
+  const { success, data } = errorSchema.safeParse(body);
+  if (!success) return failure;
+  const { code, message } = data.error;
+  return OWN_WORDS.has(code) ? message : failure;
+}
+
 async function write(
   url: string,
   init: Parameters<typeof send>[1] & { field?: string; failure: string },
@@ -72,7 +83,8 @@ async function write(
   const answer = await send(url, request);
   if (answer === undefined) return UNREACHABLE;
   const { ok, body } = answer;
-  return ok ? { kind: "saved", value: fieldOf(body, field) } : { kind: "failed", message: failure };
+  if (ok) return { kind: "saved", value: fieldOf(body, field) };
+  return { kind: "failed", message: reasonOf(body, failure) };
 }
 
 const SAVE_FAILED = "Could not save. Check the fields and try again.";

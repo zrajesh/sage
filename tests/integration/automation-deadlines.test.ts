@@ -31,6 +31,7 @@ async function activeAutomation(trigger: EventTrigger): Promise<string> {
         name: "Deadline nudge",
         trigger,
         action: { type: "create_task", title: `Synthetic deadline ${uuidv7()}` },
+        permissions: ["create_tasks"],
       },
     }),
   );

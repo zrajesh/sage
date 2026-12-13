@@ -2,7 +2,8 @@
  * The automation editor's form (design 04 section 15): the fields the owner edits, the checks
  * before saving, and the request body they become. Pure, so the rules are unit tested.
  * Public: EditorForm, EMPTY_FORM, formFromDetail, checkForm, scheduleOfForm, conditionOfForm,
- * eventOfForm, ifConditionOf, IfRow, NEW_IF_ROW.
+ * eventOfForm, ifConditionOf, IfRow, NEW_IF_ROW, permissionsNeeded,
+ * activationError.
  */
 import type { BriefingKind } from "@/contracts/briefings";
 import {
@@ -25,6 +26,11 @@ import {
   type PriceWatchAction,
   type Schedule,
 } from "@/contracts/automations";
+import {
+  type AutomationPermission,
+  requiredPermissions,
+  PERMISSION_LABELS,
+} from "@/contracts/automation-permissions";
 
 export type Frequency = Schedule["frequency"];
 
@@ -55,6 +61,8 @@ export type EditorForm = {
   leadMinutes: string;
   /** The optional "If" section (AUT-2, ADR-118): every condition must hold when a run starts. */
   ifConditions: readonly IfRow[];
+  /** Permissions the owner granted in "Then" (AUT-2, ADR-119); new automations start with none. */
+  permissions: readonly AutomationPermission[];
 };
 
 /** One "If" condition while the owner edits it; days stay a string while they type. */
@@ -72,7 +80,14 @@ export type ActionChoice = "create_task" | "briefing";
 
 export type FormErrors = Partial<
   Record<
-    "name" | "time" | "days" | "taskTitle" | "inactiveDays" | "leadMinutes" | "ifConditions",
+    | "name"
+    | "time"
+    | "days"
+    | "taskTitle"
+    | "inactiveDays"
+    | "leadMinutes"
+    | "ifConditions"
+    | "permissions",
     string
   >
 >;
@@ -91,6 +106,7 @@ export const EMPTY_FORM: EditorForm = {
   event: "task_deadline",
   leadMinutes: String(LEAD_MINUTES_DEFAULT),
   ifConditions: [],
+  permissions: [],
 };
 
 const taskTitleOf = ({ title }: { title: string }) => title;
@@ -118,9 +134,9 @@ const ifRowOf = ({ condition, days = INACTIVE_DAYS_DEFAULT }: AutomationIfCondit
 });
 
 export function formFromDetail(detail: AutomationDetail): EditorForm {
-  const { name, trigger, action, conditions } = detail;
+  const { name, trigger, action, conditions, permissions } = detail;
   const ifConditions = conditions.map(ifRowOf);
-  const base = { ...EMPTY_FORM, name, ...triggerFields(trigger), ifConditions };
+  const base = { ...EMPTY_FORM, name, ...triggerFields(trigger), ifConditions, permissions };
   if (action.type === "research" || action.type === "price_watch")
     return { ...base, fixed: action };
   if (action.type === "briefing") return { ...base, ...briefingFields(action) };
@@ -216,6 +232,26 @@ function triggerOfForm(form: EditorForm): AutomationTrigger | undefined {
   return schedule === undefined ? undefined : { type: "schedule", schedule };
 }
 
+/**
+ * The permissions the form's trigger and action need, for the switch list in "Then". Only the event
+ * and the action decide them, so the list stays right while other fields are still invalid.
+ */
+export function permissionsNeeded(form: EditorForm): AutomationPermission[] {
+  const { triggerType, event } = form;
+  const trigger: AutomationTrigger =
+    triggerType === "event"
+      ? { type: "event", event }
+      : { type: "condition", condition: "task_overdue" };
+  return requiredPermissions({ trigger, action: actionOf(form) });
+}
+
+/** Why the form cannot be activated as it stands: a needed permission is off (ADR-119). */
+export function activationError(form: EditorForm): string | undefined {
+  const missing = permissionsNeeded(form).filter((item) => !form.permissions.includes(item));
+  if (missing.length === 0) return undefined;
+  return `Turn on ${missing.map((item) => PERMISSION_LABELS[item]).join(", ")} to activate it.`;
+}
+
 export type FormCheck =
   { kind: "valid"; body: CreateAutomationBody } | { kind: "invalid"; errors: FormErrors };
 
@@ -225,11 +261,15 @@ export function checkForm(form: EditorForm): FormCheck {
   const trigger = triggerOfForm(form);
   if (Object.keys(errors).length > 0 || trigger === undefined) return { kind: "invalid", errors };
   const { name, ifConditions } = form;
+  const action = actionOf(form);
+  const granted = new Set(form.permissions);
   const parsed = createAutomationBodySchema.safeParse({
     name,
     trigger,
-    action: actionOf(form),
+    action,
     conditions: ifConditions.map(ifConditionOf),
+    // Only what this trigger and action need is kept; a switch hidden by a change is dropped.
+    permissions: requiredPermissions({ trigger, action }).filter((item) => granted.has(item)),
   });
   const { success, data } = parsed;
   return success
