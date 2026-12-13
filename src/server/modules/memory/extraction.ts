@@ -140,6 +140,8 @@ export type ExtractionInput = {
         referenceId?: string | undefined;
       }
     | undefined;
+  /** How the source is labelled; by default a conversation for owner text, a document otherwise. */
+  sourceKind?: "event" | undefined;
 };
 
 /** Asks the model for candidates. Returns undefined when the model is unavailable, so the caller can retry later. */
@@ -199,10 +201,10 @@ export async function saveExtracted(
   tx: Tx,
   input: ExtractionInput & { items: ExtractedItem[] },
 ): Promise<ProposalOutcome[]> {
-  const { userId, origin, known, items, text, source: from = {} } = input;
+  const { userId, origin, known, items, text, source: from = {}, sourceKind } = input;
   const source = {
     ...from,
-    kind: origin === "owner" ? "conversation" : "document",
+    kind: sourceKind ?? (origin === "owner" ? "conversation" : "document"),
     excerpt: excerptOf(text),
   };
   const outcomes: ProposalOutcome[] = [];

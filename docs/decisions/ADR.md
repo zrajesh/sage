@@ -2428,3 +2428,24 @@ not compared with its tasks' priorities, and nothing compares priorities across 
 
 **Revisit** if the owner wants cross-project conflicts (for example several high-priority projects
 with targets in the same week) on Home.
+
+## ADR-107: Memory candidates from mail and calendar items (task 9.1h, MEM-2)
+
+**Status.** Accepted, 2026-12-13.
+
+**Context.** MEM-2 asks for extraction after conversations and events. Mail and calendar are read on
+demand (no sync and no stored copy), so there was no event to extract after. The daily briefing is
+the one place where Sage reads both on a schedule and stores what it read (titles, senders, times).
+
+**Decision.** Saving a daily briefing that has mail or calendar items queues one `memory_extraction`
+work item in the same transaction, keyed by the briefing (one per day: generating the briefing again
+queues nothing more). The work's input is the briefing id only; when it runs it reads the stored
+briefing's mail and calendar items as plain lines ("Mail: subject (sender · waiting)", "Calendar
+event: title (time)"), and extraction treats them as outside text: every result is an untrusted
+candidate in the review inbox, never used until the owner accepts it. The memory's source is the new
+kind "event", shown as "From your mail or calendar" (migration 0049), with the briefing as its
+reference. Weekly reviews, GitHub items and Sage's own records are not used. A briefing that is gone
+by the time the work runs ends it quietly.
+
+**Revisit** if mail or calendar gain a sync with stored items (extract per new item instead), or if
+the owner wants a switch to turn learning from mail and calendar off.

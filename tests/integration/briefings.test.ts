@@ -1,7 +1,8 @@
 import postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { addDays } from "@/server/modules/briefings/sources";
 import {
+  briefingEventText,
   generateBriefing,
   latestOf,
   type BriefingReaders,
@@ -14,7 +15,11 @@ import { runMigrations } from "@/server/platform/db/migrate";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { createSimulatedOAuth } from "@/server/platform/oauth/simulated-oauth";
 import { REQUESTED_SCOPES } from "@/server/platform/oauth/types";
+import { PermanentWorkflowError } from "@/server/modules/workflows/service";
+import { extractMemories } from "@/workflows/memory-extraction";
 import { TEST_DATABASE_URL } from "../helpers/test-db";
+
+vi.stubEnv("DATABASE_URL", TEST_DATABASE_URL);
 
 const sql = postgres(TEST_DATABASE_URL, { max: 4 });
 const owner = uuidv7();
@@ -74,6 +79,18 @@ async function seedProject(name: string): Promise<string> {
 }
 
 const titles = (items: readonly { title: string }[]) => items.map(({ title }) => title);
+
+/** Memory extraction queued for a briefing (MEM-2): its inputs. */
+async function extractionsFor(briefingId: string): Promise<unknown[]> {
+  const rows = await withOwner(
+    sql,
+    owner,
+    (tx) => tx<{ input: unknown }[]>`
+      select input from workflow_records
+      where kind = 'memory_extraction' and subject_id = ${briefingId}`,
+  );
+  return rows.map(({ input }) => input);
+}
 
 beforeAll(async () => {
   await runMigrations(TEST_DATABASE_URL);
@@ -169,8 +186,10 @@ describe("daily briefing", () => {
       "github:not_connected",
     ]);
     expect(summary).toContain("Calendar is not connected.");
-    const latest = await withOwner(sql, owner, (tx) => latestOf(tx, "daily"));
-    expect(latest?.content.summary).toBe(summary);
+    const { id, content } = (await withOwner(sql, owner, (tx) => latestOf(tx, "daily"))) ?? {};
+    expect(content?.summary).toBe(summary);
+    // No mail or calendar items: nothing to learn from (MEM-2).
+    expect(await extractionsFor(id ?? "")).toEqual([]);
   });
 
   it("shows a connected source's items and reports one that fails as unavailable", async () => {
@@ -225,6 +244,57 @@ describe("daily briefing", () => {
     expect(seen?.aborted).toBe(true);
     expect(unavailable.map(({ source, reason }) => `${source}:${reason}`)).toContain(
       "mail:unavailable",
+    );
+  });
+});
+
+describe("memory from the daily briefing (MEM-2)", () => {
+  it("queues memory extraction once from the mail and calendar items, as outside text (MEM-2)", async () => {
+    const start = noon(0);
+    const event: CalendarEvent = {
+      ...{ id: "ev2", title: "Piano lesson", description: "", location: "", isAllDay: true },
+      ...{ start: start.toISOString(), end: start.toISOString(), isBusy: true },
+      ...{ status: "confirmed", organizer: "", attendees: [], ownResponse: "accepted", etag: "e2" },
+    };
+    const mail = {
+      ...{ threadId: "t1", messageId: "m1", subject: "Choir rehearsal moved", snippet: "" },
+      ...{ from: { name: "Choir Lead", email: "lead@example.test" }, sentAt: start.toISOString() },
+      waitingDays: 2,
+    };
+    const readers: BriefingReaders = {
+      events: () => Promise.resolve([event]),
+      needsReply: () => Promise.resolve([mail]),
+    };
+    const { id } = await generateBriefing(deps(owner, readers), "daily");
+    await generateBriefing(deps(owner, readers), "daily");
+    expect(await extractionsFor(id)).toEqual([{ briefingId: id }]);
+    const text = await withOwner(sql, owner, (tx) => briefingEventText(tx, id));
+    expect(text?.split("\n")).toEqual([
+      "Calendar event: Piano lesson (All day)",
+      "Mail: Choir rehearsal moved (Choir Lead · Waiting 2 days)",
+    ]);
+    // Another owner cannot read it, and a weekly review queues nothing.
+    expect(await withOwner(sql, stranger, (tx) => briefingEventText(tx, id))).toBeUndefined();
+    const weekly = await generateBriefing(deps(owner, readers), "weekly");
+    expect(await extractionsFor(weekly.id)).toEqual([]);
+  });
+
+  it("the extraction work runs on the briefing, ends quietly when it is gone, refuses bad input", async () => {
+    const job = {
+      userId: owner,
+      renewLease: () => Promise.resolve(true),
+      resumeAt: () => undefined,
+    };
+    const latest = await withOwner(sql, owner, (tx) => latestOf(tx, "daily"));
+    // The simulated model finds nothing to keep, so the run only has to finish.
+    await expect(
+      extractMemories({ ...job, input: { briefingId: latest?.id ?? "" } }),
+    ).resolves.toBeUndefined();
+    await expect(
+      extractMemories({ ...job, input: { briefingId: uuidv7() } }),
+    ).resolves.toBeUndefined();
+    await expect(extractMemories({ ...job, input: { briefingId: "nope" } })).rejects.toBeInstanceOf(
+      PermanentWorkflowError,
     );
   });
 });

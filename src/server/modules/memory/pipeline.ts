@@ -1,6 +1,6 @@
 /**
- * Memory pipeline runner (MEM-2). Responsibility: run extraction after a conversation turn or an
- * outside document, off the reply path. Public: runExtraction(input), called by the
+ * Memory pipeline runner (MEM-2). Responsibility: run extraction after a conversation turn, an
+ * outside document or outside events (mail and calendar items), off the reply path. Public: runExtraction(input), called by the
  * memory extraction workflow (src/workflows/memory-extraction.ts), which retries it on failure.
  */
 import { getChatModel } from "@/server/platform/llm/chat-model";
@@ -17,10 +17,11 @@ export type PipelineInput = {
     messageId?: string | undefined;
     referenceId?: string | undefined;
   };
+  sourceKind?: "event" | undefined;
 };
 
 export async function runExtraction(input: PipelineInput): Promise<number> {
-  const { userId, text, origin, source } = input;
+  const { userId, text, origin, source, sourceKind } = input;
   const db = getDb();
   const known = await withOwner(db, userId, (tx) => knownMemories(tx));
   const items = await requestExtraction(getChatModel(), { userId, text, origin, known });
@@ -28,7 +29,7 @@ export async function runExtraction(input: PipelineInput): Promise<number> {
     return 0;
   }
   const outcomes = await withOwner(db, userId, (tx) =>
-    saveExtracted(tx, { userId, text, origin, known, items, source }),
+    saveExtracted(tx, { userId, text, origin, known, items, source, sourceKind }),
   );
   return outcomes.length;
 }

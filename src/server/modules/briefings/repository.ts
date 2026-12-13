@@ -1,6 +1,7 @@
 /**
  * Briefing storage (ADR-073). One row per owner, kind and period; saving again for the same period
- * replaces the content. Public: saveBriefing, latestBriefing, listBriefings, type BriefingRow.
+ * replaces the content. Public: saveBriefing, findBriefing, latestBriefing, listBriefings,
+ * type BriefingRow.
  * Takes a transaction from withOwner().
  */
 import { uuidv7 } from "@/server/platform/db/ids";
@@ -46,6 +47,13 @@ export async function saveBriefing(
     throw new Error("Briefing was not saved");
   }
   return row;
+}
+
+export async function findBriefing(tx: Tx, id: string): Promise<BriefingRow | undefined> {
+  const rows = await tx<
+    BriefingRow[]
+  >`select ${tx.unsafe(COLUMNS)} from briefings where id = ${id}`;
+  return rows[0];
 }
 
 export async function latestBriefing(tx: Tx, kind: BriefingKind): Promise<BriefingRow | undefined> {

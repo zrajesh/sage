@@ -8,6 +8,7 @@ export const SOURCE_LABELS: Record<MemorySource["kind"], string> = {
   owner_entry: "Added by you",
   correction: "Your correction",
   document: "From a document",
+  event: "From your mail or calendar",
 };
 
 function formatDate(iso: string): string {

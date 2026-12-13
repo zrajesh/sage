@@ -93,6 +93,7 @@ export const MEMORY_SOURCE_KINDS = [
   "owner_entry",
   "correction",
   "document",
+  "event",
 ] as const;
 
 export const memorySources = pgTable(

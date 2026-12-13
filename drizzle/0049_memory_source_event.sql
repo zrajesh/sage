@@ -1,0 +1,2 @@
+ALTER TABLE "memory_sources" DROP CONSTRAINT "memory_sources_kind_check";--> statement-breakpoint
+ALTER TABLE "memory_sources" ADD CONSTRAINT "memory_sources_kind_check" CHECK (kind IN ('conversation', 'onboarding', 'owner_entry', 'correction', 'document', 'event'));

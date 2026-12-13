@@ -32,6 +32,7 @@ export const MEMORY_SOURCE_KIND_VALUES = [
   "owner_entry",
   "correction",
   "document",
+  "event",
 ] as const;
 
 /** Where a memory came from, with a short excerpt (secrets withheld) when there is one. */

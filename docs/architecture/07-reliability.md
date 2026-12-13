@@ -2,17 +2,17 @@
 
 ## 1. Workflows
 
-| Workflow                   | Trigger                       | Notes                                   |
-| -------------------------- | ----------------------------- | --------------------------------------- |
-| `agentRun`                 | Handoff or background request | Each model call and tool call is a step |
-| `memoryExtraction`         | After conversations           | Batched                                 |
-| `documentIngestion`        | Upload or URL                 | Batched embeddings                      |
-| `research`                 | Request or schedule           | Waits for quota                         |
-| `automation`               | Schedule or event             | One run per occurrence                  |
-| `sourceSync`               | Schedule                      | Mail and calendar polling               |
-| `briefing`, `weeklyReview` | Schedule                      |                                         |
-| `maintenance`              | Daily                         | Retention, expiry, token refresh        |
-| `backup`                   | Daily                         | Encrypted export                        |
+| Workflow                   | Trigger                                                           | Notes                                   |
+| -------------------------- | ----------------------------------------------------------------- | --------------------------------------- |
+| `agentRun`                 | Handoff or background request                                     | Each model call and tool call is a step |
+| `memoryExtraction`         | After conversations and daily briefings (mail, calendar; ADR-107) | Batched                                 |
+| `documentIngestion`        | Upload or URL                                                     | Batched embeddings                      |
+| `research`                 | Request or schedule                                               | Waits for quota                         |
+| `automation`               | Schedule or event                                                 | One run per occurrence                  |
+| `sourceSync`               | Schedule                                                          | Mail and calendar polling               |
+| `briefing`, `weeklyReview` | Schedule                                                          |                                         |
+| `maintenance`              | Daily                                                             | Retention, expiry, token refresh        |
+| `backup`                   | Daily                                                             | Encrypted export                        |
 
 Rules: workflow code is deterministic; all input and output happen in steps; only IDs are passed;
 every step is idempotent; permanent errors do not retry.

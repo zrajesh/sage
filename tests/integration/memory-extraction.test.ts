@@ -117,6 +117,32 @@ describe("saving extracted memories", () => {
     const waiting = await as((tx) => reviewQueue(tx));
     expect(waiting.find(({ content }) => content.includes("evil"))?.trust).toBe("untrusted");
   });
+
+  it("mail and calendar items become untrusted candidates labelled as events (MEM-2)", async () => {
+    const text = "Mail: Choir rehearsal moved to Thursdays (Choir Lead · Waiting 2 days)";
+    const reply = JSON.stringify([
+      { content: "Sings in a choir on Thursdays", statedByOwner: true },
+    ]);
+    const known = await as((tx) => knownMemories(tx));
+    const items = await requestExtraction(modelSaying(reply), {
+      ...{ userId: owner, text, origin: "outside", known },
+    });
+    const referenceId = uuidv7();
+    const outcomes = await as((tx) =>
+      saveExtracted(tx, {
+        ...{ userId: owner, text, origin: "outside", known, items: items ?? [] },
+        ...{ source: { referenceId }, sourceKind: "event" },
+      }),
+    );
+    expect(outcomes[0]?.outcome).toBe("needs_review");
+    expect(await as((tx) => memoryContext(tx))).not.toContain("choir");
+    const rows = await as(
+      (tx) => tx<{ kind: string; trust: string }[]>`
+        select s.kind, m.trust from memory_sources s join memories m on m.id = s.memory_id
+        where s.reference_id = ${referenceId}`,
+    );
+    expect(rows).toEqual([{ kind: "event", trust: "untrusted" }]);
+  });
 });
 
 describe("pasted text and secrets (phase 2 audit)", () => {
