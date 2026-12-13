@@ -6,21 +6,25 @@
  * checked against them before anything is streamed or saved (KB-6). The passages never enter the
  * system prompt. The call offers the chat tools (chat/tools.ts), tainted when passages were read;
  * when the model calls them, the reply is the tools' own confirmations, never its text (ADR-035).
+ * The owner's message is classified first (AGT-1): the intent is recorded on the run and decides
+ * whether the chat tools are offered (ADR-102).
  * Public: replyEvents(input) yields ChatEvent values; modelMessages; toEventStream(events, onCancel).
  */
-import type { Citation, ReplyUsage, ToolBlock } from "@/contracts/chat";
+import type { Citation, Plan, ReplyUsage, ToolBlock } from "@/contracts/chat";
+import type { Intent } from "@/server/agent/intent";
+import { PLAN_RULES } from "@/server/agent/plan";
 import {
   citationsIn,
   knowledgeData,
   knowledgeDataClass,
   knowledgeRules,
-  resolveCitations,
   type KnowledgeSource,
 } from "@/server/modules/knowledge/service";
 import { replyUsageOf } from "@/server/modules/usage/service";
 import { log } from "@/server/platform/http/logger";
 import type { ChatMessage, ToolCall, ToolDefinition } from "@/server/platform/llm/types";
 import type { ChatModel } from "@/server/platform/llm/chat-model";
+import { classifiedTools, textAnswer } from "./reply-intent";
 import { projectsData, type ToolRun } from "./tools";
 
 export type ChatEvent =
@@ -31,6 +35,7 @@ export type ChatEvent =
       id: string;
       citations: Citation[];
       tools: ToolBlock[];
+      plan: Plan | null;
       usage: ReplyUsage | null;
     }
   | {
@@ -38,6 +43,7 @@ export type ChatEvent =
       id: string | null;
       citations: Citation[];
       tools: ToolBlock[];
+      plan: Plan | null;
       usage: ReplyUsage | null;
     }
   | { type: "quota"; resetAt: string }
@@ -58,13 +64,15 @@ export type ReplyPorts = {
     projects: string[];
     /** True when the chat already read a sensitive document; the history may quote it. */
     isSensitive?: boolean;
+    /** True for "Ask about this": the chat answers from one document. */
+    isDocumentChat?: boolean;
   }>;
   /** The tools offered to the model, and how one call runs (prepared after `prepare`). */
   tools: () => {
     definitions: ToolDefinition[];
     run: (call: ToolCall, isTainted: boolean) => Promise<ToolRun>;
   };
-  saveReply: (text: string, citations: Citation[], tools: ToolBlock[]) => Promise<string>;
+  saveReply: (reply: Omit<Reply, "usage">) => Promise<string>;
   /** Records the finished reply as a run for the activity list. Must not throw into the reply. */
   recordRun: (summary: RunOutcome) => Promise<void>;
   isStopped: () => boolean;
@@ -79,6 +87,8 @@ export type RunOutcome = {
   /** The reply's tool calls, ids and outcomes only, for the run's tool steps. */
   tools?: { toolId: string; outcome: ToolBlock["status"]; durationMs: number }[];
   isTainted?: boolean;
+  /** The classified intent of the owner's message (AGT-1). */
+  intent?: Intent;
 };
 
 const CHUNK_CHARS = 12;
@@ -94,25 +104,33 @@ function chunksOf(text: string): string[] {
   return chunks;
 }
 
-type Reply = { text: string; citations: Citation[]; tools: ToolBlock[]; usage: ReplyUsage | null };
+export type Reply = {
+  text: string;
+  citations: Citation[];
+  tools: ToolBlock[];
+  plan: Plan | null;
+  usage: ReplyUsage | null;
+};
 
 async function* streamText(
   reply: Reply,
   ports: ReplyPorts,
   record: (status: RunOutcome["status"]) => Promise<void>,
 ): AsyncGenerator<ChatEvent, void> {
-  const { text, citations, tools, usage } = reply;
+  const { text, citations, tools, plan, usage } = reply;
   let kept = "";
   for (const chunk of chunksOf(text)) {
     if (ports.isStopped()) {
       const keptCitations = citationsIn(kept, citations);
       // Tools already ran, so their blocks are kept with whatever text was shown.
       const isEmpty = kept === "" && tools.length === 0;
-      const id = isEmpty ? null : await ports.saveReply(kept, keptCitations, tools);
+      const id = isEmpty
+        ? null
+        : await ports.saveReply({ text: kept, citations: keptCitations, tools, plan });
       await record("cancelled");
       yield {
         ...{ type: "stopped", id, citations: id === null ? [] : keptCitations, tools },
-        usage: id === null ? null : usage,
+        ...{ plan: id === null ? null : plan, usage: id === null ? null : usage },
       };
       return;
     }
@@ -120,9 +138,9 @@ async function* streamText(
     yield { type: "delta", text: chunk };
     await ports.pause();
   }
-  const replyId = await ports.saveReply(text, citations, tools);
+  const replyId = await ports.saveReply({ text, citations, tools, plan });
   await record("completed");
-  yield { type: "done", id: replyId, citations, tools, usage };
+  yield { type: "done", id: replyId, citations, tools, plan, usage };
 }
 
 /** Runs the model's tool calls one by one; the reply is their confirmations. */
@@ -138,6 +156,7 @@ async function toolReply(
     text: runs.map(({ text }) => text).join("\n\n"),
     citations: [],
     tools: runs.map(({ block }) => block),
+    plan: null,
   };
 }
 
@@ -151,9 +170,12 @@ export function modelMessages(input: {
   sources: readonly KnowledgeSource[];
   history: readonly ChatMessage[];
   projects?: readonly string[];
+  /** A complex request (AGT-3): the model is asked for a plan before its answer. */
+  needsPlan?: boolean;
 }): ChatMessage[] {
-  const { memory, sources, history, projects = [] } = input;
-  const system = [SYSTEM_PROMPT, memory, projectsData(projects), knowledgeRules(sources)]
+  const { memory, sources, history, projects = [], needsPlan = false } = input;
+  const planRules = needsPlan ? PLAN_RULES : "";
+  const system = [SYSTEM_PROMPT, planRules, memory, projectsData(projects), knowledgeRules(sources)]
     .filter((part) => part !== "")
     .join("\n\n");
   const data = knowledgeData(sources);
@@ -174,13 +196,13 @@ export async function* replyEvents(
   editMessageId?: string,
 ): AsyncGenerator<ChatEvent, void> {
   const prepared = await ports.prepare(content, editMessageId);
-  const { id, history, memory, sources, projects, isSensitive = false } = prepared;
+  const { id, history, memory, sources, projects } = prepared;
+  const { isSensitive = false, isDocumentChat = false } = prepared;
   if (id !== undefined) {
     yield { type: "user", id };
   }
-  const messages = modelMessages({ memory, sources, history, projects });
-  const { definitions, run } = ports.tools();
-  const tools = definitions.length > 0 ? { tools: definitions } : {};
+  const { intent, isComplex, tools, run } = classifiedTools(history, isDocumentChat, ports);
+  const messages = modelMessages({ memory, sources, history, projects, needsPlan: isComplex });
   // Document passages are untrusted: a reply that reads them is tainted, so tools that can send
   // data out would need approval (security 06, taint rules). Chat tools only change Sage itself.
   const isTainted = sources.length > 0;
@@ -207,7 +229,7 @@ export async function* replyEvents(
       const answer =
         toolCalls.length > 0
           ? await toolReply(toolCalls, (call) => run(call, isTainted))
-          : { ...resolveCitations(text, sources), tools: [] };
+          : textAnswer(text, sources, isComplex);
       const reply = { ...answer, usage };
       yield* streamText(reply, ports, async (status) => {
         await ports.recordRun({
@@ -221,6 +243,7 @@ export async function* replyEvents(
             durationMs,
           })),
           isTainted,
+          intent,
         });
       });
       return;
@@ -232,6 +255,7 @@ export async function* replyEvents(
         errorCode: "quota_exhausted",
         model: null,
         latencyMs: Date.now() - started,
+        intent,
       });
       yield { type: "quota", resetAt: resetAt.toISOString() };
       return;
@@ -243,6 +267,7 @@ export async function* replyEvents(
         errorCode: status,
         model: null,
         latencyMs: Date.now() - started,
+        intent,
       });
       yield { type: "error", message: "Sage could not get a reply. Your message is saved." };
       return;

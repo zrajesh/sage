@@ -292,3 +292,28 @@ describe("reply usage", () => {
     expect(again.messages[1]?.usage?.tokens).toBe(2500);
   });
 });
+
+describe("reply plans", () => {
+  it("keeps a reply's plan and reads a damaged stored plan as none (AGT-3)", async () => {
+    const id = await as(owner, (tx) => createConversation(tx, { userId: owner, title: "Move" }));
+    const plan = {
+      steps: [
+        { number: 1, title: "Book movers", dependsOn: [], done: "A date is confirmed" },
+        { number: 2, title: "Change the address", dependsOn: [1], done: "The bank has it" },
+      ],
+    };
+    const base = { userId: owner, conversationId: id, role: "assistant" as const };
+    const kept = await as(owner, (tx) => appendMessage(tx, { ...base, content: "Start.", plan }));
+    const damaged = await as(owner, (tx) => appendMessage(tx, { ...base, content: "Again." }));
+    await as(
+      owner,
+      (tx) =>
+        tx`update conversation_messages set plan = '{"steps":"no"}'::jsonb where id = ${damaged}`,
+    );
+    const { messages } = await as(owner, (tx) => getConversation(tx, id));
+    expect(messages.map(({ id: messageId, plan: stored }) => [messageId, stored])).toEqual([
+      [kept, plan],
+      [damaged, null],
+    ]);
+  });
+});

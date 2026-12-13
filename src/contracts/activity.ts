@@ -50,6 +50,8 @@ export const runDetailSchema = z.object({
   driver: z.string(),
   errorCode: z.string().nullable(),
   isTainted: z.boolean(),
+  /** Chat replies: what the owner's message asked for (AGT-1), such as `task` or `planning`. */
+  intent: z.string().nullable(),
   isCancelRequested: z.boolean(),
   /** While the run waits for model quota: when it resumes. */
   resumeAt: z.iso.datetime().nullable(),

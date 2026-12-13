@@ -13,6 +13,9 @@ import {
   type ReplyPorts,
 } from "./reply";
 
+/** A reply without citations, tool blocks or plan. */
+const NOTHING = { citations: [], tools: [], plan: null };
+
 const ok = (text: string): RouteOutcome => ({
   status: "ok",
   routeKey: "r",
@@ -57,7 +60,7 @@ function setup(
         projects,
       }),
     tools: () => ({ definitions: [], run: runTool }),
-    saveReply: (text, citations, tools) => {
+    saveReply: ({ text, citations, tools }) => {
       savedTools.push(tools);
       saved.push(text);
       savedCitations.push(citations);
@@ -93,7 +96,7 @@ describe("chat reply", () => {
     expect(events[0]).toEqual({ type: "user", id: "u1" });
     // A route missing from the route table shows its key and no quota share.
     const usage = { models: ["r"], tokens: 2, quotaPercent: 0 };
-    expect(events.at(-1)).toEqual({ type: "done", id: "a1", citations: [], tools: [], usage });
+    expect(events.at(-1)).toEqual({ type: "done", id: "a1", ...NOTHING, usage });
     expect(runs).toEqual(["completed"]);
     expect(saved).toEqual([text]);
   });
@@ -115,7 +118,7 @@ describe("chat reply", () => {
     const { ports, saved } = setup(ok("x".repeat(100)), { stopAfter: 2 });
     const events = await collect(replyEvents("hi", ports));
     const usage = { models: ["r"], tokens: 2, quotaPercent: 0 };
-    expect(events.at(-1)).toEqual({ type: "stopped", id: "a1", citations: [], tools: [], usage });
+    expect(events.at(-1)).toEqual({ type: "stopped", id: "a1", ...NOTHING, usage });
     expect(saved).toEqual(["x".repeat(24)]);
   });
 

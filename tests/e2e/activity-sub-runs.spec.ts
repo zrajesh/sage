@@ -24,6 +24,7 @@ function run(id: string, extra: Record<string, unknown>) {
     driver: "workflow",
     errorCode: null,
     isTainted: false,
+    intent: null,
     isCancelRequested: false,
     resumeAt: null,
     startedAt: at,

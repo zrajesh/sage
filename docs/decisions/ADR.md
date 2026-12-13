@@ -2309,3 +2309,58 @@ Expiry adds no reply; the card's block shows the request as expired and no card 
 **Alternatives.** Holding the stream open until a decision (ties a request to the owner's reaction
 time); a background workflow for the follow-up (more moving parts for a single fast internal call);
 writing the follow-up at expiry (needs a sweep per chat; the expired state is visible on read).
+
+## ADR-102: Rule-based intent classification for chat replies (task 9.1g, part 1)
+
+**Status.** Accepted, 2026-12-13.
+
+**Context.** AGT-1 asks that the owner's message is classified as question, research, engineering,
+project, task, planning, external action or knowledge before Sage acts. Every chat message went to the
+same model call with the same tools. Models run on free daily quotas, and a reply is already one model
+call.
+
+**Decision.** `src/server/agent/intent.ts` classifies the latest owner message with ordered rules,
+without a model call: explicit task wording first ("Add a task", "Remind me"), then engineering,
+research, knowledge, external action, planning and project signals, then a short instruction ending
+in a timeframe as a task; anything else is a question, or a knowledge question in a chat scoped to one
+document. It also marks a request as complex (multi-step intents with eight or more words, or any
+request with a list or sequence of steps), which plan cards use (AGT-3, part 2). The intent is stored
+on the reply's run (`agent_runs.intent`, migration 0047, checked against the eight values) and shown
+as "Intent" on run detail (AGT-8). It decides the tool set: research, engineering and knowledge
+replies are offered no chat tools (those have their own runs or answer from cited passages); every
+other intent keeps them, so an unclear message never loses the task tool.
+
+**Alternatives.** A model call to classify (doubles model calls per message on a free quota, and its
+answer is untrusted text); asking the main call to name its intent (no effect on the tools it is
+offered); hiding the task tool from questions (a misread instruction would silently not be done).
+
+**Revisit** when real providers are connected: measure misclassification on the eval cases and move
+to a light-model classifier if the rules miss more than a few percent.
+
+## ADR-103: Plans for complex chat requests (task 9.1g, part 2)
+
+**Status.** Accepted, 2026-12-13.
+
+**Context.** AGT-3 asks that simple requests are answered directly and complex ones get a plan with
+steps, dependencies and completion criteria, shown as a plan card (design 02). A chat reply is one
+model call on a free quota.
+
+**Decision.** When the classifier marks a request as complex (ADR-102), the system prompt asks the
+model to start its answer with a JSON plan inside `<plan>` tags: 2 to 8 steps, each with a title, the
+earlier steps it depends on and how to tell it is done. `src/server/agent/plan.ts` reads it like
+outside data: strict shape, capped sizes, dependencies kept only when they point at earlier steps (so
+no cycles), and the block is always removed from the text the owner sees, valid or not. A plan is
+kept only when one was asked for, so a quoted or injected block in a simple answer adds nothing. The
+reply stores it (`conversation_messages.plan`, migration 0048); the done and stopped events carry it;
+a stored plan that no longer parses reads as none. The chat shows a plan card above the reply:
+numbered steps, the first highlighted as next, "After step n" for dependencies, and completion
+criteria behind "Show completion criteria". A chat plan is not executed step by step, so every step
+reads as planned. The simulated model answers the plan request with steps taken from the parts of the
+owner's message, or three general steps.
+
+**Alternatives.** A separate planning model call (one more call per complex message); free-text
+numbered lists parsed from the answer (no dependencies or criteria, fragile); a plan tool call (the
+reply would become tool confirmations, ADR-035).
+
+**Not yet.** "Run in background" on the plan card (it needs a background run that carries the plan
+and reports step status); open in task 9.1g.

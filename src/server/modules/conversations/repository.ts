@@ -2,7 +2,7 @@
  * Conversation persistence. Only this file queries conversations and conversation_messages.
  * Every function takes a transaction from withOwner(), so row-level security scopes each query.
  */
-import type { Citation, ToolBlock } from "@/contracts/chat";
+import type { Citation, Plan, ToolBlock } from "@/contracts/chat";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { toJsonValue } from "@/server/platform/db/json";
 import type { Tx } from "@/server/platform/db/tx";
@@ -23,6 +23,8 @@ export type MessageRow = {
   citations: unknown;
   /** Stored jsonb; parsed with the tool block contract before use. */
   tool_blocks: unknown;
+  /** Stored jsonb; parsed with the plan contract before use. */
+  plan: unknown;
   /** Tokens per model route of the run that wrote the reply, routes in order of last use. */
   usage: { routeKey: string; tokens: number }[] | null;
   created_at: Date;
@@ -80,7 +82,7 @@ export async function findConversation(tx: Tx, id: string) {
 
 export async function listMessages(tx: Tx, conversationId: string): Promise<MessageRow[]> {
   return await tx<MessageRow[]>`
-    select m.id, m.role, m.content, m.citations, m.tool_blocks, m.created_at, u.usage
+    select m.id, m.role, m.content, m.citations, m.tool_blocks, m.plan, m.created_at, u.usage
     from conversation_messages m
     left join lateral (
       select json_agg(json_build_object('routeKey', r.route_key, 'tokens', r.tokens)
@@ -101,18 +103,21 @@ export type NewMessage = {
   content: string;
   citations?: Citation[];
   tools?: ToolBlock[];
+  plan?: Plan | null;
   /** The run that wrote a reply; its usage records show the model and quota used (CHAT-10). */
   runId?: string;
 };
 
 export async function insertMessage(tx: Tx, input: NewMessage): Promise<string> {
   const { userId, conversationId, role, content, citations = [], tools = [], runId } = input;
+  const { plan = null } = input;
   const id = uuidv7();
   await tx`
     insert into conversation_messages
-      (id, user_id, conversation_id, role, content, citations, tool_blocks, run_id)
+      (id, user_id, conversation_id, role, content, citations, tool_blocks, plan, run_id)
     values (${id}, ${userId}, ${conversationId}, ${role}, ${content},
-      ${tx.json(toJsonValue(citations))}, ${tx.json(toJsonValue(tools))}, ${runId ?? null})`;
+      ${tx.json(toJsonValue(citations))}, ${tx.json(toJsonValue(tools))},
+      ${plan === null ? null : tx.json(toJsonValue(plan))}, ${runId ?? null})`;
   await tx`update conversations set updated_at = now() where id = ${conversationId}`;
   return id;
 }

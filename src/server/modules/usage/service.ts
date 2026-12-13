@@ -6,6 +6,7 @@
  * Step payloads hold ids and counts only; message content stays in conversation tables.
  */
 import { uuidv7 } from "@/server/platform/db/ids";
+import type { RunIntent } from "@/server/platform/db/schema/agent";
 import type { Tx } from "@/server/platform/db/tx";
 export { listRuns, type RunView } from "./run-list";
 export { replyUsageOf, type RouteTokens } from "./reply-usage";
@@ -145,6 +146,8 @@ export type RunSummary = {
   tools?: readonly ToolStepRecord[] | undefined;
   /** The reply read untrusted content (document passages). */
   isTainted?: boolean | undefined;
+  /** The classified intent of the owner's message (AGT-1). */
+  intent?: RunIntent | undefined;
 };
 
 /** One tool call of a run: ids and outcome only, never its input or output (no personal content). */
@@ -195,14 +198,15 @@ export async function ensureStreamRun(
  */
 export async function recordRunSummary(tx: Tx, summary: RunSummary): Promise<void> {
   const { userId, conversationId, status, errorCode, model, latencyMs } = summary;
-  const { runId = uuidv7(), tools = [], isTainted = false } = summary;
+  const { runId = uuidv7(), tools = [], isTainted = false, intent = null } = summary;
   const durationMs = Math.max(0, Math.round(latencyMs));
   await tx`
-    insert into agent_runs (id, user_id, conversation_id, status, driver, error_code, is_tainted, created_at, updated_at)
+    insert into agent_runs (id, user_id, conversation_id, status, driver, error_code, is_tainted, intent, created_at, updated_at)
     values (${runId}, ${userId}, ${conversationId ?? null}, ${status}, 'stream', ${errorCode}, ${isTainted},
-      now() - make_interval(secs => ${durationMs / 1000}), now())
+      ${intent}, now() - make_interval(secs => ${durationMs / 1000}), now())
     on conflict (id) do update set status = excluded.status, error_code = excluded.error_code,
-      is_tainted = excluded.is_tainted, created_at = excluded.created_at, updated_at = now()`;
+      is_tainted = excluded.is_tainted, intent = excluded.intent, created_at = excluded.created_at,
+      updated_at = now()`;
   if (model !== null) {
     const { routeKey, tier, inputTokens, outputTokens } = model;
     await recordModelStep(tx, {

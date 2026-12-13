@@ -14,6 +14,8 @@ describe("parseFrames", () => {
     const { events } = parseFrames(
       'data: not json\n\ndata: {"type":"other"}\n\ndata: {"type":"done","id":"a","citations":[],"tools":[],"usage":null}\n\n',
     );
-    expect(events).toEqual([{ type: "done", id: "a", citations: [], tools: [], usage: null }]);
+    expect(events).toEqual([
+      { type: "done", id: "a", citations: [], tools: [], plan: null, usage: null },
+    ]);
   });
 });

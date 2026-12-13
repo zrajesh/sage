@@ -98,6 +98,33 @@ describe("usage and traces", () => {
   });
 });
 
+describe("run intent (AGT-1)", () => {
+  it("stores a chat reply's classified intent and refuses an unknown one", async () => {
+    const { recordRunSummary } = await import("@/server/modules/usage/service");
+    const id = uuidv7();
+    const base = {
+      ...{ runId: id, userId: owner, conversationId: undefined, errorCode: null, model: null },
+      latencyMs: 5,
+    };
+    await withOwner(sql, owner, (tx) =>
+      recordRunSummary(tx, { ...base, status: "completed", intent: "planning" }),
+    );
+    const rows = await withOwner(
+      sql,
+      owner,
+      (tx) => tx<{ intent: string | null }[]>`select intent from agent_runs where id = ${id}`,
+    );
+    expect(rows).toEqual([{ intent: "planning" }]);
+    await expect(
+      withOwner(
+        sql,
+        owner,
+        (tx) => tx`update agent_runs set intent = 'chit-chat' where id = ${id}`,
+      ),
+    ).rejects.toThrow(/agent_runs_intent_check/);
+  });
+});
+
 describe("run list", () => {
   it("lists the owner's runs newest first with token totals, pages, filters errors, hides strangers", async () => {
     const { recordRunSummary } = await import("@/server/modules/usage/service");

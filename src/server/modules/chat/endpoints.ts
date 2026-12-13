@@ -128,7 +128,8 @@ function portsFor(input: { userId: string; conversationId: string }): {
         return { id, history, memory, documentId, projects, isSensitive };
       });
       const { documentId, ...rest } = prepared;
-      return { ...rest, sources: await findSources(ownerText, documentId) };
+      const sources = await findSources(ownerText, documentId);
+      return { ...rest, sources, isDocumentChat: documentId !== null };
     },
     tools: () =>
       chatTools({
@@ -139,8 +140,8 @@ function portsFor(input: { userId: string; conversationId: string }): {
         messageId: ownerMessageId ?? runId,
         ownerText,
       }),
-    saveReply: async (content, citations, tools) => {
-      const reply = { userId, conversationId, content, citations, tools, runId };
+    saveReply: async ({ text: content, citations, tools, plan }) => {
+      const reply = { userId, conversationId, content, citations, tools, plan, runId };
       return await saveReplyAndQueueExtraction(db, { ...reply, ownerMessageId });
     },
     recordRun: async (summary) => {

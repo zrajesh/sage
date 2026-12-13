@@ -10,16 +10,23 @@ describe("applyEvent", () => {
 
   it("keeps partial text when stopped, nothing when there is none", () => {
     expect(
-      applyEvent({ type: "stopped", id: "a", citations: [], tools: [], usage: null }, "part").reply,
+      applyEvent(
+        { type: "stopped", id: "a", citations: [], tools: [], plan: null, usage: null },
+        "part",
+      ).reply,
     ).toEqual({
       id: "a",
       text: "part",
       citations: [],
       tools: [],
+      plan: null,
       usage: null,
     });
     expect(
-      applyEvent({ type: "stopped", id: null, citations: [], tools: [], usage: null }, "").reply,
+      applyEvent(
+        { type: "stopped", id: null, citations: [], tools: [], plan: null, usage: null },
+        "",
+      ).reply,
     ).toBeUndefined();
   });
 
@@ -33,12 +40,16 @@ describe("applyEvent", () => {
     };
     const usage = { models: ["openai/gpt-oss-120b"], tokens: 900, quotaPercent: 0.45 };
     expect(
-      applyEvent({ type: "done", id: "a", citations: [citation], tools: [], usage }, "x [1]").reply,
+      applyEvent(
+        { type: "done", id: "a", citations: [citation], tools: [], plan: null, usage },
+        "x [1]",
+      ).reply,
     ).toEqual({
       id: "a",
       text: "x [1]",
       citations: [citation],
       tools: [],
+      plan: null,
       usage,
     });
   });

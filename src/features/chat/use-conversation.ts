@@ -5,7 +5,7 @@
  * Public: useConversation(id).
  */
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { ChatMessageView, Citation, ReplyUsage, ToolBlock } from "@/contracts/chat";
+import type { ChatMessageView, Citation, Plan, ReplyUsage, ToolBlock } from "@/contracts/chat";
 import { APPROVAL_DECIDED_EVENT } from "@/features/approvals/api";
 import { fetchConversation, startBackgroundReply, type SendBody } from "./api";
 import { isBackgroundActive } from "./background-notice";
@@ -18,15 +18,17 @@ function localMessage(input: {
   id?: string | undefined;
   citations?: Citation[];
   tools?: ToolBlock[];
+  plan?: Plan | null;
   usage?: ReplyUsage | null;
 }): ChatMessageView {
-  const { role, content, id, citations = [], tools = [], usage = null } = input;
+  const { role, content, id, citations = [], tools = [], plan = null, usage = null } = input;
   return {
     id: id ?? crypto.randomUUID(),
     role,
     content,
     citations,
     tools,
+    plan,
     usage,
     createdAt: new Date().toISOString(),
   };
@@ -107,13 +109,14 @@ export function useConversation(id: string) {
               dispatch({ type: "renamed", fromId: localId, toId: serverId });
           },
           onReload: reload,
-          onReply: ({ id: replyId, text, citations, tools, usage }) => {
+          onReply: ({ id: replyId, text, citations, tools, plan, usage }) => {
             const message = localMessage({
               role: "assistant",
               content: text,
               id: replyId,
               citations,
               tools,
+              plan,
               usage,
             });
             dispatch({ type: "message", message });

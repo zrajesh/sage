@@ -52,6 +52,26 @@ export const toolBlockSchema = z.object({
 });
 
 /**
+ * The plan of a reply to a complex request (AGT-3; design 02, plan card). Steps are numbered from 1;
+ * `dependsOn` names earlier steps only; `done` is the step's completion criterion.
+ */
+export const planSchema = z.object({
+  steps: z
+    .array(
+      z.object({
+        number: z.int().min(1),
+        title: z.string().min(1).max(160),
+        dependsOn: z.array(z.int().min(1)),
+        done: z.string().min(1).max(240),
+      }),
+    )
+    .min(2)
+    .max(8),
+});
+
+export type Plan = z.infer<typeof planSchema>;
+
+/**
  * Which model answered a reply and how much of the day's model quota it used (CHAT-10). `models`
  * lists the model names in the order they were last used; the last one wrote the answer.
  * `quotaPercent` is the reply's tokens as a share of each used route's daily token limit, summed.
@@ -68,6 +88,8 @@ export const messageSchema = z.object({
   content: z.string(),
   citations: z.array(citationSchema),
   tools: z.array(toolBlockSchema),
+  /** A reply's plan for a complex request (AGT-3); null otherwise. */
+  plan: planSchema.nullable().default(null),
   /** Set on replies a model wrote; null on owner messages and older replies. */
   usage: replyUsageSchema.nullable(),
   createdAt: z.iso.datetime(),
@@ -123,6 +145,7 @@ export const chatEventSchema = z.discriminatedUnion("type", [
     id: z.string(),
     citations: z.array(citationSchema),
     tools: z.array(toolBlockSchema),
+    plan: planSchema.nullable().default(null),
     usage: replyUsageSchema.nullable(),
   }),
   z.object({
@@ -130,6 +153,7 @@ export const chatEventSchema = z.discriminatedUnion("type", [
     id: z.string().nullable(),
     citations: z.array(citationSchema),
     tools: z.array(toolBlockSchema),
+    plan: planSchema.nullable().default(null),
     usage: replyUsageSchema.nullable(),
   }),
   z.object({ type: z.literal("quota"), resetAt: z.string() }),

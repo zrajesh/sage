@@ -16,6 +16,7 @@ const message = (content: string) => ({
   content,
   tools: [],
   citations: [],
+  plan: null,
   usage: null,
   createdAt: "2026-03-10T08:00:00.000Z",
 });

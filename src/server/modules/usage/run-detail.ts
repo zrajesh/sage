@@ -38,6 +38,8 @@ export type RunHeader = {
   driver: string;
   errorCode: string | null;
   isTainted: boolean;
+  /** Chat replies: the classified intent of the owner's message (AGT-1). */
+  intent: string | null;
   isCancelRequested: boolean;
   resumeAt: Date | null;
   startedAt: Date;
@@ -59,6 +61,7 @@ type HeaderRow = {
   driver: string;
   error_code: string | null;
   is_tainted: boolean;
+  intent: string | null;
   cancel_requested: boolean;
   resume_at: Date | null;
   created_at: Date;
@@ -79,7 +82,7 @@ function isUnfinished(status: string): boolean {
 /** One run's header. Throws not found for a missing or foreign run. */
 export async function getRunHeader(tx: Tx, runId: string): Promise<RunHeader> {
   const [row] = await tx<HeaderRow[]>`
-    select r.id, r.conversation_id, r.status, r.driver, r.error_code, r.is_tainted,
+    select r.id, r.conversation_id, r.status, r.driver, r.error_code, r.is_tainted, r.intent,
       r.cancel_requested, r.resume_at, r.created_at, r.updated_at,
       coalesce((select sum(input_tokens) from agent_steps s where s.run_id = r.id), 0)::int as input_tokens,
       coalesce((select sum(output_tokens) from agent_steps s where s.run_id = r.id), 0)::int as output_tokens,
@@ -98,6 +101,7 @@ export async function getRunHeader(tx: Tx, runId: string): Promise<RunHeader> {
     driver,
     error_code: errorCode,
     is_tainted: isTainted,
+    intent,
     cancel_requested: isCancelRequested,
     resume_at: resumeAt,
     created_at: startedAt,
@@ -120,6 +124,7 @@ export async function getRunHeader(tx: Tx, runId: string): Promise<RunHeader> {
     driver,
     errorCode,
     isTainted,
+    intent,
     isCancelRequested,
     resumeAt,
     startedAt,

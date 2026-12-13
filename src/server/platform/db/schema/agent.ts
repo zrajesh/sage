@@ -30,6 +30,18 @@ export const RUN_STATUSES = [
   "cancelled",
 ] as const;
 export const RUN_DRIVERS = ["stream", "workflow"] as const;
+/** What a chat reply's run was asked for (AGT-1; classified in src/server/agent/intent.ts). */
+export const RUN_INTENTS = [
+  "question",
+  "research",
+  "engineering",
+  "project",
+  "task",
+  "planning",
+  "external_action",
+  "knowledge",
+] as const;
+export type RunIntent = (typeof RUN_INTENTS)[number];
 
 export const agentRuns = pgTable(
   "agent_runs",
@@ -64,6 +76,8 @@ export const agentRuns = pgTable(
     checkpointSeq: integer("checkpoint_seq").notNull().default(0),
     /** While awaiting quota: when the run resumes (shown to the owner). */
     resumeAt: timestamp("resume_at", { withTimezone: true }),
+    /** Chat replies: the classified intent of the owner's message (AGT-1); null for other runs. */
+    intent: text("intent"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -72,6 +86,7 @@ export const agentRuns = pgTable(
     unique("agent_runs_parent_delegation").on(parentRunId, delegationKey),
     check("agent_runs_status_check", oneOf("status", RUN_STATUSES)),
     check("agent_runs_driver_check", oneOf("driver", RUN_DRIVERS)),
+    check("agent_runs_intent_check", oneOf("intent", RUN_INTENTS)),
   ],
 );
 

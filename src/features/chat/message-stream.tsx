@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/field";
 import { BackgroundRunNotice, isBackgroundActive, QuotaNotice } from "./background-notice";
 import { MarkdownView } from "./markdown-view";
 import { ChatApprovals } from "./chat-approval";
+import { PlanCard } from "./plan-card";
 import { ToolBlocks } from "./tool-block";
 import { replyUsageText } from "./reply-usage";
 import type { Phase } from "./run-reply";
@@ -122,7 +123,7 @@ function Bubble(props: {
   onEdit: (messageId: string, content: string) => void;
 }) {
   const { message, canEdit, onEdit } = props;
-  const { id, role, content, citations, tools, usage } = message;
+  const { id, role, content, citations, tools, plan, usage } = message;
   const isOwner = role === "user";
   const [isEditing, setIsEditing] = useState(false);
   if (isEditing) {
@@ -142,6 +143,7 @@ function Bubble(props: {
   }
   return (
     <li className={isOwner ? "flex justify-end" : "flex flex-col items-start"}>
+      {isOwner || plan === null ? null : <PlanCard plan={plan} />}
       {isOwner ? null : <ToolBlocks blocks={tools} />}
       {isOwner ? null : <ChatApprovals blocks={tools} />}
       <div

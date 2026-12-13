@@ -3,7 +3,7 @@
  * callbacks. A stop (abort) keeps the partial text; a failure keeps the owner's message.
  * Public: runReply(input).
  */
-import type { ChatStreamEvent, Citation, ReplyUsage, ToolBlock } from "@/contracts/chat";
+import type { ChatStreamEvent, Citation, Plan, ReplyUsage, ToolBlock } from "@/contracts/chat";
 import { postMessage, type SendBody } from "./api";
 import { readChatEvents } from "./sse";
 
@@ -20,6 +20,7 @@ export type Reply = {
   text: string;
   citations: Citation[];
   tools: ToolBlock[];
+  plan: Plan | null;
   usage: ReplyUsage | null;
 };
 
@@ -62,13 +63,15 @@ export function applyEvent(event: ChatStreamEvent, text: string): Applied {
       return { phase: { kind: "streaming", text: next }, text: next };
     }
     case "done": {
-      const { id, citations, tools, usage } = event;
-      return { phase: { kind: "idle" }, text, reply: { id, text, citations, tools, usage } };
+      const { id, citations, tools, plan, usage } = event;
+      return { phase: { kind: "idle" }, text, reply: { id, text, citations, tools, plan, usage } };
     }
     case "stopped": {
-      const { id, citations, tools, usage } = event;
+      const { id, citations, tools, plan, usage } = event;
       const isEmpty = text === "" && tools.length === 0;
-      const reply = isEmpty ? undefined : { id: id ?? undefined, text, citations, tools, usage };
+      const reply = isEmpty
+        ? undefined
+        : { id: id ?? undefined, text, citations, tools, plan, usage };
       return { phase: { kind: "stopped" }, text, ...(reply === undefined ? {} : { reply }) };
     }
     case "quota": {
@@ -122,7 +125,8 @@ export async function runReply(input: {
       );
       return;
     }
-    if (text !== "") onReply({ id: undefined, text, citations: [], tools: [], usage: null });
+    if (text !== "")
+      onReply({ id: undefined, text, citations: [], tools: [], plan: null, usage: null });
     onPhase({ kind: "stopped" });
   }
 }

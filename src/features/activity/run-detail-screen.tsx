@@ -100,11 +100,18 @@ function RunActions({ run, onChanged }: { run: RunDetail; onChanged: () => void 
   );
 }
 
+/** "external_action" reads as "External action". */
+function intentLabel(intent: string): string {
+  const words = intent.replaceAll("_", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 function Facts({ run }: { run: RunDetail }) {
   const { driver, conversationId, startedAt, durationMs, inputTokens, outputTokens, models } = run;
-  const { profile, parentRunId } = run;
+  const { profile, parentRunId, intent } = run;
   const facts: [string, string][] = [
     ["Trigger", runTrigger({ driver, conversationId, profile, parentRunId })],
+    ...(intent === null ? [] : [["Intent", intentLabel(intent)] as [string, string]]),
     ["Started", startFormat.format(new Date(startedAt))],
     ["Duration", durationMs === null ? "Still running" : formatDuration(durationMs)],
     [

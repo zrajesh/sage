@@ -8,6 +8,7 @@
  */
 import {
   citationSchema,
+  planSchema,
   toolBlockSchema,
   type ChatBackgroundRun,
   type ChatMessageView,
@@ -111,6 +112,9 @@ const storedTools = z
   )
   .catch([]);
 
+/** A stored plan that no longer parses is left out rather than breaking the chat. */
+const storedPlan = planSchema.nullable().catch(null);
+
 type View = ChatMessageView;
 
 /** Puts each waiting call's current approval state on its block (approved, rejected, expired). */
@@ -136,7 +140,7 @@ async function withApprovalStates(tx: Tx, messages: View[]): Promise<View[]> {
 }
 
 function toView(row: repository.MessageRow): ChatMessageView {
-  const { id, role, content, citations, tool_blocks, usage, created_at } = row;
+  const { id, role, content, citations, tool_blocks, plan, usage, created_at } = row;
   const isReply = role === "assistant";
   return {
     id,
@@ -144,6 +148,7 @@ function toView(row: repository.MessageRow): ChatMessageView {
     content,
     citations: storedCitations.parse(citations),
     tools: storedTools.parse(tool_blocks),
+    plan: isReply ? storedPlan.parse(plan) : null,
     usage: isReply ? replyUsageOf(usage ?? []) : null,
     createdAt: created_at.toISOString(),
   };

@@ -50,6 +50,8 @@ export const conversationMessages = pgTable(
     citations: jsonb("citations").notNull().default([]),
     /** What a reply's tool calls did, written from their results, never from the model's text. */
     toolBlocks: jsonb("tool_blocks").notNull().default([]),
+    /** A reply's plan for a complex request (AGT-3), parsed from the model's answer; null otherwise. */
+    plan: jsonb("plan"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

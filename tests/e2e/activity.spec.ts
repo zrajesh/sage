@@ -72,6 +72,9 @@ test("a run with a tool call opens its detail with steps, tool tab and copyable 
   await expect(page.getByRole("heading", { name: "Chat reply", level: 1 })).toBeVisible();
   await expect(page.getByText("Completed").first()).toBeVisible();
   await expect(page.getByText("You, in chat")).toBeVisible();
+  // The owner's message was classified before the reply (AGT-1).
+  const intent = page.getByText("Intent", { exact: true });
+  await expect(intent.locator("xpath=following-sibling::dd")).toHaveText("Task");
   const steps = page.getByRole("list", { name: "Steps" });
   await expect(steps.getByText(/Model call/)).toBeVisible();
   await expect(steps.getByText("tasks.create")).toBeVisible();
@@ -185,6 +188,7 @@ test("an unfinished run refreshes its status and steps until it finishes", async
         driver: "workflow",
         errorCode: null,
         isTainted: false,
+        intent: null,
         isCancelRequested: false,
         resumeAt: null,
         startedAt: started,

@@ -1,0 +1,2 @@
+ALTER TABLE "agent_runs" ADD COLUMN "intent" text;--> statement-breakpoint
+ALTER TABLE "agent_runs" ADD CONSTRAINT "agent_runs_intent_check" CHECK (intent IN ('question', 'research', 'engineering', 'project', 'task', 'planning', 'external_action', 'knowledge'));

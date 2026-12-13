@@ -13,6 +13,7 @@
  */
 import { ProviderError, ProviderTimeoutError, RateLimitError } from "../errors";
 import { simulatedEngineeringReply } from "./simulated-engineering";
+import { simulatedPlanBlock } from "./simulated-plan";
 import { simulatedSummaryReply } from "./simulated-summary";
 import { simulatedResearchReply } from "./simulated-research";
 import { simulatedShoppingReply } from "./simulated-shopping";
@@ -121,10 +122,11 @@ export function createSimulatedModel({
       throw new ProviderError("secret_rejected", "Secret data is never sent to a model", false);
     }
     const taskCall = simulatedTaskCall(request);
+    const plan = simulatedPlanBlock(request);
+    const text =
+      plan === undefined ? scriptedReply(request) : `${plan}\n\n${scriptedReply(request)}`;
     const unscripted: SimulatedStep =
-      taskCall === undefined
-        ? { kind: "text", text: scriptedReply(request) }
-        : { kind: "tool_calls", calls: [taskCall] };
+      taskCall === undefined ? { kind: "text", text } : { kind: "tool_calls", calls: [taskCall] };
     return pending.shift() ?? unscripted;
   }
 
