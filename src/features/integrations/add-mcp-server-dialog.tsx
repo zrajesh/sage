@@ -30,7 +30,9 @@ function problemsOf(draft: Draft): Problems {
 /** Field's `error` is optional, so it is passed only when there is one. */
 const errorOf = (message: string | undefined) => (message === undefined ? {} : { error: message });
 
-function useAddServer(onClose: () => void, onAdded: (server: McpServerSummary) => void) {
+type OnAdded = (server: McpServerSummary, skippedTools: number) => void;
+
+function useAddServer(onClose: () => void, onAdded: OnAdded) {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [isShowingProblems, setShowingProblems] = useState(false);
   const [isSaving, setSaving] = useState(false);
@@ -58,9 +60,9 @@ function useAddServer(onClose: () => void, onAdded: (server: McpServerSummary) =
       setFailure(message);
       return;
     }
-    const { server } = result;
+    const { server, skippedTools } = result;
     close();
-    onAdded(server);
+    onAdded(server, skippedTools);
   };
   const problems = isShowingProblems ? problemsOf(draft) : {};
   return { draft, setDraft, problems, isSaving, failure, close, submit };
@@ -122,7 +124,7 @@ function ServerFields(props: { draft: Draft; problems: Problems; onChange: (d: D
 export function AddMcpServerDialog(props: {
   open: boolean;
   onClose: () => void;
-  onAdded: (server: McpServerSummary) => void;
+  onAdded: OnAdded;
 }) {
   const { open, onClose, onAdded } = props;
   const { draft, setDraft, problems, isSaving, failure, close, submit } = useAddServer(

@@ -39,6 +39,13 @@ function healthText(server: McpServerSummary): string {
   return PROBLEMS[lastErrorCode ?? ""] ?? "It needs attention.";
 }
 
+/** Says how many offered tools Sage left out (malformed or over the limits), if any. */
+export function withSkipped(done: string, skippedTools: number): string {
+  if (skippedTools === 0) return done;
+  const what = skippedTools === 1 ? "1 tool was" : `${String(skippedTools)} tools were`;
+  return `${done}. ${what} left out: malformed or over the limits.`;
+}
+
 function reviewCount(server: McpServerSummary): number {
   return server.tools.filter(
     ({ reviewState }) => reviewState === "new" || reviewState === "changed",
@@ -46,7 +53,8 @@ function reviewCount(server: McpServerSummary): number {
 }
 
 type ServerActions = {
-  busy: string | null;
+  /** Keys of the writes still running: a server id (Check again) or `id:tool` (a review). */
+  busy: ReadonlySet<string>;
   onCheck: () => void;
   onRemove: () => void;
   onReview: (name: string, review: ReviewMcpToolInput) => void;
@@ -76,20 +84,24 @@ function ServerCard(props: { server: McpServerSummary } & ServerActions) {
           <p className="text-sm text-muted">This server offers no tools.</p>
         ) : (
           <ul aria-label={`Tools of ${name}`}>
-            {tools.map((tool) => (
-              <McpToolRow
-                key={tool.name}
-                tool={tool}
-                isBusy={busy === `${id}:${tool.name}`}
-                onReview={(input) => {
-                  onReview(tool.name, input);
-                }}
-              />
-            ))}
+            {tools.map((tool) => {
+              const { name: toolName, fingerprint } = tool;
+              return (
+                <McpToolRow
+                  // A new version (after Check again) starts from its own declared effect.
+                  key={`${toolName}:${fingerprint}`}
+                  tool={tool}
+                  isBusy={busy.has(`${id}:${toolName}`)}
+                  onReview={(input) => {
+                    onReview(toolName, input);
+                  }}
+                />
+              );
+            })}
           </ul>
         )}
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" loading={busy === id} onClick={onCheck}>
+          <Button size="sm" loading={busy.has(id)} onClick={onCheck}>
             Check again
           </Button>
           <Button variant="destructive-ghost" size="sm" onClick={onRemove}>
@@ -103,16 +115,17 @@ function ServerCard(props: { server: McpServerSummary } & ServerActions) {
 
 function useServerActions(reload: () => Promise<void>) {
   const toast = useToast();
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
   const run = async (key: string, write: () => Promise<McpWrite>, done: string) => {
-    setBusy(key);
+    setBusy((keys) => new Set(keys).add(key));
     const result = await write();
-    setBusy(null);
+    setBusy((keys) => new Set([...keys].filter((running) => running !== key)));
     if (result.kind === "failed") {
       const { message } = result;
       toast({ tone: "danger", title: message });
     } else {
-      toast({ tone: "success", title: done });
+      const { skippedTools } = result;
+      toast({ tone: "success", title: withSkipped(done, skippedTools) });
     }
     await reload();
   };
@@ -132,13 +145,17 @@ function useServerActions(reload: () => Promise<void>) {
     );
     await reload();
   };
-  return { busy, check, review, remove };
+  const added = (_server: McpServerSummary, skippedTools: number) => {
+    toast({ tone: "success", title: withSkipped("Server added", skippedTools) });
+    void reload();
+  };
+  return { busy, check, review, remove, added };
 }
 
 export function McpServers() {
   const load = useCallback(() => fetchMcpServers(), []);
   const { view, reload } = useLoad(load);
-  const { busy, check, review, remove } = useServerActions(reload);
+  const { busy, check, review, remove, added } = useServerActions(reload);
   const [isAdding, setAdding] = useState(false);
   const [leaving, setLeaving] = useState<McpServerSummary | null>(null);
   const [isLeavingPending, setLeavingPending] = useState(false);
@@ -200,7 +217,7 @@ export function McpServers() {
         onClose={() => {
           setAdding(false);
         }}
-        onAdded={() => void reload()}
+        onAdded={added}
       />
       <ConfirmDialog
         open={leaving !== null}
