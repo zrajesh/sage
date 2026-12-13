@@ -24,7 +24,7 @@ import {
 } from "@/server/modules/approvals/service";
 import { planFrom } from "@/server/agent/plan";
 import { appendBackgroundAnswer } from "@/server/modules/conversations/service";
-import { githubDepsFor } from "@/server/modules/github/endpoints";
+import { githubDepsFor } from "@/server/modules/github/deps";
 import { createGithubReadTools, offeredGithubReads } from "@/server/modules/github/tools";
 import { createBrowserTools } from "@/server/modules/sandbox/browser-tools";
 import { getAllowedHosts } from "@/server/modules/sandbox/allowed-hosts";

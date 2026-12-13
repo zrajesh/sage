@@ -5,19 +5,16 @@
  * Public: one `...Response` function per route.
  */
 import { repositoryAccessInputSchema, type GithubEventSummary } from "@/contracts/github";
-import { integrationAccess } from "@/server/modules/integrations/service";
 import { getConfig } from "@/server/platform/config/config";
-import { createKeyring } from "@/server/platform/crypto/secret-box";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
 import { readLimitedText } from "@/server/platform/http/limited-form";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
-import { integrationOAuth } from "@/server/platform/oauth/integration-oauth";
-import { createProviders } from "@/server/platform/providers";
 import { listWebhookEvents } from "./repository";
-import { listRepositoryChoices, setRepositoryAccess, type GithubDeps } from "./service";
+import { githubDepsFor } from "./deps";
+import { listRepositoryChoices, setRepositoryAccess } from "./service";
 import { kickDispatcher } from "@/workflows/dispatcher";
 import { receiveGithubWebhook } from "./webhooks";
 
@@ -26,22 +23,6 @@ type Owner = { request: Request; userId: string };
 const EVENT_LIST_LIMIT = 50;
 /** Sage keeps three small events; anything larger is refused before it is read whole. */
 const WEBHOOK_MAX_BYTES = 1_000_000;
-
-/** The GitHub dependencies for one request; the access token is read (and refreshed) on use. */
-export function githubDepsFor(userId: string): GithubDeps {
-  const config = getConfig();
-  const db = getDb();
-  const integration = {
-    db,
-    userId,
-    oauth: integrationOAuth(config, "github"),
-    keyring: createKeyring({ secret: config.encryptionKey }),
-    now: new Date(),
-  };
-  const { githubApi } = createProviders(config);
-  const { accessToken, onRevoked } = integrationAccess(integration);
-  return { db, userId, api: githubApi, accessToken, onRevoked };
-}
 
 export async function listRepositoriesResponse(input: Owner): Promise<Response> {
   const { userId } = input;

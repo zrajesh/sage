@@ -93,7 +93,7 @@ test("selected tasks get a due date, move to no project, and delete after confir
   await dialog.getByLabel("Due date").fill("2031-05-20");
   await dialog.getByRole("button", { name: "Set date" }).click();
   await expect(page.getByText("2 tasks updated")).toBeVisible();
-  await expect(row(page, t("Order tiles")).getByText(/2031/)).toBeVisible();
+  await expect(row(page, t("Order tiles")).getByText("May 20, 2031")).toBeVisible();
 
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await page.getByLabel(`Select: ${t("Order tiles")}`).check();

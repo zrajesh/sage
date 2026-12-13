@@ -4,7 +4,7 @@
  * task spends model quota. Public: engineeringResponse.
  */
 import { engineeringInputSchema, type EngineeringResult } from "@/contracts/engineering";
-import { githubDepsFor } from "@/server/modules/github/endpoints";
+import { githubDepsFor } from "@/server/modules/github/deps";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { errors } from "@/server/platform/http/api-error";
