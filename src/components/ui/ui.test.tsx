@@ -93,6 +93,7 @@ describe("ApprovalCard", () => {
     actionSentence: "Send email",
     risk: "high" as const,
     input: "to: a",
+    requester: { label: "Chat “Sample”", href: "/chat/sample" },
     expiresAt: "soon",
     onApprove: noop,
     onReject: noop,
@@ -108,6 +109,11 @@ describe("ApprovalCard", () => {
     );
     expect(html).toContain("Read untrusted sources");
     expect(html).not.toContain("autofocus");
+  });
+  it("names who asked, linked to it", () => {
+    const html = renderToStaticMarkup(<ApprovalCard {...base} isExpired={false} />);
+    expect(html).toContain("Requested by");
+    expect(html).toContain('href="/chat/sample"');
   });
 });
 

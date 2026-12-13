@@ -41,6 +41,7 @@ function WaitingCard({ waiting }: { waiting: Waiting }) {
     <ApprovalCard
       headingLevel={2}
       actionSentence={`Create the task “${target ?? "Untitled"}”`}
+      requester={{ label: "this chat" }}
       risk={risk}
       input={input}
       expiresAt={timeFormat.format(new Date(expiresAt))}

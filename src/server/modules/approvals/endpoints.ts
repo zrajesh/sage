@@ -15,12 +15,15 @@ import { replyAfterDecision } from "@/server/modules/chat/service";
 import { wakeWorkflow } from "@/server/modules/workflows/service";
 import { kickDispatcher } from "@/workflows/dispatcher";
 import { decideApproval, listApprovalHistory, listPendingApprovals, riskLevel } from "./service";
+import { actionSentence, requesterItem } from "./wording";
 
 export async function listApprovalsResponse(userId: string): Promise<Response> {
   const pending = await withOwner(getDb(), userId, (tx) => listPendingApprovals(tx, new Date()));
-  const items = pending.map(({ id, toolId, target, input, risk, expiresAt }) => ({
+  const items = pending.map(({ id, toolId, target, input, risk, expiresAt, requester }) => ({
     id,
     toolId,
+    action: actionSentence(toolId, target),
+    requester: requesterItem(requester),
     target,
     input: JSON.stringify(input, null, 2),
     risk: riskLevel(risk),

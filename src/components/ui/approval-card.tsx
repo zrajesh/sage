@@ -4,11 +4,14 @@
  * the owner approve, edit or reject. Approve is never autofocused. Expired approvals are inert.
  * Public: ApprovalCard.
  */
+import Link from "next/link";
 import { Badge } from "./badge";
 import { Button } from "./button";
 
 export type ApprovalCardProps = {
   actionSentence: string;
+  /** Who asked for the action (TOOL-4); href opens the chat or run. */
+  requester: { label: string; href?: string };
   risk: "low" | "medium" | "high";
   input: string;
   untrustedSources?: string[];
@@ -27,7 +30,8 @@ const RISK_TONE = { low: "info", medium: "warning", high: "danger" } as const;
 
 export function ApprovalCard(props: ApprovalCardProps) {
   const { untrustedSources, isExpired, risk, actionSentence, input, expiresAt } = props;
-  const { onApprove, onReject, onEdit, isCompact = false, headingLevel = 3 } = props;
+  const { onApprove, onReject, onEdit, isCompact = false, headingLevel = 3, requester } = props;
+  const { label: requesterLabel, href: requesterHref } = requester;
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const sources = untrustedSources ?? [];
   return (
@@ -44,7 +48,22 @@ export function ApprovalCard(props: ApprovalCardProps) {
         )}
       </header>
       <div className="flex flex-col gap-3 p-4">
-        <p className="font-medium">{actionSentence}</p>
+        <div>
+          <p className="font-medium">{actionSentence}</p>
+          <p className="text-sm text-muted">
+            Requested by{" "}
+            {requesterHref === undefined ? (
+              requesterLabel
+            ) : (
+              <Link
+                href={requesterHref}
+                className="inline-flex items-center text-accent underline [@media(pointer:coarse)]:min-h-[44px]"
+              >
+                {requesterLabel}
+              </Link>
+            )}
+          </p>
+        </div>
         <pre
           className={`overflow-x-auto rounded-md bg-surface-2 p-3 font-mono text-sm whitespace-pre-wrap ${
             isCompact ? "line-clamp-3" : ""

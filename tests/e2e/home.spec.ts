@@ -52,7 +52,7 @@ async function seedApprovalAndRun(target: string) {
         // Created an hour ago so it lists first: Home shows the three oldest, and other tests running
         // at the same time add their own requests for the same owner.
         `insert into approval_requests (id, user_id, run_id, tool_id, target, input, action_hash, risk, expires_at, created_at)
-         values (gen_random_uuid(), $1, $2, 'email.send', $3, '{"subject":"Synthetic"}', '\\x01', 'medium', now() + interval '10 minutes', now() - interval '1 hour')`,
+         values (gen_random_uuid(), $1, $2, 'gmail.send', $3, '{"subject":"Synthetic"}', '\\x01', 'medium', now() + interval '10 minutes', now() - interval '1 hour')`,
         [userId, runId, target],
       );
     });
@@ -95,7 +95,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)/ }),
     ).toBeVisible();
     const approvals = page.getByRole("region", { name: "Needs your approval" });
-    await expect(approvals.getByText(`Run email.send on ${target}`)).toBeVisible();
+    await expect(approvals.getByText(`Send mail: “${target}”`)).toBeVisible();
     const tasks = page.getByRole("region", { name: "Today's tasks" });
     await expect(tasks.getByText(taskTitle)).toBeVisible();
     const running = page.getByRole("region", { name: "Running work" });
@@ -109,10 +109,10 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(violations).toEqual([]);
 
     await approvals
-      .getByRole("region", { name: `Approval needed: Run email.send on ${target}` })
+      .getByRole("region", { name: `Approval needed: Send mail: “${target}”` })
       .getByRole("button", { name: "Reject" })
       .click();
-    await expect(approvals.getByText(`Run email.send on ${target}`)).toHaveCount(0);
+    await expect(approvals.getByText(`Send mail: “${target}”`)).toHaveCount(0);
 
     await tasks.getByRole("checkbox", { name: `Complete: ${taskTitle}` }).check();
     await expect(page.getByText(`Completed: ${taskTitle}`)).toBeVisible();

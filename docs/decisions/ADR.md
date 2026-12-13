@@ -2776,3 +2776,29 @@ every tool shared one rule for each.
 **Consequences.** Adding a tool means choosing these four values; a wrong combination fails at
 start-up and in the unit tests, not in production calls. MCP tools take their access from the
 effect the owner chose for them.
+
+## ADR-121: Approval cards say the action in plain words and name who asked (task 9.1n, TOOL-4)
+
+**Status.** Accepted, 2026-12-13.
+
+**Context.** TOOL-4 asks the approval to show action, target, exact input, risk, requester and
+expiry. The approvals sheet and Home said "Run gmail.send on gmail.send" (background runs store the
+tool ID as the target) and did not say who asked.
+
+**Decision.**
+
+1. The pending list returns `action`, a sentence built on the server from the owner-facing tool
+   names already used in Settings (integration and sandbox catalogs, "Create a task" for the chat
+   task tool, "Use “name” from a connected MCP server" for MCP tools, "Use a connected tool"
+   otherwise), followed by the target in quotes when the request has one other than the tool ID. The
+   tool ID is never shown.
+2. The list also returns `requester`: the chat whose run made the call (`Chat “title”`, linked to
+   the chat) or, for a run with no chat, "A background run" linked to its run detail. The card shows
+   "Requested by …" under the action; inside a chat it says "this chat".
+3. Automations do not raise approval requests in release 1: their actions run inside the permissions
+   the owner granted them (ADR-119), and runs that need approval start from a chat (hand-off) or as
+   sub-runs. A requester kind for automations will be added when an automation can start an agent
+   run.
+
+**Consequences.** A new tool needs an owner-facing name in its catalog, or its approvals read "Use a
+connected tool". The link on the card is 44 px tall on touch screens.

@@ -153,3 +153,34 @@ describe("approvals", () => {
     expect(await withOwner(sql, owner, (tx) => expireApprovals(tx, later(20)))).toBe(1);
   });
 });
+
+describe("approval requesters", () => {
+  it("names who asked: the run, or the chat its run answers in (TOOL-4)", async () => {
+    await sql`truncate approval_requests`;
+    await createRequest();
+    const chatId = uuidv7();
+    const chatRunId = uuidv7();
+    await withOwner(sql, owner, async (tx) => {
+      await tx`insert into conversations (id, user_id, title) values (${chatId}, ${owner}, 'Trip plans')`;
+      await tx`insert into agent_runs (id, user_id, conversation_id) values (${chatRunId}, ${owner}, ${chatId})`;
+      await requestApproval(
+        tx,
+        {
+          userId: owner,
+          runId: chatRunId,
+          toolId,
+          target: "x",
+          input,
+          actionHash: hash,
+          risk: "high",
+        },
+        later(1),
+      );
+    });
+    const pending = await withOwner(sql, owner, (tx) => listPendingApprovals(tx, later(2)));
+    expect(pending.map(({ requester }) => requester)).toEqual([
+      { kind: "run", runId },
+      { kind: "chat", conversationId: chatId, title: "Trip plans" },
+    ]);
+  });
+});

@@ -29,6 +29,10 @@ export type ApprovalRequestInput = {
   risk: string;
 };
 
+/** Who asked: the chat whose reply made the call, or a background run (TOOL-4). */
+export type Requester =
+  { kind: "chat"; conversationId: string; title: string | null } | { kind: "run"; runId: string };
+
 export type ApprovalView = {
   id: string;
   runId: string;
@@ -37,7 +41,13 @@ export type ApprovalView = {
   input: unknown;
   risk: string;
   expiresAt: Date;
+  requester: Requester;
 };
+
+function requesterOf(row: repository.PendingRow): Requester {
+  const { run_id: runId, conversation_id: conversationId, conversation_title: title } = row;
+  return conversationId === null ? { kind: "run", runId } : { kind: "chat", conversationId, title };
+}
 
 export async function requestApproval(
   tx: Tx,
@@ -50,17 +60,10 @@ export async function requestApproval(
 
 export async function listPendingApprovals(tx: Tx, now: Date): Promise<ApprovalView[]> {
   const rows = await repository.listPending(tx, now);
-  return rows.map(
-    ({ id, run_id: runId, tool_id: toolId, target, input, risk, expires_at: expiresAt }) => ({
-      id,
-      runId,
-      toolId,
-      target,
-      input,
-      risk,
-      expiresAt,
-    }),
-  );
+  return rows.map((row) => {
+    const { id, run_id: runId, tool_id: toolId, target, input, risk, expires_at: expiresAt } = row;
+    return { id, runId, toolId, target, input, risk, expiresAt, requester: requesterOf(row) };
+  });
 }
 
 /**

@@ -156,6 +156,7 @@ export function Gallery() {
         <EmptyState title="No projects yet" description="Create one to group tasks." />
         <ApprovalCard
           actionSentence="Send email to a sample recipient"
+          requester={{ label: "Chat “Sample plans”", href: "/chat" }}
           risk="high"
           input={"to: sample@example.test\nsubject: Hello"}
           untrustedSources={["Email from a sample sender"]}

@@ -16,13 +16,21 @@ test("a pending approval can be reviewed and rejected from the sheet", async ({ 
   await signIn(page);
   await page.goto("/");
   const target = `synthetic-${Date.now()}@example.test`;
-  await seedApproval({ target });
+  const runId = await seedApproval({ target, toolId: "gmail.send" });
   await page.getByRole("button", { name: "Approvals" }).first().click();
   const card = page
     .getByRole("dialog", { name: "Approvals" })
     .getByRole("region", { name: "Approval needed" })
     .filter({ hasText: target });
   await expect(card).toBeVisible();
+  // TOOL-4: the action in plain words and who asked, linked to it; never the tool ID.
+  await expect(card.getByText(`Send mail: “${target}”`)).toBeVisible();
+  await expect(card).not.toContainText("gmail.send");
+  await expect(card.getByText("Requested by")).toBeVisible();
+  await expect(card.getByRole("link", { name: "A background run" })).toHaveAttribute(
+    "href",
+    `/activity/runs/${runId}`,
+  );
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations).toEqual([]);
   await card.getByRole("button", { name: "Reject" }).click();

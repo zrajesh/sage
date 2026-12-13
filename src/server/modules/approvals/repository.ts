@@ -40,10 +40,20 @@ export async function insertApproval(tx: Tx, approval: NewApproval): Promise<str
   return id;
 }
 
-export async function listPending(tx: Tx, now: Date): Promise<ApprovalRow[]> {
-  return await tx<ApprovalRow[]>`
-    select ${tx.unsafe(COLUMNS)} from approval_requests
-    where status = 'pending' and expires_at > ${now} order by created_at`;
+/** A pending request with the chat its run answers in, when there is one (the requester). */
+export type PendingRow = ApprovalRow & {
+  conversation_id: string | null;
+  conversation_title: string | null;
+};
+
+export async function listPending(tx: Tx, now: Date): Promise<PendingRow[]> {
+  return await tx<PendingRow[]>`
+    select a.id, a.run_id, a.tool_id, a.target, a.input, a.risk, a.status, a.expires_at,
+      a.created_at, r.conversation_id, c.title as conversation_title
+    from approval_requests a
+    join agent_runs r on r.id = a.run_id
+    left join conversations c on c.id = r.conversation_id
+    where a.status = 'pending' and a.expires_at > ${now} order by a.created_at`;
 }
 
 /** Moves a pending, unexpired request to a decision. Returns its run, or undefined when nothing matched. */

@@ -81,6 +81,13 @@ function summaryOf(
 }
 
 /** Every provider in the catalog, connected or not. Never includes credentials. */
+/** The owner-facing name of an integration tool (for example "Send mail"), if it is one. */
+export function integrationToolLabel(toolId: string): string | undefined {
+  return Object.values(TOOL_CATALOG)
+    .flat()
+    .find(({ id }) => id === toolId)?.label;
+}
+
 export async function listIntegrations(tx: Tx): Promise<IntegrationSummary[]> {
   const accounts = await listAccounts(tx);
   return INTEGRATION_CATALOG.map((entry) =>
