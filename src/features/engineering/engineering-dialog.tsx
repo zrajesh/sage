@@ -1,7 +1,8 @@
 "use client";
 /**
- * Engineering dialog (ENG, ADR-070). Responsibility: pick a chosen repository and a task (analyse
- * the repository, or summarize, review or trace the impact of a pull request), ask once, and show
+ * Engineering dialog (ENG, ADR-070, ADR-124). Responsibility: pick a chosen repository and a task
+ * (analyse the repository, prioritize its open issues, draft its documentation, or summarize,
+ * review or trace the impact of a pull request), ask once, and show
  * the checked answer in place. Shows the five data states for the repository list: loading, failed
  * with retry, none chosen (with the way to Integrations), and loaded. Public: EngineeringDialog.
  */
@@ -21,7 +22,13 @@ const KINDS: readonly { value: EngineeringKind; label: string }[] = [
   { value: "pr_summary", label: "Summarize a pull request" },
   { value: "impact", label: "Impact of a pull request" },
   { value: "analysis", label: "Analyse the repository" },
+  { value: "issues", label: "Prioritize open issues" },
+  { value: "docs", label: "Draft documentation" },
 ];
+
+/** Tasks about the whole repository need no pull request number. */
+const isRepositoryTask = (kind: EngineeringKind): kind is "analysis" | "issues" | "docs" =>
+  kind === "analysis" || kind === "issues" || kind === "docs";
 
 /** `repository` is chosen first when the dialog opens from that repository's row. */
 type Props = { open: boolean; repository?: string | undefined; onClose: () => void };
@@ -41,7 +48,7 @@ type Choice = { repository: string; kind: EngineeringKind; number: string };
 /** The request body, or the message saying what is missing. */
 function bodyOf(choice: Choice) {
   const { repository, kind, number } = choice;
-  if (kind === "analysis") return { repository, kind } satisfies EngineeringInput;
+  if (isRepositoryTask(kind)) return { repository, kind } satisfies EngineeringInput;
   const parsed = Number(number.trim());
   if (!Number.isInteger(parsed) || parsed < 1) return "Enter the pull request number.";
   return { repository, kind, number: parsed } satisfies EngineeringInput;
@@ -148,7 +155,7 @@ function TaskForm(props: FormProps) {
       <Field id={kindId} label="Task">
         <Select id={kindId} value={kind} options={KINDS} onChange={setKind} className="w-full" />
       </Field>
-      {kind === "analysis" ? null : (
+      {isRepositoryTask(kind) ? null : (
         <Field id={numberId} label="Pull request number" {...(hasError ? { error } : {})}>
           <TextInput
             id={numberId}
@@ -163,7 +170,7 @@ function TaskForm(props: FormProps) {
           />
         </Field>
       )}
-      {kind === "analysis" && hasError ? (
+      {isRepositoryTask(kind) && hasError ? (
         <p role="alert" className="text-sm text-danger">
           {error}
         </p>

@@ -21,6 +21,7 @@ function readerFor(api: GithubApi): RepositoryReader {
     listEntries: (path) => api.listEntries({ token, repository, path }),
     readFile: (path) => api.readFile({ token, repository, path }),
     listPullRequestFiles: (number) => api.listPullRequestFiles({ token, repository, number }),
+    listOpenIssues: () => api.listIssues({ token, repository, state: "open" }),
   };
 }
 
@@ -37,6 +38,7 @@ function bigReader(count: number, size: number): RepositoryReader {
     readFile: (path) =>
       Promise.resolve({ path, content: "x".repeat(size), size, isTruncated: false }),
     listPullRequestFiles: () => Promise.resolve([]),
+    listOpenIssues: () => Promise.resolve([]),
   };
 }
 
@@ -94,6 +96,7 @@ describe("engineering context", () => {
         Promise.resolve([
           { path: "src/store.ts", status: "modified", additions: 1, deletions: 1, patch: "@@" },
         ]),
+      listOpenIssues: () => Promise.resolve([]),
     };
     const context = await gatherContext(reader, { kind: "impact", number: 1 });
     expect(context.files.map(({ path }) => path)).toEqual(["src/store.ts", "src/app.ts"]);
@@ -186,6 +189,7 @@ describe("engineering answers", () => {
         ],
       }),
       { ...context, unread: ["docs/big.md", "docs/big.md"] },
+      "review",
     );
     const { findings, droppedFindings, unread } = checked ?? {};
     expect(findings).toEqual([
@@ -205,6 +209,7 @@ describe("engineering answers", () => {
     const checked = parseEngineeringAnswer(
       answer({ summary: "Many.", findings: Array.from({ length: 18 }, () => finding) }),
       context,
+      "review",
     );
     const { findings = [], droppedFindings, moreFindings } = checked ?? {};
     expect([findings.length, droppedFindings, moreFindings]).toEqual([15, 0, 3]);
@@ -214,7 +219,7 @@ describe("engineering answers", () => {
     const context = await gatherContext(readerFor(createSimulatedGithubApi()), {
       kind: "analysis",
     });
-    expect(parseEngineeringAnswer("Looks fine to me.", context)).toBeUndefined();
-    expect(parseEngineeringAnswer(answer({ findings: [] }), context)).toBeUndefined();
+    expect(parseEngineeringAnswer("Looks fine to me.", context, "analysis")).toBeUndefined();
+    expect(parseEngineeringAnswer(answer({ findings: [] }), context, "analysis")).toBeUndefined();
   });
 });

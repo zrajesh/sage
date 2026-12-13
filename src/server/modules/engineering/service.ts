@@ -34,6 +34,7 @@ function readerFor(api: GithubApi, { token, repository }: { token: string; repos
     listEntries: (path) => api.listEntries({ token, repository, path }),
     readFile: (path) => api.readFile({ token, repository, path }),
     listPullRequestFiles: (number) => api.listPullRequestFiles({ token, repository, number }),
+    listOpenIssues: () => api.listIssues({ token, repository, state: "open" }),
   };
   return reader;
 }
@@ -60,7 +61,7 @@ export async function answerEngineeringTask(
       throw lastError;
     }
     const { result } = outcome;
-    const answer = parseEngineeringAnswer(result.text, context);
+    const answer = parseEngineeringAnswer(result.text, context, task.kind);
     if (answer !== undefined) return { status: "ok", answer };
   }
   return { status: "failed", code: "bad_model_output" };

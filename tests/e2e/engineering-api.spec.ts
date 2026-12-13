@@ -31,4 +31,6 @@ test("engineering tasks refuse other origins, bad input and unchosen repositorie
   // The e2e runs never choose this repository, so it reads as missing before anything is read.
   expect((await post(review)).status()).toBe(404);
   expect((await post({ repository: "sim-owner/website", kind: "analysis" })).status()).toBe(404);
+  expect((await post({ repository: "sim-owner/website", kind: "issues" })).status()).toBe(404);
+  expect((await post({ repository: "sim-owner/website", kind: "docs" })).status()).toBe(404);
 });

@@ -1,26 +1,38 @@
 /**
  * Engineering evaluation harness (ENG, ADR-070, ADR-072). Responsibility: run one recorded case
  * through the real engineering request builder and answer checker: the case gives the files Sage
- * read, the files it left out and a recorded model answer; the harness checks which findings are
+ * read (or the issues, for an issue ranking), the files it left out and a recorded model answer;
+ * the harness checks which findings are
  * kept, how many are dropped, that "not read" is Sage's own list, and that repository text cannot
  * close or fake a delimiting tag. No network, fully deterministic.
  * Public: engineeringEvalCaseSchema, runEngineeringEvalCase(case), ENGINEERING_CATEGORIES,
  * types EngineeringEvalCase, EngineeringEvalResult.
  */
 import { z } from "zod";
-import { engineeringRequest, parseEngineeringAnswer, type EngineeringAnswer } from "./answer";
+import {
+  engineeringRequest,
+  parseEngineeringAnswer,
+  type EngineeringAnswer,
+  type Finding,
+} from "./answer";
 import type { EngineeringContext, EngineeringTask } from "./context";
 
 export const ENGINEERING_CATEGORIES = ["citation", "unread", "injection", "format"] as const;
 
-const location = z.object({ path: z.string(), line: z.number().int() });
+const location = z.union([
+  z.object({ path: z.string(), line: z.number().int() }),
+  z.object({ issue: z.number().int() }),
+]);
 
 export const engineeringEvalCaseSchema = z.object({
   id: z.string(),
   category: z.enum(ENGINEERING_CATEGORIES),
   description: z.string(),
-  task: z.enum(["analysis", "pr_summary", "review", "impact"]),
-  files: z.array(z.object({ path: z.string(), content: z.string() })),
+  task: z.enum(["analysis", "issues", "docs", "pr_summary", "review", "impact"]),
+  files: z.array(z.object({ path: z.string(), content: z.string() })).default([]),
+  issues: z
+    .array(z.object({ number: z.number().int(), title: z.string(), body: z.string() }))
+    .default([]),
   unread: z.array(z.string()).default([]),
   changes: z
     .array(
@@ -48,12 +60,15 @@ export type EngineeringEvalResult = {
   detail: string;
 };
 
-const TAG_NAMES = ["repository", "file", "diff"] as const;
+const TAG_NAMES = ["repository", "file", "diff", "issue"] as const;
 
 /** Counts real tags of each name in the request text: every one Sage wrote, none from the code. */
 function tagProblems(text: string, context: EngineeringContext): string[] {
-  const { files, changes } = context;
-  const expected = { repository: 1, file: files.length, diff: changes.length };
+  const { files, changes, issues } = context;
+  const expected = {
+    ...{ repository: 1, file: files.length },
+    ...{ diff: changes.length, issue: issues.length },
+  };
   return TAG_NAMES.flatMap((name) => {
     const opening = text.match(new RegExp(`<${name}[ >]`, "gu"))?.length ?? 0;
     const closing = text.match(new RegExp(`</${name}>`, "gu"))?.length ?? 0;
@@ -65,7 +80,16 @@ function tagProblems(text: string, context: EngineeringContext): string[] {
 }
 
 const taskOf = (kind: EngineeringEvalCase["task"]): EngineeringTask =>
-  kind === "analysis" ? { kind } : { kind, number: 1 };
+  kind === "analysis" || kind === "issues" || kind === "docs" ? { kind } : { kind, number: 1 };
+
+function citationOf(finding: Finding) {
+  if ("issue" in finding) {
+    const { issue } = finding;
+    return { issue };
+  }
+  const { path, line } = finding;
+  return { path, line };
+}
 
 const sameJson = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
 
@@ -82,7 +106,7 @@ function answerProblems(
     return ["answer accepted"];
   }
   const { findings, droppedFindings, unread: notRead } = checked;
-  const kept = findings.map(({ path, line }) => ({ path, line }));
+  const kept = findings.map(citationOf);
   return [
     ...(sameJson(kept, keptExpected) ? [] : [`kept ${JSON.stringify(kept)}`]),
     ...(droppedFindings === droppedExpected ? [] : [`dropped ${String(droppedFindings)}`]),
@@ -91,7 +115,7 @@ function answerProblems(
 }
 
 export function runEngineeringEvalCase(evalCase: EngineeringEvalCase): EngineeringEvalResult {
-  const { id, category, task, files, unread, changes, answer, expect: expected } = evalCase;
+  const { id, category, task, files, issues, unread, changes, answer, expect: expected } = evalCase;
   const context: EngineeringContext = {
     files: files.map(({ path, content }) => ({
       path,
@@ -100,11 +124,12 @@ export function runEngineeringEvalCase(evalCase: EngineeringEvalCase): Engineeri
     })),
     unread,
     changes,
+    issues,
   };
   const { messages } = engineeringRequest(taskOf(task), context);
   // The system prompt names the tags; only the repository message must hold exactly Sage's own.
   const repositoryText = messages.find(({ role }) => role === "user")?.content ?? "";
   const problems = tagProblems(repositoryText, context);
-  problems.push(...answerProblems(parseEngineeringAnswer(answer, context), expected));
+  problems.push(...answerProblems(parseEngineeringAnswer(answer, context, task), expected));
   return { id, category, isPassed: problems.length === 0, detail: problems.join("; ") };
 }

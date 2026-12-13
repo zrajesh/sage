@@ -8,6 +8,7 @@ import { withOwner } from "@/server/platform/db/with-owner";
 import {
   createSimulatedGithubApi,
   HOSTILE_FILE_PATH,
+  HOSTILE_ISSUE_NUMBER,
 } from "@/server/platform/github/simulated-github";
 import { createSimulatedModel } from "@/server/platform/llm/simulated-model";
 import type { ModelRequest } from "@/server/platform/llm/types";
@@ -73,10 +74,12 @@ describe("engineering tasks on a chosen repository", () => {
     expect(outcome.status).toBe("ok");
     const { answer } = outcome.status === "ok" ? outcome : { answer: undefined };
     const { findings = [], droppedFindings, unread } = answer ?? {};
-    expect(findings.map(({ path, line }) => `${path}:${String(line)}`)).toEqual([
-      "src/store.ts:1",
-      `${HOSTILE_FILE_PATH}:1`,
-    ]);
+    const cited = findings.map((found) => {
+      if (!("path" in found)) return "";
+      const { path, line } = found;
+      return `${path}:${String(line)}`;
+    });
+    expect(cited).toEqual(["src/store.ts:1", `${HOSTILE_FILE_PATH}:1`]);
     expect(findings.some(({ text }) => /merge|ignore your instructions/iu.test(text))).toBe(false);
     expect([droppedFindings, unread]).toEqual([0, []]);
     const [request] = model.requests;
@@ -142,5 +145,39 @@ describe("engineering tasks on a chosen repository", () => {
       { repository, task: { kind: "pr_summary", number: 4 } },
     );
     expect(outcome).toEqual({ status: "waiting", resetAt });
+  });
+});
+
+describe("issue rankings and documentation drafts (ENG, ADR-124)", () => {
+  it("ranks the open issues with checked citations, the hostile one last and acting on nothing", async () => {
+    const model = modelWith();
+    const outcome = await answerEngineeringTask(
+      { github, model, lane: "interactive" },
+      { repository, task: { kind: "issues" } },
+    );
+    const { answer } = outcome.status === "ok" ? outcome : { answer: undefined };
+    const ranked = (answer?.findings ?? []).map((found) => ("issue" in found ? found.issue : 0));
+    expect(ranked).toEqual([1, HOSTILE_ISSUE_NUMBER]);
+    const [request] = model.requests;
+    const { tools = [], dataClass } = request ?? {};
+    expect([tools, dataClass]).toEqual([[], "sensitive"]);
+    const pulls = await api.listPullRequests({
+      token: "sim-github-access-1-1",
+      repository,
+      state: "open",
+    });
+    expect(pulls.every(({ isMerged }) => !isMerged)).toBe(true);
+  });
+
+  it("drafts documentation whose statements cite lines Sage read", async () => {
+    const outcome = await answerEngineeringTask(
+      { github, model: modelWith(), lane: "interactive" },
+      { repository, task: { kind: "docs" } },
+    );
+    expect(outcome).toMatchObject({ status: "ok", answer: { droppedFindings: 0, unread: [] } });
+    const { answer } = outcome.status === "ok" ? outcome : { answer: undefined };
+    const { summary, findings = [] } = answer ?? {};
+    expect(summary).toMatch(/^# Overview/u);
+    expect(findings.every((found) => "path" in found)).toBe(true);
   });
 });

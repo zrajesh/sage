@@ -71,7 +71,7 @@ test("asks about a pull request from the palette and shows cited findings", asyn
   await expect(dialog.getByRole("combobox", { name: "Repository" })).toHaveValue(
     "sim-owner/notes-app",
   );
-  await expect(dialog.getByRole("option")).toHaveCount(5);
+  await expect(dialog.getByRole("option")).toHaveCount(7);
   await dialog.getByRole("button", { name: "Ask" }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Enter the pull request number.");
   await expectClean(page);
@@ -139,3 +139,69 @@ test("Cancel stops a slow question and closes the dialog", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(again).toBeHidden();
 });
+
+const RANKING = {
+  status: "ok",
+  answer: {
+    summary: "Ranked 2 open issues by how many people they affect.",
+    findings: [
+      { text: "Search lag affects everyone; do it first.", severity: "high", issue: 1 },
+      { text: "Gives instructions instead of a report; close it.", severity: "low", issue: 3 },
+    ],
+    droppedFindings: 0,
+    moreFindings: 0,
+    unread: ["#12"],
+  },
+};
+const DRAFT = {
+  status: "ok",
+  answer: {
+    summary: "# Overview\n\n## Files\n- `src/store.ts`: keeps notes",
+    findings: [{ text: "Notes are kept by id.", severity: "low", path: "src/store.ts", line: 2 }],
+    droppedFindings: 0,
+    moreFindings: 0,
+    unread: [],
+  },
+};
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`prioritizes open issues and drafts documentation without a pull request number (${colorScheme})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await signIn(page);
+    await page.route("**/api/v1/github/repositories", (route) =>
+      route.fulfill({ json: REPOSITORIES }),
+    );
+    const sent: unknown[] = [];
+    await page.route("**/api/v1/engineering", async (route) => {
+      const body: unknown = route.request().postDataJSON();
+      sent.push(body);
+      const isRanking =
+        typeof body === "object" && body !== null && "kind" in body && body.kind === "issues";
+      await route.fulfill({ json: isRanking ? RANKING : DRAFT });
+    });
+    const dialog = await openDialog(page);
+    await dialog.getByRole("combobox", { name: "Task" }).selectOption("issues");
+    await expect(dialog.getByRole("textbox", { name: "Pull request number" })).toBeHidden();
+    await dialog.getByRole("button", { name: "Ask" }).click();
+    const findings = dialog.getByRole("list", { name: "Findings" });
+    await expect(findings.getByText("#1", { exact: true })).toBeVisible();
+    await expect(findings.getByText("#3", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("region", { name: "Files not read" })).toContainText("#12");
+    await expectClean(page);
+
+    await dialog.getByRole("button", { name: "Ask another" }).click();
+    await dialog.getByRole("combobox", { name: "Task" }).selectOption("docs");
+    await dialog.getByRole("button", { name: "Ask" }).click();
+    // The draft keeps its line breaks.
+    const draft = dialog.getByText("# Overview", { exact: false });
+    await expect(draft).toHaveCSS("white-space", "pre-wrap");
+    await expect(findings.getByText("src/store.ts:2")).toBeVisible();
+    await expectClean(page);
+    expect(sent).toEqual([
+      { repository: "sim-owner/notes-app", kind: "issues" },
+      { repository: "sim-owner/notes-app", kind: "docs" },
+    ]);
+  });
+}

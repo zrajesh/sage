@@ -2859,3 +2859,29 @@ guests, is left to the owner (Blockers) because it loosens a safety rule.
 **Revisit** if the owner decides that guest-free events may be created without approval: allow
 `allow` for `calendar.create_event` and `calendar.update_event` only when the input has no attendees
 and the event being changed has none.
+
+## ADR-124: Issue rankings and documentation drafts are engineering tasks (task 9.1p, ENG)
+
+**Status.** Accepted, 2026-12-13.
+
+**Context.** PRD ENG lists issue prioritization and documentation drafts beside repository analysis,
+pull request summaries and change impact. The retest (pass 3) found neither: a general background
+run could list issues, but without the checked citations and the "not read" list ENG asks for.
+
+**Decision.** Two more engineering tasks on a chosen repository, through the same endpoint, budget
+and checks as ADR-070. (1) "Prioritize open issues" (`issues`) reads the open issues, newest first,
+at most 30, each body cut to 2,000 characters within the 40,000 character budget, and no files.
+Each issue goes to the model in its own delimited `issue` tag (number and title as attributes).
+Findings cite an issue number instead of a file and line (the finding contract is now a union);
+a finding whose issue was not read, or that cites a file, is dropped and counted. Issues left out or
+cut short are listed as "#number" under "not read". (2) "Draft documentation" (`docs`) reads what an
+analysis reads; the draft is the answer's summary (Markdown, up to 8,000 characters, 4,000 output
+tokens, shown with its line breaks) and the findings are the draft's key statements, each citing a
+file and line that was read. Both are tool-free and sensitive like every engineering request, and
+both have recorded evaluation cases (citation and injection).
+
+**Alternatives.** Giving issue ranking the GitHub tools in a loop (no reliable record of what was
+read); reading the files an issue names (more reads on the free quota for little gain in a ranking).
+
+**Revisit** when repositories have more than 30 open issues in practice: rank by label or reactions
+before reading, or read in more than one chunk.
