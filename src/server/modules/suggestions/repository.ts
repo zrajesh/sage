@@ -1,12 +1,11 @@
 /**
- * Suggestion and scan rows (ADR-083). Every query runs in an owner transaction (row-level security)
- * except `listScanOwners`, which reads owner ids alone in the reconciler's read-only mode.
- * Public: listScanOwners, insertScan, finishScan, upsertFinding, resolveMissing, listByStatus,
+ * Suggestion and scan rows (ADR-083). Every query runs in an owner transaction (row-level security).
+ * Public: insertScan, finishScan, upsertFinding, resolveMissing, listByStatus,
  * lockOpen, lockSuggestion, recordDecision, type SuggestionRow.
  */
 import type { Evidence, SuggestionKind } from "@/contracts/suggestions";
 import { uuidv7 } from "@/server/platform/db/ids";
-import type { Db, Tx } from "@/server/platform/db/tx";
+import type { Tx } from "@/server/platform/db/tx";
 
 export type SuggestionRow = {
   id: string;
@@ -27,14 +26,6 @@ const COLUMNS =
   "id, kind, subject_key, title, reason, evidence, weight, status, acted_by, task_id, detected_at";
 
 /** Every owner's id, read in a reconciler transaction (the `users_reconcile` policy). */
-export async function listScanOwners(db: Db): Promise<string[]> {
-  return await db.begin(async (tx) => {
-    await tx`select set_config('app.reconciler', 'on', true)`;
-    const rows = await tx<{ id: string }[]>`select id from users order by id`;
-    return rows.map(({ id }) => id);
-  });
-}
-
 /** The scan for the owner's date: made once, then the same row. Returns its id and whether it is new. */
 export async function insertScan(
   tx: Tx,

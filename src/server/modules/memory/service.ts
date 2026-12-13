@@ -1,5 +1,6 @@
 /**
- * Basic memory (MEM-1, MEM-8, P0). Public: addMemory, listMemories, removeMemory, memoryContext.
+ * Basic memory (MEM-1, MEM-8, P0). Public: addMemory, listMemories, removeMemory, memoryContext,
+ * expireDueForOwners.
  * An owner-typed memory is trusted as stated by the owner. Deleting removes the row, so a deleted
  * memory is never retrieved again. Takes a transaction from withOwner().
  */
@@ -7,14 +8,17 @@ import {
   candidateItemSchema,
   memoryItemSchema,
   type CandidateItem,
+  type CreateMemoryResult,
   type MemoryItem,
 } from "@/contracts/memory";
-import type { Tx } from "@/server/platform/db/tx";
+import { listOwnerIds } from "@/server/platform/db/owners";
+import type { Db, Tx } from "@/server/platform/db/tx";
+import { withOwner } from "@/server/platform/db/with-owner";
 import { neutralizeTags } from "@/server/platform/llm/delimit";
 import { errors } from "@/server/platform/http/api-error";
 import { log } from "@/server/platform/http/logger";
 import type { EmbeddingProvider } from "@/server/platform/embeddings/types";
-import { listCandidates } from "./lifecycle";
+import { expireDueMemories, listCandidates, proposeMemory } from "./lifecycle";
 
 // Other modules reach memory only through this file (architecture rule: module boundaries).
 export { isSecret, requestExtraction } from "./extraction";
@@ -28,11 +32,46 @@ const LIST_LIMIT = 200;
 const CONTEXT_LIMIT = 20;
 const MIN_CONTEXT_ITEMS = 5;
 
+/**
+ * Adds a memory in the owner's words (MEM-5, MEM-6): the same words already kept return that
+ * memory instead of a second copy; optional validity dates bound when it is used.
+ */
 export async function addMemory(
   tx: Tx,
-  input: { userId: string; content: string; memoryType: MemoryItem["memoryType"] },
-): Promise<string> {
-  return await repository.insertMemory(tx, { ...input, trust: "owner_stated" });
+  input: {
+    userId: string;
+    content: string;
+    memoryType: MemoryItem["memoryType"];
+    validFrom?: Date | undefined;
+    validUntil?: Date | undefined;
+  },
+): Promise<CreateMemoryResult> {
+  const { id, outcome } = await proposeMemory(tx, {
+    ...input,
+    trust: "owner_stated",
+    source: { kind: "owner_entry" },
+  });
+  return { id, outcome: outcome === "duplicate" ? "duplicate" : "created" };
+}
+
+/**
+ * Marks every owner's memories past their last valid day as expired (MEM-6), from the daily
+ * schedule. One owner's failure is logged and never stops the others. Returns how many expired.
+ */
+export async function expireDueForOwners(db: Db): Promise<number> {
+  let expired = 0;
+  for (const userId of await listOwnerIds(db)) {
+    expired += await withOwner(db, userId, (tx) => expireDueMemories(tx)).catch(
+      (error: unknown) => {
+        log("warn", "memory.expire_failed", {
+          userId,
+          causeName: error instanceof Error ? error.name : typeof error,
+        });
+        return 0;
+      },
+    );
+  }
+  return expired;
 }
 
 /** Parses the row at the boundary, so a bad stored value fails loudly instead of leaking through. */

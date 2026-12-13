@@ -62,10 +62,33 @@ export const editMemoryBodySchema = z.object({
 
 export const memoryListSchema = z.object({ items: z.array(memoryDetailSchema) });
 
-export const createMemoryBodySchema = z.object({
-  content: z.string().trim().min(1).max(MAX_MEMORY_LENGTH),
-  memoryType: z.enum(MEMORY_TYPE_VALUES).default("semantic"),
+/** Optional validity window of a memory the owner adds (MEM-6); the end must follow the start. */
+export const memoryValiditySchema = z
+  .object({
+    validFrom: z.iso.datetime({ offset: true }).optional(),
+    validUntil: z.iso.datetime({ offset: true }).optional(),
+  })
+  .refine(
+    ({ validFrom, validUntil }) =>
+      validFrom === undefined ||
+      validUntil === undefined ||
+      Date.parse(validUntil) > Date.parse(validFrom),
+    { error: "The end date must come after the start date.", path: ["validUntil"] },
+  );
+
+export const createMemoryBodySchema = z
+  .object({
+    content: z.string().trim().min(1).max(MAX_MEMORY_LENGTH),
+    memoryType: z.enum(MEMORY_TYPE_VALUES).default("semantic"),
+  })
+  .and(memoryValiditySchema);
+
+/** The answer to adding a memory: a new one, or the existing memory with the same words (MEM-5). */
+export const createMemoryResultSchema = z.object({
+  id: z.uuid(),
+  outcome: z.enum(["created", "duplicate"]),
 });
+export type CreateMemoryResult = z.infer<typeof createMemoryResultSchema>;
 
 export type MemoryItem = z.infer<typeof memoryItemSchema>;
 export type MemoryDetail = z.infer<typeof memoryDetailSchema>;

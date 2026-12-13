@@ -20,6 +20,7 @@ import {
 import { ownerToday } from "@/server/modules/access/service";
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import type { Db, Tx } from "@/server/platform/db/tx";
+import { listOwnerIds } from "@/server/platform/db/owners";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
 import { log } from "@/server/platform/http/logger";
@@ -50,7 +51,7 @@ export function validSuggestionId(id: string): string {
  * skipped, so the others still get their scan. Returns how many were queued.
  */
 export async function planScans(db: Db): Promise<number> {
-  const owners = await repository.listScanOwners(db);
+  const owners = await listOwnerIds(db);
   let planned = 0;
   for (const userId of owners) {
     const isQueued = await withOwner(db, userId, async (tx) => {

@@ -1,6 +1,7 @@
 /** Memory API calls from the browser, with validated responses. */
 import {
   candidateListSchema,
+  createMemoryResultSchema,
   memoryListSchema,
   type CandidateItem,
   memoryHistorySchema,
@@ -27,16 +28,27 @@ export async function fetchMemories(
   return await loadJson(`/api/v1/memories${query}`, memoryItems);
 }
 
-export async function createMemory(input: {
+export type NewMemory = {
   content: string;
   memoryType: MemoryItem["memoryType"];
-}): Promise<boolean> {
+  validFrom?: string | undefined;
+  validUntil?: string | undefined;
+};
+
+/** Adds a memory: "duplicate" when the same words are already kept (MEM-5). */
+export async function createMemory(input: NewMemory): Promise<"created" | "duplicate" | "failed"> {
   const response = await apiFetch("/api/v1/memories", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
   }).catch(() => undefined);
-  return response?.ok === true;
+  if (response?.ok !== true) {
+    return "failed";
+  }
+  const { success, data } = createMemoryResultSchema.safeParse(
+    await response.json().catch(() => undefined),
+  );
+  return success ? data.outcome : "failed";
 }
 
 export async function deleteMemory(id: string): Promise<boolean> {

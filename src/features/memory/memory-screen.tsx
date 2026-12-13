@@ -161,11 +161,15 @@ function useActions(reload: () => Promise<void>) {
     setPending,
     add: async (input: Parameters<typeof createMemory>[0]) => {
       setBusy(true);
-      const isAdded = await createMemory(input);
+      const outcome = await createMemory(input);
       setBusy(false);
-      if (isAdded) await reload();
-      else toast({ tone: "danger", title: "Could not save the memory" });
-      return isAdded;
+      if (outcome === "failed") {
+        toast({ tone: "danger", title: "Could not save the memory" });
+        return false;
+      }
+      if (outcome === "duplicate") toast({ title: "You already have this memory" });
+      await reload();
+      return true;
     },
     save: async (input: { id: string; content: string }) => {
       await run(() => editMemory(input), "Could not save the change");

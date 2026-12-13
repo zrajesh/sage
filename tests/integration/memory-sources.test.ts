@@ -92,9 +92,11 @@ describe("memory sources", () => {
   });
 
   it("records owner entries and onboarding answers, and hides sources from other owners", async () => {
-    const typed = await as(owner, (tx) =>
-      addMemory(tx, { userId: owner, content: "Owns a grey bicycle", memoryType: "profile" }),
-    );
+    const typed = (
+      await as(owner, (tx) =>
+        addMemory(tx, { userId: owner, content: "Owns a grey bicycle", memoryType: "profile" }),
+      )
+    ).id;
     expect((await as(owner, (tx) => memoryWithHistory(tx, typed))).sources).toMatchObject([
       { kind: "owner_entry", excerpt: null, conversationId: null },
     ]);
@@ -157,9 +159,11 @@ describe("memory source lifetime and ownership", () => {
 
   it("refuses a source that points at another owner's conversation", async () => {
     const conversationId = await newConversation();
-    const theirs = await as(stranger, (tx) =>
-      addMemory(tx, { userId: stranger, content: "Stranger fact here", memoryType: "semantic" }),
-    );
+    const theirs = (
+      await as(stranger, (tx) =>
+        addMemory(tx, { userId: stranger, content: "Stranger fact here", memoryType: "semantic" }),
+      )
+    ).id;
     await expect(
       as(
         stranger,
@@ -170,9 +174,11 @@ describe("memory source lifetime and ownership", () => {
   });
 
   it("deleting a memory removes its sources", async () => {
-    const id = await as(owner, (tx) =>
-      addMemory(tx, { userId: owner, content: "Short-lived fact", memoryType: "semantic" }),
-    );
+    const id = (
+      await as(owner, (tx) =>
+        addMemory(tx, { userId: owner, content: "Short-lived fact", memoryType: "semantic" }),
+      )
+    ).id;
     await as(owner, (tx) => tx`delete from memories where id = ${id}`);
     expect(
       await as(owner, (tx) => tx`select id from memory_sources where memory_id = ${id}`),

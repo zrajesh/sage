@@ -38,9 +38,11 @@ afterAll(async () => {
 
 describe("memory", () => {
   it("stores an owner-stated memory, lists it and puts it in the context as data", async () => {
-    const id = await as(owner, (tx) =>
-      addMemory(tx, { userId: owner, content: "I prefer short answers", memoryType: "profile" }),
-    );
+    const id = (
+      await as(owner, (tx) =>
+        addMemory(tx, { userId: owner, content: "I prefer short answers", memoryType: "profile" }),
+      )
+    ).id;
     const items = await as(owner, (tx) => listMemories(tx));
     expect(items).toMatchObject([{ id, trust: "owner_stated", memoryType: "profile" }]);
     const context = await as(owner, (tx) => memoryContext(tx));
@@ -49,9 +51,11 @@ describe("memory", () => {
   });
 
   it("never retrieves a deleted memory", async () => {
-    const id = await as(owner, (tx) =>
-      addMemory(tx, { userId: owner, content: "Forget this one", memoryType: "semantic" }),
-    );
+    const id = (
+      await as(owner, (tx) =>
+        addMemory(tx, { userId: owner, content: "Forget this one", memoryType: "semantic" }),
+      )
+    ).id;
     await as(owner, (tx) => removeMemory(tx, id));
     expect(await as(owner, (tx) => memoryContext(tx))).not.toContain("Forget this one");
     await expect(as(owner, (tx) => removeMemory(tx, id))).rejects.toMatchObject({ status: 404 });
@@ -73,9 +77,11 @@ describe("memory", () => {
   });
 
   it("hides one owner's memories from another and refuses cross-owner delete", async () => {
-    const id = await as(owner, (tx) =>
-      addMemory(tx, { userId: owner, content: "Private fact", memoryType: "semantic" }),
-    );
+    const id = (
+      await as(owner, (tx) =>
+        addMemory(tx, { userId: owner, content: "Private fact", memoryType: "semantic" }),
+      )
+    ).id;
     expect(await as(stranger, (tx) => listMemories(tx))).toEqual([]);
     await expect(as(stranger, (tx) => removeMemory(tx, id))).rejects.toMatchObject({ status: 404 });
     expect(await as(stranger, (tx) => memoryContext(tx))).toBe("");

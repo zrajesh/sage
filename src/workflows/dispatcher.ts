@@ -12,6 +12,7 @@
  * reconcileAndDispatch.
  */
 import { reconcileAll } from "@/server/modules/automations/service";
+import { expireDueForOwners } from "@/server/modules/memory/service";
 import { planScans } from "@/server/modules/suggestions/service";
 import {
   dispatchDue,
@@ -131,6 +132,12 @@ export async function reconcileAndDispatch(): Promise<{ owners: number; planned:
   // Today's suggestion scans (ADR-083); a failure here never stops automation planning.
   await planScans(getDb()).catch((error: unknown) => {
     log("error", "suggestions.plan_failed", {
+      causeName: error instanceof Error ? error.name : typeof error,
+    });
+  });
+  // Memories past their last valid day stop being in use (MEM-6); a failure never stops planning.
+  await expireDueForOwners(getDb()).catch((error: unknown) => {
+    log("error", "memory.expire_failed", {
       causeName: error instanceof Error ? error.name : typeof error,
     });
   });

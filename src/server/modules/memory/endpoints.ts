@@ -113,13 +113,17 @@ export async function createMemoryResponse(input: {
     await request.json().catch(() => undefined),
   );
   if (!success) {
-    throw errors.invalidInput("The memory is empty or too long.");
+    throw errors.invalidInput("The memory is empty or too long, or its dates are out of order.");
   }
-  const { content, memoryType } = data;
-  const id = await withOwner(getDb(), userId, (tx) =>
-    addMemory(tx, { userId, content, memoryType }),
+  const { content, memoryType, validFrom, validUntil } = data;
+  const result = await withOwner(getDb(), userId, (tx) =>
+    addMemory(tx, {
+      ...{ userId, content, memoryType },
+      validFrom: validFrom === undefined ? undefined : new Date(validFrom),
+      validUntil: validUntil === undefined ? undefined : new Date(validUntil),
+    }),
   );
-  return Response.json({ id }, { status: 201 });
+  return Response.json(result, { status: result.outcome === "created" ? 201 : 200 });
 }
 
 export async function deleteMemoryResponse(input: {

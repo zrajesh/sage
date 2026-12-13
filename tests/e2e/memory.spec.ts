@@ -30,6 +30,42 @@ test("a memory can be added, is listed as stated by the owner, and can be delete
   await expect(row).toHaveCount(0);
 });
 
+test("a memory keeps its validity dates and adding the same words again keeps one copy", async ({
+  page,
+}) => {
+  const tag = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const fact = `Is training for a marathon ${tag}`;
+  const lastDay = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+  await signIn(page);
+  await page.goto("/memory");
+  const list = page.getByRole("list", { name: "Memories" });
+
+  // Dates out of order are refused before anything is sent.
+  await page.getByLabel("Add a memory").fill(fact);
+  await page.getByLabel("Use from").fill(lastDay);
+  await page.getByLabel("Use until").fill("2026-01-01");
+  await expect(page.getByText("The last day must not be before the first day.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add memory" })).toBeDisabled();
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+
+  await page.getByLabel("Use from").fill("");
+  await page.getByLabel("Use until").fill(lastDay);
+  await page.getByRole("button", { name: "Add memory" }).click();
+  const row = list.getByRole("listitem").filter({ hasText: tag });
+  await expect(row).toHaveCount(1);
+  await expect(page.getByLabel("Use until")).toHaveValue("");
+
+  await page.getByLabel("Add a memory").fill(`  ${fact.toUpperCase()} `);
+  await page.getByRole("button", { name: "Add memory" }).click();
+  await expect(page.getByText("You already have this memory")).toBeVisible();
+  await expect(row).toHaveCount(1);
+
+  await row.getByRole("button").first().click();
+  const sheet = page.getByRole("dialog", { name: "Memory" });
+  await expect(sheet.getByText(/^Valid until /)).toBeVisible();
+});
+
 test("memories need a signed-in owner", async ({ request }) => {
   expect((await request.get("/api/v1/memories")).status()).toBe(401);
 });

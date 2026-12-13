@@ -12,19 +12,6 @@ export type MemoryRow = {
 
 const COLUMNS = "id, content, memory_type, trust, created_at";
 
-export async function insertMemory(
-  tx: Tx,
-  input: { userId: string; content: string; memoryType: string; trust: string },
-): Promise<string> {
-  const { userId, content, memoryType, trust } = input;
-  const id = uuidv7();
-  await tx`
-    insert into memories (id, user_id, content, memory_type, trust)
-    values (${id}, ${userId}, ${content}, ${memoryType}, ${trust})`;
-  await insertSource(tx, { userId, memoryId: id, kind: "owner_entry" });
-  return id;
-}
-
 export type FullMemoryRow = MemoryRow & {
   sensitivity: string;
   status: string;
