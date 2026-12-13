@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { describeLead, describeTrigger, type AutomationDetail } from "@/contracts/automations";
+import {
+  describeIfCondition,
+  describeLead,
+  describeTrigger,
+  type AutomationDetail,
+} from "@/contracts/automations";
 import {
   checkForm,
   conditionOfForm,
   EMPTY_FORM,
   eventOfForm,
   formFromDetail,
+  ifConditionOf,
   scheduleOfForm,
   type EditorForm,
 } from "./editor-form";
@@ -20,6 +26,7 @@ describe("automation editor form", () => {
         name: "Morning plan",
         trigger: { type: "schedule", schedule: { frequency: "weekdays", time: "08:00" } },
         action: { type: "create_task", title: "Plan the day" },
+        conditions: [],
       },
     });
   });
@@ -68,7 +75,7 @@ describe("automation editor form", () => {
       ...{ id: "a1", name: "Watch: Heat pumps", status: "active", pausedReason: null },
       ...{ schedulePreview: "", actionPreview: "", nextRunAt: null, lastRun: null },
       ...{ trigger: { type: "schedule", schedule: { ...schedule, days: [2] } }, action },
-      ...{ nextRuns: [], consecutiveFailures: 0, createdAt: "", updatedAt: "" },
+      ...{ nextRuns: [], consecutiveFailures: 0, createdAt: "", updatedAt: "", conditions: [] },
       estimate: { runsPerMonth: 4, workflowEventsPerMonth: 12, modelTokensPerRun: 1 },
     };
     const form = formFromDetail(detail);
@@ -79,6 +86,7 @@ describe("automation editor form", () => {
         name: "Heat pump watch",
         trigger: { type: "schedule", schedule: { ...schedule, days: [2], time: "10:00" } },
         action,
+        conditions: [],
       },
     });
   });
@@ -94,6 +102,7 @@ describe("automation editor form with a briefing action", () => {
         name: "Friday review",
         trigger: { type: "schedule", schedule: { frequency: "weekly", time: "08:00", days: [5] } },
         action: { type: "briefing", kind: "weekly" },
+        conditions: [],
       },
     });
     const detail: AutomationDetail = {
@@ -101,7 +110,7 @@ describe("automation editor form with a briefing action", () => {
       ...{ schedulePreview: "", actionPreview: "", nextRunAt: null, lastRun: null },
       ...{ trigger: { type: "schedule", schedule: { frequency: "daily", time: "07:30" } } },
       action: { type: "briefing", kind: "weekly" },
-      ...{ nextRuns: [], consecutiveFailures: 0, createdAt: "", updatedAt: "" },
+      ...{ nextRuns: [], consecutiveFailures: 0, createdAt: "", updatedAt: "", conditions: [] },
       estimate: { runsPerMonth: 30, workflowEventsPerMonth: 90, modelTokensPerRun: 0 },
     };
     expect(formFromDetail(detail)).toMatchObject({
@@ -153,7 +162,7 @@ describe("automation editor form with a condition trigger (ADR-113)", () => {
       ...{ schedulePreview: "", actionPreview: "", nextRunAt: null, lastRun: null },
       trigger: { type: "condition", condition: "project_inactive" },
       action: { type: "create_task", title: "Review stale projects" },
-      ...{ nextRuns: [], consecutiveFailures: 0, createdAt: "", updatedAt: "" },
+      ...{ nextRuns: [], consecutiveFailures: 0, createdAt: "", updatedAt: "", conditions: [] },
       estimate: { runsPerMonth: 30, workflowEventsPerMonth: 90, modelTokensPerRun: 1 },
     };
     expect(formFromDetail(detail)).toMatchObject({
@@ -237,7 +246,44 @@ function detailWith(trigger: AutomationDetail["trigger"]): AutomationDetail {
     ...{ schedulePreview: "", actionPreview: "", nextRunAt: null, lastRun: null },
     trigger,
     action: { type: "create_task", title: "Finish it" },
-    ...{ nextRuns: [], consecutiveFailures: 0, createdAt: "", updatedAt: "" },
+    ...{ nextRuns: [], consecutiveFailures: 0, createdAt: "", updatedAt: "", conditions: [] },
     estimate: { runsPerMonth: 1, workflowEventsPerMonth: 3, modelTokensPerRun: 1 },
   };
 }
+
+describe("automation editor form: If conditions (AUT-2)", () => {
+  it("sends the If conditions and refuses invalid days in any of them", () => {
+    const ifConditions = [
+      { condition: "task_overdue", days: "14" },
+      { condition: "project_inactive", days: "5" },
+    ] as const;
+    expect(checkForm({ ...filled, ifConditions })).toMatchObject({
+      kind: "valid",
+      body: {
+        conditions: [{ condition: "task_overdue" }, { condition: "project_inactive", days: 5 }],
+      },
+    });
+    const bad = checkForm({
+      ...filled,
+      ifConditions: [{ condition: "project_inactive", days: "91" }],
+    });
+    expect(bad).toEqual({ kind: "invalid", errors: { ifConditions: "Choose 1 to 90 days." } });
+    expect(ifConditionOf({ condition: "repeated_failure", days: "" })).toEqual({
+      condition: "repeated_failure",
+    });
+  });
+
+  it("reads saved If conditions back into the form", () => {
+    const detail = {
+      ...detailWith({ type: "schedule", schedule: { frequency: "daily", time: "07:00" } }),
+      conditions: [{ condition: "project_inactive", days: 3 }, { condition: "task_overdue" }],
+    } satisfies AutomationDetail;
+    expect(formFromDetail(detail).ifConditions).toEqual([
+      { condition: "project_inactive", days: "3" },
+      { condition: "task_overdue", days: "14" },
+    ]);
+    expect(describeIfCondition({ condition: "project_inactive", days: 1 })).toBe(
+      "a project has had no activity for 1 day",
+    );
+  });
+});

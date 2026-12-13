@@ -174,3 +174,52 @@ test("an important mail event needs no lead time and is saved (AUT-1, ADR-117)",
   await page.goto("/automations");
   await expect(entryFor(page, name).getByText(preview)).toBeVisible();
 });
+
+test("If conditions are added, checked, saved and removed (AUT-2)", async ({ page }) => {
+  const name = `Only when overdue ${unique()}`;
+  await signIn(page);
+  await page.goto("/automations/new");
+  await page.getByLabel("Name").fill(name);
+  await page.getByLabel("Task title").fill("Clear the overdue work");
+  const ifSection = page.getByRole("region", { name: "If", exact: true });
+  await expect(ifSection.getByText(/^Optional\./)).toBeVisible();
+  await ifSection.getByRole("button", { name: "Add condition" }).click();
+  await expect(ifSection.getByText("Runs only if a task is overdue.")).toBeVisible();
+  await ifSection.getByRole("button", { name: "Add condition" }).click();
+  await ifSection
+    .getByRole("combobox", { name: "Condition 2" })
+    .selectOption({ label: "A project has had no activity" });
+  const days = ifSection.getByLabel("Days without activity");
+  await days.fill("0");
+  await page.getByRole("button", { name: "Save draft" }).filter({ visible: true }).click();
+  await expect(ifSection.getByText("Choose 1 to 90 days.")).toBeVisible();
+  await expect(page).toHaveURL(/\/automations\/new/);
+  await days.fill("5");
+  await expect(
+    ifSection.getByText(
+      "Runs only if a task is overdue and a project has had no activity for 5 days.",
+    ),
+  ).toBeVisible();
+  await ifSection.getByRole("button", { name: "Add condition" }).click();
+  await expect(ifSection.getByRole("button", { name: "Add condition" })).toBeHidden();
+  await expect(ifSection.getByText("You can add up to 3 conditions.")).toBeVisible();
+  await ifSection.getByRole("button", { name: "Remove condition 3" }).click();
+  await noAxeViolations(page);
+  await page.getByRole("button", { name: "Save draft" }).filter({ visible: true }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+
+  await page.reload();
+  const saved = page.getByRole("region", { name: "If", exact: true });
+  await expect(saved.getByRole("combobox", { name: "Condition 1" })).toHaveValue("task_overdue");
+  await expect(saved.getByLabel("Days without activity")).toHaveValue("5");
+  await saved.getByRole("button", { name: "Remove condition 1" }).click();
+  await expect(
+    saved.getByText("Runs only if a project has had no activity for 5 days."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Save draft" }).filter({ visible: true }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("region", { name: "If", exact: true }).getByRole("listitem"),
+  ).toHaveCount(1);
+});

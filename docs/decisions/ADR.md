@@ -2680,3 +2680,29 @@ there is no stored item to key on. "Important" needs a rule the owner can predic
 the owner answered before the next read starts nothing. A failed run bumps `updated_at`, so mail that
 arrived earlier in that hour and was not yet read may be missed; accepted for release 1. With real
 Gmail push (a later release) the read can move to the arrival.
+
+## ADR-118: "If" conditions on automations (task 9.1l, AUT-2)
+
+**Status.** Accepted, 2026-12-13. Refines ADR-113 point 5 for conditions; required permissions follow
+in their own slice.
+
+**Context.** AUT-2 asks for optional conditions in the editor's "If" section (design 04 section 15).
+ADR-113 said they are stored with the definition and checked when a run wakes, but not which
+conditions there are or how they combine.
+
+**Decision.**
+
+1. The "If" conditions are the same three checks as condition triggers (`project_inactive` with 1 to 90
+   days, `task_overdue`, `repeated_failure`), so each has one meaning and one query. They are stored
+   in a new `conditions` column (migration 0050, a JSON array of at most 3, checked by the database
+   and the contract) and default to none.
+2. Every condition must hold (AND). There is no OR or negation in release 1; it keeps the preview
+   ("Runs only if a task is overdue and …") exact.
+3. Only planned runs check them, when they wake, in the owner's transaction. A run whose condition
+   does not hold is skipped with `condition_not_met`; it is not a failure and never counts towards the
+   auto-pause. A stored list that breaks the contract skips the run with `invalid_conditions`. Run now
+   and Retry are the owner's explicit request and act whatever the conditions say (like ADR-046).
+4. An edit that leaves out `conditions` keeps them; the editor always sends the full list.
+
+**Consequences.** A condition can hold at planning time and not at waking time (or the reverse); the
+waking check is the one that counts, so the Runs tab shows each skip with its reason.

@@ -4,7 +4,7 @@
  * runs at a time; an event runs a lead time before a task's due day ends (ADR-114) or a meeting
  * starts (ADR-115); a condition is checked once a day by the daily check (AUT-1, ADR-113). Research
  * monitors and price watches keep their schedule, so they see only the schedule fields.
- * Public: TriggerFields.
+ * Public: TriggerFields, CONDITIONS.
  */
 import { SegmentedControl } from "@/components/ui/controls";
 import { Field, Select, TextInput } from "@/components/ui/field";
@@ -42,7 +42,7 @@ const EVENT_NOTES: Record<AutomationEvent, string> = {
     "Reads your Google Calendar, so Calendar must be connected and on. Meetings you declined, all-day and free events are left out; meetings starting together share one run. Runs are planned by the daily check, so a meeting added later may be missed until the next check.",
 };
 
-const CONDITIONS: readonly { value: AutomationCondition; label: string }[] = [
+export const CONDITIONS: readonly { value: AutomationCondition; label: string }[] = [
   { value: "project_inactive", label: "A project has had no activity" },
   { value: "task_overdue", label: "A task is overdue" },
   { value: "repeated_failure", label: "Background work keeps failing" },

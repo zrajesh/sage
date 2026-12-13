@@ -1,0 +1,2 @@
+ALTER TABLE "automation_definitions" ADD COLUMN "conditions" jsonb DEFAULT '[]'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "automation_definitions" ADD CONSTRAINT "automation_definitions_conditions_check" CHECK (case when jsonb_typeof(conditions) = 'array' then jsonb_array_length(conditions) <= 3 else false end);

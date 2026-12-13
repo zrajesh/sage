@@ -12,6 +12,7 @@ import { z } from "zod";
 import {
   describeTrigger,
   automationActionSchema,
+  automationConditionsSchema,
   automationTriggerSchema,
   isArrivalTrigger,
   describeAction,
@@ -70,10 +71,11 @@ async function zoneOf(tx: Tx): Promise<string> {
 }
 
 function parsed(row: repository.DefinitionRow) {
-  const { trigger, action } = row;
+  const { trigger, action, conditions } = row;
   return {
     trigger: automationTriggerSchema.parse(trigger),
     action: automationActionSchema.parse(action),
+    conditions: automationConditionsSchema.parse(conditions),
   };
 }
 
@@ -161,13 +163,14 @@ export async function getAutomation(
   if (row === undefined) {
     throw errors.notFound();
   }
-  const { trigger, action } = parsed(row);
+  const { trigger, action, conditions } = parsed(row);
   const { consecutive_failures, created_at, updated_at } = row;
   const { nextRuns, runsPerMonth } = await runOutlook(tx, { trigger, now, meetings, mail });
   return {
     ...summaryOf(row),
     trigger,
     action,
+    conditions,
     nextRuns: nextRuns.map((at) => at.toISOString()),
     consecutiveFailures: consecutive_failures,
     estimate: {
@@ -210,8 +213,8 @@ export async function updateAutomation(
   input: { userId: string; id: string; body: UpdateAutomationBody; meetings?: MeetingStarts },
 ): Promise<void> {
   const { userId, id, body, meetings } = input;
-  const { name = null, trigger = null, action = null } = body;
-  const status = await repository.updateDefinition(tx, id, { name, trigger, action });
+  const { name = null, trigger = null, action = null, conditions = null } = body;
+  const status = await repository.updateDefinition(tx, id, { name, trigger, action, conditions });
   if (status === null) {
     throw errors.notFound();
   }

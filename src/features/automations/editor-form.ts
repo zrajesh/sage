@@ -2,13 +2,14 @@
  * The automation editor's form (design 04 section 15): the fields the owner edits, the checks
  * before saving, and the request body they become. Pure, so the rules are unit tested.
  * Public: EditorForm, EMPTY_FORM, formFromDetail, checkForm, scheduleOfForm, conditionOfForm,
- * eventOfForm.
+ * eventOfForm, ifConditionOf, IfRow, NEW_IF_ROW.
  */
 import type { BriefingKind } from "@/contracts/briefings";
 import {
   createAutomationBodySchema,
   wallTimeSchema,
   INACTIVE_DAYS_DEFAULT,
+  type AutomationIfCondition,
   LEAD_MINUTES_DEFAULT,
   LEAD_MINUTES_MAX,
   LEAD_MINUTES_MIN,
@@ -52,7 +53,14 @@ export type EditorForm = {
   event: AutomationEvent;
   /** Used for an event: minutes before the deadline or the meeting's start. */
   leadMinutes: string;
+  /** The optional "If" section (AUT-2, ADR-118): every condition must hold when a run starts. */
+  ifConditions: readonly IfRow[];
 };
+
+/** One "If" condition while the owner edits it; days stay a string while they type. */
+export type IfRow = { condition: AutomationCondition; days: string };
+
+export const NEW_IF_ROW: IfRow = { condition: "task_overdue", days: String(INACTIVE_DAYS_DEFAULT) };
 
 export type TriggerChoice = "schedule" | "event" | "condition";
 
@@ -63,7 +71,10 @@ export type FixedAction = ResearchAction | PriceWatchAction;
 export type ActionChoice = "create_task" | "briefing";
 
 export type FormErrors = Partial<
-  Record<"name" | "time" | "days" | "taskTitle" | "inactiveDays" | "leadMinutes", string>
+  Record<
+    "name" | "time" | "days" | "taskTitle" | "inactiveDays" | "leadMinutes" | "ifConditions",
+    string
+  >
 >;
 
 export const EMPTY_FORM: EditorForm = {
@@ -79,6 +90,7 @@ export const EMPTY_FORM: EditorForm = {
   inactiveDays: String(INACTIVE_DAYS_DEFAULT),
   event: "task_deadline",
   leadMinutes: String(LEAD_MINUTES_DEFAULT),
+  ifConditions: [],
 };
 
 const taskTitleOf = ({ title }: { title: string }) => title;
@@ -100,9 +112,15 @@ function triggerFields(trigger: AutomationTrigger): Partial<EditorForm> {
   return { frequency, time, days: "days" in schedule ? schedule.days : EMPTY_FORM.days };
 }
 
+const ifRowOf = ({ condition, days = INACTIVE_DAYS_DEFAULT }: AutomationIfCondition): IfRow => ({
+  condition,
+  days: String(days),
+});
+
 export function formFromDetail(detail: AutomationDetail): EditorForm {
-  const { name, trigger, action } = detail;
-  const base = { ...EMPTY_FORM, name, ...triggerFields(trigger) };
+  const { name, trigger, action, conditions } = detail;
+  const ifConditions = conditions.map(ifRowOf);
+  const base = { ...EMPTY_FORM, name, ...triggerFields(trigger), ifConditions };
   if (action.type === "research" || action.type === "price_watch")
     return { ...base, fixed: action };
   if (action.type === "briefing") return { ...base, ...briefingFields(action) };
@@ -145,9 +163,20 @@ function triggerErrors(form: EditorForm): FormErrors {
   return errors;
 }
 
+/** The condition an "If" row describes, or undefined while its days are not valid. */
+export function ifConditionOf(row: IfRow): AutomationIfCondition | undefined {
+  const { condition, days } = row;
+  if (condition !== "project_inactive") return { condition };
+  const valid = wholeNumberIn(days, 1, 90);
+  return valid === undefined ? undefined : { condition, days: valid };
+}
+
 function errorsOf(form: EditorForm): FormErrors {
-  const { name, taskTitle, fixed, actionType } = form;
+  const { name, taskTitle, fixed, actionType, ifConditions } = form;
   const errors: FormErrors = triggerErrors(form);
+  if (ifConditions.some((row) => ifConditionOf(row) === undefined)) {
+    errors.ifConditions = "Choose 1 to 90 days.";
+  }
   if (name.trim() === "") errors.name = "Give the automation a name.";
   else if (name.trim().length > 120) errors.name = "Keep the name under 120 characters.";
   if (fixed !== undefined || actionType === "briefing") return errors;
@@ -195,10 +224,12 @@ export function checkForm(form: EditorForm): FormCheck {
   const errors = errorsOf(form);
   const trigger = triggerOfForm(form);
   if (Object.keys(errors).length > 0 || trigger === undefined) return { kind: "invalid", errors };
+  const { name, ifConditions } = form;
   const parsed = createAutomationBodySchema.safeParse({
-    name: form.name,
+    name,
     trigger,
     action: actionOf(form),
+    conditions: ifConditions.map(ifConditionOf),
   });
   const { success, data } = parsed;
   return success

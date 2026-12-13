@@ -95,6 +95,27 @@ export const conditionTriggerSchema = z.object({
 
 export type ConditionTrigger = z.infer<typeof conditionTriggerSchema>;
 
+/** Conditions an automation can add in its "If" section (AUT-2, ADR-118); all must hold. */
+export const MAX_AUTOMATION_CONDITIONS = 3;
+
+export const automationConditionSchema = conditionTriggerSchema.omit({ type: true });
+
+export type AutomationIfCondition = z.infer<typeof automationConditionSchema>;
+
+export const automationConditionsSchema = z
+  .array(automationConditionSchema)
+  .max(MAX_AUTOMATION_CONDITIONS);
+
+/** An "If" condition in the owner's words: "a project has had no activity for 14 days". */
+export function describeIfCondition(item: AutomationIfCondition): string {
+  const { condition, days = INACTIVE_DAYS_DEFAULT } = item;
+  if (condition === "project_inactive") {
+    return `a project has had no activity for ${String(days)} day${days === 1 ? "" : "s"}`;
+  }
+  if (condition === "task_overdue") return "a task is overdue";
+  return "background work failed 3 times in the last day";
+}
+
 /**
  * Events an automation can follow (AUT-1, ADR-113, ADR-114, ADR-115). `task_deadline` runs
  * `leadMinutes` before the end of an open task's due day; `upcoming_meeting` runs `leadMinutes`
@@ -260,6 +281,7 @@ export const createAutomationBodySchema = z.object({
   name: automationNameSchema,
   trigger: automationTriggerSchema,
   action: automationActionSchema,
+  conditions: automationConditionsSchema.optional(),
 });
 
 export type CreateAutomationBody = z.infer<typeof createAutomationBodySchema>;
@@ -303,6 +325,7 @@ export const automationListSchema = z.object({ items: z.array(automationSummaryS
 export const automationDetailSchema = automationSummarySchema.extend({
   trigger: automationTriggerSchema,
   action: automationActionSchema,
+  conditions: automationConditionsSchema,
   nextRuns: z.array(z.string()),
   consecutiveFailures: z.number().int(),
   estimate: automationEstimateSchema,

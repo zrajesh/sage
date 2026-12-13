@@ -1,10 +1,13 @@
 /**
  * Condition triggers (AUT-1, ADR-113). Responsibility: decide whether an automation's condition
  * holds for the owner now. The planner asks; a run is stored at most once a UTC day.
- * Public: conditionHolds, conditionInstants.
+ * The same conditions make up an automation's optional "If" section (AUT-2, ADR-118), checked when
+ * a planned run wakes.
+ * Public: conditionHolds, conditionInstants, unmetConditionReason.
  */
 import {
   AUTO_PAUSE_FAILURES,
+  automationConditionsSchema,
   INACTIVE_DAYS_DEFAULT,
   type ConditionTrigger,
 } from "@/contracts/automations";
@@ -38,4 +41,23 @@ export async function conditionInstants(tx: Tx, input: ConditionCheck): Promise<
   const { now } = input;
   if (!(await conditionHolds(tx, input))) return [];
   return [new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS)];
+}
+
+/**
+ * Why an automation's "If" conditions stop a run that is otherwise still wanted (AUT-2, ADR-118):
+ * "condition_not_met" when any condition does not hold now (all must hold), "invalid_conditions"
+ * when the stored list breaks its contract, else null.
+ */
+export async function unmetConditionReason(
+  tx: Tx,
+  input: { conditions: unknown; timeZone: string; now: Date },
+): Promise<string | null> {
+  const { conditions, timeZone, now } = input;
+  const { success, data } = automationConditionsSchema.safeParse(conditions);
+  if (!success) return "invalid_conditions";
+  for (const item of data) {
+    const trigger = { type: "condition" as const, ...item };
+    if (!(await conditionHolds(tx, { trigger, timeZone, now }))) return "condition_not_met";
+  }
+  return null;
 }

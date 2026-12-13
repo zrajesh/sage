@@ -40,6 +40,10 @@ export const automationDefinitions = pgTable(
     trigger: jsonb("trigger").notNull(),
     /** `automationActionSchema` (src/contracts/automations.ts). */
     action: jsonb("action").notNull(),
+    /** `automationConditionsSchema`: the "If" section, all must hold when a run wakes (AUT-2). */
+    conditions: jsonb("conditions")
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     /** Failed runs in a row; reaching the limit pauses the automation (AUT-5). */
     consecutiveFailures: integer("consecutive_failures").notNull().default(0),
     /** Why it was paused by Sage rather than the owner ("repeated_failures"), else null. */
@@ -53,6 +57,10 @@ export const automationDefinitions = pgTable(
     check("automation_definitions_status_check", oneOf("status", AUTOMATION_STATUSES)),
     check("automation_definitions_name_check", sql`char_length(name) between 1 and 120`),
     check("automation_definitions_failures_check", sql`consecutive_failures >= 0`),
+    check(
+      "automation_definitions_conditions_check",
+      sql`case when jsonb_typeof(conditions) = 'array' then jsonb_array_length(conditions) <= 3 else false end`,
+    ),
   ],
 );
 

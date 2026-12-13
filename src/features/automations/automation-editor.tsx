@@ -1,7 +1,7 @@
 "use client";
 /**
  * Automation editor (design 04 section 15; design 06 section 5): a builder with numbered sections,
- * When and Then, a summary of the expected cost, and the actions Test run, Save and Activate. On
+ * When, If and Then, a summary of the expected cost, and the actions Test run, Save and Activate. On
  * wide screens the summary is a side card; on phones it is a collapsible bar pinned above the
  * actions. Saved automations also have a Runs tab. Public: AutomationEditor.
  */
@@ -19,6 +19,7 @@ import { ActivateDialog, EditorActions, SummaryBar, SummaryCard } from "./editor
 import type { BriefingKind } from "@/contracts/briefings";
 import type { ActionChoice, EditorForm, FormErrors } from "./editor-form";
 import { FixedThen } from "./fixed-action";
+import { IfFields } from "./if-fields";
 import { TriggerFields } from "./trigger-fields";
 import { templateForm } from "./templates";
 import { useAutomationEditor } from "./use-automation-editor";
@@ -180,7 +181,10 @@ function SetupPanel({ editor }: { editor: Editor }) {
       <Step number={1} title="When">
         <TriggerFields form={form} errors={errors} nextRuns={nextRuns} onChange={change} />
       </Step>
-      <Step number={2} title="Then">
+      <Step number={2} title="If">
+        <IfFields form={form} onChange={change} />
+      </Step>
+      <Step number={3} title="Then">
         <ThenFields form={form} errors={errors} onChange={change} />
       </Step>
     </div>

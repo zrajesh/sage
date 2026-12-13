@@ -49,6 +49,7 @@ export type RunWithAutomation = {
   automation_status: string;
   trigger: unknown;
   action: unknown;
+  conditions: unknown;
 };
 
 /** A run's time and its automation's trigger, read without locking (before a calendar read). */
@@ -67,7 +68,7 @@ export async function findRunTrigger(
 export async function lockRun(tx: Tx, runId: string): Promise<RunWithAutomation | undefined> {
   const rows = await tx<RunWithAutomation[]>`
     select r.status, r.reason, r.scheduled_for, r.automation_id,
-           a.status as automation_status, a.trigger, a.action
+           a.status as automation_status, a.trigger, a.action, a.conditions
     from automation_runs r join automation_definitions a on a.id = r.automation_id
     where r.id = ${runId}
     for update of r`;
@@ -137,6 +138,7 @@ export type DefinitionRow = {
   status: string;
   trigger: unknown;
   action: unknown;
+  conditions: unknown;
   consecutive_failures: number;
   paused_reason: string | null;
   created_at: Date;
@@ -147,7 +149,7 @@ export type DefinitionRow = {
 };
 
 const DEFINITION_COLUMNS = (tx: Tx) => tx`
-  a.id, a.name, a.status, a.trigger, a.action, a.consecutive_failures, a.paused_reason,
+  a.id, a.name, a.status, a.trigger, a.action, a.conditions, a.consecutive_failures, a.paused_reason,
   a.created_at, a.updated_at,
   (select min(n.scheduled_for) from automation_runs n
     where n.automation_id = a.id and n.status = 'scheduled' and n.scheduled_for >= now()
@@ -176,13 +178,20 @@ export async function findDefinition(tx: Tx, id: string): Promise<DefinitionRow 
 
 export async function insertDefinition(
   tx: Tx,
-  input: { userId: string; name: string; trigger: object; action: object },
+  input: {
+    userId: string;
+    name: string;
+    trigger: object;
+    action: object;
+    conditions?: object[] | undefined;
+  },
 ): Promise<string> {
-  const { userId, name, trigger, action } = input;
+  const { userId, name, trigger, action, conditions = [] } = input;
   const id = uuidv7();
   await tx`
-    insert into automation_definitions (id, user_id, name, trigger, action)
-    values (${id}, ${userId}, ${name}, ${tx.json(trigger)}, ${tx.json(action)})`;
+    insert into automation_definitions (id, user_id, name, trigger, action, conditions)
+    values (${id}, ${userId}, ${name}, ${tx.json(trigger)}, ${tx.json(action)},
+            ${tx.json(conditions)})`;
   return id;
 }
 
@@ -203,14 +212,21 @@ export async function dropPlannedRuns(tx: Tx, automationId: string): Promise<num
 export async function updateDefinition(
   tx: Tx,
   id: string,
-  fields: { name: string | null; trigger: object | null; action: object | null },
+  fields: {
+    name: string | null;
+    trigger: object | null;
+    action: object | null;
+    conditions: object[] | null;
+  },
 ): Promise<string | null> {
-  const { name, trigger, action } = fields;
+  const { name, trigger, action, conditions } = fields;
   const rows = await tx<{ status: string }[]>`
     update automation_definitions
     set name = coalesce(${name}, name),
         trigger = coalesce(${trigger === null ? null : tx.json(trigger)}::jsonb, trigger),
         action = coalesce(${action === null ? null : tx.json(action)}::jsonb, action),
+        conditions = coalesce(
+          ${conditions === null ? null : tx.json(conditions)}::jsonb, conditions),
         updated_at = now()
     where id = ${id}
     returning status`;

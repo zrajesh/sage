@@ -351,6 +351,13 @@
       "when": 1797138836381,
       "tag": "0049_memory_source_event",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797171261929,
+      "tag": "0050_automation_conditions",
+      "breakpoints": true
     }
   ]
 }

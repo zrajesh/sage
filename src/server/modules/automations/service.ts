@@ -25,6 +25,7 @@ import { notify } from "@/server/modules/notifications/service";
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { log } from "@/server/platform/http/logger";
+import { unmetConditionReason } from "./conditions";
 import { deadlineStillDue } from "./deadlines";
 import { isMeetingTrigger, meetingStillStarts, type MeetingStarts } from "./meetings";
 import { queueRun, RUN_ATTEMPTS, triggerInstants } from "./planning";
@@ -230,7 +231,7 @@ export type ActionRunner = (
 
 export type OccurrenceResult = "completed" | "skipped" | "failed" | "already_finished" | "missing";
 
-/** Why a scheduled run is no longer wanted, or null when it still is. */
+/** Why a scheduled run is no longer wanted (its "If" conditions included), or null when it still is. */
 async function staleReason(
   tx: Tx,
   run: repository.RunWithAutomation,
@@ -240,6 +241,10 @@ async function staleReason(
   if (automationStatus !== "active") {
     return "automation_not_active";
   }
+  const timeZone = zoneOrUtc(await ownerTimeZone(tx));
+  const { conditions } = run;
+  const unmet = await unmetConditionReason(tx, { conditions, timeZone, now: new Date() });
+  if (unmet !== null) return unmet;
   const { success, data } = automationTriggerSchema.safeParse(trigger);
   if (!success) {
     return "schedule_changed";
@@ -252,7 +257,6 @@ async function staleReason(
     if (meetings === "unavailable") return "calendar_unavailable";
     return meetingStillStarts({ trigger: data, starts: meetings, at }) ? null : "meeting_changed";
   }
-  const timeZone = zoneOrUtc(await ownerTimeZone(tx));
   if (data.type === "event") {
     const isDue = await deadlineStillDue(tx, { trigger: data, timeZone, at });
     return isDue ? null : "deadline_changed";
@@ -304,6 +308,7 @@ export async function runOccurrence(
   if (status !== "scheduled") {
     return "already_finished";
   }
+  // The owner's own runs (Run now, Retry) act at once; only planned runs check the "If" section.
   const staleCode = reason === "schedule" ? await staleReason(tx, run, meetings) : null;
   const { success, data } = automationActionSchema.safeParse(action);
   if (staleCode !== null || !success) {
