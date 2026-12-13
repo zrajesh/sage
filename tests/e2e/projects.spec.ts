@@ -14,6 +14,8 @@ async function signIn(page: Page) {
 const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
 async function noAxeViolations(page: Page) {
+  // After a client navigation the document title is put back a moment later.
+  await expect(page).toHaveTitle(/\S/);
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations).toEqual([]);
 }

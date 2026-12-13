@@ -26,6 +26,8 @@ async function post(page: Page, url: string, data: object): Promise<string> {
 }
 
 async function noAxeViolations(page: Page) {
+  // After a client navigation the document title is put back a moment later.
+  await expect(page).toHaveTitle(/\S/);
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations).toEqual([]);
 }
