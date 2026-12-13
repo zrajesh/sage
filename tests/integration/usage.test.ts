@@ -137,7 +137,9 @@ describe("run list", () => {
         status: "completed",
         errorCode: null,
         model: { routeKey: "groq-large", tier: "standard", inputTokens: 5, outputTokens: 7 },
-        latencyMs: 10,
+        // Both runs end in this transaction; the longer reply started earlier, so the order is
+        // fixed instead of falling to the random bits of two ids made in the same millisecond.
+        latencyMs: 5000,
       });
       await recordRunSummary(tx, {
         userId: owner,
