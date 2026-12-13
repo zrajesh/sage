@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { describeTrigger, type AutomationDetail } from "@/contracts/automations";
 import {
   checkForm,
+  conditionOfForm,
   EMPTY_FORM,
   formFromDetail,
   scheduleOfForm,
@@ -20,16 +21,6 @@ describe("automation editor form", () => {
         action: { type: "create_task", title: "Plan the day" },
       },
     });
-  });
-
-  it("keeps a condition trigger, needing no time or days (ADR-113)", () => {
-    const condition = { type: "condition", condition: "task_overdue" } as const;
-    const check = checkForm({ ...filled, time: "", days: [], frequency: "weekly", condition });
-    expect(check).toMatchObject({ kind: "valid", body: { trigger: condition } });
-    expect(describeTrigger(condition)).toBe("When a task is overdue, checked once a day");
-    expect(describeTrigger({ type: "condition", condition: "project_inactive", days: 1 })).toBe(
-      "When a project has had no activity for 1 day, checked once a day",
-    );
   });
 
   it("names every missing field in plain words", () => {
@@ -116,6 +107,58 @@ describe("automation editor form with a briefing action", () => {
       actionType: "briefing",
       briefingKind: "weekly",
       taskTitle: "",
+    });
+  });
+});
+
+describe("automation editor form with a condition trigger (ADR-113)", () => {
+  it("keeps a condition trigger, needing no time or days (ADR-113)", () => {
+    const condition = { type: "condition", condition: "task_overdue" } as const;
+    const form: EditorForm = {
+      ...filled,
+      time: "",
+      days: [],
+      frequency: "weekly",
+      triggerType: "condition",
+      condition: "task_overdue",
+      inactiveDays: "",
+    };
+    expect(checkForm(form)).toMatchObject({ kind: "valid", body: { trigger: condition } });
+    expect(describeTrigger(condition)).toBe("When a task is overdue, checked once a day");
+    expect(describeTrigger({ type: "condition", condition: "project_inactive", days: 1 })).toBe(
+      "When a project has had no activity for 1 day, checked once a day",
+    );
+  });
+
+  it("needs 1 to 90 whole days for an inactive project", () => {
+    const form: EditorForm = { ...filled, triggerType: "condition", condition: "project_inactive" };
+    expect(conditionOfForm({ ...form, inactiveDays: " 30 " })).toEqual({
+      type: "condition",
+      condition: "project_inactive",
+      days: 30,
+    });
+    for (const inactiveDays of ["0", "91", "2.5", "", "x", "-3"]) {
+      expect(conditionOfForm({ ...form, inactiveDays })).toBeUndefined();
+      expect(checkForm({ ...form, inactiveDays })).toEqual({
+        kind: "invalid",
+        errors: { inactiveDays: "Choose 1 to 90 days." },
+      });
+    }
+  });
+
+  it("reads a saved condition back into the form, with the default days", () => {
+    const detail: AutomationDetail = {
+      ...{ id: "a2", name: "Stale projects", status: "draft", pausedReason: null },
+      ...{ schedulePreview: "", actionPreview: "", nextRunAt: null, lastRun: null },
+      trigger: { type: "condition", condition: "project_inactive" },
+      action: { type: "create_task", title: "Review stale projects" },
+      ...{ nextRuns: [], consecutiveFailures: 0, createdAt: "", updatedAt: "" },
+      estimate: { runsPerMonth: 30, workflowEventsPerMonth: 90, modelTokensPerRun: 1 },
+    };
+    expect(formFromDetail(detail)).toMatchObject({
+      triggerType: "condition",
+      condition: "project_inactive",
+      inactiveDays: "14",
     });
   });
 });

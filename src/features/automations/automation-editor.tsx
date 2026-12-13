@@ -19,7 +19,7 @@ import { ActivateDialog, EditorActions, SummaryBar, SummaryCard } from "./editor
 import type { BriefingKind } from "@/contracts/briefings";
 import type { ActionChoice, EditorForm, FormErrors } from "./editor-form";
 import { FixedThen } from "./fixed-action";
-import { ScheduleFields } from "./schedule-fields";
+import { TriggerFields } from "./trigger-fields";
 import { templateForm } from "./templates";
 import { useAutomationEditor } from "./use-automation-editor";
 
@@ -178,7 +178,7 @@ function SetupPanel({ editor }: { editor: Editor }) {
         />
       </Field>
       <Step number={1} title="When">
-        <ScheduleFields form={form} errors={errors} nextRuns={nextRuns} onChange={change} />
+        <TriggerFields form={form} errors={errors} nextRuns={nextRuns} onChange={change} />
       </Step>
       <Step number={2} title="Then">
         <ThenFields form={form} errors={errors} onChange={change} />

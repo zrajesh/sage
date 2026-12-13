@@ -1,13 +1,15 @@
 /**
  * The automation editor's form (design 04 section 15): the fields the owner edits, the checks
  * before saving, and the request body they become. Pure, so the rules are unit tested.
- * Public: EditorForm, EMPTY_FORM, formFromDetail, checkForm, scheduleOfForm.
+ * Public: EditorForm, EMPTY_FORM, formFromDetail, checkForm, scheduleOfForm, conditionOfForm.
  */
 import type { BriefingKind } from "@/contracts/briefings";
 import {
   createAutomationBodySchema,
   wallTimeSchema,
+  INACTIVE_DAYS_DEFAULT,
   type AutomationAction,
+  type AutomationCondition,
   type AutomationDetail,
   type AutomationTrigger,
   type ConditionTrigger,
@@ -34,9 +36,14 @@ export type EditorForm = {
    * price watches from a shopping comparison (ADR-078); the editor changes only name and schedule.
    */
   fixed?: FixedAction;
-  /** Set when the automation runs on a condition instead of a schedule (AUT-1, ADR-113). */
-  condition?: ConditionTrigger;
+  /** A schedule, or a condition checked once a day (AUT-1, ADR-113). */
+  triggerType: TriggerChoice;
+  condition: AutomationCondition;
+  /** Used when the condition is "project_inactive"; a string while the owner types. */
+  inactiveDays: string;
 };
+
+export type TriggerChoice = "schedule" | "condition";
 
 export type ResearchAction = Extract<AutomationAction, { type: "research" }>;
 export type FixedAction = ResearchAction | PriceWatchAction;
@@ -44,7 +51,9 @@ export type FixedAction = ResearchAction | PriceWatchAction;
 /** The actions the editor offers; research monitors are made from the research dialog. */
 export type ActionChoice = "create_task" | "briefing";
 
-export type FormErrors = Partial<Record<"name" | "time" | "days" | "taskTitle", string>>;
+export type FormErrors = Partial<
+  Record<"name" | "time" | "days" | "taskTitle" | "inactiveDays", string>
+>;
 
 export const EMPTY_FORM: EditorForm = {
   name: "",
@@ -54,6 +63,9 @@ export const EMPTY_FORM: EditorForm = {
   actionType: "create_task",
   taskTitle: "",
   briefingKind: "daily",
+  triggerType: "schedule",
+  condition: "project_inactive",
+  inactiveDays: String(INACTIVE_DAYS_DEFAULT),
 };
 
 const taskTitleOf = ({ title }: { title: string }) => title;
@@ -62,7 +74,10 @@ const briefingFields = ({ kind }: { kind: BriefingKind }) =>
   ({ actionType: "briefing", briefingKind: kind }) as const;
 
 function triggerFields(trigger: AutomationTrigger): Partial<EditorForm> {
-  if (trigger.type === "condition") return { condition: trigger };
+  if (trigger.type === "condition") {
+    const { condition, days = INACTIVE_DAYS_DEFAULT } = trigger;
+    return { triggerType: "condition", condition, inactiveDays: String(days) };
+  }
   const { schedule } = trigger;
   const { frequency, time } = schedule;
   return { frequency, time, days: "days" in schedule ? schedule.days : EMPTY_FORM.days };
@@ -85,15 +100,30 @@ export function scheduleOfForm(form: EditorForm): Schedule | undefined {
   return days.length === 0 ? undefined : { frequency, time, days: [...days] };
 }
 
-function errorsOf(form: EditorForm): FormErrors {
-  const { name, time, frequency, days, taskTitle, fixed, actionType, condition } = form;
+/** The whole number of days typed, or undefined unless it is 1 to 90. */
+function inactiveDaysOf({ inactiveDays }: EditorForm): number | undefined {
+  if (!/^\d{1,2}$/.test(inactiveDays.trim())) return undefined;
+  const days = Number(inactiveDays.trim());
+  return days >= 1 && days <= 90 ? days : undefined;
+}
+
+function triggerErrors(form: EditorForm): FormErrors {
+  const { triggerType, time, frequency, days, condition } = form;
+  if (triggerType === "condition") {
+    const isDaysValid = condition !== "project_inactive" || inactiveDaysOf(form) !== undefined;
+    return isDaysValid ? {} : { inactiveDays: "Choose 1 to 90 days." };
+  }
   const errors: FormErrors = {};
+  if (!wallTimeSchema.safeParse(time).success) errors.time = "Choose a time, such as 08:00.";
+  if (frequency === "weekly" && days.length === 0) errors.days = "Choose at least one day.";
+  return errors;
+}
+
+function errorsOf(form: EditorForm): FormErrors {
+  const { name, taskTitle, fixed, actionType } = form;
+  const errors: FormErrors = triggerErrors(form);
   if (name.trim() === "") errors.name = "Give the automation a name.";
   else if (name.trim().length > 120) errors.name = "Keep the name under 120 characters.";
-  if (condition === undefined && !wallTimeSchema.safeParse(time).success)
-    errors.time = "Choose a time, such as 08:00.";
-  if (condition === undefined && frequency === "weekly" && days.length === 0)
-    errors.days = "Choose at least one day.";
   if (fixed !== undefined || actionType === "briefing") return errors;
   if (taskTitle.trim() === "") errors.taskTitle = "Say what the task should be called.";
   else if (taskTitle.trim().length > 200) errors.taskTitle = "Keep the title under 200 characters.";
@@ -108,9 +138,16 @@ function actionOf(form: EditorForm): AutomationAction {
     : { type: "create_task", title: taskTitle };
 }
 
-function triggerOfForm(form: EditorForm): AutomationTrigger | undefined {
+/** The condition trigger the form describes, or undefined while its days are not valid. */
+export function conditionOfForm(form: EditorForm): ConditionTrigger | undefined {
   const { condition } = form;
-  if (condition !== undefined) return condition;
+  if (condition !== "project_inactive") return { type: "condition", condition };
+  const days = inactiveDaysOf(form);
+  return days === undefined ? undefined : { type: "condition", condition, days };
+}
+
+function triggerOfForm(form: EditorForm): AutomationTrigger | undefined {
+  if (form.triggerType === "condition") return conditionOfForm(form);
   const schedule = scheduleOfForm(form);
   return schedule === undefined ? undefined : { type: "schedule", schedule };
 }

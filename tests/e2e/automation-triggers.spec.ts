@@ -1,0 +1,78 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+const BASE = "http://localhost:3201";
+test.use({ baseURL: BASE });
+
+async function signIn(page: Page) {
+  const response = await page.request.post("/api/v1/auth/test-sign-in", {
+    headers: { origin: BASE },
+  });
+  expect(response.status()).toBe(200);
+}
+
+const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+async function noAxeViolations(page: Page) {
+  // After a client navigation the document title is put back a moment later.
+  await expect(page).toHaveTitle(/\S/);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+}
+
+/** The table row on wide screens, the card on phones. */
+function entryFor(page: Page, name: string): Locator {
+  const isWide = (page.viewportSize()?.width ?? 0) >= 768;
+  const container = isWide
+    ? page.getByRole("table")
+    : page.getByRole("list", { name: "Automations" });
+  return container.locator(isWide ? "tr" : "li").filter({
+    has: page.getByRole("link", { name, exact: true }),
+  });
+}
+
+test("a condition trigger is chosen in the editor, checked and saved (AUT-1)", async ({ page }) => {
+  const name = `Stale projects ${unique()}`;
+  await signIn(page);
+  await page.goto("/automations/new");
+  await expect(page.getByRole("heading", { name: "New automation", level: 1 })).toBeVisible();
+  await page.getByLabel("Name").fill(name);
+  await page.getByLabel("Task title").fill("Review quiet projects");
+  await page.getByRole("radio", { name: "Condition" }).click();
+  await expect(page.getByLabel("Time")).toBeHidden();
+  const days = page.getByLabel("Days without activity");
+  await days.fill("0");
+  await expect(page.getByText("Choose the number of days.")).toBeVisible();
+  await page.getByRole("button", { name: "Save draft" }).filter({ visible: true }).click();
+  await expect(page.getByText("Choose 1 to 90 days.")).toBeVisible();
+  await days.fill("21");
+  await expect(
+    page.getByText("When a project has had no activity for 21 days, checked once a day"),
+  ).toBeVisible();
+  await noAxeViolations(page);
+  await page.getByRole("button", { name: "Save draft" }).filter({ visible: true }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/);
+
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "Condition" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(page.getByLabel("Days without activity")).toHaveValue("21");
+  await page
+    .getByRole("combobox", { name: "Condition" })
+    .selectOption({ label: "A task is overdue" });
+  await expect(page.getByLabel("Days without activity")).toBeHidden();
+  await page.getByRole("button", { name: "Activate" }).filter({ visible: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Turn on this automation?" });
+  await expect(confirm.getByText(/^About 30 runs a month/)).toBeVisible();
+  await confirm.getByRole("button", { name: "Turn on" }).click();
+  await expect(page.getByText("On", { exact: true })).toBeVisible();
+  await noAxeViolations(page);
+
+  await page.goto("/automations");
+  await expect(
+    entryFor(page, name).getByText("When a task is overdue, checked once a day"),
+  ).toBeVisible();
+});

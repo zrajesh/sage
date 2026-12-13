@@ -1,0 +1,115 @@
+"use client";
+/**
+ * The editor's "When" section (design 04 section 15): the trigger type, then its fields. A schedule
+ * runs at a time; a condition is checked once a day by the daily check (AUT-1, ADR-113). Research
+ * monitors and price watches keep their schedule, so they see only the schedule fields.
+ * Public: TriggerFields.
+ */
+import { SegmentedControl } from "@/components/ui/controls";
+import { Field, Select, TextInput } from "@/components/ui/field";
+import { describeTrigger, type AutomationCondition } from "@/contracts/automations";
+import type { EditorForm, FormErrors, TriggerChoice } from "./editor-form";
+import { conditionOfForm } from "./editor-form";
+import { ScheduleFields } from "./schedule-fields";
+
+const TRIGGERS: readonly { value: TriggerChoice; label: string }[] = [
+  { value: "schedule", label: "Schedule" },
+  { value: "condition", label: "Condition" },
+];
+
+const CONDITIONS: readonly { value: AutomationCondition; label: string }[] = [
+  { value: "project_inactive", label: "A project has had no activity" },
+  { value: "task_overdue", label: "A task is overdue" },
+  { value: "repeated_failure", label: "Background work keeps failing" },
+];
+
+type FieldsProps = {
+  form: EditorForm;
+  errors: FormErrors;
+  onChange: (change: Partial<EditorForm>) => void;
+};
+
+function ConditionFields({ form, errors, onChange }: FieldsProps) {
+  const { condition, inactiveDays } = form;
+  const { inactiveDays: daysError } = errors;
+  const trigger = conditionOfForm(form);
+  return (
+    <div className="flex flex-col gap-4">
+      <Field id="automation-condition" label="Condition">
+        <Select
+          id="automation-condition"
+          value={condition}
+          options={CONDITIONS}
+          onChange={(choice) => {
+            onChange({ condition: choice });
+          }}
+        />
+      </Field>
+      {condition === "project_inactive" ? (
+        <div className="max-w-[200px]">
+          <Field
+            id="automation-inactive-days"
+            label="Days without activity"
+            help="1 to 90 days."
+            {...(daysError === undefined ? {} : { error: daysError })}
+          >
+            <TextInput
+              id="automation-inactive-days"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={90}
+              value={inactiveDays}
+              invalid={daysError !== undefined}
+              onChange={(event) => {
+                onChange({ inactiveDays: event.target.value });
+              }}
+            />
+          </Field>
+        </div>
+      ) : null}
+      <p className="text-sm font-medium" aria-live="polite">
+        {trigger === undefined ? "Choose the number of days." : describeTrigger(trigger)}
+      </p>
+      <p className="text-sm text-muted">
+        It runs at most once a day, when the daily check finds the condition.
+      </p>
+    </div>
+  );
+}
+
+export function TriggerFields(
+  props: FieldsProps & {
+    /** The saved schedule's next runs, or undefined when the form differs from it. */
+    nextRuns: readonly string[] | undefined;
+  },
+) {
+  const { form, errors, nextRuns, onChange } = props;
+  const { triggerType, fixed } = form;
+  const schedule = (
+    <ScheduleFields form={form} errors={errors} nextRuns={nextRuns} onChange={onChange} />
+  );
+  if (fixed !== undefined) return schedule;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <span aria-hidden="true" className="text-sm font-medium">
+          Trigger
+        </span>
+        <SegmentedControl
+          label="Trigger"
+          options={TRIGGERS}
+          value={triggerType}
+          onChange={(value) => {
+            onChange({ triggerType: value });
+          }}
+        />
+      </div>
+      {triggerType === "schedule" ? (
+        schedule
+      ) : (
+        <ConditionFields form={form} errors={errors} onChange={onChange} />
+      )}
+    </div>
+  );
+}
