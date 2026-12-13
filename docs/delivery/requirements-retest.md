@@ -220,8 +220,18 @@ against PRD 03, architecture 02 section 7 and design 02.
 | Disconnect and revoke        | live   | Revoke at the provider, then delete the account and credentials, also when the provider cannot be reached (`integrations.test.ts`, `integrations.spec.ts`)                                                                                                                                                                                                                                       |
 | Failed or revoked connection | live   | Marks the account for reconnecting, its tools stop (`isSourceEnabled`), and the owner is asked to connect again (`integrations.test.ts`, `gmail-tools.test.ts`, `github.test.ts`)                                                                                                                                                                                                                |
 
+### GH: GitHub
+
+| ID   | Result | Evidence or gap                                                                                                                                                                                                                                                                                |
+| ---- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GH-1 | mocks  | Connect asks read-only scopes only (`REQUESTED_SCOPES`); every visible repository starts not chosen and only chosen ones are read, others answer not found; each access change is audited (`github.test.ts`; `integrations.spec.ts` "chooses repositories")                                    |
+| GH-2 | mocks  | Read tools for folders and files, issues, pull requests and their files, and CI check runs against simulated GitHub, untrusted-labelled (`github-tools.test.ts`); reached from chat and the engineering questions (`engineering.spec.ts`). Design 04 has no separate repository browser screen |
+| GH-3 | live   | Signed webhook deliveries (other secrets refused) record opened pull requests, opened issues and failed checks once per delivery for the owner who chose the repository (`github.test.ts`; `integrations.spec.ts` "shows signed GitHub events"); they can trigger automations (ADR-116)        |
+| GH-4 | mocks  | Create issue, branch and pull request need the repository's write grant and approval of the exact input each time, once (`github-tools.test.ts`, `github.test.ts` "refuses writes without the write grant")                                                                                    |
+| GH-5 | mocks  | Merge and branch deletion are sensitive: approval every time, merge bound to the approved head commit (`github-tools.test.ts`); release 1 has no push or deployment tool, so neither can happen at all                                                                                         |
+
 ## Not yet retested
 
-GH, GML, CAL, MCP, RSH, SHOP, MSG, ENG and ADV: **pending** (pass 3). The end-to-end
+GML, CAL, MCP, RSH, SHOP, MSG, ENG and ADV: **pending** (pass 3). The end-to-end
 specs for these areas passed in passes 1 and 2, which is recorded with the pass that checks each row
 against its requirement.
