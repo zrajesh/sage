@@ -64,8 +64,125 @@ production build, plus a code check of each requirement against PRD 01 and desig
 | AGT-7 | mocks  | Failed tool reported from facts, never as success (loop unit tests and eval cases at 100%)                                                                                                                                                 |
 | AGT-8 | live   | `activity.spec.ts` and `activity-sub-runs.spec.ts`: every reply and background run is listed with its steps in run detail                                                                                                                  |
 
+## Pass 2 (2026-12-13): memory, knowledge, projects, tasks, workflows, automations, notifications, briefings, proactive, home
+
+Method: the full end-to-end suite on desktop (1280 px) and phone (Pixel 7) against a fresh production
+build (407 passed, 23 skipped by design), unit (946) and integration (618) suites on real Postgres,
+plus an independent code check of every clause of each requirement against PRD 01 and 02 and design 04.
+Every failed row was checked again in the code before it was recorded.
+
+### MEM: Memory
+
+| ID    | Result | Evidence or gap                                                                                                                                                             |
+| ----- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MEM-1 | live   | `memory.spec.ts`: the five types exist in the schema and the add form; the type tabs filter the list                                                                        |
+| MEM-2 | failed | Extraction runs after chat replies, off the reply path (`memory-extraction.test.ts`), but never after events (mail, calendar); the workflow always uses the owner origin    |
+| MEM-3 | mocks  | `memory-extraction.test.ts`, `memory-lifecycle.test.ts`: usefulness, kind, conflict, sensitivity and confirmation checks (simulated model)                                  |
+| MEM-4 | mocks  | `memory-lifecycle.test.ts`, `memory-retrieval.test.ts`: four trust tiers ranked; lower trust never replaces higher without review; `memory.spec.ts` shows the trust labels  |
+| MEM-5 | failed | Extraction, corrections and onboarding detect duplicates and supersede with history (`memory.spec.ts`), but Add memory inserts directly, so the same memory can exist twice |
+| MEM-6 | failed | Expiry works ("Mark expired" in `memory.spec.ts`; retrieval honours dates), but no API or screen can set validity dates and `expireDueMemories` is never scheduled          |
+| MEM-7 | live   | `memory-review.spec.ts`: accept, edit, reject and skip with buttons and A/E/R/S keys; current and proposed side by side                                                     |
+| MEM-8 | live   | `memory.spec.ts`: type tabs, search, source and status filters, sources and history, correction, expire, delete. Project filter from design 04 missing (minor, to 9.2)      |
+| MEM-9 | mocks  | `memory-retrieval.test.ts`: filters, keyword, vector, fusion, trust and recency weighting (simulated embeddings)                                                            |
+
+### KB: Knowledge
+
+| ID   | Result | Evidence or gap                                                                                                                                             |
+| ---- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| KB-1 | live   | `knowledge.spec.ts`: Markdown, text, a real PDF and a URL (served by the simulated fetcher)                                                                 |
+| KB-2 | mocks  | `knowledge.spec.ts` skips duplicates; `knowledge-search.spec.ts` downloads the original and shows metadata; versions on changed URLs in `knowledge.test.ts` |
+| KB-3 | mocks  | `knowledge.spec.ts` shows Ready and Unsupported with reasons; failure and Retry in `knowledge.test.ts` with a forced embedding failure                      |
+| KB-4 | live   | `knowledge-search.spec.ts`: collections, upload into one, filter, move; `projects.spec.ts`: project collection                                              |
+| KB-5 | live   | `knowledge-search.spec.ts`: hybrid search with highlighted terms and collection filter                                                                      |
+| KB-6 | live   | `knowledge-search.spec.ts`: cited answer with source chip that survives a reload and opens the passage                                                      |
+| KB-7 | live   | `knowledge-search.spec.ts`: Summarize; `knowledge-maintenance.test.ts`                                                                                      |
+| KB-8 | failed | `reindexStale` and `POST /api/v1/knowledge/reindex` exist and are tested, but nothing runs them when the embedding model changes (no schedule, no screen)   |
+| KB-9 | live   | `knowledge-search.spec.ts`: says the documents contain nothing about the query; the chat prompt asks the model to say so                                    |
+
+### PRJ: Projects
+
+| ID    | Result | Evidence or gap                                                                                                                                  |
+| ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PRJ-1 | failed | Name, objective, status, priority and dates in `projects.spec.ts`; the description is shown on Overview but neither dialog lets the owner set it |
+| PRJ-2 | live   | `projects.spec.ts` milestones, decisions, risks, documents; `tasks.spec.ts` project tasks; `onboarding.spec.ts` project memories                 |
+| PRJ-3 | live   | `projects.spec.ts`: the Activity tab lists every change, written in the same transaction                                                         |
+| PRJ-4 | live   | `projects.spec.ts`: status report with sources, next recommended action and Save to documents                                                    |
+| PRJ-5 | failed | Stale projects and blocked tasks are detected (`health.ts`, detectors), conflicting priorities are not                                           |
+
+### TSK: Tasks
+
+| ID    | Result | Evidence or gap                                                                                                                    |
+| ----- | ------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| TSK-1 | live   | `tasks.spec.ts`, `task-bulk.spec.ts`: create, edit, status, priority, due date, project                                            |
+| TSK-2 | live   | `tasks.spec.ts`, `task-board.spec.ts`, `task-bulk.spec.ts`: all seven states                                                       |
+| TSK-3 | live   | `tasks.spec.ts`: subtasks and dependencies, loops refused; `task-links.test.ts` longer loops                                       |
+| TSK-4 | live   | `tasks.spec.ts`: comment shown in Comments and History                                                                             |
+| TSK-5 | live   | `tasks.spec.ts`: Inbox, Today, Upcoming, Completed; In progress view in `tasks.test.ts`                                            |
+| TSK-6 | mocks  | `chat-tasks.spec.ts`: a chat request creates one task with title, project and due date (simulated model); `task-from-chat.test.ts` |
+| TSK-7 | mocks  | `chat-tasks.spec.ts`: no invented date, Sage asks when (simulated model)                                                           |
+| TSK-8 | live   | Overdue rows (`tasks.test.ts`), next action on Home (`home.spec.ts`), Do it on a suggestion (`home-suggestions.spec.ts`)           |
+
+### WF: Workflows
+
+| ID   | Result | Evidence or gap                                                                                                                          |
+| ---- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| WF-1 | deploy | Queued work runs from Postgres through the dispatcher and the daily cron; continuing with the browser closed depends on the host         |
+| WF-2 | failed | Steps and status refresh live (`activity.spec.ts`, `research.spec.ts`), but a running run shows "Still running" instead of elapsed time  |
+| WF-3 | live   | `activity-approvals.spec.ts`, `activity-quota-wait.spec.ts` cancel; `activity-dead-letters.spec.ts` retry                                |
+| WF-4 | live   | `chat-approvals.spec.ts` resume after approval; `activity-quota-wait.spec.ts`, `chat-background.spec.ts` wait for quota                  |
+| WF-5 | mocks  | `agent-run-interruption.test.ts`, `workflows.test.ts`: resume from checkpoint after a crashed worker or lapsed lease (no server restart) |
+| WF-6 | live   | History in Sage's own tables (ADR-040); `activity.spec.ts`, `activity-dead-letters.spec.ts`                                              |
+
+### AUT: Automations
+
+| ID    | Result | Evidence or gap                                                                                                           |
+| ----- | ------ | ------------------------------------------------------------------------------------------------------------------------- |
+| AUT-1 | failed | Only time (schedule) triggers; no event or condition triggers (`automationTriggerSchema`)                                 |
+| AUT-2 | failed | Activate, pause, duplicate and delete in `automations.spec.ts`; no conditions and no required permissions                 |
+| AUT-3 | live   | `automations.spec.ts`: Test run on a draft with preview, then activate                                                    |
+| AUT-4 | live   | `automations.spec.ts`: Runs tab; failed rows with reason and Retry in `automations.test.ts`                               |
+| AUT-5 | mocks  | `automations.test.ts`: paused after three failures with a notice (injected failing action)                                |
+| AUT-6 | failed | Saved drafts show the estimate, but a new or edited automation can be activated in one click before its estimate is shown |
+
+### NTF: Notifications
+
+| ID    | Result | Evidence or gap                                                                                                                      |
+| ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| NTF-1 | mocks  | `notifications.spec.ts` in-app inbox; push and email with simulated providers (`notification-delivery.test.ts`); real push is deploy |
+| NTF-2 | mocks  | `notifications.test.ts`, `quiet-hours.test.ts`: cooldown, dedupe, priority, quiet hours, daily limit                                 |
+| NTF-3 | live   | `notifications.spec.ts`: per-type channel switches saved and reloaded, test notification                                             |
+| NTF-4 | live   | `notifications.spec.ts`: reason, Open, Dismiss, swipe with Undo; mute in `notifications.test.ts`                                     |
+| NTF-5 | mocks  | `notification-delivery.test.ts`, `service-worker.test.ts`: email and push carry the public title only                                |
+
+### BRF: Briefings
+
+| ID    | Result | Evidence or gap                                                                                                             |
+| ----- | ------ | --------------------------------------------------------------------------------------------------------------------------- |
+| BRF-1 | mocks  | `home-briefing.spec.ts` tasks and focus; events and mail with simulated readers (`briefings.test.ts`, `daily.test.ts`)      |
+| BRF-2 | live   | `home-briefing.spec.ts`: weekly review; sections and week bounds in `weekly.test.ts`                                        |
+| BRF-3 | failed | Tasks, runs, projects, mail and GitHub items link to their records; calendar items link to the day, not the event (ADR-073) |
+| BRF-4 | live   | `home-briefing.spec.ts`: "Calendar is not connected."; failing and timed-out sources in `briefings.test.ts`                 |
+
+### PRO: Proactive
+
+| ID    | Result | Evidence or gap                                                                                   |
+| ----- | ------ | ------------------------------------------------------------------------------------------------- |
+| PRO-1 | mocks  | `suggestions.test.ts`, `detectors.test.ts`: four detectors (scan reads simulated mail)            |
+| PRO-2 | live   | `home-suggestions.spec.ts` reason and evidence link; `suggestions-api.spec.ts` ordering           |
+| PRO-3 | live   | `home-suggestions.spec.ts`: Do it, Dismiss, Mute                                                  |
+| PRO-4 | mocks  | `suggestion-decisions.test.ts`: at most 3 own actions per scan, never approves a sensitive action |
+| PRO-5 | mocks  | `suggestions.test.ts`: a dismissal holds while the facts are unchanged (simulated mail)           |
+
+### HOME: Home and observability
+
+| ID     | Result | Evidence or gap                                                                                                                    |
+| ------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| HOME-1 | live   | `home.spec.ts`, `home-briefing.spec.ts`, `home-suggestions.spec.ts`, `notifications.spec.ts`: every Home section, Retry on failure |
+| HOME-2 | live   | `activity.spec.ts`, `activity-approvals.spec.ts`, `activity-dead-letters.spec.ts`: tabs and filters                                |
+| HOME-3 | live   | `monitoring.spec.ts`: success rate, failures per day, model time per tier, quota per route and provider, evaluation scores         |
+
 ## Not yet retested
 
-MEM, KB, PRJ, TSK, WF, AUT, NTF, BRF, PRO, HOME, TOOL, ACT, INT, GH, GML, CAL, MCP, RSH, SHOP, MSG, ENG
-and ADV: **pending** (next passes). The end-to-end specs for these areas passed in pass 1, which is
-recorded with the pass that checks each row against its requirement.
+TOOL, ACT, INT, GH, GML, CAL, MCP, RSH, SHOP, MSG, ENG and ADV: **pending** (pass 3). The end-to-end
+specs for these areas passed in passes 1 and 2, which is recorded with the pass that checks each row
+against its requirement.
