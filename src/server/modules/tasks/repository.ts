@@ -319,6 +319,32 @@ export async function blockedTasks(
     order by project_id, created_at, id`;
 }
 
+/**
+ * Priority conflicts per project (PRJ-5): an open high-priority task that waits for an open
+ * low-priority task of the same project. Oldest dependency first, at most `perProject` each.
+ */
+export async function priorityConflicts(
+  tx: Tx,
+  input: { projectIds: string[]; perProject: number },
+): Promise<{ project_id: string; task: string; waits_on: string }[]> {
+  const { projectIds, perProject } = input;
+  if (projectIds.length === 0) return [];
+  const open = [...OPEN_STATUSES];
+  return await tx<{ project_id: string; task: string; waits_on: string }[]>`
+    select project_id, task, waits_on from (
+      select t.project_id, t.title as task, p.title as waits_on, d.created_at, d.task_id,
+        row_number() over (partition by t.project_id order by d.created_at, d.task_id) as rank
+      from task_dependencies d
+      join tasks t on t.id = d.task_id
+      join tasks p on p.id = d.depends_on_id and p.project_id = t.project_id
+      where t.project_id = any(${projectIds})
+        and t.priority = 'high' and p.priority = 'low'
+        and t.status = any(${open}) and p.status = any(${open})
+    ) ranked
+    where rank <= ${perProject}
+    order by project_id, created_at, task`;
+}
+
 /** Open top-level tasks per project, for the projects' cards. */
 export async function countOpenTasks(
   tx: Tx,

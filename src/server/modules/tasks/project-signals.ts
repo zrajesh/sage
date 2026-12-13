@@ -1,6 +1,6 @@
 /**
- * What projects need from their tasks (PRJ-5, ADR-028 update). Responsibility: open task counts,
- * latest task activity and blocked tasks per project, read at query time so task writes never lock
+ * What projects need from their tasks (PRJ-5, ADR-028 update, ADR-106). Responsibility: open task
+ * counts, latest task activity, blocked tasks and priority conflicts per project, read at query time so task writes never lock
  * project rows. Public: openTaskCounts, projectTaskSignals, projectTaskReader (the port the projects
  * module reads through, passed in by the project routes).
  * Functions take a transaction from withOwner().
@@ -14,20 +14,24 @@ export async function openTaskCounts(tx: Tx, projectIds: string[]): Promise<Map<
   return new Map(rows.map(({ project_id, count }) => [project_id, count]));
 }
 
-/** Blocked task titles a project's health names at most (ADR-028). */
+/** Blocked tasks or priority conflicts a project's health names at most, each (ADR-028). */
 const BLOCKED_SHOWN = 5;
 
-/** What a project's health needs from its tasks: latest task activity and blocked tasks. */
+/** What a project's health needs from its tasks: activity, blocked tasks, priority conflicts. */
 export async function projectTaskSignals(
   tx: Tx,
   projectIds: string[],
 ): Promise<Map<string, ProjectTaskSignals>> {
-  const [activity, blocked] = await Promise.all([
+  const [activity, blocked, conflicts] = await Promise.all([
     repository.lastTaskActivity(tx, projectIds),
     repository.blockedTasks(tx, { projectIds, perProject: BLOCKED_SHOWN }),
+    repository.priorityConflicts(tx, { projectIds, perProject: BLOCKED_SHOWN }),
   ]);
   const signals = new Map<string, ProjectTaskSignals>(
-    projectIds.map((id) => [id, { lastActivityAt: null, blockedTitles: [] }]),
+    projectIds.map((id) => [
+      id,
+      { lastActivityAt: null, blockedTitles: [], priorityConflicts: [] },
+    ]),
   );
   for (const { project_id, at } of activity) {
     const entry = signals.get(project_id);
@@ -35,6 +39,9 @@ export async function projectTaskSignals(
   }
   for (const { project_id, title } of blocked) {
     signals.get(project_id)?.blockedTitles.push(title);
+  }
+  for (const { project_id, task, waits_on } of conflicts) {
+    signals.get(project_id)?.priorityConflicts.push({ task, waitsOn: waits_on });
   }
   return signals;
 }

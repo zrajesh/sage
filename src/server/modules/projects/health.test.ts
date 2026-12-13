@@ -89,4 +89,12 @@ describe("project health", () => {
       reasons: ['Task "Get the API key" is blocked.'],
     });
   });
+
+  it("is at risk while a high-priority task waits for a low-priority one, naming both", () => {
+    const priorityConflicts = [{ task: "Ship it", waitsOn: "Tidy the docs" }];
+    expect(projectHealth({ ...base, priorityConflicts }, clock)).toEqual({
+      level: "at_risk",
+      reasons: ['High-priority task "Ship it" waits for low-priority task "Tidy the docs".'],
+    });
+  });
 });

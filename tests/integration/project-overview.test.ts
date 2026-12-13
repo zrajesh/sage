@@ -138,4 +138,42 @@ describe("project health from tasks", () => {
     });
     await withOwner(sql, userId, (tx) => tx`delete from projects where id = ${id}`);
   });
+
+  it("names a high-priority task waiting for a low-priority one as a priority conflict", async () => {
+    const userId = stranger;
+    const id = await createProject({ name: "Launch" }, userId);
+    const [urgent, minor, done, elsewhere] = [uuidv7(), uuidv7(), uuidv7(), uuidv7()];
+    const otherProject = await createProject({ name: "Other" }, userId);
+    await withOwner(sql, userId, async (tx) => {
+      await tx`insert into tasks (id, user_id, project_id, title, priority, status) values
+        (${urgent}, ${userId}, ${id}, 'Ship the release', 'high', 'planned'),
+        (${minor}, ${userId}, ${id}, 'Polish the icons', 'low', 'inbox'),
+        (${elsewhere}, ${userId}, ${otherProject}, 'Other low task', 'low', 'inbox')`;
+      await tx`insert into tasks (id, user_id, project_id, title, priority, status, completed_at)
+        values (${done}, ${userId}, ${id}, 'Old chore', 'low', 'completed', now())`;
+      await tx`insert into task_dependencies (user_id, task_id, depends_on_id) values
+        (${userId}, ${urgent}, ${minor}),
+        (${userId}, ${urgent}, ${done}),
+        (${userId}, ${urgent}, ${elsewhere})`;
+    });
+    const health = async () =>
+      (await overview(userId)).items.find(({ name }) => name === "Launch")?.health;
+    expect(await health()).toEqual({
+      level: "at_risk",
+      reasons: [
+        'High-priority task "Ship the release" waits for low-priority task "Polish the icons".',
+      ],
+    });
+    await withOwner(
+      sql,
+      userId,
+      (tx) => tx`update tasks set priority = 'medium' where id = ${minor}`,
+    );
+    expect(await health()).toEqual({ level: "on_track", reasons: [] });
+    await withOwner(
+      sql,
+      userId,
+      (tx) => tx`delete from projects where id in (${id}, ${otherProject})`,
+    );
+  });
 });

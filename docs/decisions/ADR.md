@@ -2389,3 +2389,42 @@ answers the chat.
 **Not done.** Steps are not tracked one by one: the run is one agent loop, not a step executor, so
 the card keeps every step as planned and the per-step outcome is in the answer's text. Revisit if a
 step executor is added (runs with per-step checkpoints).
+
+## ADR-105: Adding a memory: duplicates, validity dates and daily expiry (task 9.1h, part 1)
+
+**Status.** Accepted, 2026-12-13.
+
+**Context.** Retest pass 2 found that a memory typed on the Memory screen skipped the duplicate check
+(MEM-5), and that validity dates could be stored but never set, nor were due memories ever marked
+expired (MEM-6).
+
+**Decision.** Add memory goes through the same lifecycle as every other source (`proposeMemory`,
+owner-stated trust, source "Added by you"). The same words (case and spacing ignored) return the
+existing memory: `POST /api/v1/memories` answers 200 with `{ id, outcome: "duplicate" }` instead of 201
+with `outcome: "created"`, and the screen says "You already have this memory". The add form has two
+optional date fields, "Use from" and "Use until"; they are local calendar days sent as the first and
+last millisecond of that day, and an end before the start is refused in the form and by the API
+(400). Retrieval already ignores memories outside their dates. The reconcile run (daily cron and the
+dispatcher's periodic reconcile) marks every owner's memories past their end as expired, one owner at
+a time, a failure for one owner never stopping the rest. Owner ids for such daily per-owner work come
+from one platform helper (`listOwnerIds`), now shared with the suggestion scans.
+
+**Not done.** Dates are set when a memory is added; the sheet shows them but does not edit them yet.
+Extraction after events (MEM-2) is the rest of task 9.1h.
+
+## ADR-106: Conflicting priorities in project health (task 9.1j)
+
+**Status.** Accepted, 2026-12-13.
+
+**Context.** PRJ-5 asks Sage to detect stale projects, blocked tasks and conflicting priorities;
+retest pass 2 found the third missing. Health is computed from stored records only (ADR-028).
+
+**Decision.** A priority conflict is an open high-priority task that depends on an open low-priority
+task of the same project: the urgent work waits for work marked as unimportant. Each such pair is an
+at-risk reason, "High-priority task "…" waits for low-priority task "…".", at most five per project,
+read with the other task signals at query time. Completed or cancelled prerequisites, medium
+priorities and dependencies on another project's tasks do not count. The project's own priority is
+not compared with its tasks' priorities, and nothing compares priorities across projects.
+
+**Revisit** if the owner wants cross-project conflicts (for example several high-priority projects
+with targets in the same week) on Home.

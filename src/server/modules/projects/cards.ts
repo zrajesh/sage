@@ -16,7 +16,13 @@ import { nextAction } from "./recommend";
 import * as repository from "./repository";
 
 /** What a project's health needs from its tasks: latest task activity and blocked task titles. */
-export type ProjectTaskSignals = { lastActivityAt: Date | null; blockedTitles: string[] };
+export type PriorityConflict = { task: string; waitsOn: string };
+export type ProjectTaskSignals = {
+  lastActivityAt: Date | null;
+  blockedTitles: string[];
+  /** Open high-priority tasks waiting for open low-priority ones (PRJ-5). */
+  priorityConflicts: PriorityConflict[];
+};
 
 /** Read-only view of tasks per project; the tasks module provides it (PRJ-5, ADR-028). */
 export type ProjectTaskReader = {
@@ -37,7 +43,7 @@ function toItem(
   const { id, name, description, objective, status, priority, start_date, target_date } = row;
   const { last_activity_at, created_at, version } = row;
   const { milestones, risks, openTaskCount, taskSignals } = related;
-  const { lastActivityAt: lastTaskActivityAt, blockedTitles } = taskSignals;
+  const { lastActivityAt: lastTaskActivityAt, blockedTitles, priorityConflicts } = taskSignals;
   const open = milestones.filter(({ completed_at }) => completed_at === null);
   const nextDue = open.map(({ due_date }) => due_date).find((due) => due !== null) ?? null;
   return {
@@ -56,6 +62,7 @@ function toItem(
         lastActivityAt: last_activity_at,
         lastTaskActivityAt,
         blockedTasks: blockedTitles,
+        priorityConflicts,
         milestones: milestones.map(({ title, due_date, completed_at }) => ({
           title,
           dueDate: due_date,
@@ -138,7 +145,11 @@ function relatedOf(related: Related, id: string) {
     milestones: milestonesBy.get(id) ?? [],
     risks: risksBy.get(id) ?? [],
     openTaskCount: taskCounts.get(id) ?? 0,
-    taskSignals: taskSignals.get(id) ?? { lastActivityAt: null, blockedTitles: [] },
+    taskSignals: taskSignals.get(id) ?? {
+      lastActivityAt: null,
+      blockedTitles: [],
+      priorityConflicts: [],
+    },
   };
 }
 
