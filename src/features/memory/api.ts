@@ -12,7 +12,14 @@ import {
 import { apiFetch } from "@/features/shell/api-fetch";
 import { loadJson, type LoadResult } from "@/features/shell/load-result";
 
-export type MemoryFilter = { type?: string; trust?: string; status?: string; q?: string };
+export type MemoryFilter = {
+  type?: string;
+  trust?: string;
+  /** A project ID: only memories linked to that project. */
+  project?: string;
+  status?: string;
+  q?: string;
+};
 
 const memoryItems = memoryListSchema.transform(({ items }) => items);
 const candidateItems = candidateListSchema.transform(({ items }) => items);

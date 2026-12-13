@@ -64,7 +64,8 @@ test("the interview, an import and the confirmation step save memories", async (
   await page.goto("/memory");
   await expect(page.getByText("The owner's name is Sam Onboard.")).toBeVisible();
   await expect(page.getByText("The owner works as gardener.")).toHaveCount(0);
-  await expect(page.getByText(/Greenhouse/)).toBeVisible();
+  // Scoped to the list: the project also appears in the Project filter.
+  await expect(page.getByRole("list", { name: "Memories" }).getByText(/Greenhouse/)).toBeVisible();
   // The confirmed interview project is also a project record (ADR-017).
   const projects = await page.request.get("/api/v1/projects");
   // Other tests share this owner and add projects of their own in parallel.

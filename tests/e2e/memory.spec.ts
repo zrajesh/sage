@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { z } from "zod";
 
 const BASE = "http://localhost:3201";
 test.use({ baseURL: BASE });
@@ -166,4 +167,41 @@ test("source and status filters narrow the list, inline on wide screens and in a
   await expect(list.getByText(kept)).toBeVisible();
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations).toEqual([]);
+});
+
+test("the project filter asks only for that project's memories, inline or in the phone sheet", async ({
+  page,
+  isMobile,
+}) => {
+  await signIn(page);
+  const name = `Memory filter project ${String(Date.now())}`;
+  const created = await page.request.post("/api/v1/projects", {
+    headers: { origin: BASE, "idempotency-key": crypto.randomUUID() },
+    data: { name },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = z.object({ id: z.uuid() }).parse(await created.json());
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const { pathname, searchParams } = new URL(request.url());
+    if (pathname === "/api/v1/memories") asked.push(searchParams.get("project") ?? "");
+  });
+  await page.goto("/memory");
+  let scope = page.getByRole("group", { name: "Filters" });
+  if (isMobile) {
+    await page.getByRole("button", { name: /^Filters/ }).click();
+    scope = page.getByRole("dialog", { name: "Filter memories" });
+  }
+  const project = scope.getByLabel("Project");
+  await expect(project.getByRole("option", { name })).toHaveCount(1);
+  await project.selectOption({ label: name });
+  if (isMobile) await scope.getByRole("button", { name: "Show memories" }).click();
+  await expect.poll(() => asked.at(-1)).toBe(id);
+  // A new project has no memories yet.
+  await expect(page.getByText("No memories match these filters")).toBeVisible();
+  if (isMobile) await expect(page.getByRole("button", { name: "Filters (1)" })).toBeVisible();
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect.poll(() => asked.at(-1)).toBe("");
 });
