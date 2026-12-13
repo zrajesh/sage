@@ -2539,3 +2539,39 @@ first-load sizes keep their ratchet and are worked down in task 9.5.
 
 **Consequences.** One more tap to turn an automation on from the list; nothing is ever activated
 unseen.
+
+## ADR-113: Event and condition triggers, conditions and permissions (task 9.1l, AUT-1, AUT-2)
+
+**Status.** Accepted as the plan, 2026-12-13; built in slices.
+
+**Context.** Automations only have a time trigger. AUT-1 asks for event triggers (GitHub, new
+important mail, upcoming meeting, deadline) and condition triggers (inactive project, overdue task,
+repeated failure); AUT-2 for optional conditions and the permissions an automation needs, shown in
+the editor (design 04 section 15). The free hosting plan allows one cron a day (`/api/v1/cron/daily`),
+so nothing may rely on a frequent poll.
+
+**Decision.**
+
+1. The trigger union gains `{ type: "condition", condition, days? }` and
+   `{ type: "event", event, leadMinutes? }`. Conditions: `project_inactive` (no activity for `days`,
+   1–90, default 14), `task_overdue` (an open task past its due date), `repeated_failure` (3 or more
+   failed background runs in the last day). Events: `github_activity`, `important_mail`,
+   `upcoming_meeting` and `task_deadline` (both with a lead time of 5 to 1,440 minutes).
+2. Condition triggers are checked by the daily reconciler for each owner. When the condition holds, one
+   run is stored for that UTC day (the run key stays automation plus instant, so a repeated
+   reconcile adds nothing) and queued at once. A run that wakes checks only that the automation is
+   still active with the same trigger type; the condition itself is not checked again.
+3. `upcoming_meeting` and `task_deadline` are planned like schedules: the reconciler reads the next
+   26 hours of calendar events or due tasks and stores one run per item at its start or due time minus
+   the lead time; a run whose item moved or was removed is skipped on waking. `github_activity` and
+   `important_mail` add a run when the GitHub webhook or the mail read stores a new item, keyed by the
+   item's arrival instant, at most one run per automation an hour.
+4. The estimate for an event or condition trigger is an upper bound: once a day for conditions; for
+   events, the count from the last 30 days of matching items, capped at 720 (one an hour).
+5. Optional conditions (the "If" section) and required permissions are stored with the definition and
+   checked when the run wakes; a run whose condition does not hold is skipped with that reason. A
+   permission the action needs that is off makes activation fail with a clear message.
+6. Outside items reach the action only as delimited data (the same rule as all outside text).
+
+**Consequences.** Condition triggers fire at most once a day, at the reconcile hour, which the editor
+states ("Checked once a day"). Events reach automations within an hour on the free plan.
