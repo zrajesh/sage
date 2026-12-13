@@ -13,6 +13,7 @@ const block: ToolBlock = {
   durationMs: 5,
   isExternal: false,
   link: { kind: "task", id: "0190a000-0000-7000-8000-000000000002" },
+  approval: null,
 };
 const call: ToolCall = { id: "c1", name: "tasks.create", arguments: { title: "Review" } };
 const definition = { name: "tasks.create", description: "", parameters: {} };

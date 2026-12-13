@@ -1,7 +1,7 @@
 /**
  * Conversations service (CHAT: history, search, rename, archive, delete). Public:
  * createConversation, listConversationPage, getConversation, updateConversation,
- * removeConversation, removeFromMessage, appendMessage, appendBackgroundAnswer, chatRunOf,
+ * removeConversation, removeFromMessage, appendMessage, appendBackgroundAnswer, chatRunOf, turnOfRun,
  * lockConversation, and the summary functions from ./summary (ADR-099). Functions take a transaction from withOwner().
  * A conversation may be scoped to one knowledge document; this module stores only its id, and the
  * endpoints ask the knowledge module for its title.
@@ -24,6 +24,7 @@ import {
   type Page,
   type PageRequest,
 } from "@/server/platform/http/pagination";
+import { approvalStates } from "@/server/modules/approvals/service";
 import { latestChatRun, replyUsageOf } from "@/server/modules/usage/service";
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import * as repository from "./repository";
@@ -101,7 +102,38 @@ export async function listConversationPage(
 }
 
 const storedCitations = z.array(citationSchema).catch([]);
-const storedTools = z.array(toolBlockSchema).catch([]);
+/** Blocks saved before CHAT-6 have no approval; the approval's state is read live (overlay below). */
+const storedTools = z
+  .array(
+    toolBlockSchema.extend({
+      approval: toolBlockSchema.shape.approval.optional().transform((value) => value ?? null),
+    }),
+  )
+  .catch([]);
+
+type View = ChatMessageView;
+
+/** Puts each waiting call's current approval state on its block (approved, rejected, expired). */
+async function withApprovalStates(tx: Tx, messages: View[]): Promise<View[]> {
+  const ids = messages.flatMap(({ tools }) =>
+    tools.flatMap(({ approval }) => (approval === null ? [] : [approval.id])),
+  );
+  if (ids.length === 0) return messages;
+  const states = await approvalStates(tx, { ids, now: new Date() });
+  return messages.map((message) => ({
+    ...message,
+    tools: message.tools.map((block) => {
+      const { approval } = block;
+      const current = approval === null ? undefined : states.get(approval.id);
+      if (approval === null || current === undefined) return { ...block, approval: null };
+      const { state, risk, expiresAt } = current;
+      return {
+        ...block,
+        approval: { ...approval, state, risk, expiresAt: expiresAt.toISOString() },
+      };
+    }),
+  }));
+}
 
 function toView(row: repository.MessageRow): ChatMessageView {
   const { id, role, content, citations, tool_blocks, usage, created_at } = row;
@@ -129,7 +161,7 @@ export async function getConversation(tx: Tx, id: string): Promise<ConversationR
     title: title === "" ? DEFAULT_TITLE : title,
     isArchived: archived_at !== null,
     documentId: document_id,
-    messages: messages.map(toView),
+    messages: await withApprovalStates(tx, messages.map(toView)),
   };
 }
 
@@ -241,4 +273,12 @@ export async function ownerMessageText(
   ref: { conversationId: string; messageId: string },
 ): Promise<string | undefined> {
   return await repository.findOwnerMessageText(tx, ref);
+}
+
+/** The owner message a streamed reply's run answered, for a follow-up after an approval (CHAT-6). */
+export async function turnOfRun(
+  tx: Tx,
+  input: { conversationId: string; runId: string },
+): Promise<{ id: string; content: string } | undefined> {
+  return await repository.findTurnOfRun(tx, input);
 }

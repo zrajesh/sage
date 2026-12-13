@@ -4,22 +4,17 @@
  * Public: listApprovalsResponse, approvalHistoryResponse, decideApprovalResponse.
  */
 import { z } from "zod";
-import { decisionBodySchema, type ApprovalItem } from "@/contracts/approvals";
+import { decisionBodySchema } from "@/contracts/approvals";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { parsePage } from "@/server/platform/http/pagination";
+import { replyAfterDecision } from "@/server/modules/chat/service";
 import { wakeWorkflow } from "@/server/modules/workflows/service";
 import { kickDispatcher } from "@/workflows/dispatcher";
-import { decideApproval, listApprovalHistory, listPendingApprovals } from "./service";
-
-const RISKS = ["low", "medium", "high"] as const;
-
-function riskOf(value: string): ApprovalItem["risk"] {
-  return RISKS.find((risk) => risk === value) ?? "high";
-}
+import { decideApproval, listApprovalHistory, listPendingApprovals, riskLevel } from "./service";
 
 export async function listApprovalsResponse(userId: string): Promise<Response> {
   const pending = await withOwner(getDb(), userId, (tx) => listPendingApprovals(tx, new Date()));
@@ -28,7 +23,7 @@ export async function listApprovalsResponse(userId: string): Promise<Response> {
     toolId,
     target,
     input: JSON.stringify(input, null, 2),
-    risk: riskOf(risk),
+    risk: riskLevel(risk),
     expiresAt: expiresAt.toISOString(),
   }));
   return Response.json({ items });
@@ -83,5 +78,7 @@ export async function decideApprovalResponse(input: {
   if (isWoken) {
     kickDispatcher();
   }
+  // A chat reply that waited for this answer gets its follow-up before the owner reloads the chat.
+  await replyAfterDecision(getDb(), { userId, approvalId: id, decision });
   return Response.json({ status: decision });
 }

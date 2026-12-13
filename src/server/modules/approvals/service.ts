@@ -2,7 +2,8 @@
  * Approvals service (TOOL-4, TOOL-5). An approval is valid once, only for the exact action, and
  * only until it expires; anything else executes nothing.
  * Public: requestApproval, listPendingApprovals, listRunApprovals, listApprovalHistory,
- * decideApproval, consumeApproval, expireApprovals, expireRunApprovals, actionApprovalState.
+ * decideApproval, consumeApproval, expireApprovals, expireRunApprovals, actionApprovalState,
+ * approvalStates, findApproval, riskLevel.
  * Every function takes a transaction from withOwner(), so the owner comes from row-level security.
  */
 import type { Tx } from "@/server/platform/db/tx";
@@ -174,4 +175,60 @@ export async function listApprovalHistory(
     return { ...runApprovalView(row, now), runId };
   });
   return pageOf(views, limit, ({ createdAt, id }) => ({ at: createdAt.toISOString(), id }));
+}
+
+const LEVELS = { read: "low", internal_write: "medium" } as const;
+
+/** How a tool's risk shows on an approval card: reads are low, changes inside Sage medium, else high. */
+export function riskLevel(risk: string): "low" | "medium" | "high" {
+  if (risk === "low" || risk === "medium") return risk;
+  return risk === "read" || risk === "internal_write" ? LEVELS[risk] : "high";
+}
+
+export type ApprovalState = {
+  state: "pending" | "approved" | "rejected" | "expired";
+  risk: "low" | "medium" | "high";
+  input: string;
+  expiresAt: Date;
+};
+
+function stateOf(status: string, isUnexpired: boolean): ApprovalState["state"] {
+  if (status === "approved" || status === "consumed") return "approved";
+  if (status === "rejected") return "rejected";
+  return status === "pending" && isUnexpired ? "pending" : "expired";
+}
+
+/**
+ * Where each request stands, for the approval cards in a chat (CHAT-6). An approved request that
+ * was used counts as approved; a pending one past its expiry as expired, before the sweep marks it.
+ * Ids this owner cannot see are left out.
+ */
+export async function approvalStates(
+  tx: Tx,
+  input: { ids: readonly string[]; now: Date },
+): Promise<Map<string, ApprovalState>> {
+  const { ids, now } = input;
+  const rows = await repository.listByIds(tx, ids);
+  const states = new Map<string, ApprovalState>();
+  for (const { id, status, risk, input, expires_at: expiresAt } of rows) {
+    const state = stateOf(status, expiresAt > now);
+    states.set(id, {
+      state,
+      risk: riskLevel(risk),
+      input: JSON.stringify(input, null, 2),
+      expiresAt,
+    });
+  }
+  return states;
+}
+
+/** One request with its run, or undefined when this owner has none with that id. */
+export async function findApproval(
+  tx: Tx,
+  id: string,
+): Promise<{ runId: string; toolId: string; target: string; input: unknown } | undefined> {
+  const [row] = await repository.listByIds(tx, [id]);
+  if (row === undefined) return undefined;
+  const { run_id: runId, tool_id: toolId, target, input } = row;
+  return { runId, toolId, target, input };
 }

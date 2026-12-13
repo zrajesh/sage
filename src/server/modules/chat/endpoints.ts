@@ -71,6 +71,25 @@ async function saveReplyAndQueueExtraction(
   return id;
 }
 
+/** Knowledge passages for a message, searched in their own transaction. */
+function sourceFinder(input: {
+  db: Db;
+  userId: string;
+  embeddings: Parameters<typeof knowledgeSources>[1]["embeddings"];
+}) {
+  const { db, userId, embeddings } = input;
+  return async (message: string, documentId: string | null): Promise<KnowledgeSource[]> =>
+    // Its own transaction, so a failed search cannot abort the one that stored the message.
+    await withOwner(db, userId, (tx) =>
+      knowledgeSources(tx, { message, embeddings, documentId }),
+    ).catch((error: unknown) => {
+      log("error", "chat.knowledge_failed", {
+        causeName: error instanceof Error ? error.name : typeof error,
+      });
+      return [];
+    });
+}
+
 function portsFor(input: { userId: string; conversationId: string }): {
   ports: ReplyPorts;
   stop: () => void;
@@ -82,19 +101,7 @@ function portsFor(input: { userId: string; conversationId: string }): {
   let ownerText = "";
   let ownerMessageId: string | undefined;
   const runId = uuidv7();
-  const findSources = async (
-    message: string,
-    documentId: string | null,
-  ): Promise<KnowledgeSource[]> =>
-    // Its own transaction, so a failed search cannot abort the one that stored the message.
-    await withOwner(db, userId, (tx) =>
-      knowledgeSources(tx, { message, embeddings, documentId }),
-    ).catch((error: unknown) => {
-      log("error", "chat.knowledge_failed", {
-        causeName: error instanceof Error ? error.name : typeof error,
-      });
-      return [];
-    });
+  const findSources = sourceFinder({ db, userId, embeddings });
   const ports: ReplyPorts = {
     model: getChatModel(),
     prepare: async (content, editMessageId) => {
@@ -123,7 +130,15 @@ function portsFor(input: { userId: string; conversationId: string }): {
       const { documentId, ...rest } = prepared;
       return { ...rest, sources: await findSources(ownerText, documentId) };
     },
-    tools: () => chatTools({ db, userId, runId, messageId: ownerMessageId ?? runId, ownerText }),
+    tools: () =>
+      chatTools({
+        db,
+        userId,
+        runId,
+        conversationId,
+        messageId: ownerMessageId ?? runId,
+        ownerText,
+      }),
     saveReply: async (content, citations, tools) => {
       const reply = { userId, conversationId, content, citations, tools, runId };
       return await saveReplyAndQueueExtraction(db, { ...reply, ownerMessageId });

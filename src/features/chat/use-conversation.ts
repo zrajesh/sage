@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { ChatMessageView, Citation, ReplyUsage, ToolBlock } from "@/contracts/chat";
+import { APPROVAL_DECIDED_EVENT } from "@/features/approvals/api";
 import { fetchConversation, startBackgroundReply, type SendBody } from "./api";
 import { isBackgroundActive } from "./background-notice";
 import { loadReducer, type LoadAction, type LoadState } from "./conversation-state";
@@ -52,6 +53,14 @@ function useReload(id: string, load: LoadState, dispatch: (action: LoadAction) =
       clearInterval(timer);
     };
   }, [isWaiting, reload]);
+  // A decision on one of this chat's approvals (here or in the approvals sheet) adds a follow-up.
+  useEffect(() => {
+    const onDecided = () => void reload();
+    window.addEventListener(APPROVAL_DECIDED_EVENT, onDecided);
+    return () => {
+      window.removeEventListener(APPROVAL_DECIDED_EVENT, onDecided);
+    };
+  }, [reload]);
   return { reload, isWaiting };
 }
 

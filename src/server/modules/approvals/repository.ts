@@ -138,3 +138,10 @@ export async function listHistory(
     where (date_trunc('milliseconds', created_at), id) < (${at}, ${lastId}::uuid)
     order by date_trunc('milliseconds', created_at) desc, id desc limit ${limit}`;
 }
+
+/** The requests with these ids that this owner can see (at most a chat's tool blocks). */
+export async function listByIds(tx: Tx, ids: readonly string[]): Promise<ApprovalRow[]> {
+  if (ids.length === 0) return [];
+  return await tx<ApprovalRow[]>`
+    select ${tx.unsafe(COLUMNS)} from approval_requests where id = any(${ids}::uuid[])`;
+}

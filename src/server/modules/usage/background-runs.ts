@@ -293,3 +293,11 @@ export async function endAbandonedRun(tx: Tx, runId: string): Promise<boolean> {
     returning id`;
   return rows.length === 1;
 }
+
+/** The chat a streamed reply's run answered, or undefined for any other run (CHAT-6 follow-ups). */
+export async function streamRunConversation(tx: Tx, runId: string): Promise<string | undefined> {
+  const [row] = await tx<{ conversation_id: string }[]>`
+    select conversation_id from agent_runs
+    where id = ${runId} and driver = 'stream' and conversation_id is not null`;
+  return row?.conversation_id;
+}

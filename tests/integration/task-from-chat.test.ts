@@ -43,7 +43,10 @@ function ask(input: {
   isTainted?: boolean;
 }) {
   const { text, args, messageId = uuidv7(), userId = owner, isTainted = false } = input;
-  const tools = chatTools({ db: sql, userId, runId: uuidv7(), messageId, ownerText: text });
+  const tools = chatTools({
+    ...{ db: sql, userId, runId: uuidv7(), conversationId: uuidv7() },
+    ...{ messageId, ownerText: text },
+  });
   return tools.run({ id: "c1", name: "tasks.create", arguments: args }, isTainted);
 }
 
@@ -172,6 +175,7 @@ describe("tasks from conversation: several calls and documents read", () => {
         db: sql,
         userId: owner,
         runId: uuidv7(),
+        conversationId: uuidv7(),
         messageId,
         ownerText: text,
       });

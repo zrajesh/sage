@@ -14,6 +14,7 @@ import { useToast } from "@/components/ui/toast";
 import { Textarea } from "@/components/ui/field";
 import { BackgroundRunNotice, isBackgroundActive, QuotaNotice } from "./background-notice";
 import { MarkdownView } from "./markdown-view";
+import { ChatApprovals } from "./chat-approval";
 import { ToolBlocks } from "./tool-block";
 import { replyUsageText } from "./reply-usage";
 import type { Phase } from "./run-reply";
@@ -142,6 +143,7 @@ function Bubble(props: {
   return (
     <li className={isOwner ? "flex justify-end" : "flex flex-col items-start"}>
       {isOwner ? null : <ToolBlocks blocks={tools} />}
+      {isOwner ? null : <ChatApprovals blocks={tools} />}
       <div
         className={[
           "max-w-[85%] whitespace-pre-wrap break-words rounded-lg px-3 py-2",

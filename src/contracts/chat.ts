@@ -35,6 +35,20 @@ export const toolBlockSchema = z.object({
   durationMs: z.int().min(0),
   isExternal: z.boolean(),
   link: z.object({ kind: z.literal("task"), id: z.uuid() }).nullable(),
+  /**
+   * The owner's answer a call waits for (CHAT-6): `pending` shows an approval card in the chat;
+   * the decision is answered by a follow-up reply. Null when the call needed no approval.
+   */
+  approval: z
+    .object({
+      id: z.uuid(),
+      state: z.enum(["pending", "approved", "rejected", "expired"]),
+      risk: z.enum(["low", "medium", "high"]),
+      /** Exactly what would run, as the approvals sheet shows it. */
+      input: z.string(),
+      expiresAt: z.iso.datetime(),
+    })
+    .nullable(),
 });
 
 /**

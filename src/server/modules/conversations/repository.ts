@@ -242,3 +242,25 @@ export async function countUnsummarized(tx: Tx, conversationId: string): Promise
         where s.conversation_id = m.conversation_id and (m.created_at, m.id) <= (t.created_at, t.id))`;
   return rows[0]?.count ?? 0;
 }
+
+/**
+ * The owner message a run's first saved reply answered: the newest owner message before it.
+ * Undefined when the run saved no reply here or the message is gone.
+ */
+export async function findTurnOfRun(
+  tx: Tx,
+  input: { conversationId: string; runId: string },
+): Promise<{ id: string; content: string } | undefined> {
+  const { conversationId, runId } = input;
+  const [row] = await tx<{ id: string; content: string }[]>`
+    with reply as (
+      select created_at, id from conversation_messages
+      where conversation_id = ${conversationId} and run_id = ${runId} and role = 'assistant'
+      order by created_at, id limit 1
+    )
+    select m.id, m.content from conversation_messages m, reply
+    where m.conversation_id = ${conversationId} and m.role = 'user'
+      and (m.created_at, m.id) < (reply.created_at, reply.id)
+    order by m.created_at desc, m.id desc limit 1`;
+  return row;
+}

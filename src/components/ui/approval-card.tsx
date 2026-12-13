@@ -19,13 +19,16 @@ export type ApprovalCardProps = {
   onEdit?: () => void;
   /** Home shows a short preview of the input (design 04, section 3: compact cards). */
   isCompact?: boolean;
+  /** The card's heading level where it sits (default 3; 2 directly under a page heading). */
+  headingLevel?: 2 | 3;
 };
 
 const RISK_TONE = { low: "info", medium: "warning", high: "danger" } as const;
 
 export function ApprovalCard(props: ApprovalCardProps) {
   const { untrustedSources, isExpired, risk, actionSentence, input, expiresAt } = props;
-  const { onApprove, onReject, onEdit, isCompact = false } = props;
+  const { onApprove, onReject, onEdit, isCompact = false, headingLevel = 3 } = props;
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   const sources = untrustedSources ?? [];
   return (
     <section
@@ -33,7 +36,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
       className="overflow-hidden rounded-md border border-warning bg-surface"
     >
       <header className="flex items-center justify-between gap-2 bg-warning-soft px-4 py-2 text-warning-soft-fg">
-        <h3 className="font-semibold">Approval needed</h3>
+        <Heading className="font-semibold">Approval needed</Heading>
         {isExpired ? (
           <Badge tone="neutral">Expired</Badge>
         ) : (

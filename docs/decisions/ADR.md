@@ -2286,3 +2286,26 @@ chat contracts with every route.
 **Alternatives.** Copying the model and tokens onto the message (duplicates usage records and misses a
 background answer's later steps); a share of the request limit (tokens are the tighter limit on every
 route); showing it only in Activity run detail (the requirement asks for it in the conversation).
+
+## ADR-101: Approval cards inline in chat (task 9.1f)
+
+**Status.** Accepted, 2026-12-13.
+
+**Context.** CHAT-6 asks that a chat tool call needing approval shows its approval card in the
+conversation and that the conversation continues after the decision. Chat replies are streamed in one
+request; their run row was only written when the reply ended, and approval requests refer to a run.
+
+**Decision.** When a chat tool call returns `needs_approval`, the reply's run is opened early
+(`ensureStreamRun`; `recordRunSummary` now completes it with an upsert) and an approval request is stored
+with the tool's input and action hash. The tool block carries `approval: { id, state, risk, input,
+expiresAt }`; reading a chat replaces the stored state with the request's live state (pending, approved,
+rejected, expired). A pending block shows the shared approval card under it (heading level 2 in the
+chat). Deciding inline or in the approvals sheet goes through the same decision endpoint; for a request
+from a streamed chat run it then adds a follow-up reply: on approval the chat tool runs again with the
+stored input in the same run, so the executor consumes the approval once (idempotency key per approval);
+on rejection a short "Not done" reply. A recorded decision sends a browser event so an open chat reloads.
+Expiry adds no reply; the card's block shows the request as expired and no card is offered.
+
+**Alternatives.** Holding the stream open until a decision (ties a request to the owner's reaction
+time); a background workflow for the follow-up (more moving parts for a single fast internal call);
+writing the follow-up at expiry (needs a sweep per chat; the expired state is visible on read).

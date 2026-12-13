@@ -1,7 +1,7 @@
 /**
  * Usage and trace recording. Responsibility: persist one agent step and its usage record in the
  * same transaction, and list recent steps for the activity screen with cursor pagination.
- * Public: recordModelStep, recordRunSummary, listRunSteps, usageTotals, listRuns, replyUsageOf, and the background-run
+ * Public: recordModelStep, recordRunSummary, ensureStreamRun, listRunSteps, usageTotals, listRuns, replyUsageOf, and the background-run
  * functions of background-runs.ts and sub-runs.ts, and the run statistics of run-stats.ts. Takes a transaction from withOwner().
  * Step payloads hold ids and counts only; message content stays in conversation tables.
  */
@@ -30,6 +30,7 @@ export {
   recordRunStep,
   saveRunCheckpoint,
   startBackgroundRun,
+  streamRunConversation,
   type ChatRun,
   type StoredRun,
 } from "./background-runs";
@@ -174,6 +175,20 @@ async function recordToolSteps(
 }
 
 /**
+ * Opens the run of a chat reply before the reply ends, for a tool call that must wait for the
+ * owner's approval (the request refers to its run). recordRunSummary completes it.
+ */
+export async function ensureStreamRun(
+  tx: Tx,
+  run: { runId: string; userId: string; conversationId: string },
+): Promise<void> {
+  const { runId, userId, conversationId } = run;
+  await tx`
+    insert into agent_runs (id, user_id, conversation_id, status, driver)
+    values (${runId}, ${userId}, ${conversationId}, 'running', 'stream') on conflict (id) do nothing`;
+}
+
+/**
  * Records one finished chat reply as a run, with its model step and usage when a model answered,
  * then its tool steps. The run is written when the reply ends, so its start is backdated by the
  * reply's duration and updated_at marks the end (run detail shows the difference as duration).
@@ -185,7 +200,9 @@ export async function recordRunSummary(tx: Tx, summary: RunSummary): Promise<voi
   await tx`
     insert into agent_runs (id, user_id, conversation_id, status, driver, error_code, is_tainted, created_at, updated_at)
     values (${runId}, ${userId}, ${conversationId ?? null}, ${status}, 'stream', ${errorCode}, ${isTainted},
-      now() - make_interval(secs => ${durationMs / 1000}), now())`;
+      now() - make_interval(secs => ${durationMs / 1000}), now())
+    on conflict (id) do update set status = excluded.status, error_code = excluded.error_code,
+      is_tainted = excluded.is_tainted, created_at = excluded.created_at, updated_at = now()`;
   if (model !== null) {
     const { routeKey, tier, inputTokens, outputTokens } = model;
     await recordModelStep(tx, {

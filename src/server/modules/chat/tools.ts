@@ -5,7 +5,9 @@
  * (TSK-7). Whether the owner asked for a task comes from their own message, never from the model: in
  * a reply that read documents, a task the owner did not ask for is refused (security rule 1, ACT-5).
  * Each call of a reply has its own idempotency key, so two tasks asked for at once are both made.
- * Public: chatTools(input), confirmationFor(result), projectsData(names).
+ * A call the owner set to ask first records an approval request and shows its card in the chat
+ * (CHAT-6); once approved, `runApproved` makes the call again with the stored input (ADR-101).
+ * Public: chatTools(input), confirmationFor(result), rejectedText(title), projectsData(names).
  */
 import { z } from "zod";
 import type { ToolBlock } from "@/contracts/chat";
@@ -18,6 +20,8 @@ import {
   type ChatTaskResult,
   type CreatedChatTask,
 } from "@/server/modules/tasks/service";
+import { APPROVAL_TTL_MS, requestApproval, riskLevel } from "@/server/modules/approvals/service";
+import { ensureStreamRun } from "@/server/modules/usage/service";
 import {
   createPostgresExecutor,
   createRegistry,
@@ -67,18 +71,29 @@ export function confirmationFor(result: ChatTaskResult): string {
   );
 }
 
+/** The follow-up reply when the owner rejected a task a chat reply waited for. */
+export function rejectedText(title: string): string {
+  return `Not done: you rejected creating the task "${plain(title)}".`;
+}
+
 const NOT_CREATED: Record<Exclude<ToolOutcome["status"], "ok">, string> = {
   unknown_tool: "Sage could not create the task. Add it on the Tasks screen instead.",
   invalid_input: "Sage could not create the task: the request was incomplete. Try saying it again.",
   denied: "Task not created: creating tasks from chat is switched off.",
   refused: "Task not created: you did not ask for a task, and the request came from a document.",
-  needs_approval: "Task not created: creating tasks from chat is set to ask first.",
+  needs_approval: "Waiting for your approval before creating the task.",
   failed: "Sage could not create the task. Try again, or add it on the Tasks screen.",
   outcome_unknown: "Sage could not tell whether the task was created. Check the Tasks screen.",
 };
 
-function blockFor(outcome: ToolOutcome, durationMs: number): ToolRun {
-  const base = { toolId: CHAT_TASK_TOOL_ID, durationMs, isExternal: false };
+type BlockApproval = ToolBlock["approval"];
+
+function blockFor(
+  outcome: ToolOutcome,
+  durationMs: number,
+  approval: BlockApproval = null,
+): ToolRun {
+  const base = { toolId: CHAT_TASK_TOOL_ID, durationMs, isExternal: false, approval };
   const { status } = outcome;
   if (status !== "ok") {
     const text = NOT_CREATED[status];
@@ -135,17 +150,47 @@ const titleOf = (rawInput: unknown): unknown => {
   return success ? data.title : undefined;
 };
 
+/** Records the owner's approval request for a call that waits for it; the block shows its card. */
+async function askOwner(
+  db: Db,
+  request: { userId: string; runId: string; conversationId: string; title: unknown },
+  outcome: Extract<ToolOutcome, { status: "needs_approval" }>,
+): Promise<BlockApproval> {
+  const { userId, runId, conversationId, title } = request;
+  const { actionHash, risk, input } = outcome;
+  const now = new Date();
+  const target = typeof title === "string" ? title : CHAT_TASK_TOOL_ID;
+  const id = await withOwner(db, userId, async (tx) => {
+    await ensureStreamRun(tx, { runId, userId, conversationId });
+    const toolId = CHAT_TASK_TOOL_ID;
+    return await requestApproval(
+      tx,
+      { userId, runId, toolId, target, input, actionHash, risk },
+      now,
+    );
+  });
+  const expiresAt = new Date(now.getTime() + APPROVAL_TTL_MS);
+  const shown = JSON.stringify(input, null, 2);
+  return {
+    ...{ id, state: "pending", risk: riskLevel(risk), input: shown },
+    expiresAt: expiresAt.toISOString(),
+  };
+}
+
 export function chatTools(input: {
   db: Db;
   userId: string;
   runId: string;
+  conversationId: string;
   messageId: string;
   ownerText: string;
 }): {
   definitions: ToolDefinition[];
   run: (call: ToolCall, isTainted?: boolean) => Promise<ToolRun>;
+  /** The call an approval was given for, made again with its stored input (one key per approval). */
+  runApproved: (approval: { id: string; input: unknown }) => Promise<ToolRun>;
 } {
-  const { db, userId, runId, messageId, ownerText } = input;
+  const { db, userId, runId, conversationId, messageId, ownerText } = input;
   const toolFor = (isTainted: boolean) =>
     chatTaskTool((args, key) =>
       withOwner(db, userId, (tx) =>
@@ -175,22 +220,35 @@ export function chatTools(input: {
       ),
     },
   ];
+  const call = async (
+    request: { toolId: string; rawInput: unknown; key: string; isTainted: boolean },
+    mayAsk: boolean,
+  ): Promise<ToolRun> => {
+    const { toolId, rawInput, key: idempotencyKey, isTainted } = request;
+    const started = Date.now();
+    const outcome = await executorFor(isTainted).execute({
+      ...{ userId, runId, toolId, rawInput, idempotencyKey, isTainted },
+      explicitRequest: asksForTask(ownerText, titleOf(rawInput)),
+    });
+    if (!mayAsk || outcome.status !== "needs_approval") {
+      return blockFor(outcome, Date.now() - started);
+    }
+    const title = titleOf(rawInput);
+    const approval = await askOwner(db, { userId, runId, conversationId, title }, outcome);
+    const { block, text } = blockFor(outcome, Date.now() - started, approval);
+    // The card names the task it would create.
+    return { block: { ...block, target: typeof title === "string" ? title : null }, text };
+  };
   return {
     definitions,
-    run: async ({ name, arguments: rawInput }, isTainted = false) => {
-      const started = Date.now();
-      const idempotencyKey = `chat-task:${messageId}:${String(callIndex)}`;
+    run: async ({ name: toolId, arguments: rawInput }, isTainted = false) => {
+      const key = `chat-task:${messageId}:${String(callIndex)}`;
       callIndex += 1;
-      const outcome = await executorFor(isTainted).execute({
-        userId,
-        runId,
-        toolId: name,
-        rawInput,
-        idempotencyKey,
-        isTainted,
-        explicitRequest: asksForTask(ownerText, titleOf(rawInput)),
-      });
-      return blockFor(outcome, Date.now() - started);
+      return await call({ toolId, rawInput, key, isTainted }, true);
+    },
+    runApproved: async ({ id, input: rawInput }) => {
+      const key = `chat-task:${messageId}:approval:${id}`;
+      return await call({ toolId: CHAT_TASK_TOOL_ID, rawInput, key, isTainted: false }, false);
     },
   };
 }
