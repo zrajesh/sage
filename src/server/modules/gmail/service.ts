@@ -38,7 +38,7 @@ export type GmailDeps = {
 /** How many recent messages the needs-reply check reads; enough for two weeks of personal mail. */
 const NEEDS_REPLY_SCAN_LIMIT = 200;
 
-const MESSAGES = { reconnect: "Connect Google again to use Gmail." };
+const MESSAGES = { service: "Gmail", reconnect: "Connect Google again to use Gmail." };
 
 async function tokenOf(deps: GmailDeps): Promise<string> {
   return await tokenOrThrow(deps.accessToken, MESSAGES);

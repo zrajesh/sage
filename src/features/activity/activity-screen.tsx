@@ -24,7 +24,7 @@ import {
 } from "./api";
 import { ApprovalHistory } from "./approval-history";
 import { DeadLetters } from "./dead-letters";
-import { runError, runTitle } from "./run-format";
+import { runCodeNote, runTitle } from "./run-format";
 import { runPill } from "./run-status";
 
 const FILTERS = [
@@ -75,7 +75,7 @@ function RunRow({ run }: { run: RunItem }) {
     timeFormat.format(new Date(createdAt)),
     stepCount === 1 ? "1 step" : `${stepCount} steps`,
     tokens > 0 ? `${tokens.toLocaleString()} tokens` : null,
-    errorCode === null ? null : runError(errorCode).category + " error",
+    runCodeNote({ status, errorCode }),
   ].filter((part) => part !== null);
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-3 last:border-b-0">

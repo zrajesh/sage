@@ -84,6 +84,7 @@ const NOT_CREATED: Record<Exclude<ToolOutcome["status"], "ok">, string> = {
   needs_approval: "Waiting for your approval before creating the task.",
   failed: "Sage could not create the task. Try again, or add it on the Tasks screen.",
   outcome_unknown: "Sage could not tell whether the task was created. Check the Tasks screen.",
+  rate_limited: "Task not created: too many requests just now. Try again in a minute.",
 };
 
 type BlockApproval = ToolBlock["approval"];

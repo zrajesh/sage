@@ -80,6 +80,42 @@ describe("settleView", () => {
   });
 });
 
+describe("rate-limited loads", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  const schema = z.object({ items: z.array(z.string()) });
+  const limited = (body: string) => {
+    const headers = { "x-request-id": "req_9", "retry-after": "900" };
+    vi.stubGlobal("fetch", () => Promise.resolve(new Response(body, { status: 429, headers })));
+  };
+
+  it("keeps the server's message on a 429 and the error block says when to try again", async () => {
+    const message = "GitHub is limiting requests. Try again in 15 minutes.";
+    limited(JSON.stringify({ error: { code: "rate_limited", message, requestId: "req_9" } }));
+    const result = await loadJson("/api/v1/integrations/github/repositories", schema);
+    expect(result).toEqual({
+      kind: "failed",
+      requestId: "req_9",
+      status: 429,
+      limitMessage: message,
+    });
+    if (result.kind !== "failed") throw new Error("expected a failure");
+    expect(render({ kind: "failed", failure: result })).toContain(
+      `Could not load memories. ${message}`,
+    );
+  });
+
+  it("falls back to the plain cause when the 429 body is unreadable", async () => {
+    limited("not json");
+    expect(await loadJson("/api/v1/things", schema)).toEqual({
+      kind: "failed",
+      requestId: "req_9",
+      status: 429,
+    });
+  });
+});
+
 describe("loadJson", () => {
   afterEach(() => {
     vi.unstubAllGlobals();

@@ -78,6 +78,11 @@ export type ToolOutcome =
     }
   | { status: "failed"; category: "timeout" | "error" | "invalid_output" }
   /**
+   * The provider is limiting requests; nothing happened. The call may run again once
+   * `retryAfterSeconds` have passed (PRD INT, ADR-122).
+   */
+  | { status: "rate_limited"; retryAfterSeconds: number }
+  /**
    * An outside write may or may not have happened (it timed out, the provider failed, or an earlier
    * call with the same idempotency key did). It is never repeated; the owner is asked to check.
    */
@@ -192,8 +197,13 @@ async function executeWrite(write: WriteRun): Promise<ToolOutcome> {
       const { raw } = result;
       return okOutcome(tool, raw);
     }
+    case "refused": {
+      const { retryAfterSeconds } = result;
+      return retryAfterSeconds === undefined
+        ? { status: "failed", category: "error" }
+        : { status: "rate_limited", retryAfterSeconds };
+    }
     case "not_started":
-    case "refused":
       return { status: "failed", category: "error" };
     case "in_doubt":
       return { status: "outcome_unknown" };

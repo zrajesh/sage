@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDuration, runError, runTitle, runTrigger } from "./run-format";
+import { formatDuration, runCodeNote, runError, runTitle, runTrigger } from "./run-format";
 
 describe("run wording", () => {
   it("formats durations in ms, seconds and minutes", () => {
@@ -34,5 +34,22 @@ describe("run wording", () => {
     expect(runError("quota_exhausted").category).toBe("Quota");
     expect(runError("no_route").category).toBe("Model");
     expect(runError("disk_full")).toEqual({ category: "Other", text: "disk full" });
+  });
+});
+
+describe("runCodeNote", () => {
+  it("shows a service wait only while the run waits, never as an error", () => {
+    expect(runCodeNote({ status: "awaiting_quota", errorCode: "rate_limited" })).toBe(
+      "Waiting for a service limit",
+    );
+    expect(runCodeNote({ status: "cancelled", errorCode: "rate_limited" })).toBeNull();
+    expect(runCodeNote({ status: "completed", errorCode: null })).toBeNull();
+  });
+
+  it("names the category of a real error", () => {
+    expect(runCodeNote({ status: "failed", errorCode: "limit_iterations" })).toBe("Limit error");
+    expect(runCodeNote({ status: "awaiting_quota", errorCode: "quota_exhausted" })).toBe(
+      "Quota error",
+    );
   });
 });

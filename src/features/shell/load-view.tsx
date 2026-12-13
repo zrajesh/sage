@@ -23,10 +23,9 @@ export function LoadView<T>(props: {
       return placeholder ?? <Skeleton className="h-16 w-full" />;
     case "failed": {
       const { failure } = view;
-      const { requestId } = failure;
-      return (
-        <ErrorBlock message={`Could not load ${what}.`} requestId={requestId} onRetry={onRetry} />
-      );
+      const { requestId, limitMessage } = failure;
+      const message = `Could not load ${what}.${limitMessage === undefined ? "" : ` ${limitMessage}`}`;
+      return <ErrorBlock message={message} requestId={requestId} onRetry={onRetry} />;
     }
     case "loaded": {
       const { value, isRefreshing, failure } = view;

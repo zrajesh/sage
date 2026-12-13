@@ -38,6 +38,7 @@ export const MAX_RANGE_DAYS = 31;
 
 const DAY_MS = 86_400_000;
 const MESSAGES = {
+  service: "Google Calendar",
   reconnect: "Connect Google again to use Calendar.",
   conflict: {
     code: "calendar_changed",

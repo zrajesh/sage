@@ -2,7 +2,8 @@
  * Gmail contract (PRD GML; ADR-058): what the Gmail integration needs from the Gmail API, called
  * with the Google integration's access token. Message text is third-party content: untrusted and
  * sensitive. Failures are ProviderError: "revoked" (the token no longer works), "not_found" (no
- * such message or thread, or one the token cannot see) or a retryable code. Every call has a
+ * such message or thread, or one the token cannot see), "rate_limited" (a RateLimitError with the
+ * seconds until the limit resets, see provider-rate-limit.ts) or a retryable code. Every call has a
  * deadline in the real adapter.
  */
 export type MailAddress = { name: string; email: string };

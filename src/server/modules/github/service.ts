@@ -41,6 +41,7 @@ export type GithubDeps = {
 };
 
 const MESSAGES = {
+  service: "GitHub",
   reconnect: "Connect GitHub again to use it.",
   conflict: {
     code: "github_conflict",

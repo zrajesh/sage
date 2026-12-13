@@ -18,6 +18,7 @@ const FAILED_STATUSES = new Set([
   "refused",
   "failed",
   "outcome_unknown",
+  "rate_limited",
   "tool_not_offered",
   "repeated_call_blocked",
 ]);

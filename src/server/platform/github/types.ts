@@ -3,7 +3,9 @@
  * (PRD GH-1 to GH-5) needs from the REST API, called with the integration's access token. Failures
  * are ProviderError: "revoked" (the token no longer works), "not_found" (no such repository, path,
  * branch or number, or one the token cannot see), "conflict" (the branch already exists, the pull
- * request cannot be merged) or a retryable code. Every call has a deadline in the real adapter.
+ * request cannot be merged), "rate_limited" (a RateLimitError with the seconds until the limit
+ * resets: a 429, or a 403 with Retry-After or an exhausted quota, see provider-rate-limit.ts) or a
+ * retryable code. Every call has a deadline in the real adapter.
  */
 export type GithubUser = { id: string; login: string };
 

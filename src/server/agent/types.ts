@@ -75,7 +75,11 @@ export type RunState = {
 export type AgentOutcome =
   | { status: "completed"; text: string }
   | { status: "awaiting_approval"; toolId: string }
-  | { status: "awaiting_quota"; resetAt: Date }
+  /**
+   * Waiting until `resetAt`: for model quota, or, with reason "rate_limited", for a connected
+   * service's rate limit to reset before the same tool call runs again (ADR-122).
+   */
+  | { status: "awaiting_quota"; resetAt: Date; reason?: "rate_limited" }
   /** The head call started a sub-run; the run resumes when the sub-run ends. */
   | { status: "awaiting_subrun"; subRunId: string }
   | { status: "handoff" }

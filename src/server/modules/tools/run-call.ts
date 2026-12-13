@@ -2,8 +2,11 @@
  * Running one tool call (architecture 01, rule 4). Responsibility: run a call under the tool's
  * timeout, check its output against the schema and label its trust, and try a failed call again up
  * to the tool's retry policy (TOOL-1, ADR-120). Outside writes do not come here a second time: they
- * run once through outside-writes.ts. Public: runWithTimeout, okOutcome, execute.
+ * run once through outside-writes.ts. A provider rate limit is not tried again at once: it would be
+ * refused again, so the outcome says when the limit resets (PRD INT, ADR-122).
+ * Public: runWithTimeout, okOutcome, execute.
  */
+import { rateLimitSecondsOf } from "@/server/platform/http/api-error";
 import type { Tool } from "./define-tool";
 import type { ToolCall, ToolOutcome } from "./service";
 
@@ -44,6 +47,10 @@ async function executeOnce(tool: Tool, input: unknown, call: ToolCall): Promise<
   try {
     return okOutcome(tool, await runWithTimeout(tool, input, call));
   } catch (error) {
+    const retryAfterSeconds = rateLimitSecondsOf(error);
+    if (retryAfterSeconds !== undefined) {
+      return { status: "rate_limited", retryAfterSeconds };
+    }
     return { status: "failed", category: isTimeoutError(error) ? "timeout" : "error" };
   }
 }

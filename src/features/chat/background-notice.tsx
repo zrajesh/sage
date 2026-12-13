@@ -51,7 +51,7 @@ export function isBackgroundActive(run: ChatBackgroundRun | null): boolean {
 }
 
 export function BackgroundRunNotice({ run }: { run: ChatBackgroundRun }) {
-  const { id, status, resumeAt } = run;
+  const { id, status, errorCode, resumeAt } = run;
   const href = `/activity/runs/${id}`;
   if (!ACTIVE.has(status)) {
     return (
@@ -63,9 +63,10 @@ export function BackgroundRunNotice({ run }: { run: ChatBackgroundRun }) {
       </p>
     );
   }
+  const waitingFor = errorCode === "rate_limited" ? "a connected service" : "a model";
   const waiting =
     status === "awaiting_quota" && resumeAt !== null
-      ? ` Waiting for a model until ${resetTime(resumeAt)}.`
+      ? ` Waiting for ${waitingFor} until ${resetTime(resumeAt)}.`
       : "";
   return (
     <p className="px-3 text-sm text-muted" aria-live="polite">

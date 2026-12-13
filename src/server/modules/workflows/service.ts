@@ -2,8 +2,8 @@
  * Workflows service (WF-1, WF-3, WF-5, WF-6; architecture 07 sections 4 and 5; ADR-040).
  * Responsibility: durable background work on Postgres. A change and the work it causes are written in
  * one transaction (`enqueueWorkflow`); the dispatcher (`dispatchDue`) claims due work with a lease,
- * runs its handler outside any transaction, and records the outcome. Retryable failures back off;
- * permanent ones and exhausted retries land in the dead-letter list, which the owner can retry.
+ * runs its handler outside any transaction, and records the outcome. Retryable failures back off,
+ * and a connected service's rate limit is not tried again before it resets (ADR-122); permanent ones and exhausted retries land in the dead-letter list, which the owner can retry.
  * Work that the queuing request runs itself (`runWorkflowNow`) is queued with a delay, so the
  * dispatcher only takes it over when that request stopped before finishing.
  * A handler can extend its lease while it works and end an attempt as a wait (`resumeAt`), which
@@ -14,7 +14,7 @@
  */
 import type { Db, Tx } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
-import { errors } from "@/server/platform/http/api-error";
+import { errors, rateLimitSecondsOf } from "@/server/platform/http/api-error";
 import { log } from "@/server/platform/http/logger";
 import * as repository from "./repository";
 import {
@@ -94,6 +94,12 @@ function outcomeOf(
   }
   if (attempts >= max_attempts) {
     return { status: "dead", errorCode: "retries_exhausted", delaySeconds: 0 };
+  }
+  const limitSeconds = rateLimitSecondsOf(error);
+  if (limitSeconds !== undefined) {
+    // The attempt still counts, so a limit that never lifts ends in the dead-letter list.
+    const delaySeconds = Math.max(backoffSeconds(attempts), limitSeconds);
+    return { status: "queued", errorCode: "rate_limited", delaySeconds };
   }
   return { status: "queued", errorCode: code, delaySeconds: backoffSeconds(attempts) };
 }

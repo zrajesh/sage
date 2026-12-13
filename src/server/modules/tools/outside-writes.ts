@@ -9,7 +9,7 @@
  * runOutsideWrite(input), memoryWriteLedger() (for tests and recorded evaluations).
  */
 import { ProviderError } from "@/server/platform/errors";
-import { ApiError } from "@/server/platform/http/api-error";
+import { ApiError, rateLimitSecondsOf } from "@/server/platform/http/api-error";
 
 export type WriteKey = {
   userId: string;
@@ -84,12 +84,13 @@ type OutsideWriteInput = {
 
 /**
  * ran: the write happened; not_started: the ledger could not record it, so it did not run;
- * refused: the provider refused and nothing happened; in_doubt: it may have happened.
+ * refused: the provider refused and nothing happened (with the seconds until its rate limit resets
+ * when that was the reason); in_doubt: it may have happened.
  */
 export type OutsideWriteResult =
   | { status: "ran"; raw: unknown }
   | { status: "not_started" }
-  | { status: "refused" }
+  | { status: "refused"; retryAfterSeconds?: number | undefined }
   | { status: "in_doubt" };
 
 /** Claims the key, runs the write and records its result. Never throws. */
@@ -112,7 +113,7 @@ export async function runOutsideWrite(input: OutsideWriteInput): Promise<Outside
   } catch (error) {
     if (isDefiniteRefusal(error)) {
       await settle({ status: "failed" });
-      return { status: "refused" };
+      return { status: "refused", retryAfterSeconds: rateLimitSecondsOf(error) };
     }
     await settle({ status: "unknown" });
     return { status: "in_doubt" };

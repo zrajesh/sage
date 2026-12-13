@@ -116,7 +116,8 @@ export async function loadBackgroundRun(tx: Tx, runId: string): Promise<StoredRu
 export async function beginRunSlice(tx: Tx, runId: string): Promise<number | undefined> {
   const rows = await tx<{ checkpoint_seq: number }[]>`
     update agent_runs
-    set status = 'running', resume_at = null, checkpoint_seq = checkpoint_seq + 1, updated_at = now()
+    set status = 'running', resume_at = null, error_code = null, checkpoint_seq = checkpoint_seq + 1,
+      updated_at = now()
     where id = ${runId} and status in ('queued', 'running', 'awaiting_quota', 'awaiting_approval')
     returning checkpoint_seq`;
   return rows[0]?.checkpoint_seq;
@@ -156,8 +157,8 @@ function endOf(outcome: AgentOutcome): EndOfSlice {
       return { status: "failed", errorCode: `limit_${limit}`, resumeAt: null };
     }
     case "awaiting_quota": {
-      const { resetAt } = outcome;
-      return { status, errorCode: null, resumeAt: resetAt };
+      const { resetAt, reason = null } = outcome;
+      return { status, errorCode: reason, resumeAt: resetAt };
     }
     case "awaiting_approval":
       return { status, errorCode: null, resumeAt: null };
@@ -243,6 +244,8 @@ export async function recordRunStep(
 export type ChatRun = {
   id: string;
   status: string;
+  /** Why a waiting run waits: "rate_limited" for a connected service, otherwise model quota. */
+  errorCode: string | null;
   resumeAt: Date | null;
   createdAt: Date;
 };
@@ -250,16 +253,22 @@ export type ChatRun = {
 /** The newest background run handed off from this chat, if any. */
 export async function latestChatRun(tx: Tx, conversationId: string): Promise<ChatRun | undefined> {
   const [row] = await tx<
-    { id: string; status: string; resume_at: Date | null; created_at: Date }[]
+    {
+      id: string;
+      status: string;
+      error_code: string | null;
+      resume_at: Date | null;
+      created_at: Date;
+    }[]
   >`
-    select id, status, resume_at, created_at from agent_runs
+    select id, status, error_code, resume_at, created_at from agent_runs
     where conversation_id = ${conversationId} and driver = 'workflow'
     order by created_at desc, id desc limit 1`;
   if (row === undefined) {
     return undefined;
   }
-  const { id, status, resume_at: resumeAt, created_at: createdAt } = row;
-  return { id, status, resumeAt, createdAt };
+  const { id, status, error_code: errorCode, resume_at: resumeAt, created_at: createdAt } = row;
+  return { id, status, errorCode, resumeAt, createdAt };
 }
 
 /**

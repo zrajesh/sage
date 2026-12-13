@@ -28,6 +28,8 @@ const OUTCOME: Record<string, string> = {
   failed: "The tool ran and failed.",
   refused: "Sage refused this call (not allowed or not asked for).",
   needs_approval: "Waiting for your approval; nothing ran.",
+  rate_limited:
+    "The service was limiting requests, so nothing ran. Sage tries again once it resets.",
 };
 
 const KIND_LABEL: Record<string, string> = {
@@ -231,6 +233,7 @@ const FAILURE: Record<string, string> = {
   refused: "was refused",
   denied: "was not approved",
   outcome_unknown: "ended with an unknown outcome",
+  rate_limited: "was turned away by a service limiting requests",
   invalid_input: "got input it could not use",
   unknown_tool: "is not a known tool",
   tool_not_offered: "is not one of this run's tools",

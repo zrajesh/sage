@@ -2802,3 +2802,37 @@ tool ID as the target) and did not say who asked.
 
 **Consequences.** A new tool needs an owner-facing name in its catalog, or its approvals read "Use a
 connected tool". The link on the card is 44 px tall on touch screens.
+
+## ADR-122: Provider rate limits wait for the reset (task 9.1o, INT)
+
+**Status.** Accepted, 2026-12-13.
+
+**Context.** PRD INT asks Sage to handle provider rate limits, and architecture 07 says to honour
+`Retry-After`. Only the model simulator had a rate-limit outcome: a GitHub or Google limit would
+have reached the owner as a generic "unavailable", tools would have tried again at once, and
+background work would have failed instead of waiting.
+
+**Decision.**
+
+1. Provider contracts (GitHub, Gmail, Calendar) name a `rate_limited` failure: a `RateLimitError`
+   with the seconds until the limit resets. Real adapters classify answers with `rateLimitFrom`: a
+   429, or a 403 that carries `Retry-After` or an exhausted quota (`x-ratelimit-remaining: 0`) with
+   `x-ratelimit-reset`. `Retry-After` wins; with neither, a minute; never more than a day. The
+   simulators can be put under a limit with `withSimulatedRateLimit` for tests.
+2. Integration calls answer a limit with 429, `Retry-After` and a message that says when to try
+   again in whole minutes ("GitHub is limiting requests. Try again in 15 minutes."). A limit never
+   marks the connection as needing reconnecting.
+3. The tool executor returns a new outcome, `rate_limited` with `retryAfterSeconds`, and does not
+   use the tool's retry policy for it (an immediate retry would be refused again). An outside write
+   that was refused by a limit settles as failed in the write ledger, so the same idempotency key
+   may run once the limit resets.
+4. Background runs stop as `awaiting_quota` with error code `rate_limited` and `resume_at` at the
+   reset, keeping the call at the head of the plan; the workflow resumes them then and the same call
+   runs again with the same idempotency key. After three waits for one call it counts as a failed
+   step and the run revises its plan (ADR-090). Interactive runs tell the model when the owner can
+   try again. The run detail and the chat's background notice say a connected service is limiting
+   requests and when the step runs again, instead of the model-quota wording.
+
+**Consequences.** Waiting reuses the existing quota wait (no new run status, no migration). An
+approval consumed by a call that was then rate limited is used up; the call asks again after the
+wait. Each turned-away try is recorded as a tool step, so the run's activity shows the waits.

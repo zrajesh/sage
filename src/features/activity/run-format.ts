@@ -58,6 +58,22 @@ const ERRORS: Record<string, { category: string; text: string }> = {
   },
 };
 
+/**
+ * "rate_limited" is why a run waits for a connected service (ADR-122), not an error: it is shown
+ * only while the run waits, and never as an error once the run ended (for example cancelled).
+ */
+export const SERVICE_WAIT_CODE = "rate_limited";
+
+/** The short note a run list row shows for the run's error code, or null for none. */
+export function runCodeNote(run: { status: string; errorCode: string | null }): string | null {
+  const { status, errorCode } = run;
+  if (errorCode === null) return null;
+  if (errorCode === SERVICE_WAIT_CODE) {
+    return status === "awaiting_quota" ? "Waiting for a service limit" : null;
+  }
+  return `${runError(errorCode).category} error`;
+}
+
 /** Category and plain explanation of a run's error code; unknown codes are shown as they are. */
 export function runError(code: string): { category: string; text: string } {
   return ERRORS[code] ?? { category: "Other", text: code.replaceAll("_", " ") };

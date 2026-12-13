@@ -99,6 +99,8 @@ export const messageSchema = z.object({
 export const chatBackgroundRunSchema = z.object({
   id: z.uuid(),
   status: z.string(),
+  /** "rate_limited" while it waits for a connected service's limit to reset (ADR-122). */
+  errorCode: z.string().nullable(),
   resumeAt: z.iso.datetime().nullable(),
 });
 

@@ -1,7 +1,7 @@
 /**
  * Typed API failures and their shared wire format (architecture 02, section 5).
  * Public: ApiError, errors (factories), errorBody(), toApiError() (also maps database deadlocks
- * and vanished references from concurrent writes to 503 and 409).
+ * and vanished references from concurrent writes to 503 and 409), rateLimitSecondsOf().
  * Messages are safe to show the owner; internal details never leave the server.
  */
 import { ZodError } from "zod";
@@ -56,6 +56,21 @@ export const errors = {
 export function errorBody(error: ApiError, requestId: string): ErrorBody {
   const { code, message, details } = error;
   return { error: { code, message, requestId, details } };
+}
+
+/**
+ * Seconds until a rate limit resets when `error` is one (a provider's RateLimitError, or the
+ * 429 ApiError an integration turned it into); undefined for any other failure.
+ */
+export function rateLimitSecondsOf(error: unknown): number | undefined {
+  if (error instanceof RateLimitError) {
+    return error.retryAfterSeconds;
+  }
+  if (error instanceof ApiError) {
+    const { code, retryAfterSeconds } = error;
+    return code === "rate_limited" ? retryAfterSeconds : undefined;
+  }
+  return undefined;
 }
 
 function fromValidation(error: ZodError): ApiError {

@@ -1,6 +1,9 @@
 /**
  * Agent loop. Responsibility: drive model and tool steps for one run within limits, checkpoint
  * after every step, honour cancellation, pause for approval or quota, and hand long work off.
+ * A connected service's rate limit pauses background work until it resets and then runs the same
+ * call again (at most MAX_RATE_LIMIT_WAITS times per call); an interactive run tells the model when
+ * the owner can try again (PRD INT, ADR-122).
  * Public: createAgentLoop(ports).run(input).
  * The model proposes; this code decides: every tool call goes through the executor, which checks
  * permissions, approvals and taint. State is immutable plain data, so any driver can resume a run
@@ -44,6 +47,8 @@ type Step = { state: RunState; stop: AgentOutcome | undefined };
 
 const MAX_OUTPUT_TOKENS = 1500;
 const MAX_TOOLS_OFFERED = 8;
+/** Waits for one call's rate limit before it counts as failed, so a stuck limit cannot park a run. */
+export const MAX_RATE_LIMIT_WAITS = 3;
 
 /** Wraps untrusted tool output as delimited data, never as instructions. */
 const UNKNOWN_OUTCOME_NOTE =
@@ -71,6 +76,12 @@ function toolMessage(toolName: string, outcome: ToolOutcome, context: FailureCon
     // Architecture 07, unknown outcome: never retried blindly; the owner checks.
     const fields = { error: status, tool: toolName, note: UNKNOWN_OUTCOME_NOTE };
     return failureMessage(fields, context);
+  }
+  if (status === "rate_limited") {
+    const { retryAfterSeconds } = outcome;
+    const minutes = String(Math.max(1, Math.ceil(retryAfterSeconds / 60)));
+    const note = `The service is limiting requests; nothing was done. Tell the owner they can try again in ${minutes} minute(s).`;
+    return failureMessage({ error: status, tool: toolName, note }, context);
   }
   return failureMessage({ error: status, tool: toolName }, context);
 }
@@ -122,8 +133,31 @@ function offeredTools(input: AgentRunInput) {
   return input.tools.slice(0, MAX_TOOLS_OFFERED);
 }
 
+/**
+ * Background work waits for a rate limit to reset, keeping the call at the head so it runs again
+ * with the same idempotency key; undefined once the call has waited MAX_RATE_LIMIT_WAITS times.
+ */
+function rateLimitWait(
+  ports: AgentPorts,
+  state: RunState,
+  wait: { callKey: string; retryAfterSeconds: number },
+): Step | undefined {
+  const { callKey, retryAfterSeconds } = wait;
+  const { callCounts } = state;
+  const waitKey = `rate_limit_wait:${callKey}`;
+  const waits = callCounts[waitKey] ?? 0;
+  if (waits >= MAX_RATE_LIMIT_WAITS) {
+    return undefined;
+  }
+  const resetAt = new Date(ports.nowMs() + retryAfterSeconds * 1000);
+  return {
+    state: { ...state, callCounts: { ...callCounts, [waitKey]: waits + 1 } },
+    stop: { status: "awaiting_quota", resetAt, reason: "rate_limited" },
+  };
+}
+
 async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> {
-  const { state, limits } = input;
+  const { state, limits, priority } = input;
   const { maxToolCalls, maxIdenticalCalls } = limits;
   const { pending, toolCallCount, callCounts, messages, summaries, userId, runId, isTainted } =
     state;
@@ -159,6 +193,13 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
   if (outcome.status === "awaiting_subrun") {
     const { subRunId } = outcome;
     return { state, stop: { status: "awaiting_subrun", subRunId } };
+  }
+  if (outcome.status === "rate_limited" && priority === "background") {
+    const { retryAfterSeconds } = outcome;
+    const wait = rateLimitWait(ports, state, { callKey: key, retryAfterSeconds });
+    if (wait !== undefined) {
+      return wait;
+    }
   }
   const next: RunState = {
     ...withoutHead(state),

@@ -18,7 +18,7 @@ import { LoadView } from "@/features/shell/load-view";
 import { loadedValue, useLoad, type LoadView as View } from "@/features/shell/use-load";
 import { usePollWhile } from "@/features/shell/use-poll-while";
 import { fetchRun, requestCancel } from "./api";
-import { formatDuration, runError, runTitle, runTrigger } from "./run-format";
+import { formatDuration, runError, runTitle, runTrigger, SERVICE_WAIT_CODE } from "./run-format";
 import { runPill } from "./run-status";
 import { RunApprovals, RunPlanChanges, RunSteps } from "./run-steps";
 
@@ -202,11 +202,15 @@ function RunHeader({ run, onChanged }: { run: RunDetail; onChanged: () => void }
       ) : null}
       {status === "awaiting_quota" && resumeAt !== null && !isCancelRequested ? (
         <Banner tone="info">
-          All models for this task are at today&apos;s limit. Resumes at{" "}
+          {errorCode === SERVICE_WAIT_CODE
+            ? "A connected service is limiting requests. The same step runs again at "
+            : "All models for this task are at today's limit. Resumes at "}
           {resumeFormat.format(new Date(resumeAt))}.
         </Banner>
       ) : null}
-      {errorCode === null ? null : <RunErrorBanner code={errorCode} />}
+      {errorCode === null || errorCode === SERVICE_WAIT_CODE ? null : (
+        <RunErrorBanner code={errorCode} />
+      )}
     </header>
   );
 }

@@ -9,6 +9,7 @@ import {
   retryDeadLetter,
   type WorkflowHandler,
 } from "@/server/modules/workflows/service";
+import { RateLimitError } from "@/server/platform/errors";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { runMigrations } from "@/server/platform/db/migrate";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -276,5 +277,28 @@ describe("memory extraction workflow", () => {
     await expect(
       extractMemories({ ...JOB_CONTROLS, userId: owner, input }),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("workflow rate limits", () => {
+  it("does not try a rate-limited attempt again before the limit resets", async () => {
+    const subjectId = await queue(owner);
+    const limited: WorkflowHandler = () =>
+      Promise.reject(new RateLimitError("synthetic limit", 2 * 60 * 60));
+    expect((await run(limited)).retrying).toBe(1);
+    expect(await stateOf(owner, subjectId)).toMatchObject({
+      status: "queued",
+      attempts: 1,
+      last_error_code: "rate_limited",
+    });
+    const [record] = await as(
+      owner,
+      (tx) => tx<{ wait: number }[]>`
+        select extract(epoch from next_attempt_at - now())::int as wait from workflow_records
+        where subject_id = ${subjectId}`,
+    );
+    // Two hours, not the 30-second back-off.
+    expect(record?.wait).toBeGreaterThan(2 * 60 * 60 - 60);
+    expect(record?.wait).toBeLessThanOrEqual(2 * 60 * 60);
   });
 });

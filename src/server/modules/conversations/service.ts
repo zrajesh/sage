@@ -238,11 +238,11 @@ export async function chatRunOf(
   if (run === undefined || !isOpenTurn || lastAt === undefined) {
     return null;
   }
-  const { id, status, resumeAt, createdAt } = run;
+  const { id, status, errorCode, resumeAt, createdAt } = run;
   if (createdAt.getTime() < Date.parse(lastAt)) {
     return null;
   }
-  return { id, status, resumeAt: resumeAt?.toISOString() ?? null };
+  return { id, status, errorCode, resumeAt: resumeAt?.toISOString() ?? null };
 }
 
 /**
