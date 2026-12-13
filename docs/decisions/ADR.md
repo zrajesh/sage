@@ -1197,7 +1197,7 @@ source is on; their output is untrusted (invitations carry other people's text) 
 events the owner has not declined hold time; back-to-back events do not overlap; windows are
 start-inclusive, end-exclusive. Turning "starting soon" into a warning notification is the
 detectors' job (7.1). (4) Creating and changing an event are external writes: approval by default,
-relaxable per tool, which is how CAL's "configurable" is met. Cancelling notifies guests, so it is
+relaxable per tool, which is how CAL's "configurable" is met. (Superseded by ADR-123: as acting tools they always ask.) Cancelling notifies guests, so it is
 sensitive and approved every time. All three are acting tools (explicit request only). Updates
 and cancels carry the event's etag, part of the approved input, so a change made elsewhere after
 Sage read the event is refused ("calendar_changed") instead of overwritten. Writes need the
@@ -2836,3 +2836,26 @@ background work would have failed instead of waiting.
 **Consequences.** Waiting reuses the existing quota wait (no new run status, no migration). An
 approval consumed by a call that was then rate limited is used up; the call asks again after the
 wait. Each turned-away try is recorded as a tool step, so the run's activity shows the waits.
+
+## ADR-123: Calendar changes always ask; CAL's "configurable" reads as ACT-3 (task 9.1, CAL)
+
+**Status.** Accepted, 2026-12-13.
+
+**Context.** PRD CAL says creating or changing events needs approval "(configurable)", the PRD 03
+risk table lists "create calendar event" as an external write that "can be relaxed per tool", and
+ADR-059 said so too. The acting rule added later (CR-1, ACT-1 to ACT-3) says every send or external
+change needs approval of the exact content and target, and stresses that this cannot be relaxed for
+messages. Since then every acting tool, calendar create and update included, has offered only Off and
+Ask (`canAllow`), so the retest found the two texts disagree.
+
+**Decision.** Keep the stricter reading: calendar create and update stay acting tools that always ask,
+shown as "Always asks" in the Manage sheet. ACT-3 is the newer hard rule, and an event with guests
+sends them invitations, which are messages. The owner can still switch each tool off. Offering
+Automatic for an event the owner explicitly asked for, in a run that read nothing untrusted, with no
+guests, is left to the owner (Blockers) because it loosens a safety rule.
+
+**Why.** Loosening an approval rule unattended is a security trade-off the owner should make.
+
+**Revisit** if the owner decides that guest-free events may be created without approval: allow
+`allow` for `calendar.create_event` and `calendar.update_event` only when the input has no attendees
+and the event being changed has none.

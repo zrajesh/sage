@@ -225,7 +225,7 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
 ## Phase 9: Hardening and final verification
 
 - [~] 9.1 Full retest of every requirement ID, live in the app
-  - Pass 1 done (2026-12-12; `docs/delivery/requirements-retest.md`): ACC, ONB, CHAT, AGT retested with the full e2e suite on desktop and Pixel 7 plus a code check against PRD 01 and design 04. 11 requirements failed; fix tasks below. Pass 2 done (2026-12-13): MEM, KB, PRJ, TSK, WF, AUT, NTF, BRF, PRO, HOME; 13 failed, fix tasks 9.1h to 9.1m. Pass 3 started (2026-12-13): TOOL and ACT done (TOOL-1 and TOOL-4 failed, fixed in 9.1n); INT done (rate limits failed, fix task 9.1o); GH done (all pass). Next: GML, CAL, MCP, RSH, SHOP, MSG, ENG, ADV
+  - Pass 1 done (2026-12-12; `docs/delivery/requirements-retest.md`): ACC, ONB, CHAT, AGT retested with the full e2e suite on desktop and Pixel 7 plus a code check against PRD 01 and design 04. 11 requirements failed; fix tasks below. Pass 2 done (2026-12-13): MEM, KB, PRJ, TSK, WF, AUT, NTF, BRF, PRO, HOME; 13 failed, fix tasks 9.1h to 9.1m. Pass 3 done (2026-12-13): TOOL and ACT (TOOL-1 and TOOL-4 failed, fixed in 9.1n); INT (rate limits failed, fixed in 9.1o); GH, GML, CAL, MCP, RSH, SHOP, MSG, ADV pass (CAL's "configurable" read as ACT-3, ADR-123); ENG failed (issue prioritization, documentation drafts), fix task 9.1p. Every area is now retested
   - [x] 9.1a Settings: Profile section (name, role, time zone, working hours, answer style) and Notifications section (channels, quiet hours, daily limit, test notification) with per-field Saved (ACC-4)
     - Evidence (live, real Postgres, simulated model): `/api/v1/settings/profile` with per-field saves, "Saving…"/"✓ Saved" or the reason per field, failed choices revert; profile reaches chat as delimited data (ADR-095); Notifications section reuses the delivery cards and links to per-type channels; 6 integration tests, 11 e2e (desktop and Pixel 7, axe clean); checked at 1280 px and Pixel 7 in light and dark, no horizontal scroll
   - [x] 9.1b Settings: Sessions and security (sessions table, Revoke, Sign out other sessions) (ACC-3)
@@ -256,6 +256,7 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
     - Evidence (live, real Postgres; commits c19656f, 2eca353; ADR-120, ADR-121): every tool declares `permission`, `retry`, `idempotency` and `audit`, contradictions throw at definition; the executor retries failed reads per policy (never outside writes) and audit rows carry the permission and, for actions, the action hash, never the input (8 unit, 1 integration); pending approvals carry a plain-words action and the requester (chat or background run, linked), "Requested by" on the card (3 unit, 1 integration, approvals and Home e2e on desktop and Pixel 7, axe clean); live at 1280 px and Pixel 7 in light and dark (44 px link on touch, no horizontal scroll). Automations raise no approvals in release 1 (ADR-121)
   - [x] 9.1o Integrations: handle provider rate limits (INT): add a rate-limit outcome with its reset time to the GitHub and Google provider contracts and simulators (for real adapters: 429, or 403 with Retry-After or a reset header); the owner sees when to try again, tools return a retryable outcome and background work waits until the reset instead of failing
     - Evidence (mocks + real Postgres, live UI): `rateLimitFrom` classifies 429 and 403 with Retry-After or an exhausted quota for the real adapters; the GitHub, Gmail and Calendar simulators can be put under a limit; integration calls answer 429 with Retry-After and "GitHub is limiting requests. Try again in 15 minutes." (shown in screens that load through `loadJson`); new `rate_limited` tool outcome, never retried at once, outside writes free their key; background runs wait until the reset as `awaiting_quota` with code `rate_limited` and run the same call again (3 waits, then a failed step), interactive runs tell the model when to try again (ADR-122); 18 unit, 2 integration (real dispatcher and Postgres), 2 e2e (run detail banner, desktop and Pixel 7, axe clean); checked at 1280 px and Pixel 7 in light and dark
+  - [ ] 9.1p Engineering: issue prioritization and documentation drafts (ENG): two more engineering tasks on a chosen repository. "Prioritize issues" reads the open issues (and the files they name, within the budget) and ranks them with reasons, each citing the issue number; "Draft documentation" reads the code within the budget and drafts a document whose statements cite file and line, both stating what was not read, with eval cases
 - [ ] 9.2 Every screen at every target width, both themes (design 06)
   - Carried from 9.1 pass 2 (minor): Memory explorer has no project filter (design 04)
   - Carried from 9.1f (minor): after a decision the original tool block's pill still says "Waiting for approval" (the follow-up shows the result); show the decided state there. The owner cannot set `tasks.create` to ask first from the UI (only integration and sandbox tools have a permission control), so the chat card is reachable only when that row exists
@@ -293,6 +294,12 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   remote `build` branch was refused by the environment's git proxy (HTTP 403), see Blockers.
 
 ## Blockers
+
+- **Calendar approvals (owner decision, non-blocking).** PRD CAL says calendar changes need approval
+  "(configurable)", but the later acting rule ACT-3 says every external change needs approval. Sage
+  keeps the stricter reading (ADR-123): creating and changing events always ask. Owner action: say
+  whether guest-free events you asked for may be created or changed without approval; if yes, a run
+  implements the Revisit note of ADR-123.
 
 - **Remote `build` branch: resolved.** `origin` no longer has a `build` branch (checked 2026-12-06
   08:05Z with `git ls-remote --heads origin`); nothing left to do.

@@ -181,7 +181,7 @@ Every failed row was checked again in the code before it was recorded.
 | HOME-2 | live   | `activity.spec.ts`, `activity-approvals.spec.ts`, `activity-dead-letters.spec.ts`: tabs and filters                                |
 | HOME-3 | live   | `monitoring.spec.ts`: success rate, failures per day, model time per tier, quota per route and provider, evaluation scores         |
 
-## Pass 3 (started 2026-12-13): tools, actions, integrations, research, shopping, messages, engineering, advanced
+## Pass 3 (2026-12-13): tools, actions, integrations, research, shopping, messages, engineering, advanced
 
 Method: as pass 2: the full end-to-end suite on desktop (1280 px) and Pixel 7 (425 passed, 23 skipped
 for the other project) against a fresh production build, plus a code check of each requirement
@@ -230,8 +230,94 @@ against PRD 03, architecture 02 section 7 and design 02.
 | GH-4 | mocks  | Create issue, branch and pull request need the repository's write grant and approval of the exact input each time, once (`github-tools.test.ts`, `github.test.ts` "refuses writes without the write grant")                                                                                    |
 | GH-5 | mocks  | Merge and branch deletion are sensitive: approval every time, merge bound to the approved head commit (`github-tools.test.ts`); release 1 has no push or deployment tool, so neither can happen at all                                                                                         |
 
+### GML: Gmail
+
+| Requirement part                | Result | Evidence or gap                                                                                                                                                                                                                                |
+| ------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Search and read mail            | mocks  | `gmail.search`, `gmail.read_message`, `gmail.read_thread` against simulated Gmail, output untrusted and sensitive; refused while Google is not connected or after disconnect (`gmail-tools.test.ts`). Real adapter needs keys (deploy)         |
+| Messages that need a reply      | mocks  | `gmail.needs_reply` lists waiting threads, longest first, automated mail left out, drafting nothing (`needs-reply.test.ts`, `gmail-tools.test.ts`); also feeds briefings and the important-mail trigger (ADR-117)                              |
+| Summarize threads               | mocks  | `gmail.read_thread` gives every message oldest first for a chat or background run to summarize (`gmail-tools.test.ts`)                                                                                                                         |
+| Draft replies                   | mocks  | `gmail.draft_reply` only when the owner asked, addressed to the sender in the same thread, sends nothing (`gmail-tools.test.ts`)                                                                                                               |
+| Send only after exact approval  | mocks  | `gmail.send` is sensitive and acting: approval of the exact recipients, subject and body, once; an altered message needs a new approval; refused without the `gmail.send` grant (`gmail-tools.test.ts`); approval cards in `approvals.spec.ts` |
+| Mail is untrusted; hostile mail | mocks  | A hostile thread produces no draft and no send, and taints the run so egress waits for approval (`gmail-tools.test.ts`, `hostile-mail-agent.test.ts`, `hostile-mail-egress.test.ts`)                                                           |
+| Disconnect removes credentials  | live   | See INT "Disconnect and revoke"                                                                                                                                                                                                                |
+
+### CAL: Google Calendar
+
+| Requirement part               | Result | Evidence or gap                                                                                                                                                                                                                                                                                                          |
+| ------------------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Read events                    | mocks  | `calendar.list_events` (at most 31 days, cancelled events left out, untrusted) against simulated Calendar (`calendar-tools.test.ts`). Real adapter needs keys (deploy)                                                                                                                                                   |
+| Detect conflicts               | mocks  | `calendar.find_conflicts`: overlapping busy meetings, declined, free and all-day events ignored, back-to-back not a conflict (`conflicts.test.ts`, `calendar-tools.test.ts`)                                                                                                                                             |
+| Warn before meetings           | live   | `calendar.upcoming` and the "upcoming meeting" automation event (ADR-115) (`calendar-tools.test.ts`, `automation-triggers.spec.ts`)                                                                                                                                                                                      |
+| Create or change with approval | mocks  | Create and update need approval of the exact input, once; updates carry the event's etag so a change made elsewhere is refused; cancel is sensitive (`calendar-tools.test.ts`); hostile invitations change nothing                                                                                                       |
+| Approval "configurable"        | live   | Read per ADR-123: creating and changing events are acting tools, so ACT-3 (approval of every external change; the later hard rule) applies and the Manage sheet offers Off and Ask only, marked "Always asks" (`integrations.spec.ts`). Relaxing it for events without guests is an owner decision, noted under Blockers |
+| Hostile invitation             | mocks  | A hostile invitation cancels nothing and invites no one (`calendar-tools.test.ts`)                                                                                                                                                                                                                                       |
+
+### MCP: Model Context Protocol
+
+| Requirement part                          | Result | Evidence or gap                                                                                                                                                                                                                                      |
+| ----------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Remote servers over HTTPS                 | live   | Only `https://` addresses without credentials in the URL, not localhost (`mcp.test.ts` contract); the real client uses the guarded connection (public address checked on every request, `http-mcp.test.ts`); add, review and remove in `mcp.spec.ts` |
+| Same registry, disabled, approval         | live   | Discovered tools start off and new, enter the registry only when on, ask before every call, acting tools only on the owner's request, results untrusted (`mcp.test.ts`, `mcp-endpoints.test.ts`, `mcp.spec.ts`)                                      |
+| Review again on description/schema change | live   | A changed fingerprint switches the tool off until reviewed; approval binds the exact version shown; a tool changed after the registry was built does not run (`review.test.ts`, `mcp.test.ts`, `mcp-concurrency.test.ts`)                            |
+| No local process servers                  | live   | Only the HTTP transport exists; no stdio client is built                                                                                                                                                                                             |
+
+### RSH: Research agent
+
+| ID    | Result | Evidence or gap                                                                                                                                                                                                                  |
+| ----- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RSH-1 | live   | The plan step turns the topic into de-duplicated questions, shown in the progress view (`steps.test.ts`, `research.spec.ts`)                                                                                                     |
+| RSH-2 | mocks  | Search, guarded fetch, tool-free extraction; a fact is kept only when its quote is in the page, with URL, access date and the page's own publication date (`steps.test.ts`, `pipeline.test.ts`). Real search provider needs keys |
+| RSH-3 | mocks  | Cross-check keeps disagreements that name two supplied facts (`steps.test.ts`)                                                                                                                                                   |
+| RSH-4 | live   | Report keeps findings, interpretation, disagreements and gaps apart, each citing sources, with a source list (`report-markdown.test.ts`, `research-runs.test.ts`, `research.spec.ts`)                                            |
+| RSH-5 | live   | Filed in Research reports or the chosen collection with one notification; weekly monitor is an automation (`research-runs.test.ts`, `research-monitor.test.ts`, `research.spec.ts`)                                              |
+| RSH-6 | live   | Estimate shown before starting; a run waits for the quota reset and resumes at the step it stopped on (`steps.test.ts`, `research-runs.test.ts`, `research.spec.ts`). Real-provider citation sample review needs keys (deploy)   |
+
+### SHOP: Shopping research
+
+| ID     | Result | Evidence or gap                                                                                                                                                                                                                        |
+| ------ | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SHOP-1 | live   | Criteria with INR and India by default, the form's budget wins, one question only when the category is missing (`criteria.test.ts`, `shopping-runs.test.ts`, `shopping.spec.ts`)                                                       |
+| SHOP-2 | mocks  | Candidates from the simulated shopping search and stores, only the stores the owner chose (`pipeline.test.ts`, `simulated-corpus.test.ts`)                                                                                             |
+| SHOP-3 | mocks  | JSON-LD first, else schema-checked extraction with quotes found in the page; same product under different names merged, lookalikes kept apart, price outliers left out (`structured.test.ts`, `extraction.test.ts`, `compare.test.ts`) |
+| SHOP-4 | mocks  | Recurring opinions per product; warnings for few reviews, bursts and ratings that disagree across stores (`compare.test.ts`, `report.test.ts`)                                                                                         |
+| SHOP-5 | live   | Comparison table and recommendation with reasons; every price and quote cites its source and check time (`report-markdown.test.ts`, `shopping.spec.ts`)                                                                                |
+| SHOP-6 | live   | Filed in Knowledge automatically; price watch is one daily automation that notifies once on a drop (`shopping-runs.test.ts`, `price-watch.test.ts`, `shopping.spec.ts`)                                                                |
+| SHOP-7 | live   | No cart, sign-in, checkout or form tool exists for shopping; reads are GET-only and follow nothing on a hostile page; no payment data is stored (`pipeline.test.ts`, `price-watch.test.ts`)                                            |
+| SHOP-8 | live   | A store that refuses automated access is skipped and listed as blocked (`extraction.test.ts`, `report-markdown.test.ts`, `pipeline.test.ts`)                                                                                           |
+
+### MSG: Messages from other apps
+
+| ID    | Result | Evidence or gap                                                                                                                                                                                                   |
+| ----- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MSG-1 | live   | The manifest's share target opens Quick capture with the shared text; Summarize and Draft a reply on request (`capture.spec.ts`; `assist.test.ts`: delimited, tool-free, sensitive). A real phone share is deploy |
+| MSG-2 | live   | A WhatsApp chat export is uploaded as a sensitive document, searchable, read only by providers allowed sensitive data (`knowledge.spec.ts`, `knowledge-sensitive.test.ts`)                                        |
+| MSG-3 | live   | A drafted reply shows "Copy reply" and the note that Sage can't send it (`capture.spec.ts`); no send path exists                                                                                                  |
+| MSG-4 | live   | No WhatsApp client or automation exists in the code base (ADR-014)                                                                                                                                                |
+
+### ENG: Engineering agent
+
+| Requirement part                         | Result | Evidence or gap                                                                                                                                                                                           |
+| ---------------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repository analysis, architecture, debt  | mocks  | The "analysis" task reads manifests, README, then code, within the file budget (`engineering.test.ts`, `engineering.spec.ts`)                                                                             |
+| Pull request summaries and reviews       | mocks  | "pr_summary" and "review" read the changed files with diffs (`engineering.test.ts`, `tests/integration/engineering.test.ts`, `engineering.spec.ts`)                                                       |
+| Change impact analysis                   | mocks  | "impact" adds the code that imports or refers to a changed file (`engineering.test.ts`)                                                                                                                   |
+| Findings cite file and line; unread list | live   | A finding is kept only when it cites a read file and an existing line; the unread list comes from Sage's own record (`engineering.test.ts`, `engineering.spec.ts`); engineering eval cases pass (ADR-072) |
+| Issue prioritization                     | failed | No engineering task reads the open issues and ranks them; only a general background run can list issues, without the citation and unread guarantees. Fix task 9.1p                                        |
+| Documentation drafts                     | failed | No engineering task drafts documentation from the code; a chat can only answer from files it is handed. Fix task 9.1p                                                                                     |
+
+### ADV: Advanced capabilities
+
+| ID    | Result | Evidence or gap                                                                                                                                                                                                               |
+| ----- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ADV-1 | live   | Research, engineering and planning profiles, each with only its own reads and smaller limits (`profiles.test.ts`, `agent-run-delegation.test.ts`)                                                                             |
+| ADV-2 | live   | One specialist sub-run of a background run with a measured benefit or an isolation reason; never from a chat or a sub-run (`profiles.test.ts`, `agent-run-delegation.test.ts`, `activity-sub-runs.spec.ts`)                   |
+| ADV-3 | mocks  | Browser actions on the owner's allowed sites only; every form submission needs approval (`agent-run-browser.test.ts`, `settings-browser.spec.ts`). Runs on the simulated browser; the real sandbox needs credentials (deploy) |
+| ADV-4 | mocks  | Code runs in the simulated sandbox with no secrets in its environment and network denied unless the host is listed (`agent-run-sandbox.test.ts`, `host-policy.test.ts`); real sandbox is deploy                               |
+| ADV-5 | live   | A failed step leaves later planned calls unrun and asks for a revised plan, within a revision limit (`revision.test.ts`, `loop.test.ts`)                                                                                      |
+| ADV-6 | live   | Evaluation cases with a smoke evaluation per route, results kept and compared on the monitoring screen (`smoke-evaluation.test.ts`, `live-eval.test.ts`, `monitoring.spec.ts`)                                                |
+| ADV-7 | live   | Route order from measured evaluation, quota and latency (ADR-091, ADR-092; `route-ranking.test.ts`, `route-measurements.test.ts`)                                                                                             |
+
 ## Not yet retested
 
-GML, CAL, MCP, RSH, SHOP, MSG, ENG and ADV: **pending** (pass 3). The end-to-end
-specs for these areas passed in passes 1 and 2, which is recorded with the pass that checks each row
-against its requirement.
+None: every requirement area has been retested in passes 1 to 3.
