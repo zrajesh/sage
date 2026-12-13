@@ -26,6 +26,7 @@ async function reply(userId: string, status: "completed" | "failed", latencyMs: 
       errorCode: status === "failed" ? "model_error" : null,
       model: { routeKey: "groq-large", tier: "standard", inputTokens: 10, outputTokens: 5 },
       latencyMs,
+      replyStartMs: latencyMs / 2,
       tools: [],
       isTainted: false,
     }),
@@ -124,7 +125,8 @@ describe("monitoring summary", () => {
     expect(counts).toEqual({
       tasksCompletedThisWeek: 1,
       finishedRuns: 3,
-      medianReplyMs: 2000,
+      // Reply starts of 500, 1500 and 1000 ms: the median is the time to the first words.
+      medianReplyMs: 1000,
       approvalsWaiting: 1,
     });
     const { runsPerDay } = await readMonitoringSummary(sql, { userId: owner, now });

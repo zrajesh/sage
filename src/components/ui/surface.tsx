@@ -33,15 +33,22 @@ export function Card({
   );
 }
 
+/**
+ * An empty data surface. Its heading is a level 2 heading for a whole screen; inside a card or a
+ * section that has its own level 2 heading, pass level 3 so the outline stays nested.
+ */
 export function EmptyState({
   title,
   description,
   action,
+  level = 2,
 }: {
   title: string;
   description: string;
   action?: ReactNode;
+  level?: 2 | 3;
 }) {
+  const Heading = level === 2 ? "h2" : "h3";
   return (
     <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
       <span
@@ -50,7 +57,7 @@ export function EmptyState({
       >
         ○
       </span>
-      <h2 className="text-base font-semibold">{title}</h2>
+      <Heading className="text-base font-semibold">{title}</Heading>
       <p className="max-w-sm text-muted">{description}</p>
       {action}
     </div>

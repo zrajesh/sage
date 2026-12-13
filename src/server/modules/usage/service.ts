@@ -142,6 +142,8 @@ export type RunSummary = {
   errorCode: string | null;
   model: { routeKey: string; tier: string; inputTokens: number; outputTokens: number } | null;
   latencyMs: number;
+  /** Milliseconds until the reply's first words were sent; only when a model answered. */
+  replyStartMs?: number | undefined;
   /** Tool calls the reply made, in order; recorded as tool steps after the model step. */
   tools?: readonly ToolStepRecord[] | undefined;
   /** The reply read untrusted content (document passages). */
@@ -199,14 +201,17 @@ export async function ensureStreamRun(
 export async function recordRunSummary(tx: Tx, summary: RunSummary): Promise<void> {
   const { userId, conversationId, status, errorCode, model, latencyMs } = summary;
   const { runId = uuidv7(), tools = [], isTainted = false, intent = null } = summary;
+  const { replyStartMs } = summary;
   const durationMs = Math.max(0, Math.round(latencyMs));
+  const replyStart = replyStartMs === undefined ? null : Math.max(0, Math.round(replyStartMs));
   await tx`
-    insert into agent_runs (id, user_id, conversation_id, status, driver, error_code, is_tainted, intent, created_at, updated_at)
+    insert into agent_runs (id, user_id, conversation_id, status, driver, error_code, is_tainted, intent,
+      reply_start_ms, created_at, updated_at)
     values (${runId}, ${userId}, ${conversationId ?? null}, ${status}, 'stream', ${errorCode}, ${isTainted},
-      ${intent}, now() - make_interval(secs => ${durationMs / 1000}), now())
+      ${intent}, ${replyStart}, now() - make_interval(secs => ${durationMs / 1000}), now())
     on conflict (id) do update set status = excluded.status, error_code = excluded.error_code,
-      is_tainted = excluded.is_tainted, intent = excluded.intent, created_at = excluded.created_at,
-      updated_at = now()`;
+      is_tainted = excluded.is_tainted, intent = excluded.intent, reply_start_ms = excluded.reply_start_ms,
+      created_at = excluded.created_at, updated_at = now()`;
   if (model !== null) {
     const { routeKey, tier, inputTokens, outputTokens } = model;
     await recordModelStep(tx, {

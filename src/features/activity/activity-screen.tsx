@@ -77,6 +77,7 @@ function RunRow({ run }: { run: RunItem }) {
     tokens > 0 ? `${tokens.toLocaleString()} tokens` : null,
     runCodeNote({ status, errorCode }),
   ].filter((part) => part !== null);
+  const title = runTitle({ driver, profile, parentRunId });
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-3 last:border-b-0">
       <div className="min-w-0">
@@ -84,7 +85,7 @@ function RunRow({ run }: { run: RunItem }) {
           href={`/activity/runs/${id}`}
           className="font-medium hover:underline coarse:inline-flex coarse:min-h-tap coarse:items-center"
         >
-          {runTitle({ driver, profile, parentRunId })}
+          {title}
         </Link>
         <p className="text-sm text-muted">{meta.join(" · ")}</p>
       </div>
@@ -96,6 +97,11 @@ function RunRow({ run }: { run: RunItem }) {
             href={`/chat/${conversationId}`}
           >
             Open chat
+            {/* Every row has this link; the hidden part tells them apart for screen readers. */}
+            <span className="sr-only">
+              {" "}
+              of {title}, {meta.join(", ")}
+            </span>
           </Link>
         )}
       </div>

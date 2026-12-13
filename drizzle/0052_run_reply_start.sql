@@ -1,0 +1,2 @@
+ALTER TABLE "agent_runs" ADD COLUMN "reply_start_ms" integer;--> statement-breakpoint
+ALTER TABLE "agent_runs" ADD CONSTRAINT "agent_runs_reply_start_check" CHECK (reply_start_ms is null or reply_start_ms >= 0);

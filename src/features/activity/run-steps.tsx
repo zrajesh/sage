@@ -89,7 +89,9 @@ function StepRow({ step }: { step: RunStep }) {
         </div>
         {meta.length === 0 ? null : <p className="text-sm text-muted">{meta.join(" · ")}</p>}
         <details className="mt-1 text-sm">
-          <summary className="cursor-pointer text-muted hover:text-text">Details</summary>
+          <summary className="cursor-pointer text-muted hover:text-text coarse:min-h-tap coarse:py-3">
+            Details<span className="sr-only"> of step {sequence}</span>
+          </summary>
           <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
             <dt className="text-muted">Input tokens</dt>
             <dd>{inputTokens.toLocaleString()}</dd>
@@ -136,6 +138,7 @@ export function RunSteps(props: { runId: string; isFinished: boolean; refreshKey
         {({ items, nextCursor }) =>
           items.length === 0 ? (
             <EmptyState
+              level={3}
               title={isFinished ? "No steps recorded" : "No steps yet"}
               description={
                 isFinished

@@ -86,6 +86,7 @@ export function AutomationRuns(props: { automationId: string; resultKind: RunRes
         {(runs) =>
           runs.length === 0 ? (
             <EmptyState
+              level={3}
               title="No runs yet"
               description="Runs appear here once the automation is on, or after a test run."
             />

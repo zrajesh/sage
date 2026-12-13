@@ -1,6 +1,6 @@
 /**
  * Run statistics for the monitoring screen (HOME-3). Responsibility: how the owner's runs ended over
- * a period, and how long chat replies took. Sub-runs count with their parent, not on their own.
+ * a period, and how soon chat replies started. Sub-runs count with their parent, not on their own.
  * Public: runOutcomes, medianReplyMs, runsPerDay, modelUseByTier, workflowSlicesSince,
  * type RunOutcomes, type DailyRuns, type TierUse. Takes a transaction from withOwner().
  */
@@ -20,16 +20,15 @@ export async function runOutcomes(tx: Tx, since: Date): Promise<RunOutcomes> {
 }
 
 /**
- * Median time of the model calls that answered chat since the instant, in milliseconds; null when
- * there were none. Model time is recorded per call (the first streamed token is not recorded).
+ * Median time from the owner's message to the first words of the chat replies since the instant
+ * (design 04 section 19, "Median reply start"), in milliseconds; null when there were none.
  */
 export async function medianReplyMs(tx: Tx, since: Date): Promise<number | null> {
   const [row] = await tx<{ median: number | null }[]>`
-    select percentile_cont(0.5) within group (order by step.latency_ms)::float8 as median
-    from agent_steps step
-    join agent_runs run on run.id = step.run_id
-    where step.kind = 'model' and step.status = 'ok' and step.latency_ms is not null
-      and run.driver = 'stream' and run.parent_run_id is null and step.created_at >= ${since}`;
+    select percentile_cont(0.5) within group (order by reply_start_ms)::float8 as median
+    from agent_runs
+    where driver = 'stream' and parent_run_id is null and reply_start_ms is not null
+      and created_at >= ${since}`;
   return row?.median ?? null;
 }
 

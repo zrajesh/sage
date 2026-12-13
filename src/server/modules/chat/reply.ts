@@ -84,6 +84,8 @@ export type RunOutcome = {
   errorCode: string | null;
   model: { routeKey: string; tier: string; inputTokens: number; outputTokens: number } | null;
   latencyMs: number;
+  /** Milliseconds until the reply's first words were sent; only when a model answered. */
+  replyStartMs?: number;
   /** The reply's tool calls, ids and outcomes only, for the run's tool steps. */
   tools?: { toolId: string; outcome: ToolBlock["status"]; durationMs: number }[];
   isTainted?: boolean;
@@ -193,6 +195,11 @@ export function modelMessages(input: {
   ];
 }
 
+/** The reply's tool calls as run steps: ids, outcomes and durations only. */
+function toolSteps(tools: readonly ToolBlock[]): NonNullable<RunOutcome["tools"]> {
+  return tools.map(({ toolId, status: outcome, durationMs }) => ({ toolId, outcome, durationMs }));
+}
+
 export async function* replyEvents(
   content: string | undefined,
   ports: ReplyPorts,
@@ -234,17 +241,16 @@ export async function* replyEvents(
           ? await toolReply(toolCalls, (call) => run(call, isTainted))
           : textAnswer(text, sources, isComplex);
       const reply = { ...answer, usage };
+      // The reply's first words go out with the first streamed chunk, right after this point.
+      const replyStartMs = Date.now() - started;
       yield* streamText(reply, ports, async (status) => {
         await ports.recordRun({
           status,
           errorCode: null,
           model,
           latencyMs: Date.now() - started,
-          tools: reply.tools.map(({ toolId, status: outcome, durationMs }) => ({
-            toolId,
-            outcome,
-            durationMs,
-          })),
+          replyStartMs,
+          tools: toolSteps(reply.tools),
           isTainted,
           intent,
         });

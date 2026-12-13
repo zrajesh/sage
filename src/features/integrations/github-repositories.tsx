@@ -130,6 +130,7 @@ export function GithubRepositories() {
           {({ repositories }) =>
             repositories.length === 0 ? (
               <EmptyState
+                level={3}
                 title="No repositories"
                 description="This GitHub account has no repositories Sage can see."
               />

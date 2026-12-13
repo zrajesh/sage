@@ -78,6 +78,11 @@ export const agentRuns = pgTable(
     resumeAt: timestamp("resume_at", { withTimezone: true }),
     /** Chat replies: the classified intent of the owner's message (AGT-1); null for other runs. */
     intent: text("intent"),
+    /**
+     * Chat replies: milliseconds from the owner's message until the reply's first words were sent
+     * (the monitoring screen's "Median reply start"); null for other runs and failed replies.
+     */
+    replyStartMs: integer("reply_start_ms"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -87,6 +92,7 @@ export const agentRuns = pgTable(
     check("agent_runs_status_check", oneOf("status", RUN_STATUSES)),
     check("agent_runs_driver_check", oneOf("driver", RUN_DRIVERS)),
     check("agent_runs_intent_check", oneOf("intent", RUN_INTENTS)),
+    check("agent_runs_reply_start_check", sql`reply_start_ms is null or reply_start_ms >= 0`),
   ],
 );
 

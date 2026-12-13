@@ -37,9 +37,9 @@ export function StatsSection({ stats }: { stats: MonitoringSummary["stats"] }) {
           detail={`${runs}, last 7 days`}
         />
         <StatCard
-          label="Median reply time"
+          label="Median reply start"
           value={medianReplyMs === null ? "No replies" : durationText(medianReplyMs)}
-          detail="Model time, last 7 days"
+          detail="Until the first words, last 7 days"
         />
         <StatCard
           label="Approvals waiting"
@@ -150,6 +150,7 @@ export function EvaluationSection({
       )}
       {routes.length === 0 ? (
         <EmptyState
+          level={3}
           title="No scores yet"
           description="Scores appear here after a live evaluation finishes on the model routes."
         />

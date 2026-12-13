@@ -193,7 +193,10 @@ function RunHeader({ run, onChanged }: { run: RunDetail; onChanged: () => void }
       <RunActions run={run} onChanged={onChanged} />
       <Facts run={run} />
       {conversationId === null ? null : (
-        <Link className="self-start text-sm text-accent underline" href={`/chat/${conversationId}`}>
+        <Link
+          className="self-start text-sm text-accent underline coarse:inline-flex coarse:min-h-tap coarse:items-center"
+          href={`/chat/${conversationId}`}
+        >
           Open chat
         </Link>
       )}

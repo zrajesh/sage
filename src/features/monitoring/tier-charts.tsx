@@ -151,7 +151,8 @@ function TokenBar({ use, max }: { use: TierUse; max: number }) {
         <span className="font-medium">{tierLabel(tier)}</span>
         <span className="text-muted tabular-nums">{countText(inputTokens + outputTokens)}</span>
       </p>
-      <div className="flex h-2 rounded-sm bg-surface-2">
+      {/* The gap keeps the read and written segments apart without relying on colour alone. */}
+      <div className="flex h-2 gap-0.5 rounded-sm bg-surface-2">
         {TOKEN_SERIES.map(({ key, fill }) => {
           const value = use[key];
           return value === 0 ? null : (
