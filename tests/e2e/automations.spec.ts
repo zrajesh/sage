@@ -150,7 +150,22 @@ test("a new automation is checked, saved as a draft, tested and activated", asyn
   await noAxeViolations(page);
 
   await page.getByRole("tab", { name: "Setup" }).click();
-  await page.getByRole("button", { name: "Activate" }).filter({ visible: true }).click();
+  // AUT-6: an unsaved change is saved first, then activation waits for the estimate to be seen.
+  await page.getByRole("checkbox", { name: "Tuesday" }).uncheck();
+  const activate = page.getByRole("button", { name: "Activate" }).filter({ visible: true });
+  await activate.click();
+  const confirm = page.getByRole("dialog", { name: "Turn on this automation?" });
+  await expect(
+    confirm.getByText(/^About [45] runs a month, \d+ background events a month\./),
+  ).toBeVisible();
+  await expect(confirm.getByText(/Model use per run: none\./)).toBeVisible();
+  await noAxeViolations(page);
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(page.getByText("Draft", { exact: true })).toBeVisible();
+  await expect(page.getByText("Every Friday at 17:30, your time zone")).toBeVisible();
+  await activate.click();
+  await confirm.getByRole("button", { name: "Turn on" }).click();
   await expect(page.getByText("On", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Save changes" }).filter({ visible: true }),

@@ -15,7 +15,7 @@ import { Banner, Skeleton } from "@/components/ui/surface";
 import type { AutomationDetail } from "@/contracts/automations";
 import { LoadView } from "@/features/shell/load-view";
 import { AutomationRuns } from "./automation-runs";
-import { EditorActions, SummaryBar, SummaryCard } from "./editor-summary";
+import { ActivateDialog, EditorActions, SummaryBar, SummaryCard } from "./editor-summary";
 import type { BriefingKind } from "@/contracts/briefings";
 import type { ActionChoice, EditorForm, FormErrors } from "./editor-form";
 import { FixedThen } from "./fixed-action";
@@ -194,12 +194,18 @@ function EditorBody({
   editor: Editor;
   automationId: string | undefined;
 }) {
-  const { detail, busy, run } = editor;
+  const { detail, busy, run, pending, isActivating, confirmActivation, cancelActivation } = editor;
   const [tab, setTab] = useState<Tab>("setup");
   const isSaved = automationId !== undefined;
   const status = detail?.status ?? "draft";
   return (
     <div className="flex flex-col gap-4">
+      <ActivateDialog
+        pending={pending}
+        isActivating={isActivating}
+        onConfirm={confirmActivation}
+        onCancel={cancelActivation}
+      />
       <PausedBanner
         detail={detail}
         busy={busy === "activate"}

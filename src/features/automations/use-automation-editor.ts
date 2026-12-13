@@ -2,12 +2,14 @@
 /**
  * State and actions for the automation editor (design 04 section 15). A new automation is saved
  * as a draft first; Activate and Test run save pending changes before they act, so they always use
- * what the owner sees. Public: useAutomationEditor, EditorAction.
+ * what the owner sees. Activate then asks to confirm with the estimate of the version just saved,
+ * so nothing is turned on before its expected quota use is shown (AUT-6).
+ * Public: useAutomationEditor, EditorAction, PendingActivation.
  */
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { useToast } from "@/components/ui/toast";
-import type { AutomationDetail } from "@/contracts/automations";
+import type { AutomationDetail, AutomationEstimate } from "@/contracts/automations";
 import { loadedValue, useLoad } from "@/features/shell/use-load";
 import {
   createAutomation,
@@ -26,6 +28,9 @@ import {
 } from "./editor-form";
 
 export type EditorAction = "save" | "activate" | "pause" | "test";
+
+/** A saved automation waiting for the owner to confirm activation, with its fresh estimate. */
+export type PendingActivation = { id: string; estimate: AutomationEstimate };
 
 const NOT_LOADED = () =>
   Promise.resolve({ kind: "failed", requestId: null, status: null } as const);
@@ -65,6 +70,68 @@ function useEditorState(automationId: string | undefined, initialForm: EditorFor
 
 const STATUS_DONE = { activate: "Automation is on", pause: "Automation paused" } as const;
 
+/** Shows a failed write's reason as a toast; answers whether it failed. */
+function useFailureToast(): (result: WriteResult) => boolean {
+  const showToast = useToast();
+  return (result) => {
+    if (result.kind === "saved") return false;
+    const { message } = result;
+    showToast({ tone: "danger", title: message });
+    return true;
+  };
+}
+
+/** Activation after saving: ask with the fresh estimate, then act or leave the draft as it is. */
+function useActivation(deps: {
+  act: (action: EditorAction, id: string) => Promise<void>;
+  settle: (id: string) => Promise<void>;
+}) {
+  const { act, settle } = deps;
+  const showToast = useToast();
+  const [pending, setPending] = useState<PendingActivation | null>(null);
+  const [isActivating, setActivating] = useState(false);
+
+  /** Reads the estimate of what was just saved, so the confirmation shows the current version. */
+  const ask = async (id: string) => {
+    const loaded = await fetchAutomation(id);
+    if (loaded.kind !== "loaded") {
+      showToast({ tone: "danger", title: "Could not load the estimate. Try again." });
+      await settle(id);
+      return;
+    }
+    const { value } = loaded;
+    setPending({ id, estimate: value.estimate });
+  };
+
+  const confirm = async () => {
+    if (pending === null) return;
+    const { id } = pending;
+    setActivating(true);
+    try {
+      await act("activate", id);
+    } finally {
+      setActivating(false);
+      setPending(null);
+    }
+  };
+
+  /** Not activated: a new automation still opens as its saved draft. */
+  const cancel = () => {
+    if (pending === null) return;
+    const { id } = pending;
+    setPending(null);
+    void settle(id);
+  };
+
+  return {
+    pending,
+    isActivating,
+    askToActivate: ask,
+    confirmActivation: () => void confirm(),
+    cancelActivation: cancel,
+  };
+}
+
 /** `initialForm` is where a new automation starts: empty, or a template's form. */
 export function useAutomationEditor(
   automationId: string | undefined,
@@ -79,12 +146,7 @@ export function useAutomationEditor(
   const [testPreview, setTestPreview] = useState<string | null>(null);
   const [runsVersion, setRunsVersion] = useState(0);
 
-  const failed = (result: WriteResult): boolean => {
-    if (result.kind === "saved") return false;
-    const { message } = result;
-    showToast({ tone: "danger", title: message });
-    return true;
-  };
+  const failed = useFailureToast();
 
   /** Saves pending changes; answers with the automation's id, or undefined when it failed. */
   const saveIfNeeded = async (): Promise<string | undefined> => {
@@ -133,12 +195,15 @@ export function useAutomationEditor(
     await settle(id);
   };
 
+  const { askToActivate, ...activation } = useActivation({ act, settle });
+
   const run = async (action: EditorAction) => {
     setBusy(action);
     setTestPreview(null);
     try {
       const id = await saveIfNeeded();
-      if (id !== undefined) await act(action, id);
+      if (id === undefined) return;
+      await (action === "activate" ? askToActivate(id) : act(action, id));
     } finally {
       setBusy(null);
     }
@@ -151,5 +216,6 @@ export function useAutomationEditor(
     testPreview,
     runsVersion,
     run: (action: EditorAction) => void run(action),
+    ...activation,
   };
 }

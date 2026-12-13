@@ -3,13 +3,31 @@
  * The editor's summary and actions (design 04 section 15; design 06 section 5). The summary shows
  * the expected cost before activation (AUT-6): runs and background events a month, model use per
  * run. Wide screens show it as a side card; phones pin it as a collapsible bar above the actions.
- * Public: SummaryCard, SummaryBar, EditorActions.
+ * Activation itself is confirmed with the estimate of the version just saved.
+ * Public: SummaryCard, SummaryBar, EditorActions, ActivateDialog.
  */
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/dialog";
 import { Card } from "@/components/ui/surface";
-import type { AutomationDetail, AutomationStatus } from "@/contracts/automations";
-import type { EditorAction } from "./use-automation-editor";
+import type {
+  AutomationDetail,
+  AutomationEstimate,
+  AutomationStatus,
+} from "@/contracts/automations";
+import type { EditorAction, PendingActivation } from "./use-automation-editor";
+
+const modelUse = (tokens: number) =>
+  tokens === 0 ? "None" : `About ${tokens.toLocaleString("en-US")} tokens`;
+
+/** "About 30 runs a month, 90 background events a month. Model use per run: none." */
+export function estimateSentence(estimate: AutomationEstimate): string {
+  const { runsPerMonth, workflowEventsPerMonth, modelTokensPerRun } = estimate;
+  const runs = `About ${String(runsPerMonth)} run${runsPerMonth === 1 ? "" : "s"} a month`;
+  const events = `${String(workflowEventsPerMonth)} background events a month`;
+  const model = modelUse(modelTokensPerRun);
+  return `${runs}, ${events}. Model use per run: ${model === "None" ? "none" : model}.`;
+}
 
 function EstimateList({ detail }: { detail: AutomationDetail | undefined }) {
   if (detail === undefined) {
@@ -22,10 +40,7 @@ function EstimateList({ detail }: { detail: AutomationDetail | undefined }) {
     { label: "Background events a month", value: String(workflowEventsPerMonth) },
     {
       label: "Model use per run",
-      value:
-        modelTokensPerRun === 0
-          ? "None"
-          : `About ${modelTokensPerRun.toLocaleString("en-US")} tokens`,
+      value: modelUse(modelTokensPerRun),
     },
   ];
   return (
@@ -103,5 +118,27 @@ export function EditorActions(props: {
         {isActive ? "Save changes" : "Activate"}
       </Button>
     </div>
+  );
+}
+
+/** Shown after saving: activation goes ahead only once the owner has seen the estimate (AUT-6). */
+export function ActivateDialog(props: {
+  pending: PendingActivation | null;
+  isActivating: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const { pending, isActivating, onConfirm, onCancel } = props;
+  return (
+    <ConfirmDialog
+      open={pending !== null}
+      onClose={onCancel}
+      title="Turn on this automation?"
+      description={pending === null ? "" : estimateSentence(pending.estimate)}
+      confirmLabel="Turn on"
+      destructive={false}
+      pending={isActivating}
+      onConfirm={onConfirm}
+    />
   );
 }

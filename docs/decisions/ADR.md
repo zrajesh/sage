@@ -2504,3 +2504,20 @@ mounted, so server and client output agree.
 
 **Revisit** if device clock skew shows up in practice: return the server's elapsed time with each
 poll and count on from it.
+
+## ADR-111: Activation is confirmed with the estimate of the saved version (task 9.1l, AUT-6)
+
+**Status.** Accepted, 2026-12-13.
+
+**Context.** The editor's summary shows the estimate of the saved version only, so a new or edited
+automation could be turned on in one click before its expected quota use was shown (retest pass 2).
+
+**Decision.** Activate in the editor saves pending changes as before, then reads the saved
+automation back and asks "Turn on this automation?" with its estimate in one sentence (runs and
+background events a month, model use per run). Only "Turn on" activates; Cancel leaves the saved
+draft (a new one opens at its own address). The estimate always comes from the server for exactly
+what was saved, so no preview endpoint or client copy of the schedule maths is needed, which also
+keeps the client bundle inside its budget (410.0 of 410 KB after this change).
+
+**Revisit** when event and condition triggers land (AUT-1): their estimate needs its own wording.
+The list's on/off switch still activates a draft directly; it is handled with the rest of 9.1l.
