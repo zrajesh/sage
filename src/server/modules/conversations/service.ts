@@ -232,8 +232,10 @@ export async function chatRunOf(
 ): Promise<ChatBackgroundRun | null> {
   const { id: conversationId, messages } = conversation;
   const run = await latestChatRun(tx, conversationId);
-  const { role, createdAt: lastAt } = messages.at(-1) ?? {};
-  if (run === undefined || role !== "user" || lastAt === undefined) {
+  const { role, plan = null, createdAt: lastAt } = messages.at(-1) ?? {};
+  // A run answers the last owner message, or carries out the plan of the last reply (ADR-104).
+  const isOpenTurn = role === "user" || plan !== null;
+  if (run === undefined || !isOpenTurn || lastAt === undefined) {
     return null;
   }
   const { id, status, resumeAt, createdAt } = run;

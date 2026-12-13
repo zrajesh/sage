@@ -147,7 +147,8 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
               phase={phase}
               backgroundRun={backgroundRun}
               onRetry={() => void retry()}
-              onBackground={moveToBackground}
+              onBackground={() => moveToBackground()}
+              onRunPlan={(messageId) => moveToBackground(messageId)}
               onEdit={(messageId, content) => void edit(messageId, content)}
             />
           )}

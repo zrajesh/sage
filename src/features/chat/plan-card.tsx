@@ -2,7 +2,8 @@
 /**
  * Plan card (design 02; AGT-3): the numbered steps of a reply's plan for a complex request, each
  * with its status icon and the steps it needs; the next step is highlighted; completion criteria
- * show on expand. A chat plan is not run step by step, so every step reads as planned.
+ * show on expand. A chat plan is not run step by step, so every step reads as planned. On the latest
+ * reply, "Run in background" hands the plan to a background run (ADR-104).
  * Public: PlanCard.
  */
 import { useId, useState } from "react";
@@ -49,7 +50,32 @@ function PlanStep({ step, isNext, isOpen }: { step: Step; isNext: boolean; isOpe
   );
 }
 
-export function PlanCard({ plan }: { plan: Plan }) {
+function RunButton({ onRun }: { onRun: () => Promise<boolean> }) {
+  const [isBusy, setBusy] = useState(false);
+  const [isFailed, setFailed] = useState(false);
+  const start = async () => {
+    setBusy(true);
+    setFailed(false);
+    const isStarted = await onRun();
+    setBusy(false);
+    setFailed(!isStarted);
+  };
+  return (
+    <>
+      <Button variant="secondary" size="sm" loading={isBusy} onClick={() => void start()}>
+        Run in background
+      </Button>
+      {isFailed ? (
+        <p role="alert" className="w-full text-sm">
+          Could not start the plan in the background. Try again.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+export function PlanCard(props: { plan: Plan; onRun?: (() => Promise<boolean>) | undefined }) {
+  const { plan, onRun } = props;
   const { steps } = plan;
   const [isOpen, setIsOpen] = useState(false);
   const headingId = useId();
@@ -80,6 +106,11 @@ export function PlanCard({ plan }: { plan: Plan }) {
           <PlanStep key={step.number} step={step} isNext={index === 0} isOpen={isOpen} />
         ))}
       </ol>
+      {onRun === undefined ? null : (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <RunButton onRun={onRun} />
+        </div>
+      )}
     </section>
   );
 }

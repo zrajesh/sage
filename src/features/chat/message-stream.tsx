@@ -121,8 +121,10 @@ function Bubble(props: {
   message: ChatMessageView;
   canEdit: boolean;
   onEdit: (messageId: string, content: string) => void;
+  /** Only on the latest reply, while nothing else answers the chat (ADR-104). */
+  onRunPlan?: () => Promise<boolean>;
 }) {
-  const { message, canEdit, onEdit } = props;
+  const { message, canEdit, onEdit, onRunPlan } = props;
   const { id, role, content, citations, tools, plan, usage } = message;
   const isOwner = role === "user";
   const [isEditing, setIsEditing] = useState(false);
@@ -143,7 +145,7 @@ function Bubble(props: {
   }
   return (
     <li className={isOwner ? "flex justify-end" : "flex flex-col items-start"}>
-      {isOwner || plan === null ? null : <PlanCard plan={plan} />}
+      {isOwner || plan === null ? null : <PlanCard plan={plan} onRun={onRunPlan} />}
       {isOwner ? null : <ToolBlocks blocks={tools} />}
       {isOwner ? null : <ChatApprovals blocks={tools} />}
       <div
@@ -248,8 +250,11 @@ export function MessageStream(props: {
   onRetry: () => void;
   onBackground: () => Promise<boolean>;
   onEdit: (messageId: string, content: string) => void;
+  onRunPlan: (messageId: string) => Promise<boolean>;
 }) {
-  const { messages, phase, backgroundRun, onRetry, onBackground, onEdit } = props;
+  const { messages, phase, backgroundRun, onRetry, onBackground, onEdit, onRunPlan } = props;
+  const isFree = phase.kind === "idle" && !isBackgroundActive(backgroundRun);
+  const lastId = messages.at(-1)?.id;
   return (
     <ol aria-label="Messages" className="flex flex-col gap-3">
       {messages.map((message) => (
@@ -258,6 +263,7 @@ export function MessageStream(props: {
           message={message}
           canEdit={phase.kind !== "streaming" && !isBackgroundActive(backgroundRun)}
           onEdit={onEdit}
+          {...(isFree && message.id === lastId ? { onRunPlan: () => onRunPlan(message.id) } : {})}
         />
       ))}
       <PhaseNotice phase={phase} onRetry={onRetry} onBackground={onBackground} />

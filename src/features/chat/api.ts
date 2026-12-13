@@ -63,10 +63,16 @@ export async function deleteConversation(id: string): Promise<boolean> {
   return response?.ok === true;
 }
 
-/** Hands the chat's unanswered message to a background run (quota waiting). */
-export async function startBackgroundReply(id: string): Promise<boolean> {
+/**
+ * Hands the chat's unanswered message to a background run (quota waiting), or, with
+ * `planMessageId`, the plan of the latest reply (plan card, ADR-104).
+ */
+export async function startBackgroundReply(id: string, planMessageId?: string): Promise<boolean> {
   const response = await apiFetch(`/api/v1/conversations/${id}/background`, {
     method: "POST",
+    ...(planMessageId === undefined
+      ? {}
+      : { headers: JSON_HEADERS, body: JSON.stringify({ planMessageId }) }),
   }).catch(() => undefined);
   return response?.ok === true;
 }

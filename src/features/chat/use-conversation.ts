@@ -131,8 +131,8 @@ export function useConversation(id: string) {
     load,
     phase,
     isWaiting,
-    moveToBackground: async () => {
-      if (!(await startBackgroundReply(id))) return false;
+    moveToBackground: async (planMessageId?: string) => {
+      if (!(await startBackgroundReply(id, planMessageId))) return false;
       setPhase({ kind: "idle" });
       return await reload();
     },

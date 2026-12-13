@@ -7,7 +7,10 @@
  * chat has moved on); it routes as sensitive when the chat's document or any document a reply cited
  * is sensitive. The run may propose only the acting tools the owner's last message asks for
  * (ADR-089). One handoff per unanswered message: asking again returns the run already started.
- * Public: startChatHandoff, isBackgroundActive, assertNoBackgroundAnswer, readsSensitiveDocument.
+ * The plan card's "Run in background" starts the same kind of run for the latest reply's plan, with
+ * the plan given as delimited data (ADR-104).
+ * Public: startChatHandoff, startPlanHandoff, isBackgroundActive, assertNoBackgroundAnswer,
+ * readsSensitiveDocument.
  */
 import {
   chatHistory,
@@ -23,6 +26,7 @@ import { startBackgroundRun } from "@/server/modules/usage/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import type { EmbeddingProvider } from "@/server/platform/embeddings/types";
+import type { Plan } from "@/contracts/chat";
 import { modelMessages } from "./reply";
 
 const ACTIVE = new Set(["queued", "running", "awaiting_quota", "awaiting_approval"]);
@@ -61,35 +65,73 @@ export async function assertNoBackgroundAnswer(tx: Tx, conversationId: string): 
   }
 }
 
-/** Starts (or returns) the background run answering the chat's last owner message. */
-export async function startChatHandoff(
+type Handoff = { runId: string; isNew: boolean };
+type HandoffInput = { userId: string; conversationId: string; embeddings: EmbeddingProvider };
+type Conversation = Awaited<ReturnType<typeof getConversation>>;
+
+/** Starts the run for the owner's last message `query`, optionally carrying out a reply's plan. */
+async function startHandoffRun(
   tx: Tx,
-  input: { userId: string; conversationId: string; embeddings: EmbeddingProvider },
-): Promise<{ runId: string; isNew: boolean }> {
-  const { userId, conversationId, embeddings } = input;
+  input: HandoffInput & { conversation: Conversation; query: string; plan?: Plan },
+): Promise<string> {
+  const { userId, conversationId, embeddings, conversation, query, plan } = input;
+  const { messages: saved } = await chatHistory(tx, conversation);
+  // The run answers the owner's last message itself: a reply after it (the plan's) is left out.
+  const history = saved.slice(0, saved.findLastIndex(({ role }) => role === "user") + 1);
+  const memory = await retrievedContext(tx, { userId, query, embeddings });
+  const projects = await openProjectNames(tx);
+  const isSensitive = await readsSensitiveDocument(tx, conversation);
+  return await startBackgroundRun(tx, {
+    userId,
+    conversationId,
+    messages: modelMessages({ memory, sources: [], history, projects, planToRun: plan }),
+    // Only the owner's own last message can ask for an action, one tool at a time (ADR-089).
+    requestedTools: requestedActs(query),
+    dataClass: isSensitive ? "sensitive" : "personal",
+  });
+}
+
+/** Starts (or returns) the background run answering the chat's last owner message. */
+export async function startChatHandoff(tx: Tx, input: HandoffInput): Promise<Handoff> {
+  const { conversationId } = input;
   await lockConversation(tx, conversationId);
   const conversation = await getConversation(tx, conversationId);
-  const { messages } = conversation;
-  const { role, content: query } = messages.at(-1) ?? {};
+  const { role, content: query } = conversation.messages.at(-1) ?? {};
   if (role !== "user" || query === undefined) {
     throw errors.conflict("nothing_to_answer", "The last message already has a reply.");
   }
   const existing = await chatRunOf(tx, conversation);
   if (existing !== null && isBackgroundActive(existing)) {
-    const { id: runId } = existing;
-    return { runId, isNew: false };
+    return { runId: existing.id, isNew: false };
   }
-  const { messages: history } = await chatHistory(tx, conversation);
-  const memory = await retrievedContext(tx, { userId, query, embeddings });
-  const projects = await openProjectNames(tx);
-  const isSensitive = await readsSensitiveDocument(tx, conversation);
-  const runId = await startBackgroundRun(tx, {
-    userId,
-    conversationId,
-    messages: modelMessages({ memory, sources: [], history, projects }),
-    // Only the owner's own last message can ask for an action, one tool at a time (ADR-089).
-    requestedTools: requestedActs(query),
-    dataClass: isSensitive ? "sensitive" : "personal",
-  });
-  return { runId, isNew: true };
+  return { runId: await startHandoffRun(tx, { ...input, conversation, query }), isNew: true };
+}
+
+/**
+ * Starts (or returns) the background run carrying out the plan of the chat's latest reply
+ * (`messageId`). Only the latest reply's plan can run: an older one answers a question the chat
+ * has moved on from.
+ */
+export async function startPlanHandoff(
+  tx: Tx,
+  input: HandoffInput & { messageId: string },
+): Promise<Handoff> {
+  const { conversationId, messageId } = input;
+  await lockConversation(tx, conversationId);
+  const conversation = await getConversation(tx, conversationId);
+  const { messages } = conversation;
+  const { id, plan = null } = messages.at(-1) ?? {};
+  const { role, content: query } = messages.at(-2) ?? {};
+  if (id !== messageId || plan === null || role !== "user" || query === undefined) {
+    throw errors.conflict(
+      "plan_not_latest",
+      "Only the latest reply's plan can run in the background.",
+    );
+  }
+  // A run that failed or was cancelled can be tried again; a finished one added a reply after it.
+  const existing = await chatRunOf(tx, conversation);
+  if (existing !== null && isBackgroundActive(existing)) {
+    return { runId: existing.id, isNew: false };
+  }
+  return { runId: await startHandoffRun(tx, { ...input, conversation, query, plan }), isNew: true };
 }

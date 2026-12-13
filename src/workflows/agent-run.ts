@@ -22,6 +22,7 @@ import {
   APPROVAL_TTL_MS,
   requestApproval,
 } from "@/server/modules/approvals/service";
+import { planFrom } from "@/server/agent/plan";
 import { appendBackgroundAnswer } from "@/server/modules/conversations/service";
 import { githubDepsFor } from "@/server/modules/github/endpoints";
 import { createGithubReadTools, offeredGithubReads } from "@/server/modules/github/tools";
@@ -202,7 +203,8 @@ async function endSlice(
   outcome: AgentOutcome,
 ): Promise<boolean> {
   const { userId, runId, seq, conversationId } = ref;
-  const content = "text" in outcome ? outcome.text : undefined;
+  // A background answer never shows a plan block as text, even one the model wrote unasked.
+  const content = "text" in outcome ? planFrom(outcome.text).text : undefined;
   return await withOwner(db, userId, async (tx) => {
     const isApplied = await endRunSlice(tx, { runId, seq, outcome });
     if (isApplied && content !== undefined && conversationId !== null) {

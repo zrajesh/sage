@@ -2362,5 +2362,30 @@ owner's message, or three general steps.
 numbered lists parsed from the answer (no dependencies or criteria, fragile); a plan tool call (the
 reply would become tool confirmations, ADR-035).
 
-**Not yet.** "Run in background" on the plan card (it needs a background run that carries the plan
-and reports step status); open in task 9.1g.
+**Later.** "Run in background" on the plan card is decided in ADR-104.
+
+## ADR-104: Running a chat plan in the background (task 9.1g, part 3)
+
+**Status.** Accepted, 2026-12-13.
+
+**Context.** The plan card's "Run in background" action (design 02, design 04 section 5) should hand
+a complex request to the durable background run with the plan attached (ADR-053, "Revisit").
+
+**Decision.** `POST /api/v1/conversations/{id}/background` takes an optional body
+`{ "planMessageId": … }`. With it, the server starts the same workflow-driven run as a quota handoff,
+but only for the chat's latest reply, and only when that reply has a plan and follows an owner
+message (409 `plan_not_latest` otherwise). The run answers that owner message: the plan reply itself
+is left out of the history, and the plan's steps go into the instructions as delimited data inside
+`<steps>` (titles and criteria neutralised, earlier model output never widens what the run may do).
+The run is asked to work through the steps and end with one line per step saying whether it is done.
+Acting tools follow the owner's own message only (ADR-089); the data class follows the chat
+(ADR-051). The chat treats a run started after a plan reply like one started after an owner message:
+"Moved to background" with "View progress", new and edited messages wait (409
+`background_answer_pending`), asking twice returns the same run, and a failed or cancelled run can
+be started again. The answer is saved as a new reply after the plan; any plan block in a background
+answer is removed before it is saved. The button shows only on the latest reply while nothing else
+answers the chat.
+
+**Not done.** Steps are not tracked one by one: the run is one agent loop, not a step executor, so
+the card keeps every step as planned and the per-step outcome is in the answer's text. Revisit if a
+step executor is added (runs with per-step checkpoints).

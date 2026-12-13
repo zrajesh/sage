@@ -12,7 +12,7 @@
  */
 import type { Citation, Plan, ReplyUsage, ToolBlock } from "@/contracts/chat";
 import type { Intent } from "@/server/agent/intent";
-import { PLAN_RULES } from "@/server/agent/plan";
+import { PLAN_RULES, planRunRules } from "@/server/agent/plan";
 import {
   citationsIn,
   knowledgeData,
@@ -172,9 +172,12 @@ export function modelMessages(input: {
   projects?: readonly string[];
   /** A complex request (AGT-3): the model is asked for a plan before its answer. */
   needsPlan?: boolean;
+  /** A plan the owner sent to the background: the run carries it out (ADR-104). */
+  planToRun?: Plan | undefined;
 }): ChatMessage[] {
-  const { memory, sources, history, projects = [], needsPlan = false } = input;
-  const planRules = needsPlan ? PLAN_RULES : "";
+  const { memory, sources, history, projects = [], needsPlan = false, planToRun } = input;
+  const planRules =
+    planToRun === undefined ? (needsPlan ? PLAN_RULES : "") : planRunRules(planToRun);
   const system = [SYSTEM_PROMPT, planRules, memory, projectsData(projects), knowledgeRules(sources)]
     .filter((part) => part !== "")
     .join("\n\n");

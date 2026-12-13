@@ -137,6 +137,12 @@ export const sendMessageBodySchema = z.union([
   z.object({ regenerate: z.literal(true) }),
 ]);
 
+/**
+ * Hand a chat to a background run (ADR-053): no body answers the last owner message;
+ * `planMessageId` carries out the plan of the latest reply (plan card, ADR-104).
+ */
+export const backgroundBodySchema = z.object({ planMessageId: z.uuid().optional() }).strict();
+
 export const chatEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("user"), id: z.string() }),
   z.object({ type: z.literal("delta"), text: z.string() }),

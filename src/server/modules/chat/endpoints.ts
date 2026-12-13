@@ -1,8 +1,8 @@
 /**
  * Chat endpoints. Send-message streams the reply as server-sent events; background hands the last
- * owner message to a background run (ADR-053). Public: sendMessageResponse, backgroundReplyResponse.
+ * owner message, or the latest plan, to a background run (ADR-053, ADR-104). Public: sendMessageResponse, backgroundReplyResponse.
  */
-import { sendMessageBodySchema } from "@/contracts/chat";
+import { backgroundBodySchema, sendMessageBodySchema } from "@/contracts/chat";
 import {
   appendMessage,
   chatHistory,
@@ -27,7 +27,12 @@ import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { openProjectNames } from "@/server/modules/projects/service";
 import { uuidv7 } from "@/server/platform/db/ids";
-import { assertNoBackgroundAnswer, readsSensitiveDocument, startChatHandoff } from "./handoff";
+import {
+  assertNoBackgroundAnswer,
+  readsSensitiveDocument,
+  startChatHandoff,
+  startPlanHandoff,
+} from "./handoff";
 import { replyEvents, toEventStream, type ReplyPorts } from "./reply";
 import { chatTools } from "./tools";
 import { createProviders } from "@/server/platform/providers";
@@ -205,7 +210,18 @@ export async function sendMessageResponse(input: {
   });
 }
 
-/** Hands the chat's unanswered message to a background run; 202 with the run's id. */
+const safeJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Hands the chat's unanswered message, or the latest reply's plan, to a background run; 202 with
+ * the run's id.
+ */
 export async function backgroundReplyResponse(input: {
   request: Request;
   userId: string;
@@ -222,9 +238,17 @@ export async function backgroundReplyResponse(input: {
       "A reply is already being written. Wait or stop it.",
     );
   }
+  const text = await request.text().catch(() => "");
+  const { success, data } = backgroundBodySchema.safeParse(text === "" ? {} : safeJson(text));
+  if (!success) {
+    throw errors.invalidInput("The request is not valid.");
+  }
+  const { planMessageId } = data;
   const { embeddings } = createProviders(getConfig());
   const { runId, isNew } = await withOwner(db, userId, (tx) =>
-    startChatHandoff(tx, { userId, conversationId, embeddings }),
+    planMessageId === undefined
+      ? startChatHandoff(tx, { userId, conversationId, embeddings })
+      : startPlanHandoff(tx, { userId, conversationId, embeddings, messageId: planMessageId }),
   );
   if (isNew) {
     kickDispatcher();

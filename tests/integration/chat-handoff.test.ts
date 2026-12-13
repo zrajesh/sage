@@ -13,13 +13,11 @@ import {
   getConversation,
   removeConversation,
 } from "@/server/modules/conversations/service";
-import { dispatchDue, type WorkflowHandler } from "@/server/modules/workflows/service";
 import { createSimulatedEmbeddings } from "@/server/platform/embeddings/simulated-embeddings";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { runMigrations } from "@/server/platform/db/migrate";
 import { withOwner } from "@/server/platform/db/with-owner";
-import type { ModelRequest } from "@/server/platform/llm/types";
-import { createAgentRunHandler, type AgentRunDeps } from "@/workflows/agent-run";
+import { dispatch as dispatchWith, model } from "../helpers/chat-handoff-sim";
 import { ANSWER, quotaUntil } from "../helpers/agent-run-sim";
 import { TEST_DATABASE_URL } from "../helpers/test-db";
 
@@ -31,42 +29,8 @@ const other = uuidv7();
 const embeddings = createSimulatedEmbeddings();
 const as = <T>(user: string, work: Parameters<typeof withOwner<T>>[2]) =>
   withOwner(sql, user, work);
-const idle: WorkflowHandler = () => Promise.resolve();
 
-/** A scripted model that keeps every request it receives. */
-function model(outcomes: Awaited<ReturnType<AgentPorts["generate"]>>[]) {
-  const requests: ModelRequest[] = [];
-  const generate: AgentPorts["generate"] = (request) => {
-    const next = outcomes[requests.length];
-    requests.push(request);
-    return next === undefined
-      ? Promise.reject(new Error("script exhausted"))
-      : Promise.resolve(next);
-  };
-  return { generate, requests };
-}
-
-function dispatch(generate: AgentPorts["generate"]) {
-  const executeTool: AgentRunDeps["executeTool"] = () =>
-    Promise.reject(new Error("no tools in a chat handoff"));
-  const agentRun = createAgentRunHandler({ db: sql, tools: [], generate, executeTool });
-  return dispatchDue(sql, {
-    handlers: {
-      memory_extraction: idle,
-      document_indexing: idle,
-      automation_run: idle,
-      notification_delivery: idle,
-      agent_run: agentRun,
-      research_run: idle,
-      briefing: idle,
-      shopping_run: idle,
-      price_check: idle,
-      suggestion_scan: idle,
-      evaluation_run: idle,
-      conversation_summary: idle,
-    },
-  });
-}
+const dispatch = (generate: AgentPorts["generate"]) => dispatchWith(sql, generate);
 
 async function chatWith(text: string, documentId?: string): Promise<string> {
   return await as(owner, async (tx) => {
