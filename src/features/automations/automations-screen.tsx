@@ -1,8 +1,9 @@
 "use client";
 /**
  * Automations (design 04 section 14; design 06): a table with an on switch and a row menu per
- * automation on wide screens, cards on narrow ones. Turning the switch on activates (plans runs);
- * off pauses. While there are few automations, a templates strip follows the list.
+ * automation on wide screens, cards on narrow ones. Turning the switch on first shows the saved
+ * version's estimate and activates (plans runs) only after "Turn on" (AUT-6, ADR-112); off pauses
+ * at once. While there are few automations, a templates strip follows the list.
  * Public: AutomationsScreen.
  */
 import Link from "next/link";
@@ -13,12 +14,14 @@ import { useToast } from "@/components/ui/toast";
 import type { AutomationSummary } from "@/contracts/automations";
 import { LoadView, RefreshIndicator } from "@/features/shell/load-view";
 import { useLoad } from "@/features/shell/use-load";
-import { fetchAutomations, setAutomationStatus } from "./api";
+import { fetchAutomation, fetchAutomations, setAutomationStatus } from "./api";
 import { AutomationMenu, DeleteAutomationDialog, useAutomationActions } from "./automation-actions";
+import { ActivateDialog } from "./editor-summary";
 import { formatRunTime } from "./format";
 import { RunStatusPill } from "./run-status-pill";
 import { FEW_AUTOMATIONS } from "./templates";
 import { TemplatesStrip } from "./templates-strip";
+import type { PendingActivation } from "./use-automation-editor";
 
 type Target = Pick<AutomationSummary, "id" | "name">;
 type MenuHandlers = {
@@ -163,18 +166,50 @@ function AutomationList(
   );
 }
 
-export function AutomationsScreen() {
-  const { view, reload } = useLoad(useCallback(() => fetchAutomations(), []));
+/** The list's switch: off pauses at once; on asks first with the saved version's estimate. */
+function useToggle(reload: () => Promise<void>) {
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingActivation | null>(null);
   const showToast = useToast();
-  const { deleting, setDeleting, duplicate, remove, runNow } = useAutomationActions(reload);
-  const toggle = async (id: string, on: boolean) => {
+  const setStatus = async (id: string, status: "active" | "paused") => {
     setBusyId(id);
-    const result = await setAutomationStatus(id, on ? "active" : "paused");
+    const result = await setAutomationStatus(id, status);
     setBusyId(null);
     if ("message" in result) showToast({ tone: "danger", title: result.message });
     await reload();
   };
+  const askToTurnOn = async (id: string) => {
+    setBusyId(id);
+    const loaded = await fetchAutomation(id);
+    setBusyId(null);
+    if (loaded.kind !== "loaded") {
+      showToast({ tone: "danger", title: "Could not load the estimate. Try again." });
+      await reload();
+      return;
+    }
+    const { value } = loaded;
+    setPending({ id, estimate: value.estimate });
+  };
+  const confirm = async () => {
+    if (pending === null) return;
+    await setStatus(pending.id, "active");
+    setPending(null);
+  };
+  return {
+    busyId,
+    pending,
+    toggle: (id: string, on: boolean) => void (on ? askToTurnOn(id) : setStatus(id, "paused")),
+    confirm: () => void confirm(),
+    cancel: () => {
+      setPending(null);
+    },
+  };
+}
+
+export function AutomationsScreen() {
+  const { view, reload } = useLoad(useCallback(() => fetchAutomations(), []));
+  const { busyId, pending, toggle, confirm, cancel } = useToggle(reload);
+  const { deleting, setDeleting, duplicate, remove, runNow } = useAutomationActions(reload);
   return (
     <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6">
       <div className="flex items-center gap-2">
@@ -193,7 +228,7 @@ export function AutomationsScreen() {
             <AutomationList
               items={items}
               busyId={busyId}
-              onToggle={(id, on) => void toggle(id, on)}
+              onToggle={toggle}
               onRunNow={(target) => void runNow(target)}
               onDuplicate={(target) => void duplicate(target)}
               onDelete={setDeleting}
@@ -208,6 +243,12 @@ export function AutomationsScreen() {
           setDeleting(undefined);
         }}
         onConfirm={(target) => void remove(target)}
+      />
+      <ActivateDialog
+        pending={pending}
+        isActivating={pending !== null && busyId === pending.id}
+        onConfirm={confirm}
+        onCancel={cancel}
       />
     </div>
   );

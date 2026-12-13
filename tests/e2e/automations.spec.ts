@@ -63,7 +63,17 @@ test("an automation is turned on, duplicated as a draft and deleted from its men
   await expect(entry.getByText("Every weekday at 08:00", { exact: false })).toBeVisible();
   const toggle = entry.getByRole("switch");
   await expect(toggle).toHaveAttribute("aria-checked", "false");
+  // Turning on asks first with the saved version's estimate (AUT-6); Cancel leaves it off.
   await toggle.click();
+  const confirm = page.getByRole("dialog", { name: "Turn on this automation?" });
+  await expect(confirm.getByText(/About \d+ runs a month/)).toBeVisible();
+  await noAxeViolations(page);
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await toggle.click();
+  await confirm.getByRole("button", { name: "Turn on" }).click();
+  await expect(confirm).toBeHidden();
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   await noAxeViolations(page);
 
@@ -181,6 +191,11 @@ test("editing an active automation keeps it on and shows the new schedule", asyn
   await createDraft(page, name);
   await page.goto("/automations");
   await entryFor(page, name).getByRole("switch").click();
+  await page
+    .getByRole("dialog", { name: "Turn on this automation?" })
+    .getByRole("button", { name: "Turn on" })
+    .click();
+  await expect(entryFor(page, name).getByRole("switch")).toHaveAttribute("aria-checked", "true");
   await entryFor(page, name).getByRole("link", { name, exact: true }).click();
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
   await page.getByRole("radio", { name: "Every day" }).click();

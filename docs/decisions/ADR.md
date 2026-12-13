@@ -2521,3 +2521,21 @@ keeps the client bundle inside its budget (410.0 of 410 KB after this change).
 
 **Revisit** when event and condition triggers land (AUT-1): their estimate needs its own wording.
 The list's on/off switch still activates a draft directly; it is handled with the rest of 9.1l.
+
+## ADR-112: The list's on switch asks with the estimate first (task 9.1l, AUT-6)
+
+**Status.** Accepted, 2026-12-13.
+
+**Context.** After ADR-111 the editor confirmed activation, but the switch on the Automations list
+still turned a draft or paused automation on in one tap, without showing its expected quota use.
+
+**Decision.** Turning the switch on reads the saved automation and opens the same "Turn on this
+automation?" dialog with its estimate; only "Turn on" activates, Cancel leaves the switch off. This
+applies to paused automations too, since a paused one may have been edited since it last ran.
+Turning the switch off pauses at once (pausing costs nothing). If the estimate cannot be loaded, a
+toast says so and nothing is activated. The total client bundle budget rises from 410 to 420 KB
+(410.9 KB after this change) to leave room for the remaining automation trigger work; per-route
+first-load sizes keep their ratchet and are worked down in task 9.5.
+
+**Consequences.** One more tap to turn an automation on from the list; nothing is ever activated
+unseen.
