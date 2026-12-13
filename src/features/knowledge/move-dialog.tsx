@@ -28,7 +28,7 @@ function Choices(props: {
           <label
             key={inputId}
             htmlFor={inputId}
-            className="flex min-h-9 cursor-pointer items-center gap-3 rounded-md px-2 hover:bg-surface-2 [@media(pointer:coarse)]:min-h-[44px]"
+            className="flex min-h-9 cursor-pointer items-center gap-3 rounded-md px-2 hover:bg-surface-2 coarse:min-h-tap"
           >
             <input
               id={inputId}

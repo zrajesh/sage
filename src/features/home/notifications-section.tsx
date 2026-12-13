@@ -39,7 +39,7 @@ export function NotificationsSection(props: {
                 <li key={id} className="flex flex-col">
                   <Link
                     href={link ?? "/notifications"}
-                    className={`text-sm break-words hover:underline ${status === "unread" ? "font-semibold" : ""}`}
+                    className={`text-sm break-words hover:underline coarse:flex coarse:min-h-tap coarse:items-center ${status === "unread" ? "font-semibold" : ""}`}
                   >
                     {title}
                   </Link>

@@ -12,7 +12,7 @@ import { PriorityIcon } from "./task-row";
 import { BOARD_COLUMNS, type BoardColumn } from "./use-board";
 
 const DRAG_TYPE = "application/x-sage-task";
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const FOCUS = "focus-ring";
 const MOVE_OPTIONS = BOARD_COLUMNS.map(({ status, label }) => ({ value: status, label }));
 
 function isBoardColumn(status: TaskItem["status"]): status is BoardColumn {

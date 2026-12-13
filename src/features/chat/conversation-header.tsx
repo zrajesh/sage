@@ -68,7 +68,11 @@ export function ConversationHeader(props: HeaderProps) {
   const [isConfirming, setConfirming] = useState(false);
   return (
     <header className="flex h-12 items-center gap-2">
-      <Link href="/chat" aria-label="Back to chats" className="md:hidden">
+      <Link
+        href="/chat"
+        aria-label="Back to chats"
+        className="inline-flex size-[44px] shrink-0 items-center justify-center rounded-md hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-ring md:hidden"
+      >
         ←
       </Link>
       <TitleEditor title={title} onSave={onRename} />

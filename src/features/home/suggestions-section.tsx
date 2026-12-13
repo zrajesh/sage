@@ -138,7 +138,7 @@ export function SuggestionsSection(props: {
               <p
                 tabIndex={-1}
                 {...REMOVAL_FALLBACK}
-                className="rounded-sm text-sm text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="rounded-sm text-sm text-muted focus-ring"
               >
                 No suggestions right now. Sage checks your tasks, projects, mail and watched topics
                 each day.

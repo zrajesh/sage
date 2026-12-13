@@ -23,7 +23,7 @@ function SetupPrompt() {
       <p className="text-sm">Tell Sage about you, your projects and your notes to get started.</p>
       <Link
         href="/onboarding"
-        className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-md bg-accent px-3 text-sm font-medium text-accent-fg hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-8"
+        className="inline-flex min-h-8 coarse:min-h-tap shrink-0 items-center justify-center rounded-md bg-accent px-3 text-sm font-medium text-accent-fg hover:bg-accent-hover focus-ring"
       >
         Set up Sage
       </Link>

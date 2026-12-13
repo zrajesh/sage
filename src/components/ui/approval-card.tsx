@@ -57,7 +57,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
             ) : (
               <Link
                 href={requesterHref}
-                className="inline-flex items-center text-accent underline [@media(pointer:coarse)]:min-h-[44px]"
+                className="inline-flex items-center text-accent underline coarse:min-h-tap"
               >
                 {requesterLabel}
               </Link>

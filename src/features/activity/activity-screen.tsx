@@ -82,7 +82,7 @@ function RunRow({ run }: { run: RunItem }) {
       <div className="min-w-0">
         <Link
           href={`/activity/runs/${id}`}
-          className="font-medium hover:underline [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:items-center"
+          className="font-medium hover:underline coarse:inline-flex coarse:min-h-tap coarse:items-center"
         >
           {runTitle({ driver, profile, parentRunId })}
         </Link>
@@ -91,7 +91,10 @@ function RunRow({ run }: { run: RunItem }) {
       <div className="flex items-center gap-3">
         <StatusPill status={runPill(status)} />
         {conversationId === null ? null : (
-          <Link className="text-sm text-accent underline" href={`/chat/${conversationId}`}>
+          <Link
+            className="text-sm text-accent underline coarse:inline-flex coarse:min-h-tap coarse:items-center"
+            href={`/chat/${conversationId}`}
+          >
             Open chat
           </Link>
         )}
@@ -162,7 +165,7 @@ export function ActivityScreen() {
         <h1 className="text-2xl font-semibold">Activity</h1>
         <Link
           href="/monitoring"
-          className="text-accent underline [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:items-center"
+          className="text-accent underline coarse:inline-flex coarse:min-h-tap coarse:items-center"
         >
           Monitoring
         </Link>

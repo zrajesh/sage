@@ -21,7 +21,7 @@ const SIZES: Record<ButtonSize, string> = {
   sm: "h-7 px-2.5 text-sm",
   md: "h-8 px-3 text-sm",
   lg: "h-10 px-4 text-base",
-  icon: "size-8 justify-center",
+  icon: "size-8 shrink-0 justify-center",
 };
 
 type ButtonProps = ComponentProps<"button"> & {
@@ -51,7 +51,7 @@ export function Button({
       aria-busy={loading || undefined}
       className={[
         "inline-flex items-center gap-2 rounded-md font-medium transition-colors duration-[var(--motion-fast)]",
-        "touch-manipulation [@media(pointer:coarse)]:min-h-[44px]",
+        "touch-manipulation coarse:min-h-tap coarse:min-w-tap",
         VARIANTS[variant],
         SIZES[size],
         state,

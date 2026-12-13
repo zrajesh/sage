@@ -53,7 +53,10 @@ function AutomationRow({ automation, onToggle, busy, ...menu }: RowProps) {
   return (
     <tr className="border-t border-border hover:bg-surface-2">
       <td className="px-3 py-2">
-        <Link href={`/automations/${id}`} className="font-medium hover:underline">
+        <Link
+          href={`/automations/${id}`}
+          className="font-medium hover:underline coarse:inline-flex coarse:min-h-tap coarse:items-center"
+        >
           {name}
         </Link>
       </td>
@@ -87,7 +90,7 @@ function AutomationCard({ automation, onToggle, busy, ...menu }: RowProps) {
       <div className="flex items-start justify-between gap-2">
         <Link
           href={`/automations/${id}`}
-          className="min-w-0 py-2 text-base font-semibold break-words"
+          className="min-w-0 py-2 text-base font-semibold break-words coarse:min-h-tap"
         >
           {name}
         </Link>
@@ -217,7 +220,7 @@ export function AutomationsScreen() {
         <RefreshIndicator view={view} />
         <Link
           href="/automations/new"
-          className="ml-auto inline-flex h-7 items-center rounded-md bg-accent px-2.5 text-sm font-medium text-accent-fg hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-[44px]"
+          className="ml-auto inline-flex h-7 items-center rounded-md bg-accent px-2.5 text-sm font-medium text-accent-fg hover:bg-accent-hover focus-ring coarse:min-h-tap"
         >
           New automation
         </Link>

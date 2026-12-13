@@ -21,7 +21,7 @@ export function NotificationsSection() {
           <DeliverySection settings={settings} update={update} reload={() => void reload()} />
           <Link
             href="/notifications/rules"
-            className="inline-flex min-h-[44px] items-center self-start text-sm text-accent underline-offset-2 hover:underline sm:min-h-0"
+            className="inline-flex coarse:min-h-tap items-center self-start text-sm text-accent underline-offset-2 hover:underline"
           >
             Choose channels for each kind of notification
           </Link>

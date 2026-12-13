@@ -67,7 +67,7 @@ export function SourceChip(props: {
       id={id}
       href={href}
       {...(isExternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-      className="group inline-flex max-w-full items-center rounded-sm focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-[44px]"
+      className="group inline-flex max-w-full items-center rounded-sm focus-visible:outline-2 focus-visible:outline-ring coarse:min-h-tap"
     >
       <span className="inline-flex h-[20px] min-w-0 max-w-full items-center gap-1 rounded-sm bg-surface-2 px-1.5 text-xs text-muted group-hover:text-text">
         {number === undefined ? null : <span className="font-medium text-text">{number}</span>}

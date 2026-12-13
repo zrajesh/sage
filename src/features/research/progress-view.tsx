@@ -5,6 +5,7 @@
  * report in the Document view once it is ready. Public: ResearchProgress.
  */
 import Link from "next/link";
+import { BackLink } from "@/components/ui/back-link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StatusPill, type RunStatus } from "@/components/ui/badge";
@@ -217,12 +218,7 @@ export function ResearchProgress({ id }: { id: string }) {
   useOpenWhenDone(run);
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-      <Link
-        href="/knowledge"
-        className="inline-flex items-center self-start text-sm text-accent underline-offset-2 hover:underline [@media(pointer:coarse)]:min-h-[44px]"
-      >
-        Back to Knowledge
-      </Link>
+      <BackLink href="/knowledge" label="Knowledge" />
       <LoadView view={view} what="this research" onRetry={refresh}>
         {(value) => <ResearchBody run={value} onChanged={refresh} />}
       </LoadView>

@@ -29,7 +29,7 @@ function ToolBlockRow({ block }: { block: ToolBlock }) {
         type="button"
         aria-expanded={isOpen}
         aria-controls={panelId}
-        className="flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-sm md:min-h-9"
+        className="flex min-h-9 coarse:min-h-tap w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-sm"
         onClick={() => {
           setIsOpen((open) => !open);
         }}
@@ -48,7 +48,7 @@ function ToolBlockRow({ block }: { block: ToolBlock }) {
         {link === null ? null : (
           <Link
             href={`/tasks/${link.id}`}
-            className="mt-1 inline-flex min-h-11 items-center text-accent underline-offset-2 hover:underline md:min-h-0"
+            className="mt-1 inline-flex coarse:min-h-tap items-center text-accent underline-offset-2 hover:underline"
           >
             Open task
           </Link>

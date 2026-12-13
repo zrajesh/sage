@@ -6,7 +6,7 @@
  */
 import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const FOCUS = "focus-ring";
 
 type CheckboxProps = {
   id: string;
@@ -30,7 +30,7 @@ export function Checkbox({
     if (ref.current !== null) ref.current.indeterminate = indeterminate;
   }, [indeterminate]);
   return (
-    <label htmlFor={id} className="flex min-h-[44px] items-center gap-2 text-sm sm:min-h-6">
+    <label htmlFor={id} className="flex min-h-6 items-center gap-2 text-sm coarse:min-h-tap">
       <input
         ref={ref}
         id={id}
@@ -60,7 +60,7 @@ type SwitchProps = {
 /** Takes effect immediately; the label sits on the left unless hidden. */
 export function Switch({ label, checked, disabled, isLabelHidden = false, onChange }: SwitchProps) {
   return (
-    <div className="flex min-h-[44px] items-center justify-between gap-3 sm:min-h-6">
+    <div className="flex min-h-6 items-center justify-between gap-3 coarse:min-h-tap">
       {isLabelHidden ? null : <span className="text-sm">{label}</span>}
       <button
         type="button"
@@ -71,16 +71,21 @@ export function Switch({ label, checked, disabled, isLabelHidden = false, onChan
         onClick={() => {
           onChange(!checked);
         }}
-        className={`relative h-[18px] w-8 shrink-0 rounded-full transition-colors duration-[var(--motion-fast)] disabled:opacity-50 ${FOCUS} ${
-          checked ? "bg-accent" : "bg-border-strong"
-        }`}
+        className="group inline-flex shrink-0 touch-manipulation items-center justify-center rounded-full outline-none disabled:opacity-50 coarse:size-tap"
       >
+        {/* The track is the visible switch; on touch the button around it is the 44 px target. */}
         <span
           aria-hidden="true"
-          className={`absolute top-0.5 left-0.5 size-3.5 rounded-full bg-surface transition-transform duration-[var(--motion-fast)] ${
-            checked ? "translate-x-3.5" : ""
+          className={`relative h-[18px] w-8 rounded-full transition-colors duration-[var(--motion-fast)] group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-ring ${
+            checked ? "bg-accent" : "bg-border-strong"
           }`}
-        />
+        >
+          <span
+            className={`absolute top-0.5 left-0.5 size-3.5 rounded-full bg-surface transition-transform duration-[var(--motion-fast)] ${
+              checked ? "translate-x-3.5" : ""
+            }`}
+          />
+        </span>
       </button>
     </div>
   );
@@ -196,7 +201,7 @@ export function SegmentedControl<T extends string>(props: GroupProps<T>) {
       itemRole="radio"
       groupClass="inline-flex rounded-md bg-surface-2 p-0.5"
       itemClass={(selected) =>
-        `min-h-[44px] rounded-sm px-3 text-sm font-medium sm:min-h-7 ${selected ? "bg-surface text-text shadow-1" : "text-muted hover:text-text"}`
+        `min-h-7 touch-manipulation rounded-sm px-3 text-sm font-medium coarse:min-h-tap coarse:min-w-tap ${selected ? "bg-surface text-text shadow-1" : "text-muted hover:text-text"}`
       }
     />
   );
@@ -252,7 +257,7 @@ export function Tabs<T extends string>(props: GroupProps<T>) {
       itemRole="tab"
       groupClass="flex gap-4 overflow-x-auto border-b border-border"
       itemClass={(selected) =>
-        `-mb-px min-h-[44px] border-b-2 px-1 text-sm font-medium whitespace-nowrap sm:min-h-9 ${
+        `-mb-px min-h-9 touch-manipulation border-b-2 px-1 text-sm font-medium whitespace-nowrap coarse:min-h-tap coarse:min-w-tap ${
           selected ? "border-accent text-text" : "border-transparent text-muted hover:text-text"
         }`
       }

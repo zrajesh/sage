@@ -5,7 +5,6 @@
  * wide screens the summary is a side card; on phones it is a collapsible bar pinned above the
  * actions. Saved automations also have a Runs tab. Public: AutomationEditor.
  */
-import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,6 +23,7 @@ import { PermissionFields } from "./permission-fields";
 import { TriggerFields } from "./trigger-fields";
 import { templateForm } from "./templates";
 import { useAutomationEditor } from "./use-automation-editor";
+import { BackLink } from "@/components/ui/back-link";
 
 type Tab = "setup" | "runs";
 
@@ -271,9 +271,7 @@ export function AutomationEditor(props: { automationId?: string; template?: stri
   const title = automationId === undefined ? "New automation" : name;
   return (
     <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4">
-      <Link href="/automations" className="text-sm text-muted hover:text-text hover:underline">
-        ← Automations
-      </Link>
+      <BackLink href="/automations" label="Automations" />
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-2xl font-semibold break-words">{title}</h1>
         {status === undefined ? null : <Badge>{STATUS_LABEL[status]}</Badge>}

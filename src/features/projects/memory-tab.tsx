@@ -17,7 +17,7 @@ export function MemoryTab({ projectId }: { projectId: string }) {
       action={
         <Link
           href="/memory/review"
-          className="inline-flex min-h-[44px] items-center rounded-sm px-2 text-sm font-medium text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-ring sm:min-h-8"
+          className="inline-flex min-h-8 coarse:min-h-tap items-center rounded-sm px-2 text-sm font-medium text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-ring"
         >
           Review candidates
         </Link>

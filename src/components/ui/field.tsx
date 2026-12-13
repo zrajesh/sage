@@ -55,7 +55,7 @@ export function TextInput({ invalid = false, className, ...rest }: InputProps) {
       {...rest}
       aria-invalid={invalid || undefined}
       aria-describedby={`${rest.id}-message`}
-      className={`${CONTROL} h-8 [@media(pointer:coarse)]:h-[44px] ${invalid ? "border-danger" : "border-border-strong"} ${className ?? ""}`}
+      className={`${CONTROL} h-8 coarse:h-tap ${invalid ? "border-danger" : "border-border-strong"} ${className ?? ""}`}
     />
   );
 }
@@ -101,7 +101,7 @@ export function Select<T extends string>(props: SelectProps<T>) {
           const chosen = options.find((option) => option.value === event.target.value);
           if (chosen !== undefined) onChange(chosen.value);
         }}
-        className={`${CONTROL} h-8 appearance-none border-border-strong pr-8 [@media(pointer:coarse)]:h-[44px]`}
+        className={`${CONTROL} h-8 appearance-none border-border-strong pr-8 coarse:h-tap`}
       >
         {options.map(({ value: optionValue, label }) => (
           <option key={optionValue} value={optionValue}>

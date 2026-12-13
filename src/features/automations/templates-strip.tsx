@@ -11,7 +11,7 @@ import { TEMPLATES } from "./templates";
 
 /** The `secondary sm` button look, for the templates that navigate. */
 const SECONDARY_SM =
-  "inline-flex h-7 items-center rounded-md border border-border-strong bg-surface px-2.5 text-sm font-medium text-text hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-[44px]";
+  "inline-flex h-7 items-center rounded-md border border-border-strong bg-surface px-2.5 text-sm font-medium text-text hover:bg-surface-2 focus-ring coarse:min-h-tap";
 
 export function TemplatesStrip() {
   const { show } = useOverlays();

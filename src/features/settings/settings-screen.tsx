@@ -31,8 +31,7 @@ import {
   useFocusAfterRemoval,
 } from "@/features/suggestions/use-focus-after-removal";
 
-const FOCUS_RING =
-  "rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const FOCUS_RING = "rounded-sm focus-ring";
 
 const AUTONOMY_OPTIONS = [
   {

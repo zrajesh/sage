@@ -54,7 +54,7 @@ function MemoryRow(props: {
         onClick={() => {
           onOpen(item);
         }}
-        className="min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-ring"
+        className="min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-ring coarse:min-h-tap"
       >
         <span className="block whitespace-pre-wrap break-words">{content}</span>
         <span className="mt-1 flex gap-2">

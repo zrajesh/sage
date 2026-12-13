@@ -266,7 +266,10 @@ export function ReviewScreen() {
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-6 max-sm:pb-20">
       <div className="flex items-baseline justify-between gap-3">
         <h1 className="text-2xl font-semibold">Review memories</h1>
-        <Link href="/memory" className="text-accent underline-offset-2 hover:underline">
+        <Link
+          href="/memory"
+          className="inline-flex items-center text-accent underline-offset-2 hover:underline coarse:min-h-tap"
+        >
           Back to memory
         </Link>
       </div>

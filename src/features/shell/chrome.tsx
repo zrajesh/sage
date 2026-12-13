@@ -16,7 +16,7 @@ import {
   type NavItem,
 } from "./nav-config";
 
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const FOCUS = "focus-ring";
 
 function NavLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
   const { href, label, icon } = item;
@@ -26,7 +26,7 @@ function NavLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
       href={href}
       title={collapsed ? label : undefined}
       aria-current={active ? "page" : undefined}
-      className={`flex h-8 items-center gap-2 rounded-md px-2 text-sm ${FOCUS} ${
+      className={`flex h-8 items-center gap-2 rounded-md px-2 text-sm coarse:h-tap ${FOCUS} ${
         active ? "bg-accent-soft font-medium text-accent-soft-fg" : "text-text hover:bg-surface-2"
       }`}
     >
@@ -53,7 +53,7 @@ export function Sidebar({ collapsed, onCollapse, onNewChat, footer }: SidebarPro
         <Link
           href="/"
           aria-label="Sage home"
-          className={`flex items-center gap-2 rounded-md ${FOCUS}`}
+          className={`flex items-center gap-2 rounded-md coarse:min-h-tap ${FOCUS}`}
         >
           <Logo size={22} />
           <span className={`text-base font-semibold text-text ${collapsed ? "sr-only" : ""}`}>
@@ -107,7 +107,7 @@ export function TopBar(props: TopBarProps) {
       <button
         type="button"
         onClick={onSearch}
-        className={`hidden h-8 flex-1 items-center justify-between rounded-md border border-border-strong bg-surface px-3 text-sm text-muted sm:mx-auto sm:flex sm:max-w-md ${FOCUS}`}
+        className={`hidden h-8 flex-1 coarse:h-tap items-center justify-between rounded-md border border-border-strong bg-surface px-3 text-sm text-muted sm:mx-auto sm:flex sm:max-w-md ${FOCUS}`}
       >
         <span>Search or ask…</span>
         <Kbd>⌘ K</Kbd>

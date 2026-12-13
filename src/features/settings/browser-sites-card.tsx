@@ -19,8 +19,7 @@ import {
 } from "@/features/suggestions/use-focus-after-removal";
 import { fetchBrowserSites, saveBrowserSites } from "./browser-api";
 
-const FOCUS_RING =
-  "rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const FOCUS_RING = "rounded-sm focus-ring";
 const FIELD_ID = "browser-site";
 
 /** `problem` is the server's reason for refusing an entry, shown under the field. */

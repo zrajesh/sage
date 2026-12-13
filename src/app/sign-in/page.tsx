@@ -33,7 +33,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Searc
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a
           href="/api/v1/auth/github/start"
-          className="flex h-12 w-full items-center justify-center rounded-md bg-accent px-4 font-medium text-accent-fg hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="flex h-12 w-full shrink-0 items-center coarse:h-[48px] justify-center rounded-md bg-accent px-4 font-medium text-accent-fg hover:bg-accent-hover focus-ring"
         >
           Continue with GitHub
         </a>

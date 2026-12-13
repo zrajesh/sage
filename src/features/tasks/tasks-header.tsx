@@ -79,7 +79,7 @@ export function NewTaskFab({ onNewTask }: { onNewTask: () => void }) {
       type="button"
       aria-label="New task"
       onClick={onNewTask}
-      className="fixed right-4 bottom-[calc(64px+env(safe-area-inset-bottom))] z-10 flex size-[56px] items-center justify-center rounded-full bg-accent text-accent-fg shadow-3 hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:translate-y-px sm:hidden"
+      className="fixed right-4 bottom-[calc(64px+env(safe-area-inset-bottom))] z-10 flex size-[56px] items-center justify-center rounded-full bg-accent text-accent-fg shadow-3 hover:bg-accent-hover focus-ring active:translate-y-px sm:hidden"
     >
       <Icon name="plus" size={24} />
     </button>

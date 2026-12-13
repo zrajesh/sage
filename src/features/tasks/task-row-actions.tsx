@@ -10,7 +10,7 @@ import type { TaskItem } from "@/contracts/tasks";
 
 const ROW =
   "flex min-h-[48px] w-full items-center rounded-md px-3 text-left text-base hover:bg-surface-2 " +
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "focus-ring";
 
 export function TaskActionSheet(props: {
   task: TaskItem | undefined;

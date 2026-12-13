@@ -115,7 +115,7 @@ export function McpToolRow(props: {
         </div>
       )}
       <details className="text-sm" open={reviewState === "changed"}>
-        <summary className="min-h-[44px] cursor-pointer content-center text-muted hover:text-text sm:min-h-0">
+        <summary className="coarse:min-h-tap cursor-pointer content-center text-muted hover:text-text">
           Input it accepts
         </summary>
         <pre className="mt-2 max-h-64 overflow-auto rounded-sm bg-surface-2 p-3 font-mono text-xs">

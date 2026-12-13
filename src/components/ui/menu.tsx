@@ -17,7 +17,7 @@ import {
 
 export type MenuItem = { label: string; onSelect: () => void; isDestructive?: boolean };
 
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const FOCUS = "focus-ring";
 
 function MoreIcon() {
   return (
@@ -112,7 +112,7 @@ export function DropdownMenu({ label, items }: { label: string; items: readonly 
         onClick={() => {
           setOpen((was) => !was);
         }}
-        className={`inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-text [@media(pointer:coarse)]:size-11 ${FOCUS}`}
+        className={`inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-text coarse:size-tap ${FOCUS}`}
       >
         <MoreIcon />
       </button>
@@ -139,7 +139,7 @@ export function DropdownMenu({ label, items }: { label: string; items: readonly 
                   closeAndReturn();
                   onSelect();
                 }}
-                className={`flex h-8 w-full items-center rounded-sm px-2 text-left text-sm hover:bg-surface-2 [@media(pointer:coarse)]:min-h-[44px] ${FOCUS} ${
+                className={`flex h-8 w-full items-center rounded-sm px-2 text-left text-sm hover:bg-surface-2 coarse:min-h-tap ${FOCUS} ${
                   isDestructive ? "text-danger" : "text-text"
                 }`}
               >

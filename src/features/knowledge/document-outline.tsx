@@ -34,7 +34,7 @@ function OutlineLinks({
           <a
             href={`#passage-${chunkId}`}
             onClick={onFollow}
-            className="block break-words rounded-sm py-1 text-muted hover:text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:py-3"
+            className="block break-words rounded-sm py-1 text-muted hover:text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring coarse:py-3"
           >
             {heading}
           </a>

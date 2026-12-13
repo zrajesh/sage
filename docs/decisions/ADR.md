@@ -2885,3 +2885,28 @@ read); reading the files an issue names (more reads on the free quota for little
 
 **Revisit** when repositories have more than 30 open issues in practice: rank by label or reactions
 before reading, or read in more than one chunk.
+
+## ADR-125: Touch targets follow the pointer, not the width; a screen sweep checks them (task 9.2)
+
+**Status.** Accepted, 2026-12-13.
+
+**Context.** Design 06 asks for 44 × 44 px targets "on touch devices" and for every screen to be
+checked at every target width. Controls mixed two rules: some grew to 44 px on coarse pointers, others
+only below the `sm` width, so a landscape phone or a tablet (touch, but wider than 640 px) got 25 to
+32 px controls. Icon buttons in the top bar shrank to 28 px wide on small phones, switches were
+32 × 18 px everywhere, segmented and tab items had no minimum width, and `size-11` / `h-11` resolve to
+about 39 px in this token scale, not 44 px.
+
+**Decision.** Touch sizing keys on `@media (pointer: coarse)`, written as a `coarse:` variant, with a
+`tap` spacing token (44 px): `coarse:min-h-tap`. Buttons get a 44 px minimum width and height on
+touch; a switch keeps its visible track and its button grows to 44 px around it; back links are one
+`BackLink` component (design 02, Breadcrumb). The three focus-ring utilities become one `focus-ring`
+utility, which also keeps the client bundle inside its budget. A new end-to-end sweep visits every
+screen (with a project, task, memory and automation) at the ten widths of design 06 in both themes:
+no sideways page scroll at any width, and on touch widths every control is at least 44 × 44 px
+(a checkbox counts its label; inline links in sentences are exempt, WCAG 2.5.8).
+
+**Alternatives.** Keeping width breakpoints (fails tablets and landscape phones); invisible hit-area
+pseudo-elements on every control (the sweep could not measure them, and they overlap neighbours).
+
+**Revisit** if a desktop with a touch screen reports coarse and the denser desktop layout is wanted.

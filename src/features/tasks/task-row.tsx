@@ -12,7 +12,7 @@ import { formatDay } from "@/features/projects/format";
 import { Icon } from "@/features/shell/icon";
 import { useRowGestures } from "./use-row-gestures";
 
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const FOCUS = "focus-ring";
 
 const PRIORITY: Record<TaskItem["priority"], { label: string; tone: string; bars: number }> = {
   high: { label: "High priority", tone: "text-danger", bars: 3 },
@@ -64,7 +64,7 @@ function SelectControl(props: { task: TaskItem; selection: RowSelection }) {
   return (
     <label
       htmlFor={inputId}
-      className="flex min-h-[32px] min-w-0 flex-1 cursor-pointer items-center gap-3 [@media(pointer:coarse)]:min-h-[44px]"
+      className="flex min-h-[32px] min-w-0 flex-1 cursor-pointer items-center gap-3 coarse:min-h-tap"
     >
       <input
         id={inputId}
@@ -74,7 +74,7 @@ function SelectControl(props: { task: TaskItem; selection: RowSelection }) {
         onChange={(event) => {
           onToggle(id, event.target.checked);
         }}
-        className={`size-4 shrink-0 rounded-sm accent-[var(--accent)] [@media(pointer:coarse)]:size-[20px] ${FOCUS}`}
+        className={`size-4 shrink-0 rounded-sm accent-[var(--accent)] coarse:size-[20px] ${FOCUS}`}
       />
       <span className="truncate">{title}</span>
     </label>
@@ -111,7 +111,7 @@ function CompleteControl(props: {
               setShown(undefined);
             });
           }}
-          className={`relative size-4 shrink-0 rounded-sm accent-[var(--accent)] [@media(pointer:coarse)]:size-[20px] ${FOCUS}`}
+          className={`relative size-4 shrink-0 rounded-sm accent-[var(--accent)] coarse:size-[20px] ${FOCUS}`}
         />
       </label>
       <button
@@ -119,7 +119,7 @@ function CompleteControl(props: {
         onClick={() => {
           onOpen(id);
         }}
-        className={`min-w-0 flex-1 truncate rounded-sm text-left ${FOCUS}`}
+        className={`min-w-0 flex-1 truncate rounded-sm text-left coarse:min-h-tap ${FOCUS}`}
       >
         <span
           className={`decoration-muted transition-[text-decoration-color,color] duration-(--motion-base) ${
@@ -216,7 +216,7 @@ export function TaskRow(props: {
             onClick={() => {
               onMore(task);
             }}
-            className={`-my-1.5 hidden size-[44px] shrink-0 items-center justify-center rounded-md text-muted [@media(pointer:coarse)]:flex ${FOCUS}`}
+            className={`-my-1.5 hidden size-[44px] shrink-0 items-center justify-center rounded-md text-muted coarse:flex ${FOCUS}`}
           >
             <Icon name="more" size={20} />
           </button>

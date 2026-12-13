@@ -108,6 +108,7 @@ the default; optional ones are marked "(optional)".
 | Tabs                | Underline style: 2 px accent indicator, `text-sm` 500; overflow scrolls horizontally                           |
 | Segmented control   | 2–4 options, `--surface-2` track, selected `--surface` with level 1 shadow                                     |
 | Breadcrumb          | `text-sm` muted, chevrons, last item `--text`                                                                  |
+| Back link           | One-level breadcrumb on detail screens: `← Parent`, `text-sm` muted, 44 px tall on touch (`BackLink`)          |
 | Bottom bar (mobile) | 56 px + safe area; 5 items, icon 20 + label `text-xs`; active accent                                           |
 
 ## 6. Overlays

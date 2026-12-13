@@ -6,7 +6,7 @@
 export function TableToggle({ children }: { children: React.ReactNode }) {
   return (
     <details className="mt-2 text-sm">
-      <summary className="cursor-pointer text-accent underline [@media(pointer:coarse)]:flex [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:items-center">
+      <summary className="cursor-pointer text-accent underline coarse:flex coarse:min-h-tap coarse:items-center">
         Show as table
       </summary>
       <div className="max-w-full overflow-x-auto">{children}</div>

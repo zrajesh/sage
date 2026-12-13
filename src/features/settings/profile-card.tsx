@@ -202,7 +202,7 @@ function ToneChips(props: {
                   tones: isSelected ? tones.filter((item) => item !== tone) : [...tones, tone],
                 });
               }}
-              className={`min-h-[44px] rounded-full border px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-8 ${
+              className={`min-h-8 coarse:min-h-tap rounded-full border px-4 text-sm font-medium focus-ring ${
                 isSelected
                   ? "border-accent bg-accent-soft text-accent-soft-fg"
                   : "border-border-strong text-text hover:bg-surface-2"

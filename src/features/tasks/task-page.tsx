@@ -12,6 +12,7 @@ import { LoadView } from "@/features/shell/load-view";
 import { TaskDetailBody } from "./task-detail";
 import { useProjectOptions } from "./use-project-options";
 import { useTask } from "./use-task";
+import { BackLink } from "@/components/ui/back-link";
 
 const noop = () => undefined;
 
@@ -45,9 +46,7 @@ export function TaskPage({ taskId }: { taskId: string }) {
   }, [router]);
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-4">
-      <Link href="/tasks" className="self-start text-sm text-muted hover:text-text">
-        ← Tasks
-      </Link>
+      <BackLink href="/tasks" label="Tasks" />
       {isMissing(view) ? (
         <NotFound />
       ) : (

@@ -162,7 +162,7 @@ function ProjectRows({ overview }: { overview: ProjectOverviewList }) {
             <div className="flex items-start justify-between gap-2">
               <Link
                 href={`/projects/${id}`}
-                className="min-w-0 font-medium break-words underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                className="min-w-0 font-medium break-words underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring coarse:inline-flex coarse:min-h-tap coarse:items-center"
               >
                 {name}
               </Link>

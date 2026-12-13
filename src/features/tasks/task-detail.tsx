@@ -158,7 +158,7 @@ export function TaskDetailBody(
             href={fullPageHref}
             aria-label="Open in full page"
             title="Open in full page"
-            className="inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-text [@media(pointer:coarse)]:size-[44px]"
+            className="inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-text coarse:size-tap"
           >
             <Icon name="expand" />
           </Link>

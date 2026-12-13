@@ -29,7 +29,7 @@ function HistoryRow({ item }: { item: ApprovalHistoryItem }) {
         <Badge tone={riskTone(risk)}>{risk} risk</Badge>
         <Badge tone={tone}>{label}</Badge>
         <Link
-          className="text-sm text-accent underline [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:items-center"
+          className="text-sm text-accent underline coarse:inline-flex coarse:min-h-tap coarse:items-center"
           href={`/activity/runs/${runId}`}
         >
           Open run

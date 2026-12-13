@@ -49,7 +49,7 @@ export function NotificationsScreen() {
         <h1 className="text-2xl font-semibold">Notifications</h1>
         <Link
           href="/notifications/rules"
-          className="text-sm text-accent underline-offset-2 hover:underline"
+          className="inline-flex items-center text-sm text-accent underline-offset-2 hover:underline coarse:min-h-tap"
         >
           Rules and quiet hours
         </Link>

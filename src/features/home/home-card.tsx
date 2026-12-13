@@ -51,7 +51,7 @@ export function CardLink({ href, children }: { href: string; children: ReactNode
   return (
     <Link
       href={href}
-      className="inline-flex items-center rounded-sm text-sm font-medium text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-[44px]"
+      className="inline-flex items-center rounded-sm text-sm font-medium text-accent underline-offset-2 hover:underline focus-ring coarse:min-h-tap"
     >
       {children}
     </Link>

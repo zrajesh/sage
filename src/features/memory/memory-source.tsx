@@ -25,7 +25,7 @@ export function SourceExcerpt({ source }: { source: MemorySource }) {
           <>
             {" · "}
             <Link
-              className="inline-flex min-h-11 items-center text-accent underline sm:min-h-0"
+              className="inline-flex coarse:min-h-tap items-center text-accent underline"
               href={`/chat/${conversationId}`}
             >
               Open conversation

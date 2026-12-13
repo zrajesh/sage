@@ -23,6 +23,7 @@ import { RisksTab } from "./risks-tab";
 import { StatusReportSheet } from "./status-report-sheet";
 import { TabSection } from "./item-list";
 import { useProject, type ProjectActions } from "./use-project";
+import { BackLink } from "@/components/ui/back-link";
 
 type Tab =
   "overview" | "milestones" | "tasks" | "decisions" | "risks" | "documents" | "memory" | "activity";
@@ -116,9 +117,7 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
   if (isMissing(view)) return <NotFound />;
   return (
     <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-6">
-      <Link href="/projects" className="text-sm text-muted hover:text-text">
-        ← Projects
-      </Link>
+      <BackLink href="/projects" label="Projects" />
       <LoadView view={view} what="the project" onRetry={() => void reload()}>
         {(detail) => (
           <>

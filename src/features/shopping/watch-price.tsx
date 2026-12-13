@@ -42,7 +42,7 @@ export function WatchPrice({ runId, product, watch, onWatched }: Props) {
         ref={linkRef}
         href={`/automations/${automationId}`}
         aria-label={`${isActive ? "Watching price" : "Price watch paused"} for ${name}: open the automation`}
-        className="inline-flex h-8 items-center rounded-sm px-2 text-sm font-medium text-accent hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-[44px]"
+        className="inline-flex h-8 items-center rounded-sm px-2 text-sm font-medium text-accent hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-ring coarse:h-tap"
       >
         {isActive ? "Watching price" : "Price watch paused"}
       </Link>

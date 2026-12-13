@@ -42,7 +42,7 @@ function OpenProductPage({ product }: { product: ComparedProduct }) {
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`Open product page for ${name} (opens the store in a new tab)`}
-      className="inline-flex h-8 items-center rounded-sm px-2 text-sm font-medium text-accent hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-[44px]"
+      className="inline-flex h-8 items-center rounded-sm px-2 text-sm font-medium text-accent hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-ring coarse:h-tap"
     >
       Open product page
     </a>

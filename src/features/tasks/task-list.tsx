@@ -53,7 +53,7 @@ function AddRow(props: {
         onChange={(event) => {
           setTitle(event.target.value);
         }}
-        className="h-9 w-full rounded-md border border-transparent bg-transparent px-1 text-sm placeholder:text-muted hover:border-border focus-visible:border-border-strong focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-[44px]"
+        className="h-9 w-full rounded-md border border-transparent bg-transparent px-1 text-sm placeholder:text-muted hover:border-border focus-visible:border-border-strong focus-visible:outline-2 focus-visible:outline-ring coarse:h-tap"
       />
     </form>
   );

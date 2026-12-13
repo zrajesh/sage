@@ -21,6 +21,7 @@ import { fetchRun, requestCancel } from "./api";
 import { formatDuration, runError, runTitle, runTrigger, SERVICE_WAIT_CODE } from "./run-format";
 import { runPill } from "./run-status";
 import { RunApprovals, RunPlanChanges, RunSteps } from "./run-steps";
+import { BackLink } from "@/components/ui/back-link";
 
 const UNFINISHED = new Set(["queued", "running", "awaiting_approval", "awaiting_quota"]);
 const POLL_MS = 5000;
@@ -91,7 +92,7 @@ function RunActions({ run, onChanged }: { run: RunDetail; onChanged: () => void 
       {canRetry ? (
         <Link
           href={`/chat/${conversationId}`}
-          className="inline-flex h-7 items-center rounded-md border border-border-strong bg-surface px-2.5 text-sm font-medium hover:bg-surface-2 [@media(pointer:coarse)]:min-h-[44px]"
+          className="inline-flex h-7 items-center rounded-md border border-border-strong bg-surface px-2.5 text-sm font-medium hover:bg-surface-2 coarse:min-h-tap"
         >
           Retry in chat
         </Link>
@@ -141,7 +142,7 @@ function RelatedRuns({ run }: { run: RunDetail }) {
   const { parentRunId, subRunIds } = run;
   if (parentRunId === null && subRunIds.length === 0) return null;
   return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm [&>a]:[@media(pointer:coarse)]:inline-flex [&>a]:[@media(pointer:coarse)]:min-h-[44px] [&>a]:[@media(pointer:coarse)]:items-center">
+    <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm [&>a]:coarse:inline-flex [&>a]:coarse:min-h-tap [&>a]:coarse:items-center">
       {parentRunId === null ? null : (
         <Link className="text-accent underline" href={`/activity/runs/${parentRunId}`}>
           Open the run that delegated this
@@ -223,9 +224,7 @@ export function RunDetailScreen({ runId }: { runId: string }) {
   usePollWhile(refresh, status !== undefined && UNFINISHED.has(status), POLL_MS);
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-6">
-      <Link href="/activity" className="self-start text-sm text-muted hover:text-text">
-        ← Activity
-      </Link>
+      <BackLink href="/activity" label="Activity" />
       {isMissing(view) ? (
         <EmptyState
           title="This run does not exist"

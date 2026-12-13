@@ -90,7 +90,7 @@ export function NotificationRow({ item, onOpen, onDismiss, onMute }: Props) {
               onClick={() => {
                 onOpen(item);
               }}
-              className="inline-flex h-7 items-center rounded-md px-2.5 text-sm font-medium text-accent hover:bg-surface-2 [@media(pointer:coarse)]:min-h-[44px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="inline-flex h-7 items-center rounded-md px-2.5 text-sm font-medium text-accent hover:bg-surface-2 coarse:min-h-tap focus-ring"
             >
               Open
             </Link>

@@ -20,6 +20,7 @@ import { cancelShopping, fetchShopping } from "./api";
 import { isRunning, progressAnnouncement, stepText } from "./format";
 import { ShoppingReportView } from "./report-view";
 import { WatchPrice } from "./watch-price";
+import { BackLink } from "@/components/ui/back-link";
 
 const POLL_MS = 3000;
 
@@ -170,12 +171,7 @@ export function ShoppingRunView({ id }: { id: string }) {
   usePollWhile(refresh, run !== undefined && isRunning(run), POLL_MS);
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
-      <Link
-        href="/knowledge"
-        className="inline-flex items-center self-start text-sm text-accent underline-offset-2 hover:underline [@media(pointer:coarse)]:min-h-[44px]"
-      >
-        Back to Knowledge
-      </Link>
+      <BackLink href="/knowledge" label="Knowledge" />
       <LoadView view={view} what="this shopping research" onRetry={refresh}>
         {(value) => <RunBody run={value} onChanged={reload} />}
       </LoadView>

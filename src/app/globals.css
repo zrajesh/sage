@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
+/* Touch devices (design 06: 44 px targets). `coarse:` reads shorter than the arbitrary media variant. */
+@custom-variant coarse (@media (pointer: coarse));
+
 /* Expose tokens to Tailwind utilities (bg-surface, text-muted, rounded-md, ...). */
 @keyframes slide-up {
   from {
@@ -46,6 +49,8 @@
   --shadow-3: var(--shadow-3);
   /* Height of the phone top bar (design 03: 52 px), for the bar and things that stick under it. */
   --spacing-topbar: 52px;
+  /* Minimum touch target on coarse pointers (design 06, rule 7). */
+  --spacing-tap: 44px;
   /* Selection bars slide up into place (design 02, bulk selection). */
   --animate-slide-up: slide-up var(--motion-slow) var(--ease-in);
   --text-xs: 12px;
@@ -83,4 +88,14 @@ html {
 :focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+/* The focus ring of design 01 in one class, so components do not repeat three utilities each. */
+@utility focus-ring {
+  &:focus-visible {
+    outline-style: solid;
+    outline-width: 2px;
+    outline-offset: 2px;
+    outline-color: var(--color-ring);
+  }
 }

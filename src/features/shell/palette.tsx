@@ -80,7 +80,7 @@ export function CommandPalette(props: PaletteProps) {
                 onClick={() => {
                   choose(entry);
                 }}
-                className="flex min-h-[44px] w-full items-center rounded-md px-3 text-left hover:bg-surface-2 sm:min-h-9"
+                className="flex min-h-9 coarse:min-h-tap w-full items-center rounded-md px-3 text-left hover:bg-surface-2"
               >
                 {label}
               </button>

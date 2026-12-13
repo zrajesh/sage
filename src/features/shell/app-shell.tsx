@@ -87,7 +87,7 @@ function MoreSheet({
 
 function SidebarFooter(props: { collapsed: boolean; label: string; onTheme: () => void }) {
   const { collapsed, label, onTheme } = props;
-  const row = "flex h-8 items-center gap-2 rounded-md px-2 text-sm hover:bg-surface-2";
+  const row = "flex h-8 items-center gap-2 rounded-md px-2 text-sm hover:bg-surface-2 coarse:h-tap";
   const text = collapsed ? "sr-only" : "";
   return (
     <>
