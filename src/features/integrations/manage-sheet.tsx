@@ -5,7 +5,7 @@
  * tools always ask and show a lock), health with Check now, and recent history. The footer's
  * Disconnect opens the confirm dialog owned by the page. Public: ManageSheet.
  */
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/dialog";
@@ -36,6 +36,16 @@ const ACTION_LABELS: Record<string, string> = {
 
 const when = (value: string) =>
   new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/** Calls `reload` whenever `key` changes after the first render. */
+function useReloadOnChange(key: string, reload: () => Promise<void>) {
+  const shown = useRef(key);
+  useEffect(() => {
+    if (shown.current === key) return;
+    shown.current = key;
+    void reload();
+  }, [key, reload]);
+}
 
 function History({ entries }: { entries: IntegrationHistoryEntry[] }) {
   if (entries.length === 0) {
@@ -84,6 +94,8 @@ function ManageBody(props: {
     toast({ tone: "danger", title: "Could not save. Try again." });
   }, [toast]);
   const { pending, change } = useRowSaves({ save, reload, onFailure });
+  // A check (Check now) can add a history entry, such as a failure: load tools and history again.
+  useReloadOnChange(`${lastCheckedAt ?? ""}|${lastErrorCode ?? ""}`, reload);
   return (
     <div className="flex flex-col gap-5">
       <Section title="Account">

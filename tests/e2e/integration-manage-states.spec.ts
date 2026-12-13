@@ -68,3 +68,47 @@ test("the Manage sheet says so when no access was granted and no tools are offer
   await expect(sheet.getByRole("list", { name: "Tool permissions" })).toHaveCount(0);
   await expectCleanPage(page);
 });
+
+test("the Manage sheet shows a failure that Check now recorded", async ({ page }) => {
+  await signIn(page);
+  let isChecked = false;
+  const google = () => ({
+    provider: "google",
+    name: "Google",
+    status: isChecked ? "needs_reconnect" : "connected",
+    accountLabel: "owner@example.test",
+    scopes: ["gmail.readonly"],
+    connectedAt: "2031-05-01T08:00:00.000Z",
+    lastCheckedAt: isChecked ? "2031-05-02T08:00:00.000Z" : null,
+    lastErrorCode: isChecked ? "revoked" : null,
+    sources: [],
+  });
+  await page.route("**/api/v1/integrations", async (route) => {
+    await route.fulfill({ json: { integrations: [google()] } });
+  });
+  await page.route("**/api/v1/integrations/google/check", async (route) => {
+    isChecked = true;
+    await route.fulfill({ json: { integration: google() } });
+  });
+  await page.route("**/api/v1/integrations/google/manage", async (route) => {
+    const failed = { id: "h-2", at: "2031-05-02T08:00:00.000Z", action: "integration.failed" };
+    const connected = {
+      id: "h-1",
+      at: "2031-05-01T08:00:00.000Z",
+      action: "integration.connected",
+    };
+    const history = isChecked ? [failed, connected] : [connected];
+    await route.fulfill({
+      json: { tools: [], history: history.map((entry) => ({ ...entry, target: "google" })) },
+    });
+  });
+  await page.goto("/integrations");
+  await page.getByRole("button", { name: "Manage" }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Manage Google" });
+  const history = sheet.getByRole("list", { name: "History" });
+  await expect(history).toContainText("Connected");
+  await expect(history).not.toContainText("Access failed");
+  await sheet.getByRole("button", { name: "Check now" }).click();
+  await expect(sheet.getByText("Last problem: revoked")).toBeVisible();
+  await expect(history).toContainText("Access failed");
+});
