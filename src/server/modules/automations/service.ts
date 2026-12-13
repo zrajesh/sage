@@ -25,6 +25,7 @@ import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import type { Db, Tx } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { log } from "@/server/platform/http/logger";
+import { deadlineStillDue } from "./deadlines";
 import { queueRun, RUN_ATTEMPTS, triggerInstants } from "./planning";
 import * as repository from "./repository";
 import { isTimeZone, occurrencesBetween, weeklySlotAt } from "@/server/platform/time/schedule";
@@ -251,11 +252,13 @@ async function staleReason(tx: Tx, run: repository.RunWithAutomation): Promise<s
     return "schedule_changed";
   }
   // A condition was checked when its run was stored; it is not checked again (ADR-113).
-  const schedule = scheduleOfTrigger(data);
-  if (schedule === undefined) {
-    return null;
-  }
+  if (data.type === "condition") return null;
   const timeZone = zoneOrUtc(await ownerTimeZone(tx));
+  if (data.type === "event") {
+    const isDue = await deadlineStillDue(tx, { trigger: data, timeZone, at });
+    return isDue ? null : "deadline_changed";
+  }
+  const { schedule } = data;
   const stillPlanned = occurrencesBetween(schedule, {
     timeZone,
     from: at,

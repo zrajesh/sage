@@ -1,18 +1,23 @@
 /**
  * The automation editor's form (design 04 section 15): the fields the owner edits, the checks
  * before saving, and the request body they become. Pure, so the rules are unit tested.
- * Public: EditorForm, EMPTY_FORM, formFromDetail, checkForm, scheduleOfForm, conditionOfForm.
+ * Public: EditorForm, EMPTY_FORM, formFromDetail, checkForm, scheduleOfForm, conditionOfForm,
+ * eventOfForm.
  */
 import type { BriefingKind } from "@/contracts/briefings";
 import {
   createAutomationBodySchema,
   wallTimeSchema,
   INACTIVE_DAYS_DEFAULT,
+  LEAD_MINUTES_DEFAULT,
+  LEAD_MINUTES_MAX,
+  LEAD_MINUTES_MIN,
   type AutomationAction,
   type AutomationCondition,
   type AutomationDetail,
   type AutomationTrigger,
   type ConditionTrigger,
+  type EventTrigger,
   type CreateAutomationBody,
   type PriceWatchAction,
   type Schedule,
@@ -41,9 +46,11 @@ export type EditorForm = {
   condition: AutomationCondition;
   /** Used when the condition is "project_inactive"; a string while the owner types. */
   inactiveDays: string;
+  /** Used for an event: minutes before a task's due day ends (ADR-114). */
+  leadMinutes: string;
 };
 
-export type TriggerChoice = "schedule" | "condition";
+export type TriggerChoice = "schedule" | "event" | "condition";
 
 export type ResearchAction = Extract<AutomationAction, { type: "research" }>;
 export type FixedAction = ResearchAction | PriceWatchAction;
@@ -52,7 +59,7 @@ export type FixedAction = ResearchAction | PriceWatchAction;
 export type ActionChoice = "create_task" | "briefing";
 
 export type FormErrors = Partial<
-  Record<"name" | "time" | "days" | "taskTitle" | "inactiveDays", string>
+  Record<"name" | "time" | "days" | "taskTitle" | "inactiveDays" | "leadMinutes", string>
 >;
 
 export const EMPTY_FORM: EditorForm = {
@@ -66,6 +73,7 @@ export const EMPTY_FORM: EditorForm = {
   triggerType: "schedule",
   condition: "project_inactive",
   inactiveDays: String(INACTIVE_DAYS_DEFAULT),
+  leadMinutes: String(LEAD_MINUTES_DEFAULT),
 };
 
 const taskTitleOf = ({ title }: { title: string }) => title;
@@ -77,6 +85,10 @@ function triggerFields(trigger: AutomationTrigger): Partial<EditorForm> {
   if (trigger.type === "condition") {
     const { condition, days = INACTIVE_DAYS_DEFAULT } = trigger;
     return { triggerType: "condition", condition, inactiveDays: String(days) };
+  }
+  if (trigger.type === "event") {
+    const { leadMinutes = LEAD_MINUTES_DEFAULT } = trigger;
+    return { triggerType: "event", leadMinutes: String(leadMinutes) };
   }
   const { schedule } = trigger;
   const { frequency, time } = schedule;
@@ -100,18 +112,26 @@ export function scheduleOfForm(form: EditorForm): Schedule | undefined {
   return days.length === 0 ? undefined : { frequency, time, days: [...days] };
 }
 
-/** The whole number of days typed, or undefined unless it is 1 to 90. */
-function inactiveDaysOf({ inactiveDays }: EditorForm): number | undefined {
-  if (!/^\d{1,2}$/.test(inactiveDays.trim())) return undefined;
-  const days = Number(inactiveDays.trim());
-  return days >= 1 && days <= 90 ? days : undefined;
+/** The whole number typed, or undefined unless it is within min and max. */
+function wholeNumberIn(text: string, min: number, max: number): number | undefined {
+  if (!/^\d{1,5}$/.test(text.trim())) return undefined;
+  const value = Number(text.trim());
+  return value >= min && value <= max ? value : undefined;
 }
+
+const inactiveDaysOf = ({ inactiveDays }: EditorForm) => wholeNumberIn(inactiveDays, 1, 90);
+
+const leadMinutesOf = ({ leadMinutes }: EditorForm) =>
+  wholeNumberIn(leadMinutes, LEAD_MINUTES_MIN, LEAD_MINUTES_MAX);
 
 function triggerErrors(form: EditorForm): FormErrors {
   const { triggerType, time, frequency, days, condition } = form;
   if (triggerType === "condition") {
     const isDaysValid = condition !== "project_inactive" || inactiveDaysOf(form) !== undefined;
     return isDaysValid ? {} : { inactiveDays: "Choose 1 to 90 days." };
+  }
+  if (triggerType === "event") {
+    return leadMinutesOf(form) === undefined ? { leadMinutes: "Choose 5 to 1,440 minutes." } : {};
   }
   const errors: FormErrors = {};
   if (!wallTimeSchema.safeParse(time).success) errors.time = "Choose a time, such as 08:00.";
@@ -146,8 +166,17 @@ export function conditionOfForm(form: EditorForm): ConditionTrigger | undefined 
   return days === undefined ? undefined : { type: "condition", condition, days };
 }
 
+/** The event trigger the form describes, or undefined while its lead time is not valid. */
+export function eventOfForm(form: EditorForm): EventTrigger | undefined {
+  const leadMinutes = leadMinutesOf(form);
+  return leadMinutes === undefined
+    ? undefined
+    : { type: "event", event: "task_deadline", leadMinutes };
+}
+
 function triggerOfForm(form: EditorForm): AutomationTrigger | undefined {
   if (form.triggerType === "condition") return conditionOfForm(form);
+  if (form.triggerType === "event") return eventOfForm(form);
   const schedule = scheduleOfForm(form);
   return schedule === undefined ? undefined : { type: "schedule", schedule };
 }

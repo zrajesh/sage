@@ -95,10 +95,30 @@ export const conditionTriggerSchema = z.object({
 
 export type ConditionTrigger = z.infer<typeof conditionTriggerSchema>;
 
-/** When an automation runs. Event triggers join this union (AUT-1, ADR-113). */
+/**
+ * Events an automation can follow (AUT-1, ADR-113, ADR-114). `task_deadline` runs `leadMinutes`
+ * before the end of an open task's due day; the other events of ADR-113 join as they are built.
+ */
+export const AUTOMATION_EVENT_VALUES = ["task_deadline"] as const;
+export type AutomationEvent = (typeof AUTOMATION_EVENT_VALUES)[number];
+
+export const LEAD_MINUTES_DEFAULT = 60;
+export const LEAD_MINUTES_MIN = 5;
+export const LEAD_MINUTES_MAX = 1440;
+
+export const eventTriggerSchema = z.object({
+  type: z.literal("event"),
+  event: z.enum(AUTOMATION_EVENT_VALUES),
+  leadMinutes: z.number().int().min(LEAD_MINUTES_MIN).max(LEAD_MINUTES_MAX).optional(),
+});
+
+export type EventTrigger = z.infer<typeof eventTriggerSchema>;
+
+/** When an automation runs (AUT-1, ADR-113). */
 export const automationTriggerSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("schedule"), schedule: scheduleSchema }),
   conditionTriggerSchema,
+  eventTriggerSchema,
 ]);
 
 export type AutomationTrigger = z.infer<typeof automationTriggerSchema>;
@@ -112,6 +132,20 @@ function describeCondition(trigger: ConditionTrigger): string {
   return "When background work fails 3 times in a day, checked once a day";
 }
 
+/** A lead time in words: "45 minutes", "2 hours", "1 hour 30 minutes". */
+export function describeLead(minutes: number): string {
+  const unit = (count: number, word: string) => `${String(count)} ${word}${count === 1 ? "" : "s"}`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return unit(rest, "minute");
+  return rest === 0 ? unit(hours, "hour") : `${unit(hours, "hour")} ${unit(rest, "minute")}`;
+}
+
+function describeEvent(trigger: EventTrigger): string {
+  const { leadMinutes = LEAD_MINUTES_DEFAULT } = trigger;
+  return `${describeLead(leadMinutes)} before an open task's due day ends`;
+}
+
 /** The schedule of a time trigger; undefined for any other trigger. */
 export function scheduleOfTrigger(trigger: AutomationTrigger): Schedule | undefined {
   return "schedule" in trigger ? trigger.schedule : undefined;
@@ -120,6 +154,7 @@ export function scheduleOfTrigger(trigger: AutomationTrigger): Schedule | undefi
 /** The trigger in the owner's words, for the list and the editor. */
 export function describeTrigger(trigger: AutomationTrigger): string {
   if (trigger.type === "condition") return describeCondition(trigger);
+  if (trigger.type === "event") return describeEvent(trigger);
   const { schedule } = trigger;
   return describeSchedule(schedule);
 }

@@ -335,3 +335,13 @@ export async function countFailuresSince(tx: Tx, since: Date): Promise<number> {
     )::int as failures`;
   return rows[0]?.failures ?? 0;
 }
+
+/** The distinct due dates ("YYYY-MM-DD") of open tasks from `first` to `last`, inclusive. */
+export async function openTaskDueDates(tx: Tx, first: string, last: string): Promise<string[]> {
+  const rows = await tx<{ due: string }[]>`
+    select distinct to_char(due_date, 'YYYY-MM-DD') as due from tasks
+    where status not in ('completed', 'cancelled', 'archived')
+      and due_date between ${first}::date and ${last}::date
+    order by due`;
+  return rows.map(({ due }) => due);
+}

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { describeTrigger, type AutomationDetail } from "@/contracts/automations";
+import { describeLead, describeTrigger, type AutomationDetail } from "@/contracts/automations";
 import {
   checkForm,
   conditionOfForm,
   EMPTY_FORM,
+  eventOfForm,
   formFromDetail,
   scheduleOfForm,
   type EditorForm,
@@ -162,3 +163,48 @@ describe("automation editor form with a condition trigger (ADR-113)", () => {
     });
   });
 });
+
+describe("automation editor form with a deadline event (ADR-114)", () => {
+  const form: EditorForm = { ...filled, triggerType: "event", time: "", days: [] };
+
+  it("sends the lead time and reads it back", () => {
+    const trigger = { type: "event", event: "task_deadline", leadMinutes: 90 } as const;
+    expect(checkForm({ ...form, leadMinutes: "90" })).toMatchObject({
+      kind: "valid",
+      body: { trigger },
+    });
+    expect(describeTrigger(trigger)).toBe("1 hour 30 minutes before an open task's due day ends");
+    expect(formFromDetail({ ...detailWith(trigger) })).toMatchObject({
+      triggerType: "event",
+      leadMinutes: "90",
+    });
+  });
+
+  it("needs 5 to 1,440 whole minutes", () => {
+    for (const leadMinutes of ["4", "1441", "", "7.5", "ten"]) {
+      expect(eventOfForm({ ...form, leadMinutes })).toBeUndefined();
+      expect(checkForm({ ...form, leadMinutes })).toEqual({
+        kind: "invalid",
+        errors: { leadMinutes: "Choose 5 to 1,440 minutes." },
+      });
+    }
+  });
+
+  it("says lead times in hours and minutes", () => {
+    expect(describeLead(5)).toBe("5 minutes");
+    expect(describeLead(60)).toBe("1 hour");
+    expect(describeLead(61)).toBe("1 hour 1 minute");
+    expect(describeLead(1440)).toBe("24 hours");
+  });
+});
+
+function detailWith(trigger: AutomationDetail["trigger"]): AutomationDetail {
+  return {
+    ...{ id: "a3", name: "Deadlines", status: "draft", pausedReason: null },
+    ...{ schedulePreview: "", actionPreview: "", nextRunAt: null, lastRun: null },
+    trigger,
+    action: { type: "create_task", title: "Finish it" },
+    ...{ nextRuns: [], consecutiveFailures: 0, createdAt: "", updatedAt: "" },
+    estimate: { runsPerMonth: 1, workflowEventsPerMonth: 3, modelTokensPerRun: 1 },
+  };
+}

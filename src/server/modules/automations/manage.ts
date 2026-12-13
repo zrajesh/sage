@@ -33,6 +33,7 @@ import { errors } from "@/server/platform/http/api-error";
 import * as repository from "./repository";
 import { isTimeZone, nextOccurrences, occurrencesBetween } from "@/server/platform/time/schedule";
 import { planOwner, queueManualRun } from "./service";
+import { deadlineRunsPerMonth } from "./deadlines";
 
 const LIST_LIMIT = 200;
 const RUN_HISTORY_LIMIT = 100;
@@ -100,7 +101,8 @@ export async function listAutomations(tx: Tx): Promise<AutomationSummary[]> {
 /**
  * The next three run times and the runs expected in 30 days. A condition is checked once a day and
  * may run each time, so its estimate is the upper bound of one run a day (ADR-113); its run times
- * are not known in advance.
+ * are not known in advance. A deadline event runs once per due day of open tasks in the next 30 days
+ * (ADR-114).
  */
 async function runOutlook(
   tx: Tx,
@@ -108,8 +110,11 @@ async function runOutlook(
 ): Promise<{ nextRuns: Date[]; runsPerMonth: number }> {
   const { trigger, now } = input;
   if (trigger.type === "condition") return { nextRuns: [], runsPerMonth: MONTH_DAYS };
-  const { schedule } = trigger;
   const timeZone = await zoneOf(tx);
+  if (trigger.type === "event") {
+    return { nextRuns: [], runsPerMonth: await deadlineRunsPerMonth(tx, { timeZone, now }) };
+  }
+  const { schedule } = trigger;
   const month = occurrencesBetween(schedule, {
     timeZone,
     from: now,

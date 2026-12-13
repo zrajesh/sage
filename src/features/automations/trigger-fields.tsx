@@ -1,7 +1,8 @@
 "use client";
 /**
  * The editor's "When" section (design 04 section 15): the trigger type, then its fields. A schedule
- * runs at a time; a condition is checked once a day by the daily check (AUT-1, ADR-113). Research
+ * runs at a time; an event runs a lead time before a task's due day ends (ADR-114); a condition is
+ * checked once a day by the daily check (AUT-1, ADR-113). Research
  * monitors and price watches keep their schedule, so they see only the schedule fields.
  * Public: TriggerFields.
  */
@@ -9,12 +10,17 @@ import { SegmentedControl } from "@/components/ui/controls";
 import { Field, Select, TextInput } from "@/components/ui/field";
 import { describeTrigger, type AutomationCondition } from "@/contracts/automations";
 import type { EditorForm, FormErrors, TriggerChoice } from "./editor-form";
-import { conditionOfForm } from "./editor-form";
+import { conditionOfForm, eventOfForm } from "./editor-form";
 import { ScheduleFields } from "./schedule-fields";
 
 const TRIGGERS: readonly { value: TriggerChoice; label: string }[] = [
   { value: "schedule", label: "Schedule" },
+  { value: "event", label: "Event" },
   { value: "condition", label: "Condition" },
+];
+
+const EVENTS: readonly { value: "task_deadline"; label: string }[] = [
+  { value: "task_deadline", label: "A task's due day is ending" },
 ];
 
 const CONDITIONS: readonly { value: AutomationCondition; label: string }[] = [
@@ -78,6 +84,60 @@ function ConditionFields({ form, errors, onChange }: FieldsProps) {
   );
 }
 
+function EventFields({ form, errors, onChange }: FieldsProps) {
+  const { leadMinutes } = form;
+  const { leadMinutes: leadError } = errors;
+  const trigger = eventOfForm(form);
+  return (
+    <div className="flex flex-col gap-4">
+      <Field id="automation-event" label="Event">
+        <Select
+          id="automation-event"
+          value="task_deadline"
+          options={EVENTS}
+          onChange={() => {
+            // One event so far; more follow (ADR-113).
+          }}
+        />
+      </Field>
+      <div className="max-w-[200px]">
+        <Field
+          id="automation-lead-minutes"
+          label="Minutes before"
+          help="5 to 1,440 minutes."
+          {...(leadError === undefined ? {} : { error: leadError })}
+        >
+          <TextInput
+            id="automation-lead-minutes"
+            type="number"
+            inputMode="numeric"
+            min={5}
+            max={1440}
+            value={leadMinutes}
+            invalid={leadError !== undefined}
+            onChange={(event) => {
+              onChange({ leadMinutes: event.target.value });
+            }}
+          />
+        </Field>
+      </div>
+      <p className="text-sm font-medium" aria-live="polite">
+        {trigger === undefined ? "Choose how many minutes before." : describeTrigger(trigger)}
+      </p>
+      <p className="text-sm text-muted">
+        A due date has no time, so the deadline is the end of that day. Tasks due the same day share
+        one run, planned by the daily check.
+      </p>
+    </div>
+  );
+}
+
+function FieldsFor(props: FieldsProps) {
+  const { triggerType } = props.form;
+  if (triggerType === "event") return <EventFields {...props} />;
+  return <ConditionFields {...props} />;
+}
+
 export function TriggerFields(
   props: FieldsProps & {
     /** The saved schedule's next runs, or undefined when the form differs from it. */
@@ -108,7 +168,7 @@ export function TriggerFields(
       {triggerType === "schedule" ? (
         schedule
       ) : (
-        <ConditionFields form={form} errors={errors} onChange={onChange} />
+        <FieldsFor form={form} errors={errors} onChange={onChange} />
       )}
     </div>
   );

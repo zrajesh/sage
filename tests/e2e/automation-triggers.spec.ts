@@ -76,3 +76,29 @@ test("a condition trigger is chosen in the editor, checked and saved (AUT-1)", a
     entryFor(page, name).getByText("When a task is overdue, checked once a day"),
   ).toBeVisible();
 });
+
+test("an event trigger runs a lead time before a task's due day ends (AUT-1)", async ({ page }) => {
+  const name = `Deadline nudge ${unique()}`;
+  await signIn(page);
+  await page.goto("/automations/new");
+  await page.getByLabel("Name").fill(name);
+  await page.getByLabel("Task title").fill("Finish what is due");
+  await page.getByRole("radio", { name: "Event" }).click();
+  const lead = page.getByLabel("Minutes before");
+  await expect(lead).toHaveValue("60");
+  await lead.fill("2000");
+  await page.getByRole("button", { name: "Save draft" }).filter({ visible: true }).click();
+  await expect(page.getByText("Choose 5 to 1,440 minutes.")).toBeVisible();
+  await lead.fill("120");
+  await expect(page.getByText("2 hours before an open task's due day ends")).toBeVisible();
+  await noAxeViolations(page);
+  await page.getByRole("button", { name: "Save draft" }).filter({ visible: true }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "Event" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByLabel("Minutes before")).toHaveValue("120");
+  await page.goto("/automations");
+  await expect(
+    entryFor(page, name).getByText("2 hours before an open task's due day ends"),
+  ).toBeVisible();
+});

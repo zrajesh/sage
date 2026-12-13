@@ -2575,3 +2575,28 @@ so nothing may rely on a frequent poll.
 
 **Consequences.** Condition triggers fire at most once a day, at the reconcile hour, which the editor
 states ("Checked once a day"). Events reach automations within an hour on the free plan.
+
+## ADR-114: Task deadline event trigger (task 9.1l, AUT-1)
+
+**Status.** Accepted, 2026-12-13. Refines ADR-113 points 1, 3 and 4 for `task_deadline`.
+
+**Context.** Task due dates are dates without a time, so "a lead time before the deadline" needs a
+deadline instant. Several tasks are often due the same day, and runs are keyed by automation plus
+instant.
+
+**Decision.**
+
+1. The deadline of a task is the end of its due day (the next local midnight) in the owner's time
+   zone. A `task_deadline` run is stored at that instant minus `leadMinutes` (5 to 1,440, default 60)
+   by the daily reconciler, for open tasks whose run falls in its planning window.
+2. Tasks due the same day share one run (same instant). On waking, the run is skipped with
+   `deadline_changed` unless an open task is still due that day and the lead time still gives the
+   same instant.
+3. The estimate is the number of distinct due days of open tasks in the next 30 days (at most 30),
+   instead of ADR-113's count from the last 30 days: the future due dates are already known.
+4. The event enum holds only the events that are built; `upcoming_meeting`, `github_activity` and
+   `important_mail` join it with their planners, so nothing can be saved that never runs. The editor
+   offers Schedule, Event and Condition.
+
+**Consequences.** A task given a due date after the day's reconcile, for a deadline before the next
+one, gets no run. The editor states that the daily check plans these runs.

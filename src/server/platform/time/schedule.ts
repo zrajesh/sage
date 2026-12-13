@@ -5,7 +5,7 @@
  * Rules: a wall time skipped by a spring-forward change runs the same amount later (02:30 becomes
  * 03:30); a wall time that happens twice in a fall-back change runs once, at the first. Pure: no
  * clock, no database. Public: occurrencesBetween, nextOccurrences, isTimeZone (also used for quiet
- * hours, ADR-047), weeklySlotAt. The readable text is
+ * hours, ADR-047), weeklySlotAt, localDateAt and endOfLocalDay (deadlines, ADR-114). The readable text is
  * `describeSchedule` in the contracts, shared with the editor.
  */
 import { scheduleDays, type Schedule } from "@/contracts/automations";
@@ -98,6 +98,20 @@ function minutesOf(time: string): number {
 function localDateOf(instant: number, timeZone: string): LocalDate {
   const wall = new Date(wallClockMs(instant, timeZone));
   return { year: wall.getUTCFullYear(), month: wall.getUTCMonth() + 1, day: wall.getUTCDate() };
+}
+
+const pad2 = (value: number) => String(value).padStart(2, "0");
+
+/** The local date ("YYYY-MM-DD") in `timeZone` at `instant`. */
+export function localDateAt(instant: Date, timeZone: string): string {
+  const { year, month, day } = localDateOf(instant.getTime(), timeZone);
+  return `${String(year)}-${pad2(month)}-${pad2(day)}`;
+}
+
+/** The instant the local day `date` ("YYYY-MM-DD") ends in `timeZone`: the next day's midnight. */
+export function endOfLocalDay(date: string, timeZone: string): Date {
+  const [year = 1970, month = 1, day = 1] = date.split("-").map(Number);
+  return new Date(instantOfWallClock(Date.UTC(year, month - 1, day) + DAY_MS, timeZone));
 }
 
 /**
