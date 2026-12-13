@@ -5,11 +5,14 @@
  * knowledgeSources, knowledgeRules, knowledgeData, knowledgeDataClass, resolveCitations, citationsIn, type KnowledgeSource,
  * htmlToText for reading fetched web pages, saveResearchReport for finished reports (the research
  * agent), removeResearchReport for a report filed by a run that was cancelled meanwhile, and
- * storedFileBytes for the monitoring screen's storage meter.
+ * storedFileBytes for the monitoring screen's storage meter, and queueStaleReindexForOwners for the
+ * daily schedule (KB-8, ADR-108).
  * Project collection writes spend the same per-owner budgets as the Knowledge routes (limits.ts).
  */
 import type { Collection, IngestResult, ProjectDocuments } from "@/contracts/knowledge";
-import type { Tx } from "@/server/platform/db/tx";
+import { listOwnerIds } from "@/server/platform/db/owners";
+import type { Db, Tx } from "@/server/platform/db/tx";
+import { log } from "@/server/platform/http/logger";
 import { ensureProjectCollection, projectDocuments, saveProjectText } from "./project-collection";
 import {
   collectionExists as hasCollection,
@@ -19,6 +22,7 @@ import {
 import { spendKnowledgeBudget } from "./limits";
 import { removeDocument } from "./library";
 import { saveResearchText } from "./research-collection";
+import { queueStaleReindex } from "./maintenance";
 import { knowledgeOwner } from "./runtime";
 
 export {
@@ -98,4 +102,23 @@ export async function storedFileBytes(tx: Tx): Promise<number> {
   const [row] = await tx<{ bytes: string }[]>`
     select coalesce(sum(byte_size), 0)::text as bytes from document_versions`;
   return Number(row?.bytes ?? 0);
+}
+
+/**
+ * Queues a re-index of every owner's documents that were indexed with an older embedding model, from
+ * the daily schedule (KB-8). One owner's failure is logged and never stops the others. Returns how
+ * many re-indexes were newly queued.
+ */
+export async function queueStaleReindexForOwners(db: Db): Promise<number> {
+  let queued = 0;
+  for (const userId of await listOwnerIds(db)) {
+    queued += await queueStaleReindex(knowledgeOwner(userId)).catch((error: unknown) => {
+      log("warn", "knowledge.reindex_queue_failed", {
+        userId,
+        causeName: error instanceof Error ? error.name : typeof error,
+      });
+      return 0;
+    });
+  }
+  return queued;
 }

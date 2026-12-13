@@ -12,6 +12,7 @@
  * reconcileAndDispatch.
  */
 import { reconcileAll } from "@/server/modules/automations/service";
+import { queueStaleReindexForOwners } from "@/server/modules/knowledge/service";
 import { expireDueForOwners } from "@/server/modules/memory/service";
 import { planScans } from "@/server/modules/suggestions/service";
 import {
@@ -138,6 +139,12 @@ export async function reconcileAndDispatch(): Promise<{ owners: number; planned:
   // Memories past their last valid day stop being in use (MEM-6); a failure never stops planning.
   await expireDueForOwners(getDb()).catch((error: unknown) => {
     log("error", "memory.expire_failed", {
+      causeName: error instanceof Error ? error.name : typeof error,
+    });
+  });
+  // Documents indexed with an older embedding model are re-indexed in the background (KB-8).
+  await queueStaleReindexForOwners(getDb()).catch((error: unknown) => {
+    log("error", "knowledge.reindex_queue_failed", {
       causeName: error instanceof Error ? error.name : typeof error,
     });
   });

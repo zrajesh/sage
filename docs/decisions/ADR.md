@@ -2449,3 +2449,24 @@ by the time the work runs ends it quietly.
 
 **Revisit** if mail or calendar gain a sync with stored items (extract per new item instead), or if
 the owner wants a switch to turn learning from mail and calendar off.
+
+## ADR-108: Re-index after an embedding model change from the daily schedule (task 9.1i, KB-8)
+
+**Status.** Accepted, 2026-12-13.
+
+**Context.** Re-indexing documents whose vectors come from an older embedding model existed only as
+`POST /api/v1/knowledge/reindex`; nothing ran it when the model changed (retest pass 2). Re-indexing
+calls the embedding provider for every passage, so it must not hold up the schedule itself.
+
+**Decision.** The daily reconcile (cron and nudges) checks every owner for ready documents whose
+current passages lack vectors from the current model, at most 20 a pass, and queues one
+`document_indexing` work item per document with `reindex: "true"`. The work's subject is a name-based
+UUID of the model and the version (`nameUuid`, version 5 layout with a fixed namespace), so the same
+re-index is queued once however often the schedule runs, and a later model change queues it again.
+When the work runs it rebuilds the document (drops its vectors, marks it processing, indexes again)
+only while it still lacks current-model vectors and is ready or failed; a document that is gone, busy
+or already rebuilt is left alone. A failure shows on the document as "failed" with Retry, as for an
+upload. No new screen: the documents show "Processing" while they are rebuilt.
+
+**Revisit** if owners hold many documents (raise the batch or queue per collection), or if re-indexing
+should wait for the owner's approval because it spends embedding quota.

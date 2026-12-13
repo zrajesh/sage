@@ -290,19 +290,19 @@ export async function deleteDocumentVectors(tx: Tx, documentId: string): Promise
 }
 
 /** Ready documents whose current passages lack vectors from this model, oldest first. */
-export async function staleDocumentIds(
+/** Ready documents whose current version has passages without vectors from `model`, oldest first. */
+export async function staleDocuments(
   tx: Tx,
   input: { model: string; limit: number },
-): Promise<string[]> {
+): Promise<{ id: string; versionId: string }[]> {
   const { model, limit } = input;
-  const rows = await tx<{ id: string }[]>`
-    select d.id from documents d
+  return await tx<{ id: string; versionId: string }[]>`
+    select d.id, v.id as "versionId" from documents d
     join document_versions v on v.document_id = d.id and v.version = d.current_version
     where d.status = 'ready' and exists (
       select 1 from document_chunks c where c.version_id = v.id and not exists (
         select 1 from document_embeddings e where e.chunk_id = c.id and e.model = ${model}))
     order by d.created_at limit ${limit}`;
-  return rows.map(({ id }) => id);
 }
 
 export async function currentOriginal(tx: Tx, documentId: string) {

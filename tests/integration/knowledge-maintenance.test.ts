@@ -4,7 +4,13 @@ import path from "node:path";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ingestUpload, type KnowledgeDeps, type Owner } from "@/server/modules/knowledge/ingest";
-import { originalOf, reindexDocument, reindexStale } from "@/server/modules/knowledge/maintenance";
+import {
+  originalOf,
+  queueStaleReindex,
+  reindexDocument,
+  reindexIfStale,
+  reindexStale,
+} from "@/server/modules/knowledge/maintenance";
 import { summarizeDocument } from "@/server/modules/knowledge/summary";
 import type { ChatModel } from "@/server/platform/llm/chat-model";
 import { uuidv7 } from "@/server/platform/db/ids";
@@ -77,6 +83,38 @@ describe("re-indexing", () => {
     expect(await reindexStale(newOwner)).toBe(1);
     expect(await vectorModels(document.id)).toEqual(["model-new"]);
     expect(await reindexStale(newOwner)).toBe(0);
+  });
+
+  it("queues each stale document once for background re-indexing, which rebuilds it (KB-8)", async () => {
+    const { document } = await upload("dune.md", "# Dune\n\nSand moves at night.");
+    const { id } = document;
+    expect(await queueStaleReindex(newOwner)).toBe(1);
+    expect(await queueStaleReindex(newOwner)).toBe(0);
+    const queued = await withOwner(
+      sql,
+      ownerId,
+      (tx) => tx<{ input: unknown }[]>`
+        select input from workflow_records
+        where kind = 'document_indexing' and input->>'reindex' = 'true'`,
+    );
+    expect(queued.map(({ input }) => input)).toEqual([
+      expect.objectContaining({ documentId: id, reindex: "true" }),
+    ]);
+    // Another owner and a document that is gone are left alone.
+    await reindexIfStale(stranger, id);
+    await reindexIfStale(newOwner, uuidv7());
+    expect(await vectorModels(id)).toEqual(["model-old"]);
+    await reindexIfStale(newOwner, id);
+    expect(await vectorModels(id)).toEqual(["model-new"]);
+    const status = await withOwner(
+      sql,
+      ownerId,
+      (tx) => tx<{ status: string }[]>`select status from documents where id = ${id}`,
+    );
+    expect(status).toEqual([{ status: "ready" }]);
+    // Already rebuilt: nothing is queued or embedded again.
+    await reindexIfStale(newOwner, id);
+    expect(await queueStaleReindex(newOwner)).toBe(0);
   });
 
   it("rebuilds one document on request and leaves it ready", async () => {
