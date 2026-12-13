@@ -149,3 +149,28 @@ test("a GitHub event needs no lead time and is saved (AUT-1, ADR-116)", async ({
   await page.goto("/automations");
   await expect(entryFor(page, name).getByText(preview)).toBeVisible();
 });
+
+test("an important mail event needs no lead time and is saved (AUT-1, ADR-117)", async ({
+  page,
+}) => {
+  const name = `Mail follow-up ${unique()}`;
+  const preview = /^When a message from a person arrives that waits for your reply/;
+  await signIn(page);
+  await page.goto("/automations/new");
+  await page.getByLabel("Name").fill(name);
+  await page.getByLabel("Task title").fill("Answer important mail");
+  await page.getByRole("radio", { name: "Event" }).click();
+  await page
+    .getByRole("combobox", { name: "Event" })
+    .selectOption({ label: "Important mail arrives" });
+  await expect(page.getByLabel("Minutes before")).toBeHidden();
+  await expect(page.getByText(preview)).toBeVisible();
+  await expect(page.getByText(/Gmail must be connected and on/)).toBeVisible();
+  await noAxeViolations(page);
+  await page.getByRole("button", { name: "Save draft" }).filter({ visible: true }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("combobox", { name: "Event" })).toHaveValue("important_mail");
+  await page.goto("/automations");
+  await expect(entryFor(page, name).getByText(preview)).toBeVisible();
+});

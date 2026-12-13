@@ -28,6 +28,7 @@ const EVENTS: readonly { value: AutomationEvent; label: string }[] = [
   { value: "task_deadline", label: "A task's due day is ending" },
   { value: "upcoming_meeting", label: "A meeting is about to start" },
   { value: "github_activity", label: "Something happens on GitHub" },
+  { value: "important_mail", label: "Important mail arrives" },
 ];
 
 const EVENT_NOTES: Record<AutomationEvent, string> = {
@@ -35,6 +36,8 @@ const EVENT_NOTES: Record<AutomationEvent, string> = {
     "A due date has no time, so the deadline is the end of that day. Tasks due the same day share one run, planned by the daily check.",
   github_activity:
     "Runs when a repository you chose on the Integrations page has a new pull request or issue, or a check fails. Several in one hour share one run. The details stay on GitHub; the action does not read them.",
+  important_mail:
+    "Reads your Gmail, so Gmail must be connected and on. Important means a message from a person that waits for your reply; newsletters and automated mail are left out. Sage checks each hour while it is open and once a day, so a run can start up to a day after the message arrives. Several in one hour share one run. The message stays in Gmail; the action does not read it.",
   upcoming_meeting:
     "Reads your Google Calendar, so Calendar must be connected and on. Meetings you declined, all-day and free events are left out; meetings starting together share one run. Runs are planned by the daily check, so a meeting added later may be missed until the next check.",
 };

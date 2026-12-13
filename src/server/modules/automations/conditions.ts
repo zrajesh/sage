@@ -9,7 +9,7 @@ import {
   type ConditionTrigger,
 } from "@/contracts/automations";
 import type { Tx } from "@/server/platform/db/tx";
-import * as repository from "./repository";
+import * as signals from "./signals";
 
 const DAY_MS = 86_400_000;
 
@@ -20,13 +20,13 @@ export async function conditionHolds(tx: Tx, input: ConditionCheck): Promise<boo
   const { trigger, timeZone, now } = input;
   const { condition, days = INACTIVE_DAYS_DEFAULT } = trigger;
   if (condition === "project_inactive") {
-    return await repository.hasInactiveProject(tx, new Date(now.getTime() - days * DAY_MS));
+    return await signals.hasInactiveProject(tx, new Date(now.getTime() - days * DAY_MS));
   }
   if (condition === "task_overdue") {
     const today = new Intl.DateTimeFormat("en-CA", { timeZone }).format(now);
-    return await repository.hasOverdueTask(tx, today);
+    return await signals.hasOverdueTask(tx, today);
   }
-  const failures = await repository.countFailuresSince(tx, new Date(now.getTime() - DAY_MS));
+  const failures = await signals.countFailuresSince(tx, new Date(now.getTime() - DAY_MS));
   return failures >= AUTO_PAUSE_FAILURES;
 }
 

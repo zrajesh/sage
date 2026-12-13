@@ -99,18 +99,21 @@ export type ConditionTrigger = z.infer<typeof conditionTriggerSchema>;
  * Events an automation can follow (AUT-1, ADR-113, ADR-114, ADR-115). `task_deadline` runs
  * `leadMinutes` before the end of an open task's due day; `upcoming_meeting` runs `leadMinutes`
  * before a meeting on the owner's calendar starts; `github_activity` runs when a chosen repository
- * reports a new pull request, issue or failed check, at most once an hour (no lead time, ADR-116).
+ * reports a new pull request, issue or failed check, at most once an hour (no lead time, ADR-116);
+ * `important_mail` runs when a message from a person arrives that waits for the owner's reply, at
+ * most once an hour (no lead time, ADR-117).
  */
 export const AUTOMATION_EVENT_VALUES = [
   "task_deadline",
   "upcoming_meeting",
   "github_activity",
+  "important_mail",
 ] as const;
 export type AutomationEvent = (typeof AUTOMATION_EVENT_VALUES)[number];
 
-/** Events that start a run when their item arrives, with no lead time (ADR-116). */
+/** Events that start a run when their item arrives, with no lead time (ADR-116, ADR-117). */
 export function isArrivalEvent(event: AutomationEvent): boolean {
-  return event === "github_activity";
+  return event === "github_activity" || event === "important_mail";
 }
 
 /** Whether a trigger follows `event` (any trigger with no such event is false). */
@@ -166,6 +169,9 @@ function describeEvent(trigger: EventTrigger): string {
   const { event, leadMinutes = LEAD_MINUTES_DEFAULT } = trigger;
   if (event === "github_activity") {
     return "When a chosen GitHub repository has a new pull request, issue or failed check, at most once an hour";
+  }
+  if (event === "important_mail") {
+    return "When a message from a person arrives that waits for your reply, at most once an hour";
   }
   if (event === "upcoming_meeting") {
     return `${describeLead(leadMinutes)} before a meeting on your calendar starts`;

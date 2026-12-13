@@ -2651,3 +2651,32 @@ can send many events an hour.
 
 **Consequences.** A burst of events in one hour gives one run. Events from repositories the owner did
 not choose never start anything, because they are never recorded for that owner.
+
+## ADR-117: Important mail event trigger (task 9.1l, AUT-1)
+
+**Status.** Accepted, 2026-12-13. Refines ADR-113 points 3 and 4 for `important_mail`.
+
+**Context.** Gmail has no push channel Sage can use on the free hosting plan, and Sage stores no mail:
+it is read on demand (ADR-058). ADR-113 asked for a run "when the mail read stores a new item", but
+there is no stored item to key on. "Important" needs a rule the owner can predict.
+
+**Decision.**
+
+1. Important mail is a message from a person that waits for the owner's reply: the needs-reply rule
+   (in the inbox, not automated or a mailing list, the latest in its thread, not answered by the
+   owner, within 14 days). No other mail starts anything.
+2. The reconciler (each hour while Sage is in use, and the daily cron) reads the needs-reply list,
+   outside any transaction and with a 10 s limit, only for owners with an active `important_mail`
+   automation. Only arrival instants leave the read; no sender, subject or text.
+3. Each automation queues one run per hour that had important mail arriving at or after its
+   `updated_at` (when it was last changed or switched on), keyed by the start of that hour, so a
+   repeated read adds nothing and mail from before activation never starts a run. The run starts at
+   once and is not checked again on waking (as ADR-116).
+4. The estimate reads the same list when the automation is shown: distinct hours with important mail
+   in the 14 days, scaled to 30 days, capped at 720; 720 when Gmail cannot be read. Gmail switched off
+   or not connected reads as no mail.
+
+**Consequences.** A run can start up to a day after the message arrives if Sage is not opened. Mail
+the owner answered before the next read starts nothing. A failed run bumps `updated_at`, so mail that
+arrived earlier in that hour and was not yet read may be missed; accepted for release 1. With real
+Gmail push (a later release) the read can move to the arrival.

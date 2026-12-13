@@ -27,6 +27,7 @@ import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import {
   createAutomation,
   deleteAutomation,
+  followsMailById,
   followsMeetingsById,
   getAutomation,
   listAutomationRuns,
@@ -38,6 +39,7 @@ import {
   updateAutomation,
   validAutomationId,
 } from "./manage";
+import { readMailArrivals } from "./mail-reader";
 import { readMeetingStarts } from "./meeting-reader";
 import { meetingWindow } from "./meeting-runs";
 import { PLANNING_HORIZON_HOURS } from "./service";
@@ -115,8 +117,11 @@ export async function getAutomationResponse(input: {
   const now = new Date();
   const range = { from: now, to: new Date(now.getTime() + OUTLOOK_MS) };
   const meetings = await meetingsFor({ userId, id, range });
+  // The estimate of an important mail trigger counts recent important mail (ADR-117).
+  const isMail = await withOwner(getDb(), userId, (tx) => followsMailById(tx, id));
+  const mail = isMail ? { mail: await readMailArrivals(userId) } : {};
   const detail = await withOwner(getDb(), userId, (tx) =>
-    getAutomation(tx, { id, now, ...meetings }),
+    getAutomation(tx, { id, now, ...meetings, ...mail }),
   );
   return Response.json(detail);
 }

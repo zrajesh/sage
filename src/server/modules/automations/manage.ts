@@ -4,9 +4,9 @@
  * one. Activating or editing an active automation plans its runs at once (architecture 07 section 2);
  * runs already planned check the schedule again when they wake. A test run shows what the action
  * would do and changes nothing.
- * Public: createAutomation, listAutomations, getAutomation, followsMeetingsById, updateAutomation,
- * setAutomationStatus, deleteAutomation, listAutomationRuns, testRunAutomation, startManualRun, runStatus,
- * validAutomationId. A manual run acts for real at once, whatever the status (ADR-046).
+ * Public: createAutomation, listAutomations, getAutomation, followsMeetingsById, followsMailById,
+ * updateAutomation, setAutomationStatus, deleteAutomation, listAutomationRuns, testRunAutomation,
+ * startManualRun, runStatus, validAutomationId. A manual run acts for real at once, whatever the status (ADR-046).
  */
 import { z } from "zod";
 import {
@@ -42,6 +42,7 @@ import {
   meetingRunsPerMonth,
   type MeetingStarts,
 } from "./meetings";
+import { isMailTrigger, mailRunsPerMonth, type MailArrivals } from "./mail-arrivals";
 
 const LIST_LIMIT = 200;
 const RUN_HISTORY_LIMIT = 100;
@@ -112,14 +113,16 @@ export async function listAutomations(tx: Tx): Promise<AutomationSummary[]> {
  * are not known in advance. A deadline event runs once per due day of open tasks in the next 30 days
  * (ADR-114). A meeting event runs once per meeting start in `meetings` (the next 30 days, read by the
  * caller), or at most one an hour when Calendar could not be read (ADR-115). A GitHub event runs at
- * most once per hour that had a GitHub event in the last 30 days (ADR-116).
+ * most once per hour that had a GitHub event in the last 30 days (ADR-116). An important mail event
+ * runs at most once per hour that had important mail, from `mail` read by the caller (ADR-117).
  */
 async function runOutlook(
   tx: Tx,
-  input: { trigger: AutomationTrigger; now: Date; meetings: MeetingStarts },
+  input: { trigger: AutomationTrigger; now: Date; meetings: MeetingStarts; mail: MailArrivals },
 ): Promise<{ nextRuns: Date[]; runsPerMonth: number }> {
-  const { trigger, now, meetings } = input;
+  const { trigger, now, meetings, mail } = input;
   if (trigger.type === "condition") return { nextRuns: [], runsPerMonth: MONTH_DAYS };
+  if (isMailTrigger(trigger)) return { nextRuns: [], runsPerMonth: mailRunsPerMonth(mail) };
   if (isArrivalTrigger(trigger)) {
     return { nextRuns: [], runsPerMonth: await arrivalRunsPerMonth(tx, now) };
   }
@@ -146,20 +149,21 @@ async function runOutlook(
 
 /**
  * One automation with its next runs and estimate. A meeting trigger's outlook needs the next 30 days
- * of meetings, read by the caller before the transaction (followsMeetingsById tells it whether).
+ * of meetings, and an important mail trigger's the arrivals of important mail, read by the caller
+ * before the transaction (followsMeetingsById and followsMailById tell it whether).
  */
 export async function getAutomation(
   tx: Tx,
-  input: { id: string; now: Date; meetings?: MeetingStarts },
+  input: { id: string; now: Date; meetings?: MeetingStarts; mail?: MailArrivals },
 ): Promise<AutomationDetail> {
-  const { id, now, meetings = "unavailable" } = input;
+  const { id, now, meetings = "unavailable", mail = "unavailable" } = input;
   const row = await repository.findDefinition(tx, id);
   if (row === undefined) {
     throw errors.notFound();
   }
   const { trigger, action } = parsed(row);
   const { consecutive_failures, created_at, updated_at } = row;
-  const { nextRuns, runsPerMonth } = await runOutlook(tx, { trigger, now, meetings });
+  const { nextRuns, runsPerMonth } = await runOutlook(tx, { trigger, now, meetings, mail });
   return {
     ...summaryOf(row),
     trigger,
@@ -191,6 +195,14 @@ export async function followsMeetingsById(tx: Tx, id: string): Promise<boolean> 
   if (row === undefined) return false;
   const { success, data } = automationTriggerSchema.safeParse(row.trigger);
   return success && isMeetingTrigger(data);
+}
+
+/** Whether the stored automation follows important mail; false when it is missing or follows anything else. */
+export async function followsMailById(tx: Tx, id: string): Promise<boolean> {
+  const row = await repository.findDefinition(tx, id);
+  if (row === undefined) return false;
+  const { success, data } = automationTriggerSchema.safeParse(row.trigger);
+  return success && isMailTrigger(data);
 }
 
 export async function updateAutomation(

@@ -205,6 +205,14 @@ describe("automation editor form with a deadline event (ADR-114)", () => {
     ).toMatchObject({ triggerType: "event", event: "github_activity" });
   });
 
+  it("sends an important mail event without a lead time (ADR-117)", () => {
+    const mail = { ...form, event: "important_mail", leadMinutes: "" } as const;
+    expect(checkForm(mail)).toMatchObject({
+      kind: "valid",
+      body: { trigger: { type: "event", event: "important_mail" } },
+    });
+  });
+
   it("needs 5 to 1,440 whole minutes", () => {
     for (const leadMinutes of ["4", "1441", "", "7.5", "ten"]) {
       expect(eventOfForm({ ...form, leadMinutes })).toBeUndefined();

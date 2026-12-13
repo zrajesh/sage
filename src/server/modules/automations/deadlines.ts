@@ -8,7 +8,7 @@
 import { LEAD_MINUTES_DEFAULT, type EventTrigger } from "@/contracts/automations";
 import type { Tx } from "@/server/platform/db/tx";
 import { endOfLocalDay, localDateAt } from "@/server/platform/time/schedule";
-import * as repository from "./repository";
+import * as signals from "./signals";
 
 const MINUTE_MS = 60_000;
 const MONTH_DAYS = 30;
@@ -26,7 +26,7 @@ export async function deadlineInstants(
   const first = localDateAt(from, timeZone);
   const last = localDateAt(new Date(to.getTime() + leadMs), timeZone);
   const instants: Date[] = [];
-  for (const due of await repository.openTaskDueDates(tx, first, last)) {
+  for (const due of await signals.openTaskDueDates(tx, first, last)) {
     const at = new Date(endOfLocalDay(due, timeZone).getTime() - leadMs);
     if (at >= from && at < to) instants.push(at);
   }
@@ -43,7 +43,7 @@ export async function deadlineStillDue(
   // The deadline is a midnight; one millisecond before it is still the due day.
   const due = localDateAt(new Date(at.getTime() + leadMs - 1), timeZone);
   if (endOfLocalDay(due, timeZone).getTime() - leadMs !== at.getTime()) return false;
-  const dates = await repository.openTaskDueDates(tx, due, due);
+  const dates = await signals.openTaskDueDates(tx, due, due);
   return dates.length > 0;
 }
 
@@ -55,5 +55,5 @@ export async function deadlineRunsPerMonth(
   const { timeZone, now } = input;
   const first = localDateAt(now, timeZone);
   const last = localDateAt(new Date(now.getTime() + MONTH_DAYS * DAY_MS), timeZone);
-  return (await repository.openTaskDueDates(tx, first, last)).length;
+  return (await signals.openTaskDueDates(tx, first, last)).length;
 }
