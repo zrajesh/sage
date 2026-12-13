@@ -32,20 +32,24 @@ export function SandboxToolsCard() {
     >
       <div className="mt-3">
         <LoadView view={view} what="tools" onRetry={() => void reload()}>
-          {({ tools }) => (
-            <ul aria-label="Code and browser tools">
-              {tools.map((tool) => (
-                <ToolRow
-                  key={tool.id}
-                  tool={tool}
-                  pendingMode={pending.get(tool.id)}
-                  onChange={(mode) => {
-                    change(tool.id, mode);
-                  }}
-                />
-              ))}
-            </ul>
-          )}
+          {({ tools }) =>
+            tools.length === 0 ? (
+              <p className="text-sm text-muted">No code or browser tools are available.</p>
+            ) : (
+              <ul aria-label="Code and browser tools">
+                {tools.map((tool) => (
+                  <ToolRow
+                    key={tool.id}
+                    tool={tool}
+                    pendingMode={pending.get(tool.id)}
+                    onChange={(mode) => {
+                      change(tool.id, mode);
+                    }}
+                  />
+                ))}
+              </ul>
+            )
+          }
         </LoadView>
       </div>
     </Card>

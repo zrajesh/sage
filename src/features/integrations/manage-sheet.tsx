@@ -90,13 +90,17 @@ function ManageBody(props: {
         <p className="text-sm">{accountLabel ?? "Unknown account"}</p>
       </Section>
       <Section title="Granted access">
-        <ul className="flex flex-wrap gap-2" aria-label="Granted scopes">
-          {scopes.map((scope) => (
-            <li key={scope}>
-              <Badge tone="neutral">{scope}</Badge>
-            </li>
-          ))}
-        </ul>
+        {scopes.length === 0 ? (
+          <p className="text-sm text-muted">No access was granted.</p>
+        ) : (
+          <ul className="flex flex-wrap gap-2" aria-label="Granted scopes">
+            {scopes.map((scope) => (
+              <li key={scope}>
+                <Badge tone="neutral">{scope}</Badge>
+              </li>
+            ))}
+          </ul>
+        )}
       </Section>
       <Section title="Health">
         <p className="text-sm text-muted">
@@ -113,18 +117,22 @@ function ManageBody(props: {
         {({ tools, history }) => (
           <>
             <Section title="Tool permissions">
-              <ul aria-label="Tool permissions">
-                {tools.map((tool) => (
-                  <ToolRow
-                    key={tool.id}
-                    tool={tool}
-                    pendingMode={pending.get(tool.id)}
-                    onChange={(mode) => {
-                      change(tool.id, mode);
-                    }}
-                  />
-                ))}
-              </ul>
+              {tools.length === 0 ? (
+                <p className="text-sm text-muted">This integration offers no tools.</p>
+              ) : (
+                <ul aria-label="Tool permissions">
+                  {tools.map((tool) => (
+                    <ToolRow
+                      key={tool.id}
+                      tool={tool}
+                      pendingMode={pending.get(tool.id)}
+                      onChange={(mode) => {
+                        change(tool.id, mode);
+                      }}
+                    />
+                  ))}
+                </ul>
+              )}
             </Section>
             <Section title="History">
               <History entries={history} />
