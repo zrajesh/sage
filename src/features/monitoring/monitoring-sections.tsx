@@ -93,11 +93,19 @@ export function QuotaSection({
       title="Model quota today"
       description={`Daily limits of the free plans. Above 70% a meter turns amber, above 90% red. Resets at ${resetTime}.`}
     >
-      <ul className="grid gap-4 md:grid-cols-2">
-        {routes.map((route) => (
-          <QuotaRow key={route.routeKey} route={route} resetsAt={resetTime} />
-        ))}
-      </ul>
+      {routes.length === 0 ? (
+        <EmptyState
+          level={3}
+          title="No model routes"
+          description="Quota appears here once a model route is set up."
+        />
+      ) : (
+        <ul className="grid gap-4 md:grid-cols-2">
+          {routes.map((route) => (
+            <QuotaRow key={route.routeKey} route={route} resetsAt={resetTime} />
+          ))}
+        </ul>
+      )}
     </Card>
   );
 }

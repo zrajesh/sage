@@ -65,6 +65,9 @@ function LoadedSections({
 }) {
   const { timeZone, stats, runsPerDay, modelUse, quota, storage, evaluation } = summary;
   const dates = ownerDateFormats(timeZone);
+  // "Started" is news only while the evaluation runs; once it ends, its result line says the rest.
+  const isRunning = evaluation.latestRun?.status === "running";
+  const shownNotice = notice === "queued" && !isRunning ? null : notice;
   return (
     <>
       <StatsSection stats={stats} />
@@ -75,7 +78,7 @@ function LoadedSections({
       </div>
       <QuotaSection quota={quota} dates={dates} />
       <div id="evaluation" className="scroll-mt-20">
-        <EvaluationSection evaluation={evaluation} notice={notice} dates={dates} />
+        <EvaluationSection evaluation={evaluation} notice={shownNotice} dates={dates} />
       </div>
       <StorageSection storage={storage} dates={dates} />
     </>

@@ -188,3 +188,28 @@ describe("MonitoringView model use", () => {
     expect(html).toContain("width:75%");
   });
 });
+
+describe("MonitoringView after a smoke evaluation", () => {
+  it("drops the started notice once the evaluation has finished, and says when no route has quota", () => {
+    const smoke = (status: "running" | "completed") => ({
+      ...EMPTY,
+      quota: { ...EMPTY.quota, routes: [] },
+      evaluation: {
+        ...emptyEvaluation,
+        latestRun: {
+          kind: "smoke" as const,
+          status,
+          startedAt: "2031-05-04T09:00:00.000Z",
+          finishedAt: status === "running" ? null : "2031-05-04T09:01:00.000Z",
+          caseCount: 4,
+        },
+      },
+    });
+    const view = (summary: MonitoringSummary) =>
+      renderToStaticMarkup(<MonitoringView result={{ kind: "loaded", summary }} notice="queued" />);
+    expect(view(smoke("running"))).toContain("Smoke evaluation started.");
+    const finished = view(smoke("completed"));
+    expect(finished).not.toContain("Smoke evaluation started.");
+    expect(finished).toContain("No model routes");
+  });
+});

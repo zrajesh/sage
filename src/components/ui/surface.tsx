@@ -106,11 +106,14 @@ export function ErrorBlock({
   requestId,
   onRetry,
   tone = "danger",
+  isRetrying = false,
 }: {
   message: string;
   requestId: string | null;
   onRetry: () => void;
   tone?: "danger" | "warning";
+  /** True while the retry runs: Retry shows a spinner and cannot be pressed again. */
+  isRetrying?: boolean;
 }) {
   return (
     <div
@@ -139,7 +142,7 @@ export function ErrorBlock({
           </p>
         )}
       </div>
-      <Button size="sm" variant="secondary" onClick={onRetry}>
+      <Button size="sm" variant="secondary" loading={isRetrying} onClick={onRetry}>
         Retry
       </Button>
     </div>

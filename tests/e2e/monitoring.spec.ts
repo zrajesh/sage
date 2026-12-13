@@ -105,9 +105,11 @@ test("Run smoke evaluation shows its quota cost and reports the outcome", async 
   await button.click();
   await expect(page).toHaveURL(/evaluation=queued/u);
   expect(posted).toEqual(["POST"]);
-  await expect(card(page, "Evaluation").getByRole("status")).toHaveText(
-    "Smoke evaluation started. Refresh to see its progress.",
-  );
+  // The answered post started nothing, so no evaluation is running: a "started" notice left in
+  // the address is stale and stays hidden (the real start opens its running row before answering;
+  // the notice while it runs is covered by the view's unit tests).
+  await expect(card(page, "Evaluation").getByText("Run smoke evaluation")).toBeVisible();
+  await expect(page.getByText("Smoke evaluation started.")).toHaveCount(0);
   const results = await new AxeBuilder({ page }).include("main").analyze();
   expect(results.violations).toEqual([]);
 });
