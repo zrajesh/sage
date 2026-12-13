@@ -1,7 +1,7 @@
 "use client";
 /**
  * Run detail body (design 04, section 18): the step timeline, loaded a page at a time and loaded
- * again whenever `refreshKey` changes (the run moved on), the approvals the run asked for, and the
+ * again, with every page already opened, whenever `refreshKey` changes (the run moved on), the approvals the run asked for, and the
  * plan changes it made after failed steps (ADR-090). Steps hold ids, counts and outcomes only (no personal content);
  * an approval's target is personal, so it stays hidden until the owner chooses Show.
  * Public: RunSteps, RunApprovals, RunPlanChanges.
@@ -13,8 +13,10 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorBlock } from "@/components/ui/surface";
 import { LoadView } from "@/features/shell/load-view";
 import { usePagedLoad } from "@/features/shell/use-paged-load";
+import { loadedValue } from "@/features/shell/use-load";
 import { approvalStatusBadge, riskTone } from "./approval-badges";
 import { fetchRunSteps, type RunStepPage } from "./api";
+import { loadPagesUpTo } from "./load-pages";
 import { formatDuration } from "./run-format";
 
 const STEP_STATUS: Record<string, { label: string; tone: BadgeTone }> = {
@@ -115,20 +117,27 @@ function StepRow({ step }: { step: RunStep }) {
 
 export function RunSteps(props: { runId: string; isFinished: boolean; refreshKey: string }) {
   const { runId, isFinished, refreshKey } = props;
+  // How many steps are shown, so a reload (the run moved on) brings back every page the owner opened.
+  const shownCount = useRef(0);
   const loadPage = useCallback(
-    async (cursor: string | null) => await fetchRunSteps({ id: runId, cursor }),
+    async (cursor: string | null) => {
+      const page = async (at: string | null) => await fetchRunSteps({ id: runId, cursor: at });
+      return cursor === null ? await loadPagesUpTo(page, shownCount.current) : await page(cursor);
+    },
     [runId],
   );
   const { view, reload, more, moreFailure, isLoadingMore } = usePagedLoad<
     RunStepPage["items"][number],
     RunStepPage
   >(loadPage);
+  const count = loadedValue(view)?.items.length ?? 0;
   const shownKey = useRef(refreshKey);
   useEffect(() => {
     if (shownKey.current === refreshKey) return;
     shownKey.current = refreshKey;
+    shownCount.current = count;
     void reload();
-  }, [refreshKey, reload]);
+  }, [refreshKey, reload, count]);
   return (
     <section aria-labelledby="run-steps" className="flex flex-col gap-2">
       <h2 id="run-steps" className="text-lg font-semibold">
