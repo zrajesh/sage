@@ -194,6 +194,17 @@ describe("automation editor form with a deadline event (ADR-114)", () => {
     });
   });
 
+  it("sends a GitHub event without a lead time, whatever the lead field holds (ADR-116)", () => {
+    const github = { ...form, event: "github_activity", leadMinutes: "" } as const;
+    expect(checkForm(github)).toMatchObject({
+      kind: "valid",
+      body: { trigger: { type: "event", event: "github_activity" } },
+    });
+    expect(
+      formFromDetail({ ...detailWith({ type: "event", event: "github_activity" }) }),
+    ).toMatchObject({ triggerType: "event", event: "github_activity" });
+  });
+
   it("needs 5 to 1,440 whole minutes", () => {
     for (const leadMinutes of ["4", "1441", "", "7.5", "ten"]) {
       expect(eventOfForm({ ...form, leadMinutes })).toBeUndefined();

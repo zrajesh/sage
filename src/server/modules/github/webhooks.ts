@@ -3,13 +3,15 @@
  * deliveries signed with the webhook secret, keep the three events Sage acts on (a pull request or
  * issue opened, a check that failed) for owners who chose the repository, and record each delivery
  * once per owner. Everything else is acknowledged and dropped. Titles are untrusted provider text
- * and are stored as data only, cut to 300 characters. Public: receiveGithubWebhook.
+ * and are stored as data only, cut to 300 characters; they never reach automations, which learn only
+ * that something arrived. Public: receiveGithubWebhook.
  */
 import { z } from "zod";
 import type { Db } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { isValidWebhookSignature } from "@/server/platform/github/webhook-signature";
 import { errors } from "@/server/platform/http/api-error";
+import { queueArrivalRuns } from "@/server/modules/automations/arrivals";
 import { insertWebhookEvent, ownersOfRepository, type WebhookEventKind } from "./repository";
 
 const TITLE_LIMIT = 300;
@@ -130,7 +132,13 @@ export async function receiveGithubWebhook(input: {
       title: title.slice(0, TITLE_LIMIT),
       receivedAt: now,
     };
-    isRecorded = (await withOwner(db, userId, (tx) => insertWebhookEvent(tx, row))) || isRecorded;
+    // A new event starts the owner's GitHub automations in the same transaction (AUT-1, ADR-116).
+    const isNew = await withOwner(db, userId, async (tx) => {
+      if (!(await insertWebhookEvent(tx, row))) return false;
+      await queueArrivalRuns(tx, { userId, event: "github_activity", at: now });
+      return true;
+    });
+    isRecorded = isNew || isRecorded;
   }
   return { status: isRecorded ? "recorded" : "duplicate" };
 }

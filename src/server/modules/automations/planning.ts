@@ -3,10 +3,11 @@
  * window, and storing and queueing one run. A time trigger runs at its schedule's occurrences; a
  * condition trigger is checked now and runs at most once a UTC day; a deadline event runs its lead
  * time before each open task's due day ends; a meeting event runs its lead time before each meeting
- * the caller read from the calendar (none when it was not read, ADR-115).
+ * the caller read from the calendar (none when it was not read, ADR-115); arrival events are queued
+ * on arrival (arrivals.ts), not here.
  * Public: triggerInstants, queueRun, RUN_ATTEMPTS.
  */
-import type { AutomationTrigger } from "@/contracts/automations";
+import { isArrivalTrigger, type AutomationTrigger } from "@/contracts/automations";
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { occurrencesBetween } from "@/server/platform/time/schedule";
@@ -31,6 +32,8 @@ export async function triggerInstants(
   if (trigger.type === "condition") {
     return await conditionInstants(tx, { trigger, timeZone, now: from });
   }
+  // Arrival events are queued when their item arrives, never planned ahead (ADR-116).
+  if (isArrivalTrigger(trigger)) return [];
   if (isMeetingTrigger(trigger)) return meetingInstants({ trigger, starts: meetings, from, to });
   if (trigger.type === "event") return await deadlineInstants(tx, { trigger, timeZone, from, to });
   const { schedule } = trigger;

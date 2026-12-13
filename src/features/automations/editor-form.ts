@@ -12,6 +12,7 @@ import {
   LEAD_MINUTES_DEFAULT,
   LEAD_MINUTES_MAX,
   LEAD_MINUTES_MIN,
+  isArrivalEvent,
   type AutomationAction,
   type AutomationCondition,
   type AutomationEvent,
@@ -135,6 +136,7 @@ function triggerErrors(form: EditorForm): FormErrors {
     return isDaysValid ? {} : { inactiveDays: "Choose 1 to 90 days." };
   }
   if (triggerType === "event") {
+    if (isArrivalEvent(form.event)) return {};
     return leadMinutesOf(form) === undefined ? { leadMinutes: "Choose 5 to 1,440 minutes." } : {};
   }
   const errors: FormErrors = {};
@@ -173,6 +175,7 @@ export function conditionOfForm(form: EditorForm): ConditionTrigger | undefined 
 /** The event trigger the form describes, or undefined while its lead time is not valid. */
 export function eventOfForm(form: EditorForm): EventTrigger | undefined {
   const { event } = form;
+  if (isArrivalEvent(event)) return { type: "event", event };
   const leadMinutes = leadMinutesOf(form);
   return leadMinutes === undefined ? undefined : { type: "event", event, leadMinutes };
 }

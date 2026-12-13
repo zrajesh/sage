@@ -348,6 +348,14 @@ export async function countFailuresSince(tx: Tx, since: Date): Promise<number> {
   return rows[0]?.failures ?? 0;
 }
 
+/** The number of distinct hours with a GitHub webhook event since `since` (ADR-116). */
+export async function countWebhookHoursSince(tx: Tx, since: Date): Promise<number> {
+  const rows = await tx<{ hours: number }[]>`
+    select count(distinct date_trunc('hour', received_at))::int as hours from webhook_events
+    where source = 'github' and received_at >= ${since}`;
+  return rows[0]?.hours ?? 0;
+}
+
 /** The distinct due dates ("YYYY-MM-DD") of open tasks from `first` to `last`, inclusive. */
 export async function openTaskDueDates(tx: Tx, first: string, last: string): Promise<string[]> {
   const rows = await tx<{ due: string }[]>`

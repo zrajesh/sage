@@ -13,6 +13,7 @@ import {
   describeTrigger,
   automationActionSchema,
   automationTriggerSchema,
+  isArrivalTrigger,
   describeAction,
   AUTOMATION_RUN_STATUS_VALUES,
   AUTOMATION_STATUS_VALUES,
@@ -34,6 +35,7 @@ import * as repository from "./repository";
 import { isTimeZone, nextOccurrences, occurrencesBetween } from "@/server/platform/time/schedule";
 import { planOwner, queueManualRun } from "./service";
 import { deadlineRunsPerMonth } from "./deadlines";
+import { arrivalRunsPerMonth } from "./arrivals";
 import {
   isMeetingTrigger,
   meetingInstants,
@@ -109,7 +111,8 @@ export async function listAutomations(tx: Tx): Promise<AutomationSummary[]> {
  * may run each time, so its estimate is the upper bound of one run a day (ADR-113); its run times
  * are not known in advance. A deadline event runs once per due day of open tasks in the next 30 days
  * (ADR-114). A meeting event runs once per meeting start in `meetings` (the next 30 days, read by the
- * caller), or at most one an hour when Calendar could not be read (ADR-115).
+ * caller), or at most one an hour when Calendar could not be read (ADR-115). A GitHub event runs at
+ * most once per hour that had a GitHub event in the last 30 days (ADR-116).
  */
 async function runOutlook(
   tx: Tx,
@@ -117,6 +120,9 @@ async function runOutlook(
 ): Promise<{ nextRuns: Date[]; runsPerMonth: number }> {
   const { trigger, now, meetings } = input;
   if (trigger.type === "condition") return { nextRuns: [], runsPerMonth: MONTH_DAYS };
+  if (isArrivalTrigger(trigger)) {
+    return { nextRuns: [], runsPerMonth: await arrivalRunsPerMonth(tx, now) };
+  }
   if (isMeetingTrigger(trigger)) {
     const to = new Date(now.getTime() + MONTH_DAYS * DAY_MS);
     const upcoming = meetingInstants({ trigger, starts: meetings, from: now, to });

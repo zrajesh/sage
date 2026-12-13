@@ -18,6 +18,7 @@ import { integrationOAuth } from "@/server/platform/oauth/integration-oauth";
 import { createProviders } from "@/server/platform/providers";
 import { listWebhookEvents } from "./repository";
 import { listRepositoryChoices, setRepositoryAccess, type GithubDeps } from "./service";
+import { kickDispatcher } from "@/workflows/dispatcher";
 import { receiveGithubWebhook } from "./webhooks";
 
 type Owner = { request: Request; userId: string };
@@ -84,5 +85,7 @@ export async function githubWebhookResponse(request: Request): Promise<Response>
     deliveryId: headers.get("x-github-delivery"),
     now: new Date(),
   });
+  // A new event may have queued automation runs (ADR-116); start them now, not at the next visit.
+  if (result.status === "recorded") kickDispatcher();
   return Response.json(result, { status: 202 });
 }

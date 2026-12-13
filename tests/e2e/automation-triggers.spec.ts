@@ -127,3 +127,25 @@ test("a meeting event is chosen in the editor and saved (AUT-1, ADR-115)", async
     entryFor(page, name).getByText("15 minutes before a meeting on your calendar starts"),
   ).toBeVisible();
 });
+
+test("a GitHub event needs no lead time and is saved (AUT-1, ADR-116)", async ({ page }) => {
+  const name = `GitHub follow-up ${unique()}`;
+  const preview = /^When a chosen GitHub repository has a new pull request, issue or failed check/;
+  await signIn(page);
+  await page.goto("/automations/new");
+  await page.getByLabel("Name").fill(name);
+  await page.getByLabel("Task title").fill("Look at GitHub");
+  await page.getByRole("radio", { name: "Event" }).click();
+  await page
+    .getByRole("combobox", { name: "Event" })
+    .selectOption({ label: "Something happens on GitHub" });
+  await expect(page.getByLabel("Minutes before")).toBeHidden();
+  await expect(page.getByText(preview)).toBeVisible();
+  await noAxeViolations(page);
+  await page.getByRole("button", { name: "Save draft" }).filter({ visible: true }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("combobox", { name: "Event" })).toHaveValue("github_activity");
+  await page.goto("/automations");
+  await expect(entryFor(page, name).getByText(preview)).toBeVisible();
+});

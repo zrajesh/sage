@@ -98,10 +98,30 @@ export type ConditionTrigger = z.infer<typeof conditionTriggerSchema>;
 /**
  * Events an automation can follow (AUT-1, ADR-113, ADR-114, ADR-115). `task_deadline` runs
  * `leadMinutes` before the end of an open task's due day; `upcoming_meeting` runs `leadMinutes`
- * before a meeting on the owner's calendar starts. The other events of ADR-113 join as they are built.
+ * before a meeting on the owner's calendar starts; `github_activity` runs when a chosen repository
+ * reports a new pull request, issue or failed check, at most once an hour (no lead time, ADR-116).
  */
-export const AUTOMATION_EVENT_VALUES = ["task_deadline", "upcoming_meeting"] as const;
+export const AUTOMATION_EVENT_VALUES = [
+  "task_deadline",
+  "upcoming_meeting",
+  "github_activity",
+] as const;
 export type AutomationEvent = (typeof AUTOMATION_EVENT_VALUES)[number];
+
+/** Events that start a run when their item arrives, with no lead time (ADR-116). */
+export function isArrivalEvent(event: AutomationEvent): boolean {
+  return event === "github_activity";
+}
+
+/** Whether a trigger follows `event` (any trigger with no such event is false). */
+export function followsEvent(trigger: AutomationTrigger, event: AutomationEvent): boolean {
+  return "event" in trigger && trigger.event === event;
+}
+
+/** Whether a trigger starts runs on arrival rather than ahead of time (ADR-116). */
+export function isArrivalTrigger(trigger: AutomationTrigger): boolean {
+  return "event" in trigger && isArrivalEvent(trigger.event);
+}
 
 export const LEAD_MINUTES_DEFAULT = 60;
 export const LEAD_MINUTES_MIN = 5;
@@ -144,6 +164,9 @@ export function describeLead(minutes: number): string {
 
 function describeEvent(trigger: EventTrigger): string {
   const { event, leadMinutes = LEAD_MINUTES_DEFAULT } = trigger;
+  if (event === "github_activity") {
+    return "When a chosen GitHub repository has a new pull request, issue or failed check, at most once an hour";
+  }
   if (event === "upcoming_meeting") {
     return `${describeLead(leadMinutes)} before a meeting on your calendar starts`;
   }

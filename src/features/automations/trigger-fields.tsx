@@ -10,6 +10,7 @@ import { SegmentedControl } from "@/components/ui/controls";
 import { Field, Select, TextInput } from "@/components/ui/field";
 import {
   describeTrigger,
+  isArrivalEvent,
   type AutomationCondition,
   type AutomationEvent,
 } from "@/contracts/automations";
@@ -26,11 +27,14 @@ const TRIGGERS: readonly { value: TriggerChoice; label: string }[] = [
 const EVENTS: readonly { value: AutomationEvent; label: string }[] = [
   { value: "task_deadline", label: "A task's due day is ending" },
   { value: "upcoming_meeting", label: "A meeting is about to start" },
+  { value: "github_activity", label: "Something happens on GitHub" },
 ];
 
 const EVENT_NOTES: Record<AutomationEvent, string> = {
   task_deadline:
     "A due date has no time, so the deadline is the end of that day. Tasks due the same day share one run, planned by the daily check.",
+  github_activity:
+    "Runs when a repository you chose on the Integrations page has a new pull request or issue, or a check fails. Several in one hour share one run. The details stay on GitHub; the action does not read them.",
   upcoming_meeting:
     "Reads your Google Calendar, so Calendar must be connected and on. Meetings you declined, all-day and free events are left out; meetings starting together share one run. Runs are planned by the daily check, so a meeting added later may be missed until the next check.",
 };
@@ -112,27 +116,29 @@ function EventFields({ form, errors, onChange }: FieldsProps) {
           }}
         />
       </Field>
-      <div className="max-w-[200px]">
-        <Field
-          id="automation-lead-minutes"
-          label="Minutes before"
-          help="5 to 1,440 minutes."
-          {...(leadError === undefined ? {} : { error: leadError })}
-        >
-          <TextInput
+      {isArrivalEvent(event) ? null : (
+        <div className="max-w-[200px]">
+          <Field
             id="automation-lead-minutes"
-            type="number"
-            inputMode="numeric"
-            min={5}
-            max={1440}
-            value={leadMinutes}
-            invalid={leadError !== undefined}
-            onChange={(event) => {
-              onChange({ leadMinutes: event.target.value });
-            }}
-          />
-        </Field>
-      </div>
+            label="Minutes before"
+            help="5 to 1,440 minutes."
+            {...(leadError === undefined ? {} : { error: leadError })}
+          >
+            <TextInput
+              id="automation-lead-minutes"
+              type="number"
+              inputMode="numeric"
+              min={5}
+              max={1440}
+              value={leadMinutes}
+              invalid={leadError !== undefined}
+              onChange={(event) => {
+                onChange({ leadMinutes: event.target.value });
+              }}
+            />
+          </Field>
+        </div>
+      )}
       <p className="text-sm font-medium" aria-live="polite">
         {trigger === undefined ? "Choose how many minutes before." : describeTrigger(trigger)}
       </p>

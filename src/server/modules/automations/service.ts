@@ -14,6 +14,7 @@ import {
   AUTO_PAUSE_FAILURES,
   automationActionSchema,
   automationTriggerSchema,
+  isArrivalTrigger,
   priceWatchActionSchema,
   scheduleOfTrigger,
   type AutomationAction,
@@ -245,6 +246,8 @@ async function staleReason(
   }
   // A condition was checked when its run was stored; it is not checked again (ADR-113).
   if (data.type === "condition") return null;
+  // An arrival was real when its run was queued; nothing is read again (ADR-116).
+  if (isArrivalTrigger(data)) return null;
   if (isMeetingTrigger(data)) {
     if (meetings === "unavailable") return "calendar_unavailable";
     return meetingStillStarts({ trigger: data, starts: meetings, at }) ? null : "meeting_changed";

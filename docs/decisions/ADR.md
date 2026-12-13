@@ -2628,3 +2628,26 @@ waking happen in the owner's database transaction, and a slow provider must neve
 **Consequences.** A meeting added after the last check, starting before the next one, gets no run;
 checks happen hourly while Sage is in use and at least at the daily cron. The editor states this and
 that Calendar must be connected.
+
+## ADR-116: GitHub activity event trigger (task 9.1l, AUT-1)
+
+**Status.** Accepted, 2026-12-13. Refines ADR-113 points 1, 3 and 4 for `github_activity`.
+
+**Context.** GitHub reaches Sage through signed webhooks for the repositories the owner chose, and
+only three kinds are kept (pull request or issue opened, failed check, ADR-057). A busy repository
+can send many events an hour.
+
+**Decision.**
+
+1. `github_activity` has no lead time. When a webhook delivery is recorded as new for an owner, the
+   same transaction queues a run for each of their active GitHub automations, keyed by the start of
+   the arrival's hour, so an automation runs at most once an hour and a repeated delivery adds
+   nothing. The run starts at once.
+2. The reconciler never plans these runs, and a run is not checked again on waking beyond the
+   automation still being active with the same trigger type.
+3. The estimate is the number of distinct hours with a recorded GitHub event in the last 30 days.
+4. The event's title and repository do not reach the action; the run knows only that something
+   arrived. Reading the events is left to the owner or to tools with their own checks.
+
+**Consequences.** A burst of events in one hour gives one run. Events from repositories the owner did
+not choose never start anything, because they are never recorded for that owner.
