@@ -198,8 +198,18 @@ against PRD 03, architecture 02 section 7 and design 02.
 | TOOL-5 | live   | Approvals bind the action hash of tool, target and exact input and are consumed once (`service.test.ts`, `approvals.test.ts`, `chat-approvals.test.ts`); an edited input needs a new approval                                                                                                                     |
 | TOOL-6 | live   | Every outcome is written to the audit log, and a failed audit write is reported without losing the result (`service.test.ts`); visible in Activity (`activity-approvals.spec.ts`)                                                                                                                                 |
 
+### ACT: Acting outside Sage
+
+| ID    | Result | Evidence or gap                                                                                                                                                                                                                                                                                                                                                                                 |
+| ----- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ACT-1 | live   | Every tool must declare its effect; each outside write (Gmail send, Calendar create, update and cancel, GitHub writes, browser actions, MCP tools that act) is `act` and is refused unless the owner's own message asked for it, tainted runs included (`service.test.ts`); automations only create tasks, research, prepare briefings or read prices GET-only, and suggestions only make tasks |
+| ACT-2 | live   | `gmail.draft_reply` is a `draft` effect, refused unless the owner asked for a draft (`service.test.ts`: "refuses a send or a draft the owner did not ask for"); no automation or suggestion action drafts                                                                                                                                                                                       |
+| ACT-3 | live   | An `act` tool can never be set to run automatically (`canAllow`), so even a requested send waits for approval of the exact input and target (`service.test.ts`, `chat-approvals.spec.ts`, `approvals.spec.ts`); single use per TOOL-5                                                                                                                                                           |
+| ACT-4 | mocks  | Read tools name their source; the executor refuses a read from a source that is not connected and switched on (`service.test.ts`, integration tests of the Gmail, Calendar and GitHub tools against the simulated providers)                                                                                                                                                                    |
+| ACT-5 | live   | All of the above is application code with unit, integration and end-to-end tests; the agent eval's acting and injection categories pass at 100 %                                                                                                                                                                                                                                                |
+
 ## Not yet retested
 
-ACT, INT, GH, GML, CAL, MCP, RSH, SHOP, MSG, ENG and ADV: **pending** (pass 3). The end-to-end
+INT, GH, GML, CAL, MCP, RSH, SHOP, MSG, ENG and ADV: **pending** (pass 3). The end-to-end
 specs for these areas passed in passes 1 and 2, which is recorded with the pass that checks each row
 against its requirement.
