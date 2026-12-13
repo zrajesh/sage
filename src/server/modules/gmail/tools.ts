@@ -54,6 +54,10 @@ const outgoing = z.object({
 
 const readBase = {
   version: 1,
+  permission: "mail:read",
+  retry: { attempts: 2 },
+  idempotency: "not_needed",
+  audit: "outcome",
   risk: "read",
   timeoutMs: READ_TIMEOUT_MS,
   outputTrust: "untrusted",
@@ -128,6 +132,10 @@ function replyTools(depsFor: DepsFor): Tool[] {
     defineTool({
       id: "gmail.send",
       version: 1,
+      permission: "mail:act",
+      retry: { attempts: 1 },
+      idempotency: "required",
+      audit: "action",
       description: "Send a message. Always needs the owner's approval of the exact message.",
       risk: "sensitive",
       timeoutMs: SEND_TIMEOUT_MS,

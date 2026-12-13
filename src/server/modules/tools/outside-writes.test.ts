@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { ProviderError } from "@/server/platform/errors";
 import { errors } from "@/server/platform/http/api-error";
-import { defineTool, type Effect } from "./define-tool";
+import { accessFor, defineTool, type Effect } from "./define-tool";
 import { memoryWriteLedger, type WriteLedger } from "./outside-writes";
 import { createRegistry } from "./registry";
 import { createToolExecutor, type ToolCall } from "./service";
@@ -17,6 +17,10 @@ function sender(answer: () => Promise<void>, effect: Effect = "act") {
     input: z.object({ text: z.string() }),
     output: z.object({ sentId: z.string() }),
     risk: "external_write",
+    permission: `demo:${accessFor({ risk: "external_write", effect })}`,
+    retry: { attempts: 1 },
+    idempotency: "required",
+    audit: "action",
     timeoutMs: 50,
     outputTrust: "trusted",
     hasEgress: true,

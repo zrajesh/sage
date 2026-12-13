@@ -133,6 +133,7 @@ export const createTask = defineTool({
   timeoutMs: 5_000,
   retry: { attempts: 1 },
   idempotency: "required",
+  audit: "outcome",
   outputTrust: "trusted",
   egress: false,
   execute: (input, ctx) => tasksService.create(ctx.actor, input, ctx.idempotencyKey),

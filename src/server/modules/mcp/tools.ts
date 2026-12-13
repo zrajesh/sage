@@ -8,7 +8,7 @@
  * Public: mcpToolId, createMcpTools, loadMcpTools (what an assistant adds to its registry).
  */
 import { z } from "zod";
-import { defineTool, type Tool } from "@/server/modules/tools/service";
+import { accessFor, defineTool, type Tool } from "@/server/modules/tools/service";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { ProviderError } from "@/server/platform/errors";
 import type { ToolRow } from "./repository";
@@ -71,6 +71,10 @@ export function createMcpTools(deps: ToolDeps, rows: readonly ToolRow[]): Tool[]
       input: argumentsSchema,
       output: resultSchema,
       risk: "external_write",
+      permission: `mcp:${accessFor({ risk: "external_write", effect })}`,
+      retry: { attempts: 1 },
+      idempotency: "required",
+      audit: "action",
       timeoutMs: CALL_TIMEOUT_MS,
       outputTrust: "untrusted",
       // What a third-party server returns is unknown, so the run is treated as sensitive.

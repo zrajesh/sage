@@ -1,6 +1,8 @@
 /**
  * Tool definition (architecture 02, section 7). Registering a definition is the only step needed
- * to add a tool. Public: defineTool(definition), types Tool, ToolContext, Risk.
+ * to add a tool. Each tool declares its permission, retry policy, idempotency and audit setting
+ * (TOOL-1, ADR-120); contradicting declarations are refused when the tool is defined.
+ * Public: defineTool(definition), accessFor, declarationProblem, types Tool, ToolContext, Risk.
  */
 import { z, ZodError } from "zod";
 import type { DataClass } from "@/server/platform/llm/types";
@@ -10,6 +12,29 @@ export type Risk = (typeof RISKS)[number];
 
 export const EFFECTS = ["none", "draft", "act"] as const;
 export type Effect = (typeof EFFECTS)[number];
+
+/** The access a tool's permission scope grants: reading, changing Sage, or acting outside it. */
+export const ACCESSES = ["read", "write", "act"] as const;
+export type Access = (typeof ACCESSES)[number];
+
+/** The permission a tool needs, as `area:access` (for example "tasks:write", "mail:act"). */
+export type Permission = `${string}:${Access}`;
+
+/**
+ * How often the executor may try a call that failed or timed out (attempts in total, at most 3).
+ * Outside writes never repeat (ADR-063), so they declare 1.
+ */
+export type RetryPolicy = { attempts: 1 | 2 | 3 };
+
+/** "required" when the tool changes anything: it must honour the call's idempotency key. */
+export type Idempotency = "required" | "not_needed";
+
+/**
+ * What the audit row of each call records besides the tool, run, permission and outcome:
+ * "action" adds the action hash, which ties the row to the exact input and its approval without
+ * storing the input itself. Every call is audited either way (TOOL-6).
+ */
+export type AuditSetting = "outcome" | "action";
 
 export type ToolContext = {
   userId: string;
@@ -24,8 +49,13 @@ export type ToolDefinition<Input, Output> = {
   description: string;
   input: z.ZodType<Input>;
   output: z.ZodType<Output>;
+  /** The permission the tool needs (TOOL-1); its access must agree with the risk and effect. */
+  permission: Permission;
   risk: Risk;
   timeoutMs: number;
+  retry: RetryPolicy;
+  idempotency: Idempotency;
+  audit: AuditSetting;
   /** Results of untrusted tools (web pages, mail) taint the run that reads them. */
   outputTrust: "trusted" | "untrusted";
   /** True when the tool can send data out of the system. */
@@ -51,8 +81,12 @@ export type Tool = {
   id: string;
   version: number;
   description: string;
+  permission: Permission;
   risk: Risk;
   timeoutMs: number;
+  retry: RetryPolicy;
+  idempotency: Idempotency;
+  audit: AuditSetting;
   outputTrust: "trusted" | "untrusted";
   hasEgress: boolean;
   effect: Effect;
@@ -68,16 +102,60 @@ export type Tool = {
 
 const jsonObjectSchema = z.record(z.string(), z.unknown());
 
+type Declarations = Pick<
+  ToolDefinition<unknown, unknown>,
+  "permission" | "risk" | "effect" | "retry" | "idempotency" | "audit"
+>;
+
+/** The access a tool's permission must name, from what the tool does. */
+export function accessFor({ risk, effect }: Pick<Declarations, "risk" | "effect">): Access {
+  if (effect === "act") return "act";
+  return risk === "read" ? "read" : "write";
+}
+
+/**
+ * Why the declarations contradict each other, or undefined when they agree. A tool that changes
+ * anything needs idempotency, an outside write is tried once, and a tool that needs approval
+ * records its action hash in the audit log.
+ */
+export function declarationProblem(tool: Declarations): string | undefined {
+  const { permission, risk, effect, retry, idempotency, audit } = tool;
+  const access = accessFor(tool);
+  const area = permission.slice(0, permission.lastIndexOf(":"));
+  if (!/^[a-z][a-z0-9_.-]*$/.test(area) || permission !== `${area}:${access}`) {
+    return `permission must be "<area>:${access}"`;
+  }
+  if (risk !== "read" && idempotency !== "required") {
+    return "a tool that changes anything needs idempotency";
+  }
+  if (effect === "act" && retry.attempts !== 1) {
+    return "an outside write is tried once";
+  }
+  const needsActionAudit = effect === "act" || risk === "external_write" || risk === "sensitive";
+  if (needsActionAudit && audit !== "action") {
+    return 'a tool that needs approval audits "action"';
+  }
+  return undefined;
+}
+
 export function defineTool<Input, Output>(definition: ToolDefinition<Input, Output>): Tool {
   const { id, version, description, risk, timeoutMs, outputTrust, hasEgress } = definition;
-  const { effect, source, outputDataClass } = definition;
+  const { effect, source, outputDataClass, permission, retry, idempotency, audit } = definition;
   const { input: inputSchema, output: outputSchema, execute } = definition;
+  const problem = declarationProblem(definition);
+  if (problem !== undefined) {
+    throw new Error(`Tool ${id}: ${problem}`);
+  }
   return {
     id,
     version,
     description,
+    permission,
     risk,
     timeoutMs,
+    retry,
+    idempotency,
+    audit,
     outputTrust,
     hasEgress,
     effect,

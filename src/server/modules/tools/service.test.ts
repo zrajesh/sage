@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { actionHash } from "@/server/platform/crypto/action-hash";
-import { defineTool, type Effect, type Risk } from "./define-tool";
+import { accessFor, defineTool, type Effect, type Risk } from "./define-tool";
 import { createRegistry } from "./registry";
 import {
   createToolExecutor,
@@ -39,6 +39,10 @@ function tool(overrides: {
     input: z.object({ text: z.string() }),
     output: z.object({ echoed: z.string() }),
     risk,
+    permission: `demo:${accessFor({ risk, effect })}`,
+    retry: { attempts: 1 },
+    idempotency: risk === "read" ? "not_needed" : "required",
+    audit: "action",
     timeoutMs,
     outputTrust: trust,
     hasEgress,
@@ -180,7 +184,9 @@ describe("tool executor approval rules", () => {
     const outcome = await executor.execute(call);
     expect(outcome).toEqual({ status: "failed", category: "error" });
   });
+});
 
+describe("tool output", () => {
   it("rejects output that does not match the declared schema", async () => {
     const bad = defineTool({
       id: "demo.echo",
@@ -189,6 +195,10 @@ describe("tool executor approval rules", () => {
       input: z.object({ text: z.string() }),
       output: z.object({ echoed: z.string().min(10) }),
       risk: "read",
+      permission: "demo:read",
+      retry: { attempts: 1 },
+      idempotency: "not_needed",
+      audit: "outcome",
       timeoutMs: 100,
       outputTrust: "trusted",
       hasEgress: false,

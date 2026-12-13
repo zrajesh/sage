@@ -55,13 +55,13 @@ export function postgresPorts(input: { db: Db; registry: ToolRegistry }): Execut
         ),
     },
     audit: async (event: AuditEvent) => {
-      const { userId, runId, toolId, outcome } = event;
+      const { userId, runId, toolId, outcome, ...details } = event;
       await withOwner(
         db,
         userId,
         (tx) => tx`
           insert into audit_logs (id, user_id, actor, action, target, details)
-          values (${uuidv7()}, ${userId}, 'agent', ${`tool.${outcome}`}, ${toolId}, ${tx.json({ runId })})`,
+          values (${uuidv7()}, ${userId}, 'agent', ${`tool.${outcome}`}, ${toolId}, ${tx.json({ runId, ...details })})`,
       );
     },
     onAuditFailure: ({ toolId, outcome }) => {

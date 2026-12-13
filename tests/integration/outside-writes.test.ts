@@ -27,6 +27,10 @@ const send = defineTool({
   input: z.object({ text: z.string() }),
   output: z.object({ sentId: z.string() }),
   risk: "external_write",
+  permission: "demo:act",
+  retry: { attempts: 1 },
+  idempotency: "required",
+  audit: "action",
   timeoutMs: 1000,
   outputTrust: "trusted",
   hasEgress: true,
@@ -136,5 +140,22 @@ describe("outside writes on Postgres", () => {
     expect(first).toEqual({ status: "ok", output: { sentId: "sent-hi" }, trust: "trusted" });
     expect(resumed).toEqual(first);
     expect(sends).toBe(1);
+  });
+
+  it("audits each call with the tool's permission and action hash, never the input", async () => {
+    const rows = await withOwner(
+      sql,
+      owner,
+      (tx) => tx<{ action: string; details: Record<string, unknown> }[]>`
+        select action, details from audit_logs where target = 'demo.send' order by created_at`,
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    for (const { details } of rows) {
+      expect(details).toEqual({
+        runId,
+        permission: "demo:act",
+        actionHash: inputHash.toString("hex"),
+      });
+    }
   });
 });

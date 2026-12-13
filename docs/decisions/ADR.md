@@ -2743,3 +2743,36 @@ what an automation does on a schedule, so they do not answer which automation ma
 **Consequences.** A new trigger or action must say what it needs in `requiredPermissions`, or it
 needs nothing. The grants are per automation, so turning off mail for one automation does not
 affect the daily briefing's own reads or the agent's tools.
+
+## ADR-120: Per-tool permission, retry policy, idempotency and audit setting (task 9.1n, TOOL-1)
+
+**Status.** Accepted, 2026-12-13.
+
+**Context.** TOOL-1 asks every tool to declare its permission, timeout, retry policy, idempotency,
+risk and audit settings, and architecture 02 section 7 shows `permission`, `retry` and
+`idempotency` in the definition. The retest (9.1 pass 3) found that `defineTool` had none of these:
+every tool shared one rule for each.
+
+**Decision.**
+
+1. Four required fields on every tool definition: `permission` (`<area>:<access>`, for example
+   `tasks:write`, `mail:act`), `retry` (`{ attempts: 1 | 2 | 3 }`, attempts in total), `idempotency`
+   (`required` or `not_needed`) and `audit` (`outcome` or `action`).
+2. The declarations must agree with what the tool does, checked when the tool is defined (a
+   contradiction throws, so no such tool can be registered): the access is `read` for read tools,
+   `act` for tools that act outside Sage (ACT rules) and `write` otherwise; anything that changes
+   something needs idempotency; an outside write is tried once (ADR-063: never repeated); a tool that
+   acts, writes outside Sage or is sensitive audits `action`.
+3. The executor honours the retry policy for calls that failed or timed out (never for invalid
+   output, and never for outside writes, which go through the write ledger once). The audit row of
+   each call records the permission, the number of tries when more than one, and, for tools that
+   audit `action`, the action hash: it ties the row to the exact input and its approval without
+   storing the input (which may be mail or private code).
+4. Read tools of connected sources (mail, calendar, GitHub, web pages) try twice; the code sandbox,
+   task creation and every outside write try once. Tools with egress audit `action`.
+5. The owner's permission modes stay per tool ID (design 04 section 16); the permission scope names
+   what the tool needs and is recorded, it does not replace the modes.
+
+**Consequences.** Adding a tool means choosing these four values; a wrong combination fails at
+start-up and in the unit tests, not in production calls. MCP tools take their access from the
+effect the owner chose for them.

@@ -41,6 +41,10 @@ type DepsFor = (userId: string) => GithubDeps;
 
 const readBase = {
   version: 1,
+  permission: "github:read",
+  retry: { attempts: 2 },
+  idempotency: "not_needed",
+  audit: "outcome",
   risk: "read",
   timeoutMs: READ_TIMEOUT_MS,
   outputTrust: "untrusted",
@@ -53,6 +57,10 @@ const readBase = {
 
 const writeBase = {
   version: 1,
+  permission: "github:act",
+  retry: { attempts: 1 },
+  idempotency: "required",
+  audit: "action",
   timeoutMs: WRITE_TIMEOUT_MS,
   outputTrust: "trusted",
   hasEgress: true,

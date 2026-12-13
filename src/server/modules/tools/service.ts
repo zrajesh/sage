@@ -3,7 +3,8 @@
  * Public: createToolExecutor(ports).execute(call); defineTool and createRegistry are re-exported
  * so other modules reach tools only through this file. Order of checks, none of which trusts the
  * model: known tool, input schema, owner permission, approval rules (permission mode, risk level,
- * tainted egress), single-use approval consumption, timeout, output schema, audit, trust label.
+ * tainted egress), single-use approval consumption, timeout with the tool's retry policy, output
+ * schema, audit (with the tool's permission, and its action hash when it audits "action"), trust label.
  * Expected outcomes are results, not exceptions. createPostgresExecutor wires the ports to the
  * database (postgres-ports.ts): tool permissions, approvals and the audit log stay in this module.
  */
@@ -19,9 +20,10 @@ import {
   type WriteLedger,
 } from "./outside-writes";
 import { postgresPorts } from "./postgres-ports";
+import { execute, okOutcome, runWithTimeout } from "./run-call";
 import type { ToolRegistry } from "./registry";
 
-export { defineTool, type Risk, type Tool } from "./define-tool";
+export { accessFor, defineTool, type Risk, type Tool } from "./define-tool";
 export { createRegistry, modelToolsOf, type ToolRegistry } from "./registry";
 export { defaultMode } from "./postgres-ports";
 export { memoryWriteLedger, type WriteLedger } from "./outside-writes";
@@ -86,6 +88,12 @@ export type AuditEvent = {
   runId: string;
   toolId: string;
   outcome: ToolOutcome["status"];
+  /** The tool's declared permission; absent for an unknown tool. */
+  permission?: string;
+  /** Hex action hash, for tools that audit "action" once the input is valid. */
+  actionHash?: string;
+  /** Tries made, when the tool ran more than once (its retry policy). */
+  attempts?: number;
 };
 
 export type ExecutorPorts = {
@@ -104,6 +112,11 @@ export type ExecutorPorts = {
   writes: WriteLedger;
   /** Called when the result of an outside write could not be recorded; it is still returned. */
   onWriteRecordFailure?: (key: { toolId: string; runId: string }) => void;
+};
+
+/** An outcome with what its audit row records besides it. */
+type Decided = Pick<AuditEvent, "permission" | "actionHash" | "attempts"> & {
+  outcome: ToolOutcome;
 };
 
 export function approvalReasons(
@@ -132,53 +145,12 @@ export function approvalReasons(
   return reasons;
 }
 
-async function runWithTimeout(tool: Tool, input: unknown, call: ToolCall): Promise<unknown> {
-  const { userId, runId, idempotencyKey } = call;
-  const controller = new AbortController();
-  const { timeoutMs } = tool;
-  const timer = setTimeout(() => {
-    controller.abort();
-  }, timeoutMs);
-  try {
-    const context = { userId, runId, idempotencyKey, signal: controller.signal };
-    const aborted = new Promise<never>((_resolve, reject) => {
-      controller.signal.addEventListener("abort", () => {
-        reject(new Error("tool_timeout"));
-      });
-    });
-    return await Promise.race([tool.run(input, context), aborted]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function okOutcome(tool: Tool, raw: unknown): ToolOutcome {
-  try {
-    const { outputDataClass, outputTrust } = tool;
-    const ok = { status: "ok" as const, output: tool.parseOutput(raw), trust: outputTrust };
-    return outputDataClass === undefined ? ok : { ...ok, dataClass: outputDataClass };
-  } catch {
-    return { status: "failed", category: "invalid_output" };
-  }
-}
-
-const isTimeoutError = (error: unknown) =>
-  error instanceof Error && error.message === "tool_timeout";
-
 const writeKeyOf = ({ userId, runId, toolId, idempotencyKey }: ToolCall) => ({
   userId,
   runId,
   toolId,
   idempotencyKey,
 });
-
-async function execute(tool: Tool, input: unknown, call: ToolCall): Promise<ToolOutcome> {
-  try {
-    return okOutcome(tool, await runWithTimeout(tool, input, call));
-  } catch (error) {
-    return { status: "failed", category: isTimeoutError(error) ? "timeout" : "error" };
-  }
-}
 
 /** The outcome an earlier call with the same key decides, if any (ADR-063). */
 function earlierWrite(tool: Tool, prior: PriorWrite | undefined): ToolOutcome | undefined {
@@ -232,79 +204,95 @@ async function executeWrite(write: WriteRun): Promise<ToolOutcome> {
   }
 }
 
+/**
+ * ACT-1, ACT-2 and ACT-4: checked in code before any approval or execution. A run that read
+ * untrusted content may change nothing, even inside Sage, that the owner did not ask for.
+ */
+async function refusal(
+  sources: ExecutorPorts["sources"],
+  tool: Tool,
+  call: ToolCall,
+): Promise<RefusalReason | undefined> {
+  const { effect, source, risk } = tool;
+  const { explicitRequest, userId, isTainted } = call;
+  if (effect !== "none" && !explicitRequest) {
+    return "not_requested";
+  }
+  if (isTainted && risk !== "read" && !explicitRequest) {
+    return "not_requested";
+  }
+  if (source !== undefined && !(await sources.isEnabled(userId, source))) {
+    return "source_off";
+  }
+  return undefined;
+}
+
 export function createToolExecutor(ports: ExecutorPorts) {
   const { registry, permissions, sources, approvals, audit, onAuditFailure } = ports;
   const { writes } = ports;
 
-  /**
-   * ACT-1, ACT-2 and ACT-4: checked in code before any approval or execution. A run that read
-   * untrusted content may change nothing, even inside Sage, that the owner did not ask for.
-   */
-  async function refusal(tool: Tool, call: ToolCall): Promise<RefusalReason | undefined> {
-    const { effect, source, risk } = tool;
-    const { explicitRequest, userId, isTainted } = call;
-    if (effect !== "none" && !explicitRequest) {
-      return "not_requested";
-    }
-    if (isTainted && risk !== "read" && !explicitRequest) {
-      return "not_requested";
-    }
-    if (source !== undefined && !(await sources.isEnabled(userId, source))) {
-      return "source_off";
-    }
-    return undefined;
-  }
-
-  async function decide(call: ToolCall): Promise<ToolOutcome> {
-    const { userId, runId, toolId, rawInput, isTainted } = call;
+  async function decide(call: ToolCall): Promise<Decided> {
+    const { toolId, rawInput } = call;
     const tool = registry.get(toolId);
     if (tool === undefined) {
-      return { status: "unknown_tool" };
+      return { outcome: { status: "unknown_tool" } };
     }
+    const { permission, audit: auditSetting, version } = tool;
     const parsed = tool.parseInput(rawInput);
     const { input, invalidFields } = parsed;
     if (invalidFields.length > 0) {
-      return { status: "invalid_input", fields: invalidFields };
+      return { outcome: { status: "invalid_input", fields: invalidFields }, permission };
     }
+    const hash = actionHash({ toolId, toolVersion: version, input });
+    const decided = await decideValid(tool, call, { input, hash });
+    return auditSetting === "action"
+      ? { ...decided, permission, actionHash: hash.toString("hex") }
+      : { ...decided, permission };
+  }
+
+  async function decideValid(
+    tool: Tool,
+    call: ToolCall,
+    parsed: { input: unknown; hash: Buffer },
+  ): Promise<Decided> {
+    const { userId, runId, toolId, isTainted } = call;
+    const { input, hash } = parsed;
     const mode = await permissions.modeFor(userId, toolId);
     if (mode === "off") {
-      return { status: "denied" };
+      return { outcome: { status: "denied" } };
     }
-    const refusedFor = await refusal(tool, call);
+    const refusedFor = await refusal(sources, tool, call);
     if (refusedFor !== undefined) {
-      return { status: "refused", reason: refusedFor };
+      return { outcome: { status: "refused", reason: refusedFor } };
     }
-    const { version, risk, effect } = tool;
-    const hash = actionHash({ toolId, toolVersion: version, input });
+    const { risk, effect } = tool;
     const writeKey = effect === "act" ? { ...writeKeyOf(call), inputHash: hash } : undefined;
     // Checked before approval: the owner is never asked to approve a write that will not run.
     const prior = writeKey === undefined ? undefined : await priorOutcome(writes, writeKey);
     const decided = earlierWrite(tool, prior);
     if (decided !== undefined) {
-      return decided;
+      return { outcome: decided };
     }
     const reasons = approvalReasons(tool, mode, isTainted);
     if (reasons.length > 0) {
       const isGranted = await approvals.consume({ userId, runId, actionHash: hash });
       if (!isGranted) {
         return {
-          status: "needs_approval",
-          reasons,
-          actionHash: hash,
-          risk,
-          input: parsed.input,
+          outcome: { status: "needs_approval", reasons, actionHash: hash, risk, input },
         };
       }
     }
-    return writeKey === undefined
-      ? await execute(tool, input, call)
-      : await executeWrite({ tool, input, call, key: writeKey, ports });
+    if (writeKey !== undefined) {
+      return { outcome: await executeWrite({ tool, input, call, key: writeKey, ports }) };
+    }
+    const { outcome, attempts } = await execute(tool, input, call);
+    return attempts > 1 ? { outcome, attempts } : { outcome };
   }
 
   async function executeCall(call: ToolCall): Promise<ToolOutcome> {
     const { userId, runId, toolId } = call;
-    const outcome = await decide(call);
-    const event = { userId, runId, toolId, outcome: outcome.status };
+    const { outcome, ...details } = await decide(call);
+    const event: AuditEvent = { userId, runId, toolId, outcome: outcome.status, ...details };
     // The action may already have happened: a failed audit write must never hide its result,
     // or the agent would retry and repeat it. The failure is reported instead.
     await audit(event).catch(() => {
