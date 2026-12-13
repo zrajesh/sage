@@ -12,17 +12,23 @@ import { problemsOf, ProjectFields, type Draft } from "./new-project-dialog";
 import type { ProjectActions } from "./use-project";
 
 const draftOf = (project: ProjectItem): Draft => {
-  const { name, objective, priority, startDate, targetDate } = project;
-  return { name, objective, priority, start: startDate ?? "", target: targetDate ?? "" };
+  const { name, description, objective, priority, startDate, targetDate } = project;
+  return {
+    ...{ name, description, objective, priority },
+    start: startDate ?? "",
+    target: targetDate ?? "",
+  };
 };
 
 function changesOf(project: ProjectItem, draft: Draft): Omit<UpdateProjectBody, "version"> {
-  const { name, objective, priority, startDate, targetDate } = project;
-  const { name: newName, objective: newObjective, priority: newPriority, start, target } = draft;
+  const { name, description, objective, priority, startDate, targetDate } = project;
+  const { name: newName, description: newDescription, objective: newObjective } = draft;
+  const { priority: newPriority, start, target } = draft;
   const nextStart = start === "" ? null : start;
   const nextTarget = target === "" ? null : target;
   return {
     ...(newName.trim() === name ? {} : { name: newName.trim() }),
+    ...(newDescription.trim() === description ? {} : { description: newDescription.trim() }),
     ...(newObjective.trim() === objective ? {} : { objective: newObjective.trim() }),
     ...(newPriority === priority ? {} : { priority: newPriority }),
     ...(nextStart === startDate ? {} : { startDate: nextStart }),

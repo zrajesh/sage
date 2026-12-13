@@ -1,6 +1,7 @@
 "use client";
 /**
- * New project dialog (design 04, section 7): name, objective, priority, start and target dates.
+ * New project dialog (design 04, section 7; PRJ-1): name, description, objective, priority, start
+ * and target dates.
  * The dates are checked here as well as on the server so the owner sees the reason at once.
  */
 import { useState } from "react";
@@ -20,13 +21,21 @@ export const PRIORITY_OPTIONS: readonly { value: Priority; label: string }[] =
 
 export type Draft = {
   name: string;
+  description: string;
   objective: string;
   priority: Priority;
   start: string;
   target: string;
 };
 export type Problems = { name?: string; dates?: string };
-const EMPTY: Draft = { name: "", objective: "", priority: "medium", start: "", target: "" };
+const EMPTY: Draft = {
+  name: "",
+  description: "",
+  objective: "",
+  priority: "medium",
+  start: "",
+  target: "",
+};
 
 export function problemsOf(draft: Draft): Problems {
   const { name, start, target } = draft;
@@ -41,14 +50,13 @@ export function problemsOf(draft: Draft): Problems {
 /** Field's `error` is optional, so it is passed only when there is one. */
 const errorOf = (message: string | undefined) => (message === undefined ? {} : { error: message });
 
-export function ProjectFields(props: {
-  draft: Draft;
-  problems: Problems;
-  onChange: (d: Draft) => void;
-}) {
+type FieldsProps = { draft: Draft; problems: Problems; onChange: (d: Draft) => void };
+
+/** The words of a project: name, description and objective. */
+function TextFields(props: FieldsProps) {
   const { draft, problems, onChange } = props;
-  const { name, objective, priority, start, target } = draft;
-  const { name: nameProblem, dates: datesProblem } = problems;
+  const { name, description, objective } = draft;
+  const { name: nameProblem } = problems;
   const set = (change: Partial<Draft>) => {
     onChange({ ...draft, ...change });
   };
@@ -65,6 +73,22 @@ export function ProjectFields(props: {
           }}
         />
       </Field>
+      <Field
+        id="project-description"
+        label="Description"
+        optional
+        help="What the project is about."
+      >
+        <Textarea
+          id="project-description"
+          rows={3}
+          maxLength={4000}
+          value={description}
+          onChange={(event) => {
+            set({ description: event.target.value });
+          }}
+        />
+      </Field>
       <Field id="project-objective" label="Objective" optional help="What done looks like.">
         <Textarea
           id="project-objective"
@@ -76,6 +100,20 @@ export function ProjectFields(props: {
           }}
         />
       </Field>
+    </>
+  );
+}
+
+export function ProjectFields(props: FieldsProps) {
+  const { draft, problems, onChange } = props;
+  const { priority, start, target } = draft;
+  const { dates: datesProblem } = problems;
+  const set = (change: Partial<Draft>) => {
+    onChange({ ...draft, ...change });
+  };
+  return (
+    <>
+      <TextFields draft={draft} problems={problems} onChange={onChange} />
       <Field id="project-priority" label="Priority">
         <Select
           id="project-priority"
@@ -128,11 +166,11 @@ function useNewProject(onClose: () => void, onCreated: (id: string) => void) {
   const submit = async () => {
     setShowingProblems(true);
     if (Object.keys(problemsOf(draft)).length > 0) return;
-    const { name, objective, priority, start, target } = draft;
+    const { name, description, objective, priority, start, target } = draft;
     setSaving(true);
     const result = await createProject({
       name: name.trim(),
-      description: "",
+      description: description.trim(),
       objective: objective.trim(),
       priority,
       startDate: start === "" ? null : start,

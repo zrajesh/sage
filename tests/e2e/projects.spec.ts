@@ -35,6 +35,7 @@ test("a new project is checked, created, listed and opened", async ({ page }) =>
   await expect(dialog.getByText("Give the project a name.")).toBeVisible();
 
   await dialog.getByLabel("Name").fill(name);
+  await dialog.getByLabel("Description").fill("A small app for planning trips");
   await dialog.getByLabel("Objective").fill("Ship the first public version");
   await dialog.getByLabel("Start date").fill("2027-05-10");
   await dialog.getByLabel("Target date").fill("2027-05-01");
@@ -48,6 +49,7 @@ test("a new project is checked, created, listed and opened", async ({ page }) =>
 
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
   await expect(page.getByText("Ship the first public version")).toBeVisible();
+  await expect(page.getByText("A small app for planning trips")).toBeVisible();
   await noAxeViolations(page);
 
   await page.goto("/projects");
@@ -188,11 +190,16 @@ test("details can be edited and the header shows the change", async ({ page }) =
   const dialog = page.getByRole("dialog", { name: "Edit details" });
   await expect(dialog.getByLabel("Name")).toHaveValue(name);
   await dialog.getByLabel("Name").fill(`${name} renamed`);
+  await dialog.getByLabel("Description").fill("Now with a description");
   await dialog.getByLabel("Objective").fill("A clearer goal");
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("heading", { name: `${name} renamed`, level: 1 })).toBeVisible();
   await expect(page.getByText("A clearer goal")).toBeVisible();
+  await expect(page.getByText("Now with a description")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Edit details" }).click();
+  await expect(dialog.getByLabel("Description")).toHaveValue("Now with a description");
 });
 
 test("documents are added to the project and the status report is saved there", async ({
