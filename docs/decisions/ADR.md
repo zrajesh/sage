@@ -337,6 +337,9 @@ phase 3 (tasks 3.1 and 3.2), when memories gain a real project reference.
 **Consequence.** The option list follows the platform's look rather than the menu style; a custom
 listbox can replace it later behind the same component interface.
 
+**Update (2026-12-13).** The project filter is built (task 9.2): it lists every project and uses the
+memories endpoint's `project` query; while the project list loads only "Any project" is offered.
+
 ## ADR-026: Memory sources keep a short excerpt that goes with the conversation (Accepted 2026-11-29)
 
 **Context.** MEM-8 and design 04 sections 9 and 10 ask for a memory's sources and the source
