@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AutomationDetail } from "@/contracts/automations";
+import { describeTrigger, type AutomationDetail } from "@/contracts/automations";
 import {
   checkForm,
   EMPTY_FORM,
@@ -20,6 +20,16 @@ describe("automation editor form", () => {
         action: { type: "create_task", title: "Plan the day" },
       },
     });
+  });
+
+  it("keeps a condition trigger, needing no time or days (ADR-113)", () => {
+    const condition = { type: "condition", condition: "task_overdue" } as const;
+    const check = checkForm({ ...filled, time: "", days: [], frequency: "weekly", condition });
+    expect(check).toMatchObject({ kind: "valid", body: { trigger: condition } });
+    expect(describeTrigger(condition)).toBe("When a task is overdue, checked once a day");
+    expect(describeTrigger({ type: "condition", condition: "project_inactive", days: 1 })).toBe(
+      "When a project has had no activity for 1 day, checked once a day",
+    );
   });
 
   it("names every missing field in plain words", () => {

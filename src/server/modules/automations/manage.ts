@@ -10,7 +10,7 @@
  */
 import { z } from "zod";
 import {
-  describeSchedule,
+  describeTrigger,
   automationActionSchema,
   automationTriggerSchema,
   describeAction,
@@ -22,6 +22,7 @@ import {
   type AutomationRunStatus,
   type AutomationStatus,
   type AutomationSummary,
+  type AutomationTrigger,
   type CreateAutomationBody,
   type UpdateAutomationBody,
 } from "@/contracts/automations";
@@ -36,6 +37,7 @@ import { planOwner, queueManualRun } from "./service";
 const LIST_LIMIT = 200;
 const RUN_HISTORY_LIMIT = 100;
 const DAY_MS = 86_400_000;
+const MONTH_DAYS = 30;
 const EVENTS_PER_RUN = 3;
 
 /** A malformed id can never name an automation, so it is a 404 like a foreign one. */
@@ -80,7 +82,7 @@ function summaryOf(row: repository.DefinitionRow): AutomationSummary {
     name,
     status: statusOf(status),
     pausedReason: paused_reason,
-    schedulePreview: describeSchedule(trigger.schedule),
+    schedulePreview: describeTrigger(trigger),
     actionPreview: describeAction(action),
     nextRunAt: next_run_at?.toISOString() ?? null,
     lastRun:
@@ -95,6 +97,30 @@ export async function listAutomations(tx: Tx): Promise<AutomationSummary[]> {
   return rows.map(summaryOf);
 }
 
+/**
+ * The next three run times and the runs expected in 30 days. A condition is checked once a day and
+ * may run each time, so its estimate is the upper bound of one run a day (ADR-113); its run times
+ * are not known in advance.
+ */
+async function runOutlook(
+  tx: Tx,
+  input: { trigger: AutomationTrigger; now: Date },
+): Promise<{ nextRuns: Date[]; runsPerMonth: number }> {
+  const { trigger, now } = input;
+  if (trigger.type === "condition") return { nextRuns: [], runsPerMonth: MONTH_DAYS };
+  const { schedule } = trigger;
+  const timeZone = await zoneOf(tx);
+  const month = occurrencesBetween(schedule, {
+    timeZone,
+    from: now,
+    to: new Date(now.getTime() + MONTH_DAYS * DAY_MS),
+  });
+  return {
+    nextRuns: nextOccurrences(schedule, { timeZone, after: now, count: 3 }),
+    runsPerMonth: month.length,
+  };
+}
+
 export async function getAutomation(
   tx: Tx,
   input: { id: string; now: Date },
@@ -105,15 +131,8 @@ export async function getAutomation(
     throw errors.notFound();
   }
   const { trigger, action } = parsed(row);
-  const { schedule } = trigger;
   const { consecutive_failures, created_at, updated_at } = row;
-  const timeZone = await zoneOf(tx);
-  const nextRuns = nextOccurrences(schedule, { timeZone, after: now, count: 3 });
-  const month = occurrencesBetween(schedule, {
-    timeZone,
-    from: now,
-    to: new Date(now.getTime() + 30 * DAY_MS),
-  });
+  const { nextRuns, runsPerMonth } = await runOutlook(tx, { trigger, now });
   return {
     ...summaryOf(row),
     trigger,
@@ -121,8 +140,8 @@ export async function getAutomation(
     nextRuns: nextRuns.map((at) => at.toISOString()),
     consecutiveFailures: consecutive_failures,
     estimate: {
-      runsPerMonth: month.length,
-      workflowEventsPerMonth: month.length * EVENTS_PER_RUN,
+      runsPerMonth,
+      workflowEventsPerMonth: runsPerMonth * EVENTS_PER_RUN,
       modelTokensPerRun: tokensPerRun(action),
     },
     createdAt: created_at.toISOString(),

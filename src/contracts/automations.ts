@@ -73,12 +73,56 @@ export function describeSchedule(schedule: Schedule): string {
   return `Every ${listOf(days.map((day) => WEEKDAY_NAMES[day] ?? ""))} ${suffix}`;
 }
 
-/** When an automation runs. Event and condition triggers join this union (AUT-1). */
+/**
+ * Conditions checked once a day by the reconciler (AUT-1, ADR-113): a project with no activity for
+ * `days`, an open task past its due date, or three or more failed background runs in the last day.
+ */
+export const AUTOMATION_CONDITION_VALUES = [
+  "project_inactive",
+  "task_overdue",
+  "repeated_failure",
+] as const;
+export type AutomationCondition = (typeof AUTOMATION_CONDITION_VALUES)[number];
+
+export const INACTIVE_DAYS_DEFAULT = 14;
+
+export const conditionTriggerSchema = z.object({
+  type: z.literal("condition"),
+  condition: z.enum(AUTOMATION_CONDITION_VALUES),
+  /** Only for `project_inactive`. */
+  days: z.number().int().min(1).max(90).optional(),
+});
+
+export type ConditionTrigger = z.infer<typeof conditionTriggerSchema>;
+
+/** When an automation runs. Event triggers join this union (AUT-1, ADR-113). */
 export const automationTriggerSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("schedule"), schedule: scheduleSchema }),
+  conditionTriggerSchema,
 ]);
 
 export type AutomationTrigger = z.infer<typeof automationTriggerSchema>;
+
+function describeCondition(trigger: ConditionTrigger): string {
+  const { condition, days = INACTIVE_DAYS_DEFAULT } = trigger;
+  if (condition === "project_inactive") {
+    return `When a project has had no activity for ${String(days)} day${days === 1 ? "" : "s"}, checked once a day`;
+  }
+  if (condition === "task_overdue") return "When a task is overdue, checked once a day";
+  return "When background work fails 3 times in a day, checked once a day";
+}
+
+/** The schedule of a time trigger; undefined for any other trigger. */
+export function scheduleOfTrigger(trigger: AutomationTrigger): Schedule | undefined {
+  return "schedule" in trigger ? trigger.schedule : undefined;
+}
+
+/** The trigger in the owner's words, for the list and the editor. */
+export function describeTrigger(trigger: AutomationTrigger): string {
+  if (trigger.type === "condition") return describeCondition(trigger);
+  const { schedule } = trigger;
+  return describeSchedule(schedule);
+}
 
 /** A price watch reads at most this many store pages of one product on each run (SHOP-6). */
 export const MAX_WATCHED_PAGES = 5;

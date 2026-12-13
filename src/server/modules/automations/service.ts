@@ -8,12 +8,14 @@
  * run, and the third failure in a row pauses the automation (AUT-5).
  * Public: reconcileAll, planOwner, queueManualRun, runOccurrence, endHandedOffRun, createResearchMonitor, nextBriefingAt,
  * watchPrice, listPriceWatches, priceWatchOfRun, type ActionRunner, PLANNING_HORIZON_HOURS.
+ * Run instants per trigger come from planning.ts (ADR-113).
  */
 import {
   AUTO_PAUSE_FAILURES,
   automationActionSchema,
   automationTriggerSchema,
   priceWatchActionSchema,
+  scheduleOfTrigger,
   type AutomationAction,
   type PriceWatchAction,
 } from "@/contracts/automations";
@@ -23,13 +25,13 @@ import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import type { Db, Tx } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { log } from "@/server/platform/http/logger";
+import { queueRun, RUN_ATTEMPTS, triggerInstants } from "./planning";
 import * as repository from "./repository";
 import { isTimeZone, occurrencesBetween, weeklySlotAt } from "@/server/platform/time/schedule";
 
 /** A day plus the cron's hour of imprecision and a margin, so no occurrence falls between two plans. */
 export const PLANNING_HORIZON_HOURS = 26;
 const HOUR_MS = 3_600_000;
-const RUN_ATTEMPTS = 3;
 const MANUAL_TAKEOVER_SECONDS = 60;
 
 function zoneOrUtc(timeZone: string): string {
@@ -53,20 +55,8 @@ export async function planOwner(
     if (!success) {
       continue;
     }
-    for (const scheduledFor of occurrencesBetween(data.schedule, { timeZone, from, to })) {
-      const runId = await repository.insertRun(tx, { userId, automationId, scheduledFor });
-      if (runId === null) {
-        continue;
-      }
-      await enqueueWorkflow(tx, {
-        userId,
-        kind: "automation_run",
-        subjectId: runId,
-        input: { runId },
-        maxAttempts: RUN_ATTEMPTS,
-        delaySeconds: Math.max(0, Math.ceil((scheduledFor.getTime() - Date.now()) / 1000)),
-      });
-      added += 1;
+    for (const scheduledFor of await triggerInstants(tx, { trigger: data, timeZone, from, to })) {
+      if (await queueRun(tx, { userId, automationId, scheduledFor })) added += 1;
     }
   }
   return added;
@@ -205,7 +195,7 @@ function briefingSchedule(row: { trigger: unknown; action: unknown }, kind: stri
   const { data: action } = parsedAction;
   if (action.type !== "briefing") return undefined;
   const { kind: sends } = action;
-  return sends === kind ? trigger.schedule : undefined;
+  return sends === kind ? scheduleOfTrigger(trigger) : undefined;
 }
 
 /**
@@ -260,8 +250,13 @@ async function staleReason(tx: Tx, run: repository.RunWithAutomation): Promise<s
   if (!success) {
     return "schedule_changed";
   }
+  // A condition was checked when its run was stored; it is not checked again (ADR-113).
+  const schedule = scheduleOfTrigger(data);
+  if (schedule === undefined) {
+    return null;
+  }
   const timeZone = zoneOrUtc(await ownerTimeZone(tx));
-  const stillPlanned = occurrencesBetween(data.schedule, {
+  const stillPlanned = occurrencesBetween(schedule, {
     timeZone,
     from: at,
     to: new Date(at.getTime() + 1),

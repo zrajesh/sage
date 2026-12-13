@@ -9,6 +9,8 @@ import {
   wallTimeSchema,
   type AutomationAction,
   type AutomationDetail,
+  type AutomationTrigger,
+  type ConditionTrigger,
   type CreateAutomationBody,
   type PriceWatchAction,
   type Schedule,
@@ -32,6 +34,8 @@ export type EditorForm = {
    * price watches from a shopping comparison (ADR-078); the editor changes only name and schedule.
    */
   fixed?: FixedAction;
+  /** Set when the automation runs on a condition instead of a schedule (AUT-1, ADR-113). */
+  condition?: ConditionTrigger;
 };
 
 export type ResearchAction = Extract<AutomationAction, { type: "research" }>;
@@ -57,12 +61,16 @@ const taskTitleOf = ({ title }: { title: string }) => title;
 const briefingFields = ({ kind }: { kind: BriefingKind }) =>
   ({ actionType: "briefing", briefingKind: kind }) as const;
 
-export function formFromDetail(detail: AutomationDetail): EditorForm {
-  const { name, trigger, action } = detail;
+function triggerFields(trigger: AutomationTrigger): Partial<EditorForm> {
+  if (trigger.type === "condition") return { condition: trigger };
   const { schedule } = trigger;
   const { frequency, time } = schedule;
-  const days = "days" in schedule ? schedule.days : EMPTY_FORM.days;
-  const base = { ...EMPTY_FORM, name, frequency, time, days };
+  return { frequency, time, days: "days" in schedule ? schedule.days : EMPTY_FORM.days };
+}
+
+export function formFromDetail(detail: AutomationDetail): EditorForm {
+  const { name, trigger, action } = detail;
+  const base = { ...EMPTY_FORM, name, ...triggerFields(trigger) };
   if (action.type === "research" || action.type === "price_watch")
     return { ...base, fixed: action };
   if (action.type === "briefing") return { ...base, ...briefingFields(action) };
@@ -78,12 +86,14 @@ export function scheduleOfForm(form: EditorForm): Schedule | undefined {
 }
 
 function errorsOf(form: EditorForm): FormErrors {
-  const { name, time, frequency, days, taskTitle, fixed, actionType } = form;
+  const { name, time, frequency, days, taskTitle, fixed, actionType, condition } = form;
   const errors: FormErrors = {};
   if (name.trim() === "") errors.name = "Give the automation a name.";
   else if (name.trim().length > 120) errors.name = "Keep the name under 120 characters.";
-  if (!wallTimeSchema.safeParse(time).success) errors.time = "Choose a time, such as 08:00.";
-  if (frequency === "weekly" && days.length === 0) errors.days = "Choose at least one day.";
+  if (condition === undefined && !wallTimeSchema.safeParse(time).success)
+    errors.time = "Choose a time, such as 08:00.";
+  if (condition === undefined && frequency === "weekly" && days.length === 0)
+    errors.days = "Choose at least one day.";
   if (fixed !== undefined || actionType === "briefing") return errors;
   if (taskTitle.trim() === "") errors.taskTitle = "Say what the task should be called.";
   else if (taskTitle.trim().length > 200) errors.taskTitle = "Keep the title under 200 characters.";
@@ -98,17 +108,24 @@ function actionOf(form: EditorForm): AutomationAction {
     : { type: "create_task", title: taskTitle };
 }
 
+function triggerOfForm(form: EditorForm): AutomationTrigger | undefined {
+  const { condition } = form;
+  if (condition !== undefined) return condition;
+  const schedule = scheduleOfForm(form);
+  return schedule === undefined ? undefined : { type: "schedule", schedule };
+}
+
 export type FormCheck =
   { kind: "valid"; body: CreateAutomationBody } | { kind: "invalid"; errors: FormErrors };
 
 /** Checks the form; when it is valid, answers with the body to send. */
 export function checkForm(form: EditorForm): FormCheck {
   const errors = errorsOf(form);
-  const schedule = scheduleOfForm(form);
-  if (Object.keys(errors).length > 0 || schedule === undefined) return { kind: "invalid", errors };
+  const trigger = triggerOfForm(form);
+  if (Object.keys(errors).length > 0 || trigger === undefined) return { kind: "invalid", errors };
   const parsed = createAutomationBodySchema.safeParse({
     name: form.name,
-    trigger: { type: "schedule", schedule },
+    trigger,
     action: actionOf(form),
   });
   const { success, data } = parsed;

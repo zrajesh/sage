@@ -306,3 +306,32 @@ export async function findRunAction(
     where r.id = ${runId}`;
   return rows[0];
 }
+
+/** Whether an active project has had no activity since `before` (AUT-1, ADR-113). */
+export async function hasInactiveProject(tx: Tx, before: Date): Promise<boolean> {
+  const rows = await tx<{ found: boolean }[]>`
+    select exists (
+      select 1 from projects where status = 'active' and last_activity_at < ${before}
+    ) as found`;
+  return rows[0]?.found ?? false;
+}
+
+/** Whether an open task was due before `today` (a date in the owner's time zone). */
+export async function hasOverdueTask(tx: Tx, today: string): Promise<boolean> {
+  const rows = await tx<{ found: boolean }[]>`
+    select exists (
+      select 1 from tasks
+      where status not in ('completed', 'cancelled', 'archived') and due_date < ${today}::date
+    ) as found`;
+  return rows[0]?.found ?? false;
+}
+
+/** Failed agent runs plus background work given up since `since`. */
+export async function countFailuresSince(tx: Tx, since: Date): Promise<number> {
+  const rows = await tx<{ failures: number }[]>`
+    select (
+      (select count(*) from agent_runs where status = 'failed' and updated_at >= ${since}) +
+      (select count(*) from workflow_records where status = 'dead' and finished_at >= ${since})
+    )::int as failures`;
+  return rows[0]?.failures ?? 0;
+}
