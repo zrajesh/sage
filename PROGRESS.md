@@ -1,7 +1,7 @@
 # Build progress
 
 Status: IN PROGRESS
-Lock: none
+Lock: 2026-12-13 06:12Z
 Last run: 2026-12-13 05:56Z
 
 Status values: `IN PROGRESS`, `WAITING` (only blocked items remain), `DONE` (everything verified).
@@ -246,7 +246,7 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
     - Evidence (live, real Postgres, simulated embeddings; commit 4156684, ADR-108): the daily reconcile queues one `document_indexing` re-index per stale ready document (at most 20 a pass, subject named by model and version so it is queued once); the work rebuilds only while vectors are still from an older model; 1 unit (name-based ids), 1 integration (queued once, other owner, gone document, rebuilt and ready, nothing queued again); live: a document's vectors relabelled as an older model were rebuilt with the current model through `/api/v1/cron/daily` and the document stayed Ready (Knowledge screen at 1280 px and Pixel 7 in light and dark, axe clean). 948 unit, 628 integration, workflows, eval 100%, 409 e2e green
   - [x] 9.1j Projects: description in the new project and Edit details dialogs (PRJ-1); detect conflicting priorities, for example several urgent projects or high-priority tasks due the same day, as a health reason (PRJ-5)
     - Evidence (live, real Postgres; commits af53bd6, 5ac5eb0; ADR-106): Description field in New project and Edit details (only changed fields sent), shown on Overview and kept after reload (`projects.spec.ts`, desktop and Pixel 7, axe clean); a high-priority task waiting for a low-priority one of the same project is an at-risk reason naming both (1 unit, 1 integration incl. completed, medium and cross-project cases); checked live at 1280 px and Pixel 7 in light and dark, no horizontal scroll. 947 unit, 624 integration, workflows, eval 100%, 409 e2e green; bundle 409.0 of 410 KB
-  - [ ] 9.1k Workflows: elapsed time on running runs in run detail and research progress (WF-2)
+  - [~] 9.1k Workflows: elapsed time on running runs in run detail and research progress (WF-2)
   - [ ] 9.1l Automations: event triggers (GitHub, important mail, upcoming meeting, deadline) and condition triggers (inactive project, overdue task, repeated failure) (AUT-1); conditions and required permissions in the editor (AUT-2); show the quota estimate for the current form before activation, never activate unseen (AUT-6)
   - [x] 9.1m Briefings: calendar items link to the event itself; the calendar event type carries its link (BRF-3)
     - Evidence (live, simulated Google; commit ffbf232, ADR-109): `CalendarEvent.link` (Google `htmlLink` shape in the simulator) reaches briefing items; only https Google Calendar pages are used, anything else falls back to the day view (unit test with javascript:, http, other hosts); live: Today's schedule links open each event in a new tab with noopener at 1280 px and Pixel 7 in light and dark, axe clean, no horizontal scroll. 949 unit, 628 integration, 409 e2e green; bundle 409.1 of 410 KB
