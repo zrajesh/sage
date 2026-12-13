@@ -13,6 +13,7 @@ import { ConfirmDialog } from "@/components/ui/dialog";
 import { Banner, Card } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
 import type { ResearchView } from "@/contracts/research";
+import { ElapsedTime } from "@/features/shell/elapsed";
 import { LoadView } from "@/features/shell/load-view";
 import { loadedValue, useLoad } from "@/features/shell/use-load";
 import { usePollWhile } from "@/features/shell/use-poll-while";
@@ -134,7 +135,7 @@ function CancelButton({ id, onCancelled }: { id: string; onCancelled: () => void
 }
 
 function PlanCard({ run, onChanged }: { run: ResearchView; onChanged: () => void }) {
-  const { id, step, sourcesFound, questions } = run;
+  const { id, step, sourcesFound, questions, createdAt } = run;
   const isActive = isRunning(run);
   return (
     <Card
@@ -148,9 +149,16 @@ function PlanCard({ run, onChanged }: { run: ResearchView; onChanged: () => void
     >
       <div className="flex flex-col gap-4">
         <StepList step={step} isActive={isActive} />
-        <p aria-live="polite" className="text-sm text-muted">
-          {`${sourcesFound.toLocaleString("en")} source${sourcesFound === 1 ? "" : "s"} found`}
-        </p>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+          <p aria-live="polite">
+            {`${sourcesFound.toLocaleString("en")} source${sourcesFound === 1 ? "" : "s"} found`}
+          </p>
+          {isActive ? (
+            <p>
+              Elapsed <ElapsedTime since={createdAt} />
+            </p>
+          ) : null}
+        </div>
         {questions.length === 0 ? null : (
           <div className="flex flex-col gap-1">
             <h3 className="text-sm font-medium">Questions</h3>

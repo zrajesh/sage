@@ -7,12 +7,13 @@
  * Public: RunDetailScreen.
  */
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import type { RunDetail } from "@/contracts/activity";
 import { Badge, StatusPill } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Banner, EmptyState, Skeleton } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
+import { ElapsedTime } from "@/features/shell/elapsed";
 import { LoadView } from "@/features/shell/load-view";
 import { loadedValue, useLoad, type LoadView as View } from "@/features/shell/use-load";
 import { usePollWhile } from "@/features/shell/use-poll-while";
@@ -109,11 +110,14 @@ function intentLabel(intent: string): string {
 function Facts({ run }: { run: RunDetail }) {
   const { driver, conversationId, startedAt, durationMs, inputTokens, outputTokens, models } = run;
   const { profile, parentRunId, intent } = run;
-  const facts: [string, string][] = [
+  const facts: [string, ReactNode][] = [
     ["Trigger", runTrigger({ driver, conversationId, profile, parentRunId })],
-    ...(intent === null ? [] : [["Intent", intentLabel(intent)] as [string, string]]),
+    ...(intent === null ? [] : [["Intent", intentLabel(intent)] as [string, ReactNode]]),
     ["Started", startFormat.format(new Date(startedAt))],
-    ["Duration", durationMs === null ? "Still running" : formatDuration(durationMs)],
+    [
+      durationMs === null ? "Elapsed" : "Duration",
+      durationMs === null ? <ElapsedTime since={startedAt} /> : formatDuration(durationMs),
+    ],
     [
       "Tokens",
       `${(inputTokens + outputTokens).toLocaleString()} (${inputTokens.toLocaleString()} in, ${outputTokens.toLocaleString()} out)`,

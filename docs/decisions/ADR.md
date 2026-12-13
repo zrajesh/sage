@@ -2485,3 +2485,22 @@ else (empty, another scheme or host) falls back to the day view as before. Items
 with `noopener noreferrer`, as other outside links do.
 
 **Revisit** when another calendar provider is added (extend the host list per provider).
+
+## ADR-110: Elapsed time on unfinished runs, counted on the device (task 9.1k, WF-2)
+
+**Status.** Accepted, 2026-12-13.
+
+**Context.** Run detail showed "Still running" instead of a time, and research progress showed no
+time at all (retest pass 2).
+
+**Decision.** A shared `ElapsedTime` component (`src/features/shell/elapsed.tsx`) shows the time
+since the stored start (run `startedAt`, research `createdAt`), ticking once a second while the page
+is visible, in whole units ("45 s", "2 min 5 s", "1 h 3 min"). Run detail labels the fact "Elapsed"
+while the run is unfinished and "Duration" once it ends; research shows "Elapsed" beside the sources
+count while it runs. The value is not in a live region, so screen readers are not interrupted every
+second. The start comes from the server and "now" from the device, so a device clock behind the
+server reads as zero instead of negative; no contract change was needed. It renders nothing until
+mounted, so server and client output agree.
+
+**Revisit** if device clock skew shows up in practice: return the server's elapsed time with each
+poll and count on from it.

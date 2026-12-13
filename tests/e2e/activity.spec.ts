@@ -159,7 +159,8 @@ test("a Load more page that answers after the filters changed is dropped", async
 test("an unfinished run refreshes its status and steps until it finishes", async ({ page }) => {
   await signIn(page);
   const id = "01900000-0000-7000-8000-0000000000a1";
-  const started = new Date().toISOString();
+  // Started a little over two minutes ago, so the elapsed time reads in minutes and seconds.
+  const started = new Date(Date.now() - 125_000).toISOString();
   let isDone = false;
   const step = (sequence: number) => ({
     id: `01900000-0000-7000-8000-00000000000${sequence}`,
@@ -208,8 +209,15 @@ test("an unfinished run refreshes its status and steps until it finishes", async
   await page.goto(`/activity/runs/${id}`);
   const steps = page.getByRole("list", { name: "Steps" }).getByRole("listitem");
   await expect(steps).toHaveCount(1);
+  // WF-2: a running run shows how long it has been going, and the time moves on by itself.
+  const elapsed = page.locator("dt", { hasText: "Elapsed" }).locator("+ dd");
+  await expect(elapsed).toHaveText(/^2 min \d+ s$/);
+  const firstReading = await elapsed.textContent();
+  await expect(elapsed).not.toHaveText(firstReading ?? "", { timeout: 3000 });
   isDone = true;
   // The screen asks again by itself (every 5 s while the run is unfinished).
   await expect(steps).toHaveCount(2, { timeout: 12_000 });
   await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+  await expect(page.locator("dt", { hasText: "Duration" }).locator("+ dd")).toHaveText("2 s");
+  await expect(page.locator("dt", { hasText: "Elapsed" })).toHaveCount(0);
 });

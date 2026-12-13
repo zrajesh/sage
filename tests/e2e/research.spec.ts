@@ -130,6 +130,33 @@ test("the research dialog opens with a fresh form each time (F11)", async ({ pag
   ).not.toBeChecked();
 });
 
+test("a running research shows its elapsed time, which stops once it ends (WF-2)", async ({
+  page,
+}) => {
+  await signIn(page);
+  const id = "0b8e7a52-3c1d-4f6e-9a2b-1c3d5e7f9a0c";
+  let status = "running";
+  const createdAt = new Date(Date.now() - 3_780_000).toISOString();
+  await page.route(`**/api/v1/research/${id}`, (route) =>
+    route.fulfill({
+      json: {
+        ...{ id, topic: "Tide tables", depth: "quick", status, step: "search" },
+        ...{ questions: [], sourcesFound: 2, estimatedTokens: 1000, resumeAt: null },
+        ...{ failureCode: null, documentId: null, monitorWeekly: false },
+        ...{ createdAt, finishedAt: status === "running" ? null : new Date().toISOString() },
+        report: null,
+      },
+    }),
+  );
+  await page.goto(`/knowledge/research/${id}`);
+  await expect(page.getByText("Elapsed 1 h 3 min")).toBeVisible();
+  await expectClean(page);
+  status = "cancelled";
+  // The page asks again by itself every 3 s while the run is going.
+  await expect(page.getByText("This research was cancelled.")).toBeVisible({ timeout: 8000 });
+  await expect(page.getByText(/^Elapsed/)).toHaveCount(0);
+});
+
 test("a failed research says why in plain words (F9)", async ({ page }) => {
   await signIn(page);
   const id = "0b8e7a52-3c1d-4f6e-9a2b-1c3d5e7f9a0b";
