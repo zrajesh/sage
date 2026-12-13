@@ -11,7 +11,8 @@
  * Public: WORKFLOW_HANDLERS, WORKFLOW_BURIED_HANDLERS, kickDispatcher, nudgeDispatcher,
  * reconcileAndDispatch.
  */
-import { reconcileAll } from "@/server/modules/automations/service";
+import { readMeetingStarts } from "@/server/modules/automations/meeting-reader";
+import { reconcileAll } from "@/server/modules/automations/reconcile";
 import { queueStaleReindexForOwners } from "@/server/modules/knowledge/service";
 import { expireDueForOwners } from "@/server/modules/memory/service";
 import { planScans } from "@/server/modules/suggestions/service";
@@ -129,7 +130,7 @@ export function kickDispatcher(): void {
 
 /** Plans automation runs and today's suggestion scans, then runs due work. Used by the daily cron and by nudges. */
 export async function reconcileAndDispatch(): Promise<{ owners: number; planned: number }> {
-  const summary = await reconcileAll(getDb());
+  const summary = await reconcileAll(getDb(), { readMeetings: readMeetingStarts });
   // Today's suggestion scans (ADR-083); a failure here never stops automation planning.
   await planScans(getDb()).catch((error: unknown) => {
     log("error", "suggestions.plan_failed", {

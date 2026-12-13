@@ -180,6 +180,20 @@ describe("automation editor form with a deadline event (ADR-114)", () => {
     });
   });
 
+  it("sends a meeting event and reads it back (ADR-115)", () => {
+    const trigger = { type: "event", event: "upcoming_meeting", leadMinutes: 15 } as const;
+    expect(checkForm({ ...form, event: "upcoming_meeting", leadMinutes: "15" })).toMatchObject({
+      kind: "valid",
+      body: { trigger },
+    });
+    expect(describeTrigger(trigger)).toBe("15 minutes before a meeting on your calendar starts");
+    expect(formFromDetail({ ...detailWith(trigger) })).toMatchObject({
+      triggerType: "event",
+      event: "upcoming_meeting",
+      leadMinutes: "15",
+    });
+  });
+
   it("needs 5 to 1,440 whole minutes", () => {
     for (const leadMinutes of ["4", "1441", "", "7.5", "ten"]) {
       expect(eventOfForm({ ...form, leadMinutes })).toBeUndefined();

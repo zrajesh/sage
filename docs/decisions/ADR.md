@@ -2600,3 +2600,31 @@ instant.
 
 **Consequences.** A task given a due date after the day's reconcile, for a deadline before the next
 one, gets no run. The editor states that the daily check plans these runs.
+
+## ADR-115: Upcoming meeting event trigger (task 9.1l, AUT-1)
+
+**Status.** Accepted, 2026-12-13. Refines ADR-113 points 1, 3 and 4 for `upcoming_meeting`.
+
+**Context.** A meeting trigger needs the owner's Google Calendar, an outside provider. Planning and
+waking happen in the owner's database transaction, and a slow provider must never hold one open.
+
+**Decision.**
+
+1. A `upcoming_meeting` run is stored at a meeting's start minus `leadMinutes` (5 to 1,440, default
+   60). Meetings are timed, busy events that are not cancelled and not declined (the conflict rule);
+   meetings starting at the same instant share one run.
+2. The calendar is read outside every transaction, with a 10-second limit, and only for owners with an
+   active meeting automation: by the reconciler for the planning horizon plus the longest lead time,
+   by activation and saving for the same window, and by the run before it wakes (meetings from its
+   time to the longest lead after it). Calendar off or not connected means no meetings; a failure or
+   time-out means "unavailable".
+3. On waking, a run is skipped with `meeting_changed` when no meeting starts its lead time later, and
+   with `calendar_unavailable` when the calendar could not be read, so a run never acts on a meeting
+   it could not confirm.
+4. The estimate is the number of distinct meeting starts in the next 30 days, as for deadlines
+   (ADR-114); when the calendar cannot be read it is the upper bound of one an hour (720).
+5. Meeting text (titles, descriptions) does not reach the action: the run knows only the start time.
+
+**Consequences.** A meeting added after the last check, starting before the next one, gets no run;
+checks happen hourly while Sage is in use and at least at the daily cron. The editor states this and
+that Calendar must be connected.

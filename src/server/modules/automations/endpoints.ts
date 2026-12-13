@@ -8,6 +8,7 @@ import {
   automationStatusBodySchema,
   createAutomationBodySchema,
   updateAutomationBodySchema,
+  type AutomationTrigger,
 } from "@/contracts/automations";
 import { z } from "zod";
 import { getConfig } from "@/server/platform/config/config";
@@ -26,6 +27,7 @@ import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import {
   createAutomation,
   deleteAutomation,
+  followsMeetingsById,
   getAutomation,
   listAutomationRuns,
   listAutomations,
@@ -36,6 +38,10 @@ import {
   updateAutomation,
   validAutomationId,
 } from "./manage";
+import { readMeetingStarts } from "./meeting-reader";
+import { meetingWindow } from "./meeting-runs";
+import { PLANNING_HORIZON_HOURS } from "./service";
+import { isMeetingTrigger, type MeetingStarts } from "./meetings";
 
 type Owner = { request: Request; userId: string };
 type OneAutomation = Owner & { id: string };
@@ -81,13 +87,36 @@ export async function createAutomationResponse(input: Owner): Promise<Response> 
   });
 }
 
+const OUTLOOK_MS = 30 * 86_400_000;
+
+/**
+ * The calendar's meeting starts for an automation that follows meetings, read before its transaction
+ * (ADR-115); undefined for any other automation. `alsoNew` is a trigger about to be saved.
+ */
+async function meetingsFor(input: {
+  userId: string;
+  id: string;
+  range: { from: Date; to: Date };
+  alsoNew?: AutomationTrigger | undefined;
+}): Promise<{ meetings?: MeetingStarts }> {
+  const { userId, id, range, alsoNew } = input;
+  const isNewMeeting = alsoNew !== undefined && isMeetingTrigger(alsoNew);
+  const isStored = await withOwner(getDb(), userId, (tx) => followsMeetingsById(tx, id));
+  if (!isNewMeeting && !isStored) return {};
+  return { meetings: await readMeetingStarts(userId, range) };
+}
+
 export async function getAutomationResponse(input: {
   userId: string;
   id: string;
 }): Promise<Response> {
-  const { userId, id } = input;
+  const { userId } = input;
+  const id = validAutomationId(input.id);
+  const now = new Date();
+  const range = { from: now, to: new Date(now.getTime() + OUTLOOK_MS) };
+  const meetings = await meetingsFor({ userId, id, range });
   const detail = await withOwner(getDb(), userId, (tx) =>
-    getAutomation(tx, { id: validAutomationId(id), now: new Date() }),
+    getAutomation(tx, { id, now, ...meetings }),
   );
   return Response.json(detail);
 }
@@ -96,8 +125,11 @@ export async function updateAutomationResponse(input: OneAutomation): Promise<Re
   const { request, userId, id } = input;
   await guardWrite(request, userId);
   const body = updateAutomationBodySchema.parse(await jsonBody(request));
+  const automationId = validAutomationId(id);
+  const range = meetingWindow(new Date(), PLANNING_HORIZON_HOURS);
+  const meetings = await meetingsFor({ userId, id: automationId, range, alsoNew: body.trigger });
   await withOwner(getDb(), userId, (tx) =>
-    updateAutomation(tx, { userId, id: validAutomationId(id), body }),
+    updateAutomation(tx, { userId, id: automationId, body, ...meetings }),
   );
   return Response.json({ status: "updated" });
 }
@@ -114,8 +146,18 @@ export async function setAutomationStatusResponse(input: OneAutomation): Promise
   const { request, userId, id } = input;
   await guardWrite(request, userId);
   const { status } = automationStatusBodySchema.parse(await jsonBody(request));
+  const automationId = validAutomationId(id);
+  // Only activation plans runs, so only activation reads the calendar.
+  const meetings =
+    status === "active"
+      ? await meetingsFor({
+          userId,
+          id: automationId,
+          range: meetingWindow(new Date(), PLANNING_HORIZON_HOURS),
+        })
+      : {};
   await withOwner(getDb(), userId, (tx) =>
-    setAutomationStatus(tx, { userId, id: validAutomationId(id), status }),
+    setAutomationStatus(tx, { userId, id: automationId, status, ...meetings }),
   );
   return Response.json({ status });
 }

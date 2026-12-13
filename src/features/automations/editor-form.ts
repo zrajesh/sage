@@ -14,6 +14,7 @@ import {
   LEAD_MINUTES_MIN,
   type AutomationAction,
   type AutomationCondition,
+  type AutomationEvent,
   type AutomationDetail,
   type AutomationTrigger,
   type ConditionTrigger,
@@ -46,7 +47,9 @@ export type EditorForm = {
   condition: AutomationCondition;
   /** Used when the condition is "project_inactive"; a string while the owner types. */
   inactiveDays: string;
-  /** Used for an event: minutes before a task's due day ends (ADR-114). */
+  /** Which event: a task's due day ending (ADR-114) or a meeting starting (ADR-115). */
+  event: AutomationEvent;
+  /** Used for an event: minutes before the deadline or the meeting's start. */
   leadMinutes: string;
 };
 
@@ -73,6 +76,7 @@ export const EMPTY_FORM: EditorForm = {
   triggerType: "schedule",
   condition: "project_inactive",
   inactiveDays: String(INACTIVE_DAYS_DEFAULT),
+  event: "task_deadline",
   leadMinutes: String(LEAD_MINUTES_DEFAULT),
 };
 
@@ -87,8 +91,8 @@ function triggerFields(trigger: AutomationTrigger): Partial<EditorForm> {
     return { triggerType: "condition", condition, inactiveDays: String(days) };
   }
   if (trigger.type === "event") {
-    const { leadMinutes = LEAD_MINUTES_DEFAULT } = trigger;
-    return { triggerType: "event", leadMinutes: String(leadMinutes) };
+    const { event, leadMinutes = LEAD_MINUTES_DEFAULT } = trigger;
+    return { triggerType: "event", event, leadMinutes: String(leadMinutes) };
   }
   const { schedule } = trigger;
   const { frequency, time } = schedule;
@@ -168,10 +172,9 @@ export function conditionOfForm(form: EditorForm): ConditionTrigger | undefined 
 
 /** The event trigger the form describes, or undefined while its lead time is not valid. */
 export function eventOfForm(form: EditorForm): EventTrigger | undefined {
+  const { event } = form;
   const leadMinutes = leadMinutesOf(form);
-  return leadMinutes === undefined
-    ? undefined
-    : { type: "event", event: "task_deadline", leadMinutes };
+  return leadMinutes === undefined ? undefined : { type: "event", event, leadMinutes };
 }
 
 function triggerOfForm(form: EditorForm): AutomationTrigger | undefined {

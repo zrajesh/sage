@@ -23,6 +23,8 @@ const OUTCOMES: Record<string, string> = {
   automation_not_active: "Skipped because the automation was paused.",
   schedule_changed: "Skipped because the schedule changed.",
   deadline_changed: "Skipped because no open task is due then any more.",
+  meeting_changed: "Skipped because no meeting starts then any more.",
+  calendar_unavailable: "Skipped because Google Calendar could not be read.",
 };
 
 const REASON_LABEL = { schedule: "Scheduled", test: "Test run", manual: "Run by you" } as const;

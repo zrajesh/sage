@@ -1,6 +1,7 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { planOwner, reconcileAll } from "@/server/modules/automations/service";
+import { reconcileAll } from "@/server/modules/automations/reconcile";
+import { planOwner } from "@/server/modules/automations/service";
 import { dispatchDue, type WorkflowHandler } from "@/server/modules/workflows/service";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { runMigrations } from "@/server/platform/db/migrate";

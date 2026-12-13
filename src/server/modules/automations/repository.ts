@@ -48,6 +48,18 @@ export type RunWithAutomation = {
   action: unknown;
 };
 
+/** A run's time and its automation's trigger, read without locking (before a calendar read). */
+export async function findRunTrigger(
+  tx: Tx,
+  runId: string,
+): Promise<{ scheduled_for: Date; trigger: unknown } | undefined> {
+  const rows = await tx<{ scheduled_for: Date; trigger: unknown }[]>`
+    select r.scheduled_for, a.trigger
+    from automation_runs r join automation_definitions a on a.id = r.automation_id
+    where r.id = ${runId}`;
+  return rows[0];
+}
+
 /** The run and its automation, the run locked until the transaction ends. */
 export async function lockRun(tx: Tx, runId: string): Promise<RunWithAutomation | undefined> {
   const rows = await tx<RunWithAutomation[]>`

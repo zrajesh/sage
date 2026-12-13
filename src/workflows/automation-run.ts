@@ -5,6 +5,8 @@
  * Public: runAutomation, runAutomationAction.
  */
 import { z } from "zod";
+import { readMeetingStarts } from "@/server/modules/automations/meeting-reader";
+import { runMeetingStarts } from "@/server/modules/automations/meeting-runs";
 import { runOccurrence, type ActionRunner } from "@/server/modules/automations/service";
 import { startResearch } from "@/server/modules/research/service";
 import { createTask } from "@/server/modules/tasks/service";
@@ -48,7 +50,17 @@ export const runAutomation: WorkflowHandler = async ({ userId, input }) => {
   if (!success) {
     throw new PermanentWorkflowError("invalid_input");
   }
+  const { runId } = data;
+  // A meeting run checks its meeting; the calendar is read before the run's transaction (ADR-115).
+  const meetings = await runMeetingStarts(getDb(), {
+    userId,
+    runId,
+    readMeetings: readMeetingStarts,
+  });
   await withOwner(getDb(), userId, (tx) =>
-    runOccurrence(tx, { userId, runId: data.runId, runAction: runAutomationAction }),
+    runOccurrence(tx, {
+      ...{ userId, runId, runAction: runAutomationAction },
+      ...(meetings === undefined ? {} : { meetings }),
+    }),
   );
 };

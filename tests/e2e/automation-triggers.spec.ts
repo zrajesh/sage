@@ -102,3 +102,28 @@ test("an event trigger runs a lead time before a task's due day ends (AUT-1)", a
     entryFor(page, name).getByText("2 hours before an open task's due day ends"),
   ).toBeVisible();
 });
+
+test("a meeting event is chosen in the editor and saved (AUT-1, ADR-115)", async ({ page }) => {
+  const name = `Meeting prep ${unique()}`;
+  await signIn(page);
+  await page.goto("/automations/new");
+  await page.getByLabel("Name").fill(name);
+  await page.getByLabel("Task title").fill("Prepare for the meeting");
+  await page.getByRole("radio", { name: "Event" }).click();
+  await page
+    .getByRole("combobox", { name: "Event" })
+    .selectOption({ label: "A meeting is about to start" });
+  await page.getByLabel("Minutes before").fill("15");
+  await expect(page.getByText("15 minutes before a meeting on your calendar starts")).toBeVisible();
+  await expect(page.getByText(/Reads your Google Calendar/)).toBeVisible();
+  await noAxeViolations(page);
+  await page.getByRole("button", { name: "Save draft" }).filter({ visible: true }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("combobox", { name: "Event" })).toHaveValue("upcoming_meeting");
+  await expect(page.getByLabel("Minutes before")).toHaveValue("15");
+  await page.goto("/automations");
+  await expect(
+    entryFor(page, name).getByText("15 minutes before a meeting on your calendar starts"),
+  ).toBeVisible();
+});

@@ -96,10 +96,11 @@ export const conditionTriggerSchema = z.object({
 export type ConditionTrigger = z.infer<typeof conditionTriggerSchema>;
 
 /**
- * Events an automation can follow (AUT-1, ADR-113, ADR-114). `task_deadline` runs `leadMinutes`
- * before the end of an open task's due day; the other events of ADR-113 join as they are built.
+ * Events an automation can follow (AUT-1, ADR-113, ADR-114, ADR-115). `task_deadline` runs
+ * `leadMinutes` before the end of an open task's due day; `upcoming_meeting` runs `leadMinutes`
+ * before a meeting on the owner's calendar starts. The other events of ADR-113 join as they are built.
  */
-export const AUTOMATION_EVENT_VALUES = ["task_deadline"] as const;
+export const AUTOMATION_EVENT_VALUES = ["task_deadline", "upcoming_meeting"] as const;
 export type AutomationEvent = (typeof AUTOMATION_EVENT_VALUES)[number];
 
 export const LEAD_MINUTES_DEFAULT = 60;
@@ -142,7 +143,10 @@ export function describeLead(minutes: number): string {
 }
 
 function describeEvent(trigger: EventTrigger): string {
-  const { leadMinutes = LEAD_MINUTES_DEFAULT } = trigger;
+  const { event, leadMinutes = LEAD_MINUTES_DEFAULT } = trigger;
+  if (event === "upcoming_meeting") {
+    return `${describeLead(leadMinutes)} before a meeting on your calendar starts`;
+  }
   return `${describeLead(leadMinutes)} before an open task's due day ends`;
 }
 

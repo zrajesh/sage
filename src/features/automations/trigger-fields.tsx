@@ -1,14 +1,18 @@
 "use client";
 /**
  * The editor's "When" section (design 04 section 15): the trigger type, then its fields. A schedule
- * runs at a time; an event runs a lead time before a task's due day ends (ADR-114); a condition is
- * checked once a day by the daily check (AUT-1, ADR-113). Research
+ * runs at a time; an event runs a lead time before a task's due day ends (ADR-114) or a meeting
+ * starts (ADR-115); a condition is checked once a day by the daily check (AUT-1, ADR-113). Research
  * monitors and price watches keep their schedule, so they see only the schedule fields.
  * Public: TriggerFields.
  */
 import { SegmentedControl } from "@/components/ui/controls";
 import { Field, Select, TextInput } from "@/components/ui/field";
-import { describeTrigger, type AutomationCondition } from "@/contracts/automations";
+import {
+  describeTrigger,
+  type AutomationCondition,
+  type AutomationEvent,
+} from "@/contracts/automations";
 import type { EditorForm, FormErrors, TriggerChoice } from "./editor-form";
 import { conditionOfForm, eventOfForm } from "./editor-form";
 import { ScheduleFields } from "./schedule-fields";
@@ -19,9 +23,17 @@ const TRIGGERS: readonly { value: TriggerChoice; label: string }[] = [
   { value: "condition", label: "Condition" },
 ];
 
-const EVENTS: readonly { value: "task_deadline"; label: string }[] = [
+const EVENTS: readonly { value: AutomationEvent; label: string }[] = [
   { value: "task_deadline", label: "A task's due day is ending" },
+  { value: "upcoming_meeting", label: "A meeting is about to start" },
 ];
+
+const EVENT_NOTES: Record<AutomationEvent, string> = {
+  task_deadline:
+    "A due date has no time, so the deadline is the end of that day. Tasks due the same day share one run, planned by the daily check.",
+  upcoming_meeting:
+    "Reads your Google Calendar, so Calendar must be connected and on. Meetings you declined, all-day and free events are left out; meetings starting together share one run. Runs are planned by the daily check, so a meeting added later may be missed until the next check.",
+};
 
 const CONDITIONS: readonly { value: AutomationCondition; label: string }[] = [
   { value: "project_inactive", label: "A project has had no activity" },
@@ -85,7 +97,7 @@ function ConditionFields({ form, errors, onChange }: FieldsProps) {
 }
 
 function EventFields({ form, errors, onChange }: FieldsProps) {
-  const { leadMinutes } = form;
+  const { event, leadMinutes } = form;
   const { leadMinutes: leadError } = errors;
   const trigger = eventOfForm(form);
   return (
@@ -93,10 +105,10 @@ function EventFields({ form, errors, onChange }: FieldsProps) {
       <Field id="automation-event" label="Event">
         <Select
           id="automation-event"
-          value="task_deadline"
+          value={event}
           options={EVENTS}
-          onChange={() => {
-            // One event so far; more follow (ADR-113).
+          onChange={(chosen) => {
+            onChange({ event: chosen });
           }}
         />
       </Field>
@@ -124,10 +136,7 @@ function EventFields({ form, errors, onChange }: FieldsProps) {
       <p className="text-sm font-medium" aria-live="polite">
         {trigger === undefined ? "Choose how many minutes before." : describeTrigger(trigger)}
       </p>
-      <p className="text-sm text-muted">
-        A due date has no time, so the deadline is the end of that day. Tasks due the same day share
-        one run, planned by the daily check.
-      </p>
+      <p className="text-sm text-muted">{EVENT_NOTES[event]}</p>
     </div>
   );
 }

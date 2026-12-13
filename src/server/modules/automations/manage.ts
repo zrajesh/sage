@@ -4,8 +4,8 @@
  * one. Activating or editing an active automation plans its runs at once (architecture 07 section 2);
  * runs already planned check the schedule again when they wake. A test run shows what the action
  * would do and changes nothing.
- * Public: createAutomation, listAutomations, getAutomation, updateAutomation, setAutomationStatus,
- * deleteAutomation, listAutomationRuns, testRunAutomation, startManualRun, runStatus,
+ * Public: createAutomation, listAutomations, getAutomation, followsMeetingsById, updateAutomation,
+ * setAutomationStatus, deleteAutomation, listAutomationRuns, testRunAutomation, startManualRun, runStatus,
  * validAutomationId. A manual run acts for real at once, whatever the status (ADR-046).
  */
 import { z } from "zod";
@@ -34,6 +34,12 @@ import * as repository from "./repository";
 import { isTimeZone, nextOccurrences, occurrencesBetween } from "@/server/platform/time/schedule";
 import { planOwner, queueManualRun } from "./service";
 import { deadlineRunsPerMonth } from "./deadlines";
+import {
+  isMeetingTrigger,
+  meetingInstants,
+  meetingRunsPerMonth,
+  type MeetingStarts,
+} from "./meetings";
 
 const LIST_LIMIT = 200;
 const RUN_HISTORY_LIMIT = 100;
@@ -102,14 +108,20 @@ export async function listAutomations(tx: Tx): Promise<AutomationSummary[]> {
  * The next three run times and the runs expected in 30 days. A condition is checked once a day and
  * may run each time, so its estimate is the upper bound of one run a day (ADR-113); its run times
  * are not known in advance. A deadline event runs once per due day of open tasks in the next 30 days
- * (ADR-114).
+ * (ADR-114). A meeting event runs once per meeting start in `meetings` (the next 30 days, read by the
+ * caller), or at most one an hour when Calendar could not be read (ADR-115).
  */
 async function runOutlook(
   tx: Tx,
-  input: { trigger: AutomationTrigger; now: Date },
+  input: { trigger: AutomationTrigger; now: Date; meetings: MeetingStarts },
 ): Promise<{ nextRuns: Date[]; runsPerMonth: number }> {
-  const { trigger, now } = input;
+  const { trigger, now, meetings } = input;
   if (trigger.type === "condition") return { nextRuns: [], runsPerMonth: MONTH_DAYS };
+  if (isMeetingTrigger(trigger)) {
+    const to = new Date(now.getTime() + MONTH_DAYS * DAY_MS);
+    const upcoming = meetingInstants({ trigger, starts: meetings, from: now, to });
+    return { nextRuns: upcoming.slice(0, 3), runsPerMonth: meetingRunsPerMonth(meetings) };
+  }
   const timeZone = await zoneOf(tx);
   if (trigger.type === "event") {
     return { nextRuns: [], runsPerMonth: await deadlineRunsPerMonth(tx, { timeZone, now }) };
@@ -126,18 +138,22 @@ async function runOutlook(
   };
 }
 
+/**
+ * One automation with its next runs and estimate. A meeting trigger's outlook needs the next 30 days
+ * of meetings, read by the caller before the transaction (followsMeetingsById tells it whether).
+ */
 export async function getAutomation(
   tx: Tx,
-  input: { id: string; now: Date },
+  input: { id: string; now: Date; meetings?: MeetingStarts },
 ): Promise<AutomationDetail> {
-  const { id, now } = input;
+  const { id, now, meetings = "unavailable" } = input;
   const row = await repository.findDefinition(tx, id);
   if (row === undefined) {
     throw errors.notFound();
   }
   const { trigger, action } = parsed(row);
   const { consecutive_failures, created_at, updated_at } = row;
-  const { nextRuns, runsPerMonth } = await runOutlook(tx, { trigger, now });
+  const { nextRuns, runsPerMonth } = await runOutlook(tx, { trigger, now, meetings });
   return {
     ...summaryOf(row),
     trigger,
@@ -163,11 +179,19 @@ export async function createAutomation(
   return await repository.insertDefinition(tx, { userId, ...body });
 }
 
+/** Whether the stored automation follows meetings; false when it is missing or follows anything else. */
+export async function followsMeetingsById(tx: Tx, id: string): Promise<boolean> {
+  const row = await repository.findDefinition(tx, id);
+  if (row === undefined) return false;
+  const { success, data } = automationTriggerSchema.safeParse(row.trigger);
+  return success && isMeetingTrigger(data);
+}
+
 export async function updateAutomation(
   tx: Tx,
-  input: { userId: string; id: string; body: UpdateAutomationBody },
+  input: { userId: string; id: string; body: UpdateAutomationBody; meetings?: MeetingStarts },
 ): Promise<void> {
-  const { userId, id, body } = input;
+  const { userId, id, body, meetings } = input;
   const { name = null, trigger = null, action = null } = body;
   const status = await repository.updateDefinition(tx, id, { name, trigger, action });
   if (status === null) {
@@ -178,20 +202,28 @@ export async function updateAutomation(
     await repository.dropPlannedRuns(tx, id);
   }
   if (status === "active") {
-    await planOwner(tx, { userId, from: new Date() });
+    await planOwner(tx, {
+      userId,
+      from: new Date(),
+      ...(meetings === undefined ? {} : { meetings }),
+    });
   }
 }
 
 export async function setAutomationStatus(
   tx: Tx,
-  input: { userId: string; id: string; status: "active" | "paused" },
+  input: { userId: string; id: string; status: "active" | "paused"; meetings?: MeetingStarts },
 ): Promise<void> {
-  const { userId, id, status } = input;
+  const { userId, id, status, meetings } = input;
   if (!(await repository.setDefinitionStatus(tx, id, status))) {
     throw errors.notFound();
   }
   if (status === "active") {
-    await planOwner(tx, { userId, from: new Date() });
+    await planOwner(tx, {
+      userId,
+      from: new Date(),
+      ...(meetings === undefined ? {} : { meetings }),
+    });
   }
 }
 

@@ -6,9 +6,9 @@
  * (the automation is active and its schedule still has this instant), then its action and the run's
  * completion commit together, so a retried run never acts twice. A failed action is recorded on the
  * run, and the third failure in a row pauses the automation (AUT-5).
- * Public: reconcileAll, planOwner, queueManualRun, runOccurrence, endHandedOffRun, createResearchMonitor, nextBriefingAt,
+ * Public: planOwner, queueManualRun, runOccurrence, endHandedOffRun, createResearchMonitor, nextBriefingAt,
  * watchPrice, listPriceWatches, priceWatchOfRun, type ActionRunner, PLANNING_HORIZON_HOURS.
- * Run instants per trigger come from planning.ts (ADR-113).
+ * Run instants per trigger come from planning.ts (ADR-113); the daily reconciler is reconcile.ts.
  */
 import {
   AUTO_PAUSE_FAILURES,
@@ -22,10 +22,10 @@ import {
 import { ownerTimeZone } from "@/server/modules/access/service";
 import { notify } from "@/server/modules/notifications/service";
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
-import type { Db, Tx } from "@/server/platform/db/tx";
-import { withOwner } from "@/server/platform/db/with-owner";
+import type { Tx } from "@/server/platform/db/tx";
 import { log } from "@/server/platform/http/logger";
 import { deadlineStillDue } from "./deadlines";
+import { isMeetingTrigger, meetingStillStarts, type MeetingStarts } from "./meetings";
 import { queueRun, RUN_ATTEMPTS, triggerInstants } from "./planning";
 import * as repository from "./repository";
 import { isTimeZone, occurrencesBetween, weeklySlotAt } from "@/server/platform/time/schedule";
@@ -41,13 +41,14 @@ function zoneOrUtc(timeZone: string): string {
 
 /**
  * Plans the owner's active automations from `from` for the horizon. Repeating it plans nothing new.
+ * Meeting triggers plan only from `meetings`, read by the caller outside the transaction (ADR-115).
  * Returns how many runs were added.
  */
 export async function planOwner(
   tx: Tx,
-  plan: { userId: string; from: Date; hours?: number },
+  plan: { userId: string; from: Date; hours?: number; meetings?: MeetingStarts },
 ): Promise<number> {
-  const { userId, from, hours = PLANNING_HORIZON_HOURS } = plan;
+  const { userId, from, hours = PLANNING_HORIZON_HOURS, meetings } = plan;
   const timeZone = zoneOrUtc(await ownerTimeZone(tx));
   const to = new Date(from.getTime() + hours * HOUR_MS);
   let added = 0;
@@ -56,7 +57,8 @@ export async function planOwner(
     if (!success) {
       continue;
     }
-    for (const scheduledFor of await triggerInstants(tx, { trigger: data, timeZone, from, to })) {
+    const window = { trigger: data, timeZone, from, to, meetings };
+    for (const scheduledFor of await triggerInstants(tx, window)) {
       if (await queueRun(tx, { userId, automationId, scheduledFor })) added += 1;
     }
   }
@@ -219,20 +221,6 @@ export async function nextBriefingAt(
   return next;
 }
 
-/** The daily reconciler: plans every owner's runs. Safe to repeat and to run in several processes. */
-export async function reconcileAll(
-  db: Db,
-  options: { now?: Date; hours?: number } = {},
-): Promise<{ owners: number; planned: number }> {
-  const { now = new Date(), hours = PLANNING_HORIZON_HOURS } = options;
-  const owners = await repository.listPlanningOwners(db);
-  let planned = 0;
-  for (const userId of owners) {
-    planned += await withOwner(db, userId, (tx) => planOwner(tx, { userId, from: now, hours }));
-  }
-  return { owners: owners.length, planned };
-}
-
 /** Carries out an action in the run's transaction; returns the id of what it made, if anything. */
 export type ActionRunner = (
   tx: Tx,
@@ -242,7 +230,11 @@ export type ActionRunner = (
 export type OccurrenceResult = "completed" | "skipped" | "failed" | "already_finished" | "missing";
 
 /** Why a scheduled run is no longer wanted, or null when it still is. */
-async function staleReason(tx: Tx, run: repository.RunWithAutomation): Promise<string | null> {
+async function staleReason(
+  tx: Tx,
+  run: repository.RunWithAutomation,
+  meetings: MeetingStarts,
+): Promise<string | null> {
   const { automation_status: automationStatus, trigger, scheduled_for: at } = run;
   if (automationStatus !== "active") {
     return "automation_not_active";
@@ -253,6 +245,10 @@ async function staleReason(tx: Tx, run: repository.RunWithAutomation): Promise<s
   }
   // A condition was checked when its run was stored; it is not checked again (ADR-113).
   if (data.type === "condition") return null;
+  if (isMeetingTrigger(data)) {
+    if (meetings === "unavailable") return "calendar_unavailable";
+    return meetingStillStarts({ trigger: data, starts: meetings, at }) ? null : "meeting_changed";
+  }
   const timeZone = zoneOrUtc(await ownerTimeZone(tx));
   if (data.type === "event") {
     const isDue = await deadlineStillDue(tx, { trigger: data, timeZone, at });
@@ -287,15 +283,16 @@ async function notifyPaused(
 
 /**
  * Carries out one run in the owner's transaction. A run that is no longer wanted is skipped; a run
- * already finished is left alone. A failing action is not retried: it is undone, the run is recorded
+ * already finished is left alone. A meeting run checks its meeting against `meetings`, read by the
+ * caller before the transaction (runMeetingStarts in meeting-runs.ts); without them it is skipped. A failing action is not retried: it is undone, the run is recorded
  * as failed (counting towards the auto-pause), and "failed" is returned. Only a failure outside the
  * action (the database) throws, so the work is retried.
  */
 export async function runOccurrence(
   tx: Tx,
-  job: { userId: string; runId: string; runAction: ActionRunner },
+  job: { userId: string; runId: string; runAction: ActionRunner; meetings?: MeetingStarts },
 ): Promise<OccurrenceResult> {
-  const { userId, runId, runAction } = job;
+  const { userId, runId, runAction, meetings = "unavailable" } = job;
   const run = await repository.lockRun(tx, runId);
   if (run === undefined) {
     return "missing";
@@ -304,7 +301,7 @@ export async function runOccurrence(
   if (status !== "scheduled") {
     return "already_finished";
   }
-  const staleCode = reason === "schedule" ? await staleReason(tx, run) : null;
+  const staleCode = reason === "schedule" ? await staleReason(tx, run, meetings) : null;
   const { success, data } = automationActionSchema.safeParse(action);
   if (staleCode !== null || !success) {
     const outcomeCode = staleCode ?? "invalid_action";
