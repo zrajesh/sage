@@ -104,7 +104,8 @@ describe("run intent (AGT-1)", () => {
     const id = uuidv7();
     const base = {
       ...{ runId: id, userId: owner, conversationId: undefined, errorCode: null, model: null },
-      latencyMs: 5,
+      // Backdated well past the run list test below, so this run can never sort ahead of its runs.
+      latencyMs: 60_000,
     };
     await withOwner(sql, owner, (tx) =>
       recordRunSummary(tx, { ...base, status: "completed", intent: "planning" }),
@@ -147,7 +148,7 @@ describe("run list", () => {
         status: "failed",
         errorCode: "failed",
         model: null,
-        latencyMs: 10,
+        latencyMs: 0,
       });
     });
     const first = await withOwner(sql, owner, (tx) =>
