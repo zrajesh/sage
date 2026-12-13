@@ -2470,3 +2470,18 @@ upload. No new screen: the documents show "Processing" while they are rebuilt.
 
 **Revisit** if owners hold many documents (raise the batch or queue per collection), or if re-indexing
 should wait for the owner's approval because it spends embedding quota.
+
+## ADR-109: Briefing calendar items link to the event itself (task 9.1m, BRF-3)
+
+**Status.** Accepted, 2026-12-13.
+
+**Context.** Calendar items in the briefing linked to the day in Google Calendar, because the calendar
+event type carried no link (retest pass 2).
+
+**Decision.** `CalendarEvent` carries `link`, the provider's page for the event (Google's `htmlLink`;
+the simulator builds the same shape). The link is outside data, so a briefing item uses it only when
+it is an `https:` address on `www.google.com` or `calendar.google.com` under `/calendar/`; anything
+else (empty, another scheme or host) falls back to the day view as before. Items open in a new tab
+with `noopener noreferrer`, as other outside links do.
+
+**Revisit** when another calendar provider is added (extend the host list per provider).

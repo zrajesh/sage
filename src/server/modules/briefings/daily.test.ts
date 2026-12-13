@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { composeDaily, type DailyInput } from "./daily";
-import type { TaskInput } from "./items";
+import { eventItem, type TaskInput } from "./items";
 
 const DATE = "2026-12-07";
 
@@ -25,7 +25,16 @@ const FULL_DAY = daily({
   events: {
     status: "ok",
     items: [
-      { id: "e1", title: "Standup", start: "2026-12-07T09:30:00Z", isAllDay: false, day: DATE },
+      {
+        ...{
+          id: "e1",
+          title: "Standup",
+          start: "2026-12-07T09:30:00Z",
+          isAllDay: false,
+          day: DATE,
+        },
+        link: "https://www.google.com/calendar/event?eid=ZTE",
+      },
     ],
   },
   tasks: { status: "ok", items: [task("t1")] },
@@ -51,7 +60,7 @@ describe("composeDaily sections", () => {
       "Running work",
     ]);
     expect(sections.flatMap(({ items }) => items.map(({ href }) => href))).toEqual([
-      "https://calendar.google.com/calendar/r/day/2026/12/07",
+      "https://www.google.com/calendar/event?eid=ZTE",
       "/tasks/t1",
       "https://mail.google.com/mail/u/0/#inbox/th1",
       "https://github.com/o/r/issues/7",
@@ -123,5 +132,25 @@ describe("composeDaily focus", () => {
     );
     expect(focus.map(({ key }) => key)).toEqual(["tasks:old", "tasks:high-today", "mail:m"]);
     expect(focus[0]?.detail).toBe("Overdue since 2026-12-01");
+  });
+});
+
+describe("calendar links (BRF-3)", () => {
+  it("links to the event itself only for an https Google Calendar page, else to the day", () => {
+    const base = { id: "e", title: "Call", start: "2026-12-07T09:30:00Z", isAllDay: false };
+    const hrefOf = (link: string) => eventItem({ ...base, day: DATE, link }, () => "09:30").href;
+    expect(hrefOf("https://calendar.google.com/calendar/event?eid=abc")).toBe(
+      "https://calendar.google.com/calendar/event?eid=abc",
+    );
+    const day = "https://calendar.google.com/calendar/r/day/2026/12/07";
+    for (const odd of [
+      "",
+      "javascript:alert(1)",
+      "http://www.google.com/calendar/event?eid=abc",
+      "https://evil.example/calendar/event?eid=abc",
+      "https://www.google.com/search?q=abc",
+    ]) {
+      expect(hrefOf(odd)).toBe(day);
+    }
   });
 });

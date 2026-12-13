@@ -91,8 +91,14 @@ function seedEvents(now: Date): CalendarEvent[] {
       attendees: organizer === OWNER ? [] : [{ email: OWNER, response: ownResponse }],
       ownResponse,
       etag: `${id}-v1`,
+      link: eventLink(id),
     };
   });
+}
+
+/** The event's page, shaped like Google's `htmlLink`. */
+function eventLink(id: string): string {
+  return `https://www.google.com/calendar/event?eid=${Buffer.from(id).toString("base64url")}`;
 }
 
 function nextEtag(etag: string): string {
@@ -132,6 +138,7 @@ export function createSimulatedCalendarApi(now: Date = new Date()): CalendarApi 
       attendees: attendees.map((email) => ({ email, response: "needs_action" as const })),
       ownResponse: "accepted",
       etag: `${id}-v1`,
+      link: eventLink(id),
     };
     events.push(event);
     return event;

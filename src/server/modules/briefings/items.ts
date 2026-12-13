@@ -55,6 +55,8 @@ export type EventInput = {
   start: string;
   isAllDay: boolean;
   day: string;
+  /** The provider's page for the event; outside data, used only when it is a Google Calendar page. */
+  link: string;
 };
 export type TaskInput = {
   id: string;
@@ -166,12 +168,27 @@ export function repoItem({ id, kind, repository, number, title }: RepoInput): Br
   };
 }
 
+const CALENDAR_HOSTS = new Set(["www.google.com", "calendar.google.com"]);
+
+/** The event's own page when it is an https Google Calendar address, else undefined. */
+function calendarPage(link: string): string | undefined {
+  if (!URL.canParse(link)) {
+    return undefined;
+  }
+  const { protocol, hostname, pathname, href } = new URL(link);
+  const isCalendar = protocol === "https:" && CALENDAR_HOSTS.has(hostname);
+  return isCalendar && pathname.startsWith("/calendar/") ? href : undefined;
+}
+
+/** Links to the event itself (BRF-3); the day in Google Calendar when the link is missing or odd. */
 export function eventItem(event: EventInput, timeOf: (iso: string) => string): BriefingItem {
-  const { id, title, start, isAllDay, day } = event;
+  const { id, title, start, isAllDay, day, link } = event;
   return {
     ...{ key: `calendar:${id}`, source: "calendar", title: title || "(no title)" },
     detail: isAllDay ? "All day" : timeOf(start),
-    href: `https://calendar.google.com/calendar/r/day/${day.replaceAll("-", "/")}`,
+    href:
+      calendarPage(link) ??
+      `https://calendar.google.com/calendar/r/day/${day.replaceAll("-", "/")}`,
     external: true,
   };
 }

@@ -7,6 +7,7 @@ const DAY = "2026-03-10";
 function event(id: string, [from, to]: [string, string], extra: Partial<CalendarEvent> = {}) {
   const base: CalendarEvent = {
     id,
+    link: "",
     title: id,
     description: "",
     location: "",

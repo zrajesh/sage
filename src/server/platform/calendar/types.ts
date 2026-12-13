@@ -28,6 +28,8 @@ export type CalendarEvent = {
   ownResponse: EventResponse;
   /** Changes when the event changes; an update must name the version it was based on. */
   etag: string;
+  /** The provider's page for this event (Google's `htmlLink`). Outside data: check before linking. */
+  link: string;
 };
 
 export type EventInput = {

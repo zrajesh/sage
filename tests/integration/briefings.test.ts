@@ -208,6 +208,7 @@ describe("daily briefing", () => {
       ...{ start: start.toISOString(), end: new Date(start.getTime() + DAY_MS / 24).toISOString() },
       ...{ isBusy: true, status: "confirmed", organizer: "", attendees: [] },
       ...{ ownResponse: "accepted", etag: "e1" },
+      link: "https://www.google.com/calendar/event?eid=ZXYx",
     };
     const readers: BriefingReaders = {
       events: () => Promise.resolve([event]),
@@ -217,7 +218,8 @@ describe("daily briefing", () => {
       content: { sections, unavailable },
     } = await generateBriefing(deps(owner, readers), "daily");
     const calendar = sections.find(({ id }) => id === "calendar");
-    expect(calendar?.items[0]).toMatchObject({ title: "Dentist", detail: "12:00", external: true });
+    const href = "https://www.google.com/calendar/event?eid=ZXYx";
+    expect(calendar?.items[0]).toMatchObject({ title: "Dentist", detail: "12:00", href });
     expect(unavailable.map(({ source, reason }) => `${source}:${reason}`)).toEqual([
       "mail:unavailable",
       "github:not_connected",
@@ -255,6 +257,7 @@ describe("memory from the daily briefing (MEM-2)", () => {
       ...{ id: "ev2", title: "Piano lesson", description: "", location: "", isAllDay: true },
       ...{ start: start.toISOString(), end: start.toISOString(), isBusy: true },
       ...{ status: "confirmed", organizer: "", attendees: [], ownResponse: "accepted", etag: "e2" },
+      link: "",
     };
     const mail = {
       ...{ threadId: "t1", messageId: "m1", subject: "Choir rehearsal moved", snippet: "" },

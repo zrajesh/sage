@@ -116,8 +116,8 @@ function localDate(iso: string, timeZone: string): string {
 }
 
 function eventsOf(events: readonly CalendarEvent[], timeZone: string): EventInput[] {
-  return events.map(({ id, title, start, isAllDay }) => ({
-    ...{ id, title, start, isAllDay },
+  return events.map(({ id, title, start, isAllDay, link }) => ({
+    ...{ id, title, start, isAllDay, link },
     day: isAllDay ? start.slice(0, 10) : localDate(start, timeZone),
   }));
 }
