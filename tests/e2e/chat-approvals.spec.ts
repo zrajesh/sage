@@ -138,9 +138,10 @@ test("a call waiting for approval shows its card in the chat, and Approve brings
   await expect.poll(() => decisions).toEqual([{ decision: "approved" }]);
   await expect(messages.getByText('Added the task: "Book the vet". No date is set.')).toBeVisible();
   await expect(card).toHaveCount(0);
-  await expect(messages.getByRole("button", { name: /tasks\.create/ }).last()).toContainText(
-    "Completed",
-  );
+  const blocks = messages.getByRole("button", { name: /tasks\.create/ });
+  await expect(blocks.first()).toContainText("Approved");
+  await expect(blocks.first()).not.toContainText("Waiting for approval");
+  await expect(blocks.last()).toContainText("Completed");
 });
 
 test("Reject in the chat card brings the not-done reply and leaves no card", async ({ page }) => {
@@ -153,4 +154,5 @@ test("Reject in the chat card brings the not-done reply and leaves no card", asy
     messages.getByText('Not done: you rejected creating the task "Book the vet".'),
   ).toBeVisible();
   await expect(card).toHaveCount(0);
+  await expect(messages.getByRole("button", { name: /tasks\.create/ })).toContainText("Rejected");
 });

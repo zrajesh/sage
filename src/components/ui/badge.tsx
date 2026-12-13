@@ -1,7 +1,7 @@
 /**
  * Badge and status pill (design 02, section 3). Responsibility: soft-colour labels. Status is
  * never colour alone: every pill carries a text label and a distinct dot shape.
- * Public: Badge, StatusPill, RunStatus.
+ * Public: Badge, MarkedBadge, StatusPill, RunStatus.
  */
 import type { ReactNode } from "react";
 
@@ -47,8 +47,16 @@ const STATUS: Record<RunStatus, { label: string; tone: BadgeTone; mark: string }
   paused: { label: "Paused", tone: "neutral", mark: "‖" },
 };
 
-export function StatusPill({ status }: { status: RunStatus }) {
-  const { label, tone, mark } = STATUS[status];
+/** A soft label with a text label and a distinct mark, for states that are not run statuses. */
+export function MarkedBadge({
+  label,
+  tone,
+  mark,
+}: {
+  label: string;
+  tone: BadgeTone;
+  mark: string;
+}) {
   return (
     <Badge tone={tone}>
       <span aria-hidden="true" className="mr-1">
@@ -57,4 +65,8 @@ export function StatusPill({ status }: { status: RunStatus }) {
       {label}
     </Badge>
   );
+}
+
+export function StatusPill({ status }: { status: RunStatus }) {
+  return <MarkedBadge {...STATUS[status]} />;
 }
