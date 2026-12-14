@@ -3127,3 +3127,20 @@ in the executor's outcome type for one tool); a separate Settings card (one more
 
 **Revisit** if a run may delegate more than once, or if delegation gains a write-capable profile
 (then it should not default to automatic).
+
+## ADR-136: Sign-in rate limits per client address (task 9.3, security review)
+
+**Context.** The public sign-in start and callback routes spent one shared bucket (30 a minute). The
+whole-code-base security review showed that anyone could spend it with a script and keep the owner
+from signing in for as long as the script ran.
+
+**Decision.** Each client gets its own bucket, keyed by `clientAddress(request)`: `x-real-ip`, else
+the first `x-forwarded-for` entry (both set by the deployment platform), cut to 64 characters and
+accepted only as hex digits, dots and colons; anything else, and local runs without the headers, share
+the key `unknown`. The address only picks a bucket and is never logged or trusted for anything else.
+
+**Alternatives.** Keeping a global ceiling as well (it would bring the lockout back); limiting only the
+callback after the state check (the start route would then have no limit at all).
+
+**Revisit** if the deployment moves behind a proxy that does not overwrite `x-forwarded-for`: then
+the first entry is the caller's own claim and only the proxy-set header may be used.

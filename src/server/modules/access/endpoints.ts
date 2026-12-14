@@ -6,6 +6,7 @@
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { ApiError } from "@/server/platform/http/api-error";
+import { clientAddress } from "@/server/platform/http/client-address";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { log } from "@/server/platform/http/logger";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
@@ -32,13 +33,17 @@ function redirect(location: string, cookies: string[]): Response {
   return withCookies(new Response(null, { status: 303, headers: { location } }), cookies);
 }
 
-/** Sign-in endpoints share one coarse bucket: this is a single-owner app, so any burst is abuse. */
-async function limitSignIn(): Promise<void> {
-  await enforceRateLimit(getDb(), { bucket: "auth:sign-in", limit: 30, windowSeconds: 60 });
+/**
+ * Sign-in endpoints are public, so each client has its own bucket (ADR-136): one shared bucket let
+ * anyone keep the owner from signing in by spending it.
+ */
+async function limitSignIn(request: Request): Promise<void> {
+  const bucket = `auth:sign-in:${clientAddress(request)}`;
+  await enforceRateLimit(getDb(), { bucket, limit: 30, windowSeconds: 60 });
 }
 
 export async function startGithub(request: Request): Promise<Response> {
-  await limitSignIn();
+  await limitSignIn(request);
   const config = getConfig();
   const { location, cookie } = beginGithubSignIn(config, new Date());
   return redirect(location, [cookie, ...returnCookies(config, request)]);
@@ -62,7 +67,7 @@ function logSignInFailure(error: unknown): void {
 
 export async function completeGithub(request: Request): Promise<Response> {
   const config = getConfig();
-  await limitSignIn();
+  await limitSignIn(request);
   try {
     const { cookies } = await finishGithubSignIn({
       sql: getDb(),
