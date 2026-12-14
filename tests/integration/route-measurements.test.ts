@@ -2,7 +2,9 @@ import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { runMigrations } from "@/server/platform/db/migrate";
 import {
+  EVAL_RETENTION_DAYS,
   finishEvalRun,
+  pruneEvalRuns,
   saveScoredCases,
   startEvalRun,
   type ScoredCase,
@@ -137,5 +139,43 @@ describe("evaluation storage and route measurements", () => {
     const rank = createMeasuredRank({ sql: broken, routes: DEFAULT_ROUTES, now: () => now });
     expect(keysOf(await rank(standard, request))).toEqual(keysOf(standard));
     await broken.end();
+  });
+});
+
+describe("evaluation retention", () => {
+  it("deletes old evaluation runs but keeps each route's latest measurement", async () => {
+    const [first, second] = standard;
+    if (first === undefined || second === undefined) throw new Error("two standard routes");
+    const old = new Date(now.getTime() - (EVAL_RETENTION_DAYS + 1) * 24 * 60 * 60 * 1000);
+    const age = (runId: string, at: Date) =>
+      sql`update eval_runs set created_at = ${at} where id = ${runId}`;
+    const replaced = await run("smoke", scored(first.key, { count: 4, failed: 4 }));
+    const onlyForSecond = await run("smoke", scored(second.key, { count: 4, failed: 0 }));
+    const recorded = await run("recorded", scored(first.key, { count: 2, failed: 0 }));
+    const failed = await run("smoke", scored(second.key, { count: 2, failed: 0 }), "failed");
+    const newest = await run("smoke", scored(first.key, { count: 4, failed: 0 }));
+    for (const [index, runId] of [replaced, onlyForSecond, recorded, failed].entries()) {
+      await age(runId, new Date(old.getTime() + index));
+    }
+    await age(newest, now);
+    const before = await readLatestMeasurements(sql);
+
+    expect(await pruneEvalRuns(sql, now)).toBe(3);
+    const kept = await sql<{ id: string }[]>`select id from eval_runs order by created_at`;
+    expect(kept.map(({ id }) => id)).toEqual([onlyForSecond, newest]);
+    const [{ results } = { results: -1 }] = await sql<{ results: number }[]>`
+      select count(*)::int as results from eval_results`;
+    expect(results).toBe(8);
+    expect(await readLatestMeasurements(sql)).toEqual(before);
+    expect(await pruneEvalRuns(sql, now)).toBe(0);
+  });
+
+  it("keeps evaluation runs younger than the retention period", async () => {
+    const [first] = standard;
+    if (first === undefined) throw new Error("a standard route");
+    await run("smoke", scored(first.key, { count: 2, failed: 2 }));
+    await run("smoke", scored(first.key, { count: 2, failed: 0 }));
+    await run("recorded", scored(first.key, { count: 2, failed: 0 }));
+    expect(await pruneEvalRuns(sql, new Date())).toBe(0);
   });
 });

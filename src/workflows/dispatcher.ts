@@ -26,6 +26,7 @@ import {
 } from "@/server/modules/workflows/service";
 import { getDb } from "@/server/platform/db/client";
 import { log } from "@/server/platform/http/logger";
+import { pruneEvalRuns } from "@/server/platform/llm/eval-store";
 import { agentRunBuried, runAgentWork } from "./agent-run";
 import { runAutomation } from "./automation-run";
 import { runBriefingWork } from "./briefing";
@@ -157,6 +158,12 @@ export async function reconcileAndDispatch(): Promise<{ owners: number; planned:
   // Webhook events are kept 7 days (architecture 03); a failure never stops planning.
   await pruneWebhookEventsForOwners(getDb(), new Date()).catch((error: unknown) => {
     log("error", "github.webhook_prune_failed", {
+      causeName: error instanceof Error ? error.name : typeof error,
+    });
+  });
+  // Evaluation runs are kept 30 days, except each route's latest measurement (ADR-133).
+  await pruneEvalRuns(getDb(), new Date()).catch((error: unknown) => {
+    log("error", "evaluation.prune_failed", {
       causeName: error instanceof Error ? error.name : typeof error,
     });
   });

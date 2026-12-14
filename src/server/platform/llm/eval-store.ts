@@ -3,7 +3,8 @@
  * route and tier, and close the run as completed or failed. Only completed live runs (smoke, full)
  * feed route ranking, so a run cut short never changes the order.
  * Public: EvalRunKind, ScoredCase, EvalRunView, startEvalRun, saveScoredCases, finishEvalRun,
- * readLatestEvalRun, hasRunningLiveRun, latestTokensPerCase, isEvalRunOpen.
+ * readLatestEvalRun, hasRunningLiveRun, latestTokensPerCase, isEvalRunOpen, latestRunPerRoute,
+ * pruneEvalRuns, EVAL_RETENTION_DAYS.
  */
 import type { Sql, TransactionSql } from "postgres";
 import { uuidv7 } from "../db/ids";
@@ -118,4 +119,40 @@ export async function isEvalRunOpen(sql: Conn, runId: string, kind: EvalRunKind)
   const rows = await sql`
     select 1 from eval_runs where id = ${runId} and kind = ${kind} and status = 'running'`;
   return rows.length > 0;
+}
+
+/**
+ * The newest completed live run that scored each route and tier, as rows of `route_key`, `tier`
+ * and `run_id`. Runs are picked first, reading only the (run, route, tier) keys from the unique
+ * index, so the scores themselves are read for those runs alone (ADR-133).
+ */
+export function latestRunPerRoute(sql: Conn) {
+  return sql`
+    select distinct on (covered.route_key, covered.tier)
+      covered.route_key, covered.tier, run.id as run_id
+    from eval_runs run
+    cross join lateral (
+      select distinct result.route_key, result.tier
+      from eval_results result
+      where result.run_id = run.id) covered
+    where run.status = 'completed' and run.kind in ('smoke', 'full')
+    order by covered.route_key, covered.tier, run.created_at desc, run.id desc`;
+}
+
+/** Evaluation runs are kept this many days, except each route's latest measurement (ADR-133). */
+export const EVAL_RETENTION_DAYS = 30;
+
+/**
+ * Deletes evaluation runs (and, by cascade, their results) started more than
+ * EVAL_RETENTION_DAYS before `now`, keeping every run that is still the latest completed live run
+ * for some route and tier, so route ranking never loses its measurements. Returns the runs deleted.
+ */
+export async function pruneEvalRuns(sql: Sql, now: Date): Promise<number> {
+  const before = new Date(now.getTime() - EVAL_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+  const deleted = await sql`
+    delete from eval_runs
+    where created_at < ${before}
+      and id not in (select latest.run_id from (${latestRunPerRoute(sql)}) latest)
+    returning id`;
+  return deleted.length;
 }

@@ -9,6 +9,7 @@
  */
 import type { Sql } from "postgres";
 import { log } from "../http/logger";
+import { latestRunPerRoute } from "./eval-store";
 import { windowStartOf, type RouteLimits } from "./quota-ledger";
 import { rankRoutes, type RouteMeasurement } from "./route-ranking";
 import type { ModelRoute } from "./routes";
@@ -94,14 +95,7 @@ export function headroomOf(
 /** The results of the latest completed live run that covered each route and tier. */
 export async function readLatestMeasurements(sql: Sql): Promise<RouteMeasurement[]> {
   const rows = await sql<MeasuredResult[]>`
-    with latest as (
-      select distinct on (result.route_key, result.tier)
-        result.route_key, result.tier, result.run_id
-      from eval_results result
-      join eval_runs run on run.id = result.run_id
-      where run.status = 'completed' and run.kind in ('smoke', 'full')
-      order by result.route_key, result.tier, run.created_at desc, run.id desc
-    )
+    with latest as (${latestRunPerRoute(sql)})
     select result.route_key as "routeKey", result.tier, result.category,
       result.is_passed as "isPassed", result.latency_ms as "latencyMs"
     from eval_results result
