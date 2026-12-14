@@ -10,12 +10,13 @@ import type { EmbeddingProvider } from "./types";
 export const EMBEDDING_DIMENSIONS = 1024;
 
 /** Buckets per word. Spreading a word with random signs keeps a full match at the same score
- * while a chance collision between two different words counts for only a fraction of it. */
-const BUCKETS_PER_WORD = 4;
+ * while a chance collision between two different words counts for only a sixteenth of it, so a
+ * one-word query never clears the search similarity floor through one stray collision. */
+const BUCKETS_PER_WORD = 16;
 
-/** The signed buckets one word adds to. */
+/** The signed buckets one word adds to (a SHA-512 digest holds sixteen 32-bit values). */
 function featuresOf(word: string): { bucket: number; sign: number }[] {
-  const digest = createHash("sha256").update(word).digest();
+  const digest = createHash("sha512").update(word).digest();
   return Array.from({ length: BUCKETS_PER_WORD }, (_, index) => {
     const value = digest.readUInt32BE(index * 4);
     return { bucket: (value >>> 1) % EMBEDDING_DIMENSIONS, sign: value % 2 === 0 ? 1 : -1 };

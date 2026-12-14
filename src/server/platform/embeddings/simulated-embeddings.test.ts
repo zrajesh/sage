@@ -36,6 +36,23 @@ describe("simulated embeddings", () => {
     expect(best).toBeLessThan(0.25);
   });
 
+  it("keeps unknown one-word queries below the search floor against one- and two-word texts", async () => {
+    const queries = Array.from(
+      { length: 200 },
+      (_, index) => `quasar${1797000000000 + index * 7919}`,
+    );
+    const texts = Array.from({ length: 300 }, (_, index) =>
+      index % 2 === 0 ? `Draft${index}` : `Memo${index} note`,
+    );
+    const vectors = await provider.embed(queries.concat(texts));
+    const queryVectors = vectors.slice(0, queries.length);
+    const textVectors = vectors.slice(queries.length);
+    const best = Math.max(
+      ...queryVectors.flatMap((query) => textVectors.map((text) => cosineSimilarity(query, text))),
+    );
+    expect(best).toBeLessThan(0.25);
+  });
+
   it("returns a zero vector for text with no words", async () => {
     const [vector = []] = await provider.embed(["!!!"]);
     expect(vector.every((value) => value === 0)).toBe(true);
