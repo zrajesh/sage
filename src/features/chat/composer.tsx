@@ -58,7 +58,7 @@ function ComposerForm(props: ComposerProps & { initial: string }) {
   return (
     <form
       onSubmit={onSubmit}
-      className="sticky bottom-16 flex items-end gap-2 bg-bg pb-2 pt-2 sm:bottom-0"
+      className="sticky bottom-16 flex items-end gap-2 bg-bg pb-2 pt-2 keyboard:bottom-(--keyboard-inset) sm:bottom-0"
     >
       <Textarea
         id="chat-message"

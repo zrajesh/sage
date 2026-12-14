@@ -3,6 +3,8 @@
 
 /* Touch devices (design 06: 44 px targets). `coarse:` reads shorter than the arbitrary media variant. */
 @custom-variant coarse (@media (pointer: coarse));
+/* While the on-screen keyboard is open (keyboard-inset.ts, ADR-128). */
+@custom-variant keyboard (:root[data-keyboard="open"] &);
 
 /* Expose tokens to Tailwind utilities (bg-surface, text-muted, rounded-md, ...). */
 @keyframes slide-up {

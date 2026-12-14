@@ -14,6 +14,8 @@ export const metadata: Metadata = {
 
 /** The status bar follows the page background in each theme (design 06: installed app). */
 export const viewport: Viewport = {
+  // Android Chrome shrinks the page for the on-screen keyboard; Safari is handled by keyboard-inset.
+  interactiveWidget: "resizes-content",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: SPLASH_LIGHT },
     { media: "(prefers-color-scheme: dark)", color: SPLASH_DARK },

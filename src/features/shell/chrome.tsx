@@ -156,7 +156,7 @@ export function BottomBar({ onCapture, onMore }: BottomBarProps) {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-10 flex items-center border-t border-border bg-surface px-2 pb-[env(safe-area-inset-bottom)] sm:hidden"
+      className="fixed inset-x-0 bottom-0 z-10 flex items-center border-t border-border bg-surface px-2 pb-[env(safe-area-inset-bottom)] keyboard:hidden sm:hidden"
     >
       {BOTTOM_NAV.map(({ href, label, icon }) => {
         const active = isActive(pathname, href);

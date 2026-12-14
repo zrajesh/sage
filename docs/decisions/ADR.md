@@ -2949,3 +2949,22 @@ checked against it); chosen repositories first (rows move under the pointer afte
 
 **Revisit** if accounts with thousands of repositories appear: then page the provider call and search
 on the server.
+
+## ADR-128: The on-screen keyboard is measured with the visual viewport (task 9.2)
+
+**Context.** Design 06 asks that the composer and forms stay above the on-screen keyboard. iOS
+Safari, and Android Chrome by default, only shrink the visual viewport when the keyboard opens, so
+the phone bottom bar and the chat composer, docked to the bottom of the page, ended up behind it.
+
+**Decision.** The viewport meta sets `interactive-widget=resizes-content`, so Android Chrome shrinks
+the page itself. Elsewhere the shell listens to `visualViewport` and sets `--keyboard-inset` (the
+covered height in px, 0 below 120 px, which are browser bars) and `data-keyboard="open"` on the root.
+The `keyboard:` variant hides the bottom bar and docks the composer at the inset. Forms inside
+dialogs and pages scroll the focused field into view on their own. Headless browsers have no
+on-screen keyboard, so the end-to-end test replaces `visualViewport` with a stand-in that shrinks
+the same way; checks on real phones remain a deployment item (design 06, section 6).
+
+**Alternatives.** Only the viewport meta (Safari ignores it); moving the composer with JavaScript
+positions (more work per frame, jumpy while scrolling).
+
+**Revisit** if Safari supports `interactive-widget` or the virtual keyboard API.

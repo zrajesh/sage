@@ -25,6 +25,7 @@ import { signOut } from "./sign-out";
 import { useShortcuts } from "./use-shortcuts";
 import { useIsOnline, useServiceWorker } from "./use-installable";
 import { useTheme } from "./use-theme";
+import { useKeyboardInset } from "./keyboard-inset";
 
 // Loaded on first open so its code stays out of every route's first load (ADR-068).
 const EngineeringDialog = dynamic(
@@ -260,6 +261,7 @@ function ShellFrame({ children }: { children: ReactNode }) {
 
 /** The signed-in shell for this owner: captures kept on this device are theirs alone. */
 export function AppShell({ ownerId, children }: { ownerId: string; children: ReactNode }) {
+  useKeyboardInset();
   return (
     <CaptureOwnerProvider ownerId={ownerId}>
       <ShellFrame>{children}</ShellFrame>
