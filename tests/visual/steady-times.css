@@ -1,0 +1,8 @@
+/* Same box for every time, whatever it says; applied only while the screenshot is taken. */
+time {
+  display: inline-block;
+  width: 12ch;
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: bottom;
+}

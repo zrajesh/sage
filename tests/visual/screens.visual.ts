@@ -6,14 +6,14 @@
  * images under test-results for review; approve intended changes with `pnpm test:visual:approve`.
  */
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { z } from "zod";
 import { BASE, DEVICES, openSignedIn, STATIC_SCREENS } from "../helpers/screens";
 import { VISUAL_SEED_FILE, VISUAL_SESSION_FILE } from "./seed-file";
 
 /** Same box for every time, whatever it says; applied only while the screenshot is taken. */
-const STEADY_TIMES =
-  "time { display: inline-block; width: 12ch; overflow: hidden; white-space: nowrap; vertical-align: bottom; }";
+const STEADY_TIMES = fileURLToPath(new URL("./steady-times.css", import.meta.url));
 
 const seeded = z.object({ project: z.string(), task: z.string(), automation: z.string() });
 
@@ -52,7 +52,7 @@ for (const device of DEVICES) {
           .toHaveScreenshot(`${slug(device.name)}-${colorScheme}-${name}.png`, {
             fullPage: true,
             mask: [page.locator("time")],
-            style: STEADY_TIMES,
+            stylePath: STEADY_TIMES,
           });
       }
       await context.close();
