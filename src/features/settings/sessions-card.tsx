@@ -55,8 +55,8 @@ function SessionRow(props: { session: SessionItem; onRevoke: (id: string) => Pro
           {isCurrent ? <Badge tone="accent">This device</Badge> : null}
         </p>
         <p className="text-sm text-muted">
-          Last active {WHEN.format(new Date(lastSeenAt))} · Signed in{" "}
-          {WHEN.format(new Date(createdAt))}
+          Last active <time dateTime={lastSeenAt}>{WHEN.format(new Date(lastSeenAt))}</time> ·
+          Signed in <time dateTime={createdAt}>{WHEN.format(new Date(createdAt))}</time>
         </p>
       </div>
       {isCurrent ? null : (

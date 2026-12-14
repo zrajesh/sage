@@ -43,3 +43,6 @@ next-env.d.ts
 /.swc
 .workflow-vitest/
 .data/
+
+# Approved images for the local visual comparison (ADR-129)
+.visual-baseline/

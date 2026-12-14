@@ -19,6 +19,8 @@
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",
+    "test:visual": "playwright test --config playwright.visual.config.ts",
+    "test:visual:approve": "playwright test --config playwright.visual.config.ts --update-snapshots",
     "test:all": "pnpm test && pnpm test:integration && pnpm test:e2e",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:generate": "drizzle-kit generate",

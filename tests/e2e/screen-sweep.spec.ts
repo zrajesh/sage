@@ -7,57 +7,12 @@
  * also leave at least half the window for content. Runs once (desktop project); each width makes
  * its own browser context so touch and size match the device class.
  */
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { z } from "zod";
-
-const BASE = "http://localhost:3201";
-
-type Device = {
-  name: string;
-  width: number;
-  height: number;
-  isTouch: boolean;
-  zoom?: number;
-};
-
-const DEVICES: readonly Device[] = [
-  { name: "narrowest", width: 320, height: 640, isTouch: true },
-  { name: "small phone", width: 360, height: 740, isTouch: true },
-  { name: "phone", width: 390, height: 844, isTouch: true },
-  { name: "large phone", width: 430, height: 932, isTouch: true },
-  { name: "landscape phone", width: 844, height: 390, isTouch: true },
-  { name: "tablet portrait", width: 768, height: 1024, isTouch: true },
-  { name: "tablet landscape", width: 1024, height: 768, isTouch: true },
-  { name: "small laptop", width: 1280, height: 800, isTouch: false },
-  { name: "desktop", width: 1440, height: 900, isTouch: false },
-  { name: "large desktop", width: 1920, height: 1080, isTouch: false },
-  { name: "small laptop at 200% zoom", width: 640, height: 400, isTouch: false, zoom: 2 },
-  { name: "desktop at 200% zoom", width: 720, height: 450, isTouch: false, zoom: 2 },
-];
+import { BASE, DEVICES, openSignedIn, STATIC_SCREENS } from "../helpers/screens";
 
 /** The most of the window that fixed and sticky bars may cover at 200% zoom. */
 const MAX_CHROME_SHARE = 0.5;
-
-const STATIC_SCREENS = [
-  "/",
-  "/chat",
-  "/tasks",
-  "/projects",
-  "/memory",
-  "/memory/review",
-  "/knowledge",
-  "/automations",
-  "/automations/new",
-  "/activity",
-  "/monitoring",
-  "/integrations",
-  "/notifications",
-  "/notifications/rules",
-  "/briefing",
-  "/capture",
-  "/settings",
-  "/onboarding",
-];
 
 type Finding = { overflow: number; small: string[]; chrome: number; sidebarPast: number };
 
@@ -128,23 +83,6 @@ function measure(isTouch: boolean): Finding {
   };
 }
 
-async function openSignedIn(browser: Browser, device: Device, colorScheme: "light" | "dark") {
-  const { width, height, isTouch, zoom = 1 } = device;
-  const context = await browser.newContext({
-    viewport: { width, height },
-    deviceScaleFactor: zoom,
-    colorScheme,
-    hasTouch: isTouch,
-    isMobile: isTouch && width < 640,
-  });
-  const page = await context.newPage();
-  const response = await page.request.post(`${BASE}/api/v1/auth/test-sign-in`, {
-    headers: { origin: BASE },
-  });
-  expect(response.status()).toBe(200);
-  return { context, page };
-}
-
 const created = z.object({ id: z.string() });
 
 /** A project, task, memory and automation, so lists have rows and detail screens are swept. */
@@ -193,7 +131,7 @@ for (const device of DEVICES) {
     }, testInfo) => {
       test.skip(testInfo.project.name !== "desktop", "sizes are set per device here");
       test.setTimeout(180_000);
-      const { context, page } = await openSignedIn(browser, device, colorScheme);
+      const { context, page } = await openSignedIn(browser, device, { colorScheme });
       const screens = [...STATIC_SCREENS, ...(await seedDetailScreens(page)), "/sign-in"];
       const problems: string[] = [];
       for (const screen of screens) {

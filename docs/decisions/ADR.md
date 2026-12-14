@@ -2968,3 +2968,26 @@ the same way; checks on real phones remain a deployment item (design 06, section
 positions (more work per frame, jumpy while scrolling).
 
 **Revisit** if Safari supports `interactive-widget` or the virtual keyboard API.
+
+## ADR-129: Approved screenshots stay on the machine that approved them (task 9.2)
+
+**Context.** Design 06 (section 5) compares every width in both themes against the previous approved
+images. The repository is public and screenshots are kept out of it, and text renders differently
+from one machine to the next (fonts, hinting, GPU), so images approved on one machine fail on
+another and cannot be checked in CI without a pinned rendering container.
+
+**Decision.** `pnpm test:visual` (its own Playwright config, `tests/visual`) photographs the 21
+screens of the screen sweep at all twelve sizes in light and dark (504 images) and compares each with
+the approved image in `.visual-baseline/` (ignored by git; `VISUAL_BASELINE_DIR` moves it).
+`pnpm test:visual:approve` records or replaces them after a person has looked at the change. The run
+starts from an empty test database, a seed step adds the same synthetic project, task, memory and
+automation, and every test reuses the seed step's one session, so lists are identical between runs.
+Times are masked and drawn in a fixed-width box only while the photograph is taken, so "just now"
+versus "3 min ago" cannot reflow the text beside them. Animations are off and up to 0.1% of pixels
+may differ. CI does not run it.
+
+**Alternatives.** Checked-in baselines with a pinned Docker renderer (screenshots in the public repo,
+and Docker cannot start containers in the cloud build environment); a hosted visual review service
+(paid, sends screenshots out).
+
+**Revisit** if CI gets a pinned rendering container whose images can be kept outside the repository.
