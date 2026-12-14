@@ -119,6 +119,12 @@ const TOOLS = [
     risk: "external_write",
     canAllow: false,
   },
+  {
+    id: "agent.delegate",
+    label: "Hand part of a job to a specialist sub-run",
+    risk: "read",
+    canAllow: true,
+  },
 ] as const;
 
 test("the owner switches a code or browser tool off, and form submission always asks", async ({
@@ -146,9 +152,9 @@ test("the owner switches a code or browser tool off, and form submission always 
   await page.goto("/settings");
   const card = page
     .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Code and browser tools" }) });
-  const list = card.getByRole("list", { name: "Code and browser tools" });
-  await expect(list.getByRole("listitem")).toHaveCount(3);
+    .filter({ has: page.getByRole("heading", { name: "Background tools" }) });
+  const list = card.getByRole("list", { name: "Background tools" });
+  await expect(list.getByRole("listitem")).toHaveCount(4);
   const submitRow = list.getByRole("listitem").filter({ hasText: "Submit forms" });
   await expect(submitRow.getByText("Always asks")).toBeVisible();
   await expect(submitRow.getByRole("radio", { name: "Automatic" })).toHaveCount(0);
@@ -185,4 +191,31 @@ test("the tools API lists the switches and refuses what is never allowed", async
     data: { mode: "off" },
   });
   expect(foreign.status()).toBe(403);
+});
+
+test("the owner sets handing work to a sub-run to ask every time, and it is kept", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/settings");
+  const name = "Permission for Hand part of a job to a specialist sub-run";
+  const group = page.getByRole("radiogroup", { name });
+  await group.getByRole("radio", { name: "Ask every time" }).click();
+  await expect(group.getByRole("radio", { name: "Ask every time" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await page.reload();
+  const reloaded = page.getByRole("radiogroup", { name });
+  await expect(reloaded.getByRole("radio", { name: "Ask every time" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await reloaded.getByRole("radio", { name: "Automatic" }).click();
+  await expect(reloaded.getByRole("radio", { name: "Automatic" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  const results = await new AxeBuilder({ page }).include("main").analyze();
+  expect(results.violations).toEqual([]);
 });

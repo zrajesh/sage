@@ -60,7 +60,7 @@ export type ToolCall = {
 export type ApprovalReason =
   "permission_ask" | "sensitive" | "external_write" | "tainted_egress" | "acting";
 
-export type RefusalReason = "not_requested" | "source_off";
+export type RefusalReason = "not_requested" | "source_off" | "tool_off";
 
 export type ToolOutcome =
   | {

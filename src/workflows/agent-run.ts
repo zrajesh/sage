@@ -9,14 +9,14 @@
  * Public: createAgentRunHandler(deps), runAgentWork, agentRunBuried.
  */
 import { z } from "zod";
-import { createAgentLoop, type AgentPorts } from "@/server/agent/loop";
-import { PROFILES, profileTools } from "@/server/agent/profiles";
 import {
-  MAX_RUN_DEPTH,
-  type AgentLimits,
-  type AgentOutcome,
-  type RunState,
-} from "@/server/agent/types";
+  createAgentLoop,
+  type AgentPorts,
+  type SubRunEnded,
+  type SubRunStarted,
+} from "@/server/agent/loop";
+import { PROFILES, profileTools } from "@/server/agent/profiles";
+import type { AgentLimits, AgentOutcome, RunState } from "@/server/agent/types";
 import {
   actionApprovalState,
   APPROVAL_TTL_MS,
@@ -53,7 +53,7 @@ import {
   type WorkflowJob,
 } from "@/server/modules/workflows/service";
 import { getDb } from "@/server/platform/db/client";
-import { DELEGATE_TOOL, delegate } from "./agent-delegation";
+import { DELEGATE_TOOL, delegate, isDelegationOffered } from "./agent-delegation";
 import type { Db, Tx } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { log } from "@/server/platform/http/logger";
@@ -106,6 +106,8 @@ type Slice = {
 
 type InOwner = <T>(work: Parameters<typeof withOwner<T>>[2]) => Promise<T>;
 
+type CallOutcome = ToolOutcome | SubRunStarted | SubRunEnded;
+
 /**
  * An action that needs the owner's approval pauses the run (ADR-054): the first time, an approval
  * request is recorded and the run waits; while it is pending the run keeps waiting; once it was
@@ -114,8 +116,8 @@ type InOwner = <T>(work: Parameters<typeof withOwner<T>>[2]) => Promise<T>;
 async function askWhenNeeded(
   inOwner: InOwner,
   call: Parameters<AgentPorts["executeTool"]>[0],
-  outcome: ToolOutcome,
-): Promise<ToolOutcome> {
+  outcome: CallOutcome,
+): Promise<CallOutcome> {
   if (outcome.status !== "needs_approval") {
     return outcome;
   }
@@ -164,10 +166,13 @@ function slicePorts(deps: AgentRunDeps, slice: Slice): AgentPorts {
     },
     executeTool: async (call) => {
       const started = nowMs();
-      const outcome =
+      const outcome = await askWhenNeeded(
+        inOwner,
+        call,
         call.toolId === DELEGATE_TOOL.name
           ? await delegate(inOwner, call, limits)
-          : await askWhenNeeded(inOwner, call, await executeTool(call));
+          : await executeTool(call),
+      );
       if (outcome.status === "awaiting_subrun") {
         // Recorded once the sub-run has ended and the call has its result.
         return outcome;
@@ -235,8 +240,8 @@ async function runSlice(deps: AgentRunDeps, job: WorkflowJob, runId: string): Pr
   // A sub-run keeps the limits cut from what its parent had left (ADR-085).
   const limits = deps.limits ?? cutLimits ?? PROFILES[profile].limits;
   const available = typeof tools === "function" ? await withOwner(db, userId, tools) : tools;
-  // Only a run the owner started may delegate (depth limit 1); its profile may still leave it out.
-  const delegation = depth < MAX_RUN_DEPTH ? [DELEGATE_TOOL] : [];
+  const mayDelegate = await isDelegationOffered(db, { userId, runId, depth });
+  const delegation = mayDelegate ? [DELEGATE_TOOL] : [];
   // First, so the cap on offered tools never drops it while a delegate call waits.
   const offered = profileTools(profile, [...delegation, ...available]);
   const sliceLimits = { ...limits, wallTimeMs: Math.min(limits.wallTimeMs, elapsedMs + sliceMs) };

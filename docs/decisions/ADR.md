@@ -3104,3 +3104,26 @@ clean); `plain` challenges (no protection if the URL leaks).
 
 **Revisit** when the real adapters are added: send the verifier in the token request body, and if a
 provider refuses PKCE for confidential clients, keep the parameter and record the exception here.
+
+## ADR-135: The owner switches delegation like any background tool (task 9.3, carried from 8.5)
+
+**Context.** `agent.delegate` (ADR-085) runs outside the tool executor, so the owner's tool modes
+never reached it: TOOL-3 asks for an application-side permission check on every call, and the owner
+had no way to turn delegation off or to be asked first.
+
+**Decision.** The delegate tool is an entry of the Settings "Background tools" list (renamed from
+"Code and browser tools"), risk read, not acting, so it defaults to automatic like the other read
+tools. Off: a run is not offered the tool, unless it already started a sub-run (its waiting call
+must still resolve), and a delegate call that arrives anyway is refused (`tool_off`) before a
+sub-run starts. Ask every time: before a sub-run starts, the call's validated input is hashed with
+the tool ID and version, and a matching approval is consumed in the same transaction that starts
+the sub-run; without one, the run asks through the same approval path as executor tools
+(`needs_approval`, an approval card, the run waits; a rejection lets the run go on without a
+sub-run). The mode is read only when a sub-run would start, so a run that already delegated reads
+its report whatever the mode is now.
+
+**Alternatives.** Routing delegation through the executor (it would need the sub-run wait states
+in the executor's outcome type for one tool); a separate Settings card (one more card for one switch).
+
+**Revisit** if a run may delegate more than once, or if delegation gains a write-capable profile
+(then it should not default to automatic).

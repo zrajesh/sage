@@ -1,8 +1,8 @@
 "use client";
 /**
  * Settings tool switches (design 04 section 16): the owner's mode for each tool of one list, as in
- * an integration's Manage sheet. Code and browser tools (ADV-3, ADV-4; ADR-088): off means the tool
- * is never offered; submitting a form always asks. Chat tools (TSK-6, CHAT-6; ADR-130): off means a
+ * an integration's Manage sheet. Background tools, code, browser and delegation (ADV-2, ADV-3, ADV-4;
+ * ADR-088, ADR-135): off means the tool is never offered; submitting a form always asks. Chat tools (TSK-6, CHAT-6; ADR-130): off means a
  * reply never creates a task; ask every time shows an approval card in the chat first. Each change
  * saves at once. Public: SandboxToolsCard, ChatToolsCard.
  */
@@ -62,10 +62,10 @@ function ToolSwitchesCard({ list }: { list: ToolList }) {
 
 const SANDBOX_TOOLS: ToolList = {
   url: SANDBOX_TOOLS_URL,
-  title: "Code and browser tools",
+  title: "Background tools",
   description:
     "What Sage may use during background work. Off means it never offers the tool; submitting a form always asks you first.",
-  empty: "No code or browser tools are available.",
+  empty: "No background tools are available.",
 };
 
 const CHAT_TOOLS: ToolList = {

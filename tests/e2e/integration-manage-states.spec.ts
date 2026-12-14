@@ -26,9 +26,9 @@ test("settings says so when no code or browser tools are available", async ({ pa
   await page.goto("/settings");
   const card = page
     .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Code and browser tools" }) });
-  await expect(card.getByText("No code or browser tools are available.")).toBeVisible();
-  await expect(card.getByRole("list", { name: "Code and browser tools" })).toHaveCount(0);
+    .filter({ has: page.getByRole("heading", { name: "Background tools" }) });
+  await expect(card.getByText("No background tools are available.")).toBeVisible();
+  await expect(card.getByRole("list", { name: "Background tools" })).toHaveCount(0);
   await expectCleanPage(page);
 });
 

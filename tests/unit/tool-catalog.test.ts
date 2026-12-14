@@ -5,12 +5,13 @@ import { createGithubTools } from "@/server/modules/github/tools";
 import { createGmailTools } from "@/server/modules/gmail/tools";
 import { TOOL_CATALOG } from "@/server/modules/integrations/catalog";
 import { createBrowserTools } from "@/server/modules/sandbox/browser-tools";
-import { SANDBOX_TOOL_CATALOG } from "@/server/modules/sandbox/tool-catalog";
+import { DELEGATE_TOOL_ID, SANDBOX_TOOL_CATALOG } from "@/server/modules/sandbox/tool-catalog";
 import { createSandboxTools } from "@/server/modules/sandbox/tools";
 import { chatTaskTool } from "@/server/modules/tasks/service";
 import { canAllow } from "@/server/modules/tools/service";
 import type { Browser } from "@/server/platform/sandbox/browser-types";
 import type { Sandbox } from "@/server/platform/sandbox/types";
+import { DELEGATE_TOOL } from "@/workflows/agent-delegation";
 
 /** The factories only read their dependencies when a tool runs, which never happens here. */
 function unused(): never {
@@ -65,12 +66,17 @@ describe("sandbox and browser tool catalog", () => {
       risk,
       isActing: effect === "act",
     }));
-    const fromCatalog = SANDBOX_TOOL_CATALOG.map(({ id, risk, isActing }) => ({
-      id,
-      risk,
-      isActing,
-    }));
+    // The delegate tool runs outside the executor, so it has no tool definition to compare with.
+    const fromCatalog = SANDBOX_TOOL_CATALOG.filter(({ id }) => id !== DELEGATE_TOOL_ID).map(
+      ({ id, risk, isActing }) => ({ id, risk, isActing }),
+    );
     expect(fromCatalog).toEqual(fromDefinitions);
+  });
+
+  it("lists the delegate tool as a read tool that may run automatically", () => {
+    const delegateEntry = SANDBOX_TOOL_CATALOG.find(({ id }) => id === DELEGATE_TOOL.name);
+    expect(delegateEntry).toMatchObject({ risk: "read", isActing: false });
+    expect(delegateEntry !== undefined && canAllow(delegateEntry)).toBe(true);
   });
 });
 
