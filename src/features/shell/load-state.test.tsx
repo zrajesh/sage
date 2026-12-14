@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { loadJson, resultValue, type LoadFailure } from "./load-result";
 import { LoadView, RefreshFailure, RefreshIndicator } from "./load-view";
-import { loadedValue, settleView, type LoadView as View } from "./use-load";
+import { loadedValue, settleView, withChanges, type LoadView as View } from "./use-load";
 
 const failure: LoadFailure = { kind: "failed", requestId: "req_0123", status: 500 };
 const loaded: View<string[]> = { kind: "loaded", value: ["a"], isRefreshing: false, failure: null };
@@ -77,6 +77,26 @@ describe("settleView", () => {
     expect(next).toEqual({ ...loaded, value: ["b"] });
     expect(loadedValue(next)).toEqual(["b"]);
     expect(loadedValue({ kind: "failed", failure })).toBeUndefined();
+  });
+});
+
+describe("withChanges", () => {
+  const withoutB = (items: string[]) => items.filter((item) => item !== "b");
+
+  it("an answer for a request made before a dismissal does not bring the item back", () => {
+    expect(withChanges({ kind: "loaded", value: ["a", "b", "c"] }, [withoutB])).toEqual({
+      kind: "loaded",
+      value: ["a", "c"],
+    });
+  });
+
+  it("applies the changes in order and leaves a failure untouched", () => {
+    const append = (items: string[]) => [...items, "d"];
+    expect(withChanges({ kind: "loaded", value: ["b"] }, [append, withoutB])).toEqual({
+      kind: "loaded",
+      value: ["d"],
+    });
+    expect(withChanges<string[]>(failure, [withoutB])).toBe(failure);
   });
 });
 
