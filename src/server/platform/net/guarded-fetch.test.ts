@@ -64,14 +64,23 @@ describe("public address policy", () => {
     "::7f00:1",
     "::ffff:0:7f00:1",
     "64:ff9b:1::a9fe:a9fe",
+    "64:ff9b::169.254.169.254",
+    "64:ff9b:0:0:0:0:127.0.0.1",
+    "64:FF9B:0:0:0:0:10.0.0.1",
+    "0:0:0:0:0:ffff:127.0.0.1",
+    "0:0:0:0:0:ffff:192.168.1.1",
+    "::ffff:0:127.0.0.1",
     "not-an-ip",
   ])("refuses %s", (address) => {
     expect(isPublicAddress(address)).toBe(false);
   });
 
-  it.each([PUBLIC, "1.1.1.1", "2606:4700:4700::1111", "::ffff:1.1.1.1"])("allows %s", (address) => {
-    expect(isPublicAddress(address)).toBe(true);
-  });
+  it.each([PUBLIC, "1.1.1.1", "2606:4700:4700::1111", "::ffff:1.1.1.1", "64:ff9b:0:0:0:0:1.1.1.1"])(
+    "allows %s",
+    (address) => {
+      expect(isPublicAddress(address)).toBe(true);
+    },
+  );
 });
 
 describe("guarded fetch", () => {
