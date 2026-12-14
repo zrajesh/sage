@@ -3,10 +3,11 @@
  * Responsibility: turn a run's `agent.delegate` call into a sub-run when `decideDelegation` allows
  * it, make the run wait for the sub-run, and, once the sub-run has ended, hand its checked summary
  * back as untrusted data. The call's idempotency key names the sub-run, so a resumed run finds the
- * same sub-run instead of starting another. Public: DELEGATE_TOOL, delegate.
+ * same sub-run instead of starting another. The sub-run's iterations and tool calls are added to the
+ * run's own counters when its report comes back (ADR-132). Public: DELEGATE_TOOL, delegate.
  */
 import { z } from "zod";
-import type { SubRunStarted } from "@/server/agent/loop";
+import type { SubRunEnded, SubRunStarted } from "@/server/agent/loop";
 import { decideDelegation } from "@/server/agent/profiles";
 import type { AgentLimits } from "@/server/agent/types";
 import type { ToolOutcome } from "@/server/modules/tools/service";
@@ -107,7 +108,7 @@ export async function delegate(
   inOwner: InOwner,
   call: DelegateCall,
   limits: AgentLimits,
-): Promise<ToolOutcome | SubRunStarted> {
+): Promise<ToolOutcome | SubRunStarted | SubRunEnded> {
   const { runId: parentRunId, idempotencyKey: delegationKey } = call;
   return await inOwner(async (tx) => {
     const existing = await findSubRun(tx, { parentRunId, delegationKey });
@@ -119,7 +120,13 @@ export async function delegate(
       const { id: subRunId } = existing;
       return { status: "awaiting_subrun", subRunId };
     }
-    const { output, dataClass } = report;
-    return { status: "ok", trust: "untrusted", output: { delegated: true, ...output }, dataClass };
+    const { output, dataClass, spent } = report;
+    return {
+      status: "ok",
+      trust: "untrusted",
+      output: { delegated: true, ...output },
+      dataClass,
+      spent,
+    };
   });
 }

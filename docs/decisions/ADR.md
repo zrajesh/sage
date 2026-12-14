@@ -3038,3 +3038,22 @@ one); keeping raw payloads to compare (more untrusted text stored).
 **Revisit** when the real GitHub App adapter is added: GitHub's own redelivery of a failed delivery
 resends the same body and is correctly a duplicate; raise the per-minute limit if real traffic on
 the chosen repositories comes near it.
+
+## ADR-132: A sub-run's iterations and tool calls count against its parent (task 9.3, carried from 8.5)
+
+**Context.** A delegating run hands a sub-run limits cut from what it has left (ADR-085), but when
+the sub-run's report came back the parent's counters moved by one tool call only. The parent could
+then go on to spend its whole remainder again, so one delegation could nearly double a run's model
+calls and tool calls.
+
+**Decision.** The sub-run's report carries what it used (`spent`: its iteration and tool-call
+counts from its last checkpoint). The loop's port may return this as `SubRunEnded`, an ordinary
+"ok" outcome plus `spent`, and the loop adds both numbers to the parent's counters when it records
+the delegate call. Limits are then checked on the totals, so parent and sub-run together stay within
+the parent's limits. An unreadable sub-run state charges nothing (its use cannot be known); that
+case is already reported to the parent as a failed sub-run.
+
+**Alternatives.** Re-reading the sub-run in the parent's limit checks (two places to keep in step);
+charging the sub-run's full limits whatever it used (punishes a short sub-run).
+
+**Revisit** if a run may delegate more than once: the same addition holds for each sub-run.

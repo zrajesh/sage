@@ -26,6 +26,14 @@ type Priority = "interactive" | "background";
 /** The head call handed work to a sub-run (delegation); the run waits for it without moving on. */
 export type SubRunStarted = { status: "awaiting_subrun"; subRunId: string };
 
+/**
+ * The head call's sub-run has ended: its report, plus the iterations and tool calls it used, which
+ * count against this run's limits too, so a delegating run never spends more than it had (ADR-132).
+ */
+export type SubRunEnded = Extract<ToolOutcome, { status: "ok" }> & {
+  spent: { iterations: number; toolCalls: number };
+};
+
 export type AgentPorts = {
   generate: (request: ModelRequest, priority: Priority) => Promise<RouteOutcome>;
   executeTool: (call: {
@@ -36,7 +44,7 @@ export type AgentPorts = {
     idempotencyKey: string;
     isTainted: boolean;
     explicitRequest: boolean;
-  }) => Promise<ToolOutcome | SubRunStarted>;
+  }) => Promise<ToolOutcome | SubRunStarted | SubRunEnded>;
   checkpoint: (state: RunState) => Promise<void>;
   isCancelRequested: (runId: string) => Promise<boolean>;
   nowMs: () => number;
@@ -156,6 +164,11 @@ function rateLimitWait(
   };
 }
 
+/** What an ended sub-run used; nothing for any other outcome. */
+function spentBySubRun(outcome: ToolOutcome | SubRunEnded): SubRunEnded["spent"] {
+  return "spent" in outcome ? outcome.spent : { iterations: 0, toolCalls: 0 };
+}
+
 async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> {
   const { state, limits, priority } = input;
   const { maxToolCalls, maxIdenticalCalls } = limits;
@@ -201,10 +214,12 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
       return wait;
     }
   }
+  const { iterations, toolCalls } = spentBySubRun(outcome);
   const next: RunState = {
     ...withoutHead(state),
+    iteration: state.iteration + iterations,
     callCounts: { ...callCounts, [key]: repeats + 1 },
-    toolCallCount: toolCallCount + 1,
+    toolCallCount: toolCallCount + 1 + toolCalls,
     isTainted: isTainted || isUntrustedResult(outcome),
     dataClass: raisedDataClass(runDataClass, outcome),
     messages: [

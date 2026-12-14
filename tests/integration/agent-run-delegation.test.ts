@@ -175,6 +175,24 @@ describe("delegation to a sub-run", () => {
 });
 
 describe("delegation limits", () => {
+  it("adds the sub-run's iterations and tool calls to the parent's counters (ADR-132)", async () => {
+    const parentId = await start();
+    const reason = { kind: "measured_benefit", estimatedTokens: 20_000 };
+    const { generate, parentRequests } = scripted(
+      [delegateCall(reason), answer("Done.")],
+      answer(SUB_ANSWER),
+    );
+    await dispatchAll(generate);
+    const [, sub] = await runsOf();
+    const parent = await as((tx) => loadBackgroundRun(tx, parentId));
+    const subRun = await as((tx) => loadBackgroundRun(tx, sub?.id ?? ""));
+    const { iteration: subIterations = 0, toolCallCount: subToolCalls = 0 } = subRun?.state ?? {};
+    const { iteration, toolCallCount } = parent?.state ?? {};
+    expect(subIterations).toBeGreaterThan(0);
+    expect(iteration).toBe(parentRequests.length + subIterations);
+    expect(toolCallCount).toBe(1 + subToolCalls);
+  });
+
   it("keeps a sub-run within what its parent had left", async () => {
     const parentId = await start();
     // With its delegating step the parent has used 37 of its 40 iterations: 3 are left, one of

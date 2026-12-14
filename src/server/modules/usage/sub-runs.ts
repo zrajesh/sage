@@ -5,7 +5,8 @@
  * the parent's taint and data class, never acts on the owner's explicit request, and when it ends it
  * wakes its parent, which reads a checked summary of it as untrusted data.
  * A run delegates at most once. Public: startSubRun, findSubRun, hasSubRun, subRunReport,
- * wakeParentRun, settleRunEnd, unfinishedSubRuns, SUBRUN_PROMPT, type SubRun.
+ * wakeParentRun, settleRunEnd, unfinishedSubRuns, SUBRUN_PROMPT, type SubRun,
+ * type SubRunSpend.
  */
 import type { AgentLimits, ProfileId, RunState } from "@/server/agent/types";
 import { newRunState } from "@/server/agent/types";
@@ -20,6 +21,9 @@ import { parseRunState } from "./run-state-schema";
 export const SUMMARY_MAX_CHARS = 4000;
 
 const FINISHED_STATUSES = ["completed", "failed", "cancelled"] as const;
+
+/** Model iterations and tool calls a sub-run used. */
+export type SubRunSpend = { iterations: number; toolCalls: number };
 
 /** Undefined `state`: the stored checkpoint did not parse; the parent reads that as a failure. */
 export type SubRun = {
@@ -113,18 +117,28 @@ function lastAnswer(state: RunState): string {
  * did (from facts, not the sub-run's claim) and its answer, cut to `SUMMARY_MAX_CHARS`. Undefined
  * while the sub-run is still going.
  */
-export function subRunReport(
-  subRun: SubRun,
-): { output: Record<string, unknown>; dataClass: DataClass } | undefined {
+export function subRunReport(subRun: SubRun):
+  | {
+      output: Record<string, unknown>;
+      dataClass: DataClass;
+      /** What the sub-run used, added to the parent's counters (ADR-132). */
+      spent: SubRunSpend;
+    }
+  | undefined {
   const { status, errorCode, state } = subRun;
   if (state === undefined) {
-    // Unreadable: nothing of it is handed back, at the highest class it could have reached.
-    return { output: { status: "failed", error: "invalid_state" }, dataClass: "sensitive" };
+    // Unreadable: nothing of it is handed back, at the highest class it could have reached; its
+    // use cannot be read either, so the parent is charged nothing for it.
+    return {
+      output: { status: "failed", error: "invalid_state" },
+      dataClass: "sensitive",
+      spent: { iterations: 0, toolCalls: 0 },
+    };
   }
   if (!isFinished(status)) {
     return undefined;
   }
-  const { profile, summaries, dataClass } = state;
+  const { profile, summaries, dataClass, iteration, toolCallCount } = state;
   const answer = status === "completed" ? lastAnswer(state) : "";
   const isCut = answer.length > SUMMARY_MAX_CHARS;
   const output = {
@@ -135,7 +149,7 @@ export function subRunReport(
     summary: isCut ? answer.slice(0, SUMMARY_MAX_CHARS) : answer,
     ...(isCut ? { isCut } : {}),
   };
-  return { output, dataClass };
+  return { output, dataClass, spent: { iterations: iteration, toolCalls: toolCallCount } };
 }
 
 /** Wakes the parent of a sub-run that has ended, so it reads the result at once. */
