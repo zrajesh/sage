@@ -241,7 +241,7 @@ describe("suggestion sources", () => {
     expect(await open()).toEqual([]);
 
     await connectAccount({
-      ...{ db: sql, userId: owner, now: new Date(), code: "sim-ok" },
+      ...{ db: sql, userId: owner, now: new Date(), code: "sim-ok", codeVerifier: "v" },
       oauth: createSimulatedOAuth("google", REQUESTED_SCOPES.google),
       keyring: createKeyring({ secret: "suggestions-test-key" }),
       redirectUri: "http://localhost:3000/api/v1/integrations/google/callback",

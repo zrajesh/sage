@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   OAUTH_STATE_TTL_MS,
   createOAuthState,
+  pkceVerifierFor,
   verifyOAuthState,
 } from "@/server/modules/access/oauth-state";
 import {
@@ -72,5 +73,20 @@ describe("oauth state", () => {
     expect(check({ secret: "x".repeat(40) })).toBe(false);
     const forged = `${state}.extra`;
     expect(check({ fromQuery: forged, fromCookie: forged })).toBe(false);
+  });
+});
+
+describe("PKCE verifier", () => {
+  const state = createOAuthState(secret, now);
+  it("is the same for a state and secret, and RFC 7636 sized", () => {
+    const verifier = pkceVerifierFor(secret, state);
+    expect(verifier).toBe(pkceVerifierFor(secret, state));
+    expect(verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+  it("differs for another state or secret and never equals the state's signature", () => {
+    const verifier = pkceVerifierFor(secret, state);
+    expect(pkceVerifierFor(secret, createOAuthState(secret, now))).not.toBe(verifier);
+    expect(pkceVerifierFor("x".repeat(40), state)).not.toBe(verifier);
+    expect(state.endsWith(verifier)).toBe(false);
   });
 });

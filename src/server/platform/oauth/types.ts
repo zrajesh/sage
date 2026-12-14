@@ -23,13 +23,23 @@ export type OAuthGrant = {
 
 export type IntegrationOAuth = {
   readonly provider: IntegrationProvider;
-  /** Where the browser goes to consent. With the simulator, straight back to the callback. */
+  /**
+   * Where the browser goes to consent. With the simulator, straight back to the callback.
+   * `codeChallenge` is the PKCE S256 challenge (pkce.ts); real adapters send it with the method.
+   */
   authorizationUrl(input: {
     state: string;
     redirectUri: string;
     scopes: readonly string[];
+    codeChallenge: string;
   }): string;
-  exchangeCode(input: { code: string; redirectUri: string; now: Date }): Promise<OAuthGrant>;
+  /** Exchanges the code; `codeVerifier` must be the one the consent's challenge was made from. */
+  exchangeCode(input: {
+    code: string;
+    redirectUri: string;
+    codeVerifier: string;
+    now: Date;
+  }): Promise<OAuthGrant>;
   refresh(input: { refreshToken: string; now: Date }): Promise<OAuthTokens>;
   /** Resolves when the token still works; throws ProviderError "revoked" when it does not. */
   checkAccess(accessToken: string): Promise<void>;

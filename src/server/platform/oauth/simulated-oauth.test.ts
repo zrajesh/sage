@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { ProviderError } from "../errors";
+import { pkceChallengeOf } from "./pkce";
 import { createSimulatedOAuth } from "./simulated-oauth";
 
 const NOW = new Date("2026-12-05T10:00:00Z");
 const SCOPES = ["first.read", "second.read"];
 const redirectUri = "https://sage.example/api/v1/integrations/google/callback";
+const verifier = "a-verifier-of-at-least-forty-three-characters-xyz";
+const codeChallenge = pkceChallengeOf(verifier);
 
 async function connected(code = "sim-ok") {
   const oauth = createSimulatedOAuth("google", SCOPES);
-  const grant = await oauth.exchangeCode({ code, redirectUri, now: NOW });
+  const grant = await oauth.exchangeCode({ code, redirectUri, codeVerifier: "v", now: NOW });
   return { oauth, grant };
 }
 
@@ -20,11 +23,13 @@ async function failure(promise: Promise<unknown>): Promise<ProviderError | undef
 describe("simulated integration OAuth", () => {
   it("sends the browser straight back to the callback with the state and a code", () => {
     const oauth = createSimulatedOAuth("github", SCOPES);
-    const url = new URL(oauth.authorizationUrl({ state: "s1", redirectUri, scopes: SCOPES }));
+    const url = new URL(
+      oauth.authorizationUrl({ state: "s1", redirectUri, scopes: SCOPES, codeChallenge }),
+    );
     const { origin, pathname, searchParams } = url;
     expect(origin + pathname).toBe(redirectUri);
     expect(searchParams.get("state")).toBe("s1");
-    expect(searchParams.get("code")).toBe("sim-ok");
+    expect(searchParams.get("code")).toBe(`sim-ok.${codeChallenge}`);
   });
 
   it("grants all requested scopes, or only the first for a partial consent", async () => {
@@ -37,7 +42,9 @@ describe("simulated integration OAuth", () => {
 
   it("refuses an unknown code as denied", async () => {
     const oauth = createSimulatedOAuth("google", SCOPES);
-    const error = await failure(oauth.exchangeCode({ code: "forged", redirectUri, now: NOW }));
+    const error = await failure(
+      oauth.exchangeCode({ code: "forged", redirectUri, codeVerifier: verifier, now: NOW }),
+    );
     expect(error).toMatchObject({ code: "denied", isRetryable: false });
   });
 
@@ -76,5 +83,41 @@ describe("simulated integration OAuth", () => {
     expect(await failure(oauth.checkAccess(grant.tokens.accessToken))).toMatchObject({
       code: "revoked",
     });
+  });
+});
+
+describe("simulated integration OAuth with PKCE", () => {
+  it("exchanges an issued code once, and only with the verifier of its challenge", async () => {
+    const oauth = createSimulatedOAuth("github", SCOPES);
+    const codeOf = () =>
+      new URL(
+        oauth.authorizationUrl({ state: "s1", redirectUri, scopes: SCOPES, codeChallenge }),
+      ).searchParams.get("code") ?? "";
+    const exchange = (code: string, codeVerifier: string) =>
+      oauth.exchangeCode({ code, redirectUri, codeVerifier, now: NOW });
+
+    const issued = codeOf();
+    expect(await failure(exchange(issued, "an-attacker-guess"))).toMatchObject({
+      code: "denied",
+      isRetryable: false,
+    });
+    expect(await failure(exchange(issued, verifier))).toMatchObject({ code: "denied" });
+
+    const next = createSimulatedOAuth("github", SCOPES);
+    const fresh = new URL(
+      next.authorizationUrl({ state: "s2", redirectUri, scopes: SCOPES, codeChallenge }),
+    ).searchParams.get("code");
+    const grant = await next.exchangeCode({
+      code: fresh ?? "",
+      redirectUri,
+      codeVerifier: verifier,
+      now: NOW,
+    });
+    expect(grant.scopes).toEqual(SCOPES);
+    expect(
+      await failure(
+        next.exchangeCode({ code: fresh ?? "", redirectUri, codeVerifier: verifier, now: NOW }),
+      ),
+    ).toMatchObject({ code: "denied" });
   });
 });

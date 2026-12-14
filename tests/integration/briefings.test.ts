@@ -200,6 +200,7 @@ describe("daily briefing", () => {
       keyring: createKeyring({ secret: "briefing-test-key" }),
       now: new Date(),
       code: "sim-ok",
+      codeVerifier: "v",
       redirectUri: "http://localhost:3000/api/v1/integrations/google/callback",
     });
     const start = noon(0);

@@ -150,7 +150,7 @@ beforeEach(async () => {
   await as((tx) => tx`delete from agent_runs`);
   await sql`truncate integration_accounts, github_repositories cascade`;
   const redirectUri = "http://localhost:3000/api/v1/integrations/callback";
-  await connectAccount({ ...integration, code: "sim-ok", redirectUri });
+  await connectAccount({ ...integration, code: "sim-ok", redirectUri, codeVerifier: "v" });
   await setRepositoryAccess(githubDeps(owner), { fullName: REPOSITORY, access: "read" });
   providerCalls.length = 0;
 });

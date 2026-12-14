@@ -12,14 +12,16 @@ const repository = "sim-owner/notes-app";
 
 describe("simulated GitHub sign-in", () => {
   it("signs in a synthetic user from a matching code", async () => {
-    expect(await provider.exchangeCode("code-sim-owner")).toEqual({
+    expect(await provider.exchangeCode({ code: "code-sim-owner", codeVerifier: "v" })).toEqual({
       id: "1001",
       login: "sim-owner",
     });
   });
 
   it("rejects an unknown code as a permanent failure", async () => {
-    await expect(provider.exchangeCode("nope")).rejects.toMatchObject({ isRetryable: false });
+    await expect(provider.exchangeCode({ code: "nope", codeVerifier: "v" })).rejects.toMatchObject({
+      isRetryable: false,
+    });
   });
 });
 

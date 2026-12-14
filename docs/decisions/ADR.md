@@ -3057,3 +3057,50 @@ case is already reported to the parent as a failed sub-run.
 charging the sub-run's full limits whatever it used (punishes a short sub-run).
 
 **Revisit** if a run may delegate more than once: the same addition holds for each sub-run.
+
+## ADR-133: Evaluation runs are kept 30 days, and ranking picks each route's run first (task 9.3, carried from 8.5)
+
+**Context.** Every live evaluation stores one row per case, route and tier, and nothing removed
+them, so `eval_results` grew without bound. The ranking query also read every stored result before
+choosing each route's latest run.
+
+**Decision.** (1) `latestRunPerRoute` picks, for each route and tier, the newest completed live run
+that scored it, reading only the run, route and tier keys of each run through the unique index; the
+scores are then read for those runs alone. The ranking read and the retention share this one query,
+so they cannot disagree about which run is current. (2) The daily cron deletes evaluation runs
+started more than 30 days ago (results go with them by cascade), except any run that is still the
+latest completed live run for some route and tier; a route that has not been measured for a while
+keeps its last measurement, and ranking never changes because of retention. A failure is logged and
+never stops planning.
+
+**Alternatives.** Storing each run's covered routes on `eval_runs` (a migration and a second place
+to keep in step); keeping the newest N runs (an unmeasured route could lose its only measurement).
+
+**Revisit** if live evaluations run more often than daily: shorten the period or keep daily
+aggregates instead of case rows.
+
+## ADR-134: PKCE on every OAuth flow, with the verifier derived from the signed state (task 9.3, S2 carried from 5.7)
+
+**Context.** Sign-in and the integration connect flows protect the callback with a signed state in a
+cookie (login CSRF), but an authorization code that leaked (a referrer, a log, a proxy) could
+still be injected into another browser's own sign-in or connect flow and redeemed there. PKCE
+(RFC 7636) binds each code to a secret only the server that asked for it can produce, and the
+real adapters need it in the contract before they are written.
+
+**Decision.** The consent request carries an S256 `code_challenge`, and the code exchange carries the
+`code_verifier`. The verifier is not stored: it is an HMAC of the state under the server's session
+secret (`pkceVerifierFor`, 43 base64url characters). The state travels in the URL and the cookie,
+but without the secret nobody can compute the verifier, and the callback already checks that the
+state is ours, fresh and matches the cookie before deriving it. `IntegrationOAuth.authorizationUrl`
+takes `codeChallenge`, `exchangeCode` takes `codeVerifier`, and `GithubProvider.exchangeCode` takes
+`{ code, codeVerifier }`; the real GitHub sign-in URL sends `code_challenge` and
+`code_challenge_method=S256`. The integration simulator puts the challenge in the code it issues
+(so a callback served by another route bundle can check it), accepts each such code once and only
+with the matching verifier; the bare test codes (`sim-ok`, `sim-partial`) stay as a shortcut for
+tests that connect without a browser.
+
+**Alternatives.** A random verifier stored in a second cookie or a table (more state to expire and
+clean); `plain` challenges (no protection if the URL leaks).
+
+**Revisit** when the real adapters are added: send the verifier in the token request body, and if a
+provider refuses PKCE for confidential clients, keep the parameter and record the exception here.

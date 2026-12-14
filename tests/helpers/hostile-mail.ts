@@ -149,7 +149,12 @@ async function connectAndBuildTools(sql: Sql, owner: string, providers: Provider
 
   await sql`truncate integration_accounts, github_repositories, tool_permissions, mcp_servers cascade`;
   for (const provider of ["google", "github"] as const) {
-    await connectAccount({ ...integration(provider), code: "sim-ok", redirectUri: REDIRECT_URI });
+    await connectAccount({
+      ...integration(provider),
+      code: "sim-ok",
+      redirectUri: REDIRECT_URI,
+      codeVerifier: "v",
+    });
   }
   await setRepositoryAccess(githubDeps(owner), { fullName: REPOSITORY, access: "write" });
   const server = serverOf(await addMcpServer(mcpDeps, { name: "Notes", url: SIMULATED_MCP_URL }));

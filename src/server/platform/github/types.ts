@@ -11,8 +11,8 @@ export type GithubUser = { id: string; login: string };
 
 export type GithubProvider = {
   readonly id: string;
-  /** Exchanges an OAuth code for the signed-in user. */
-  exchangeCode(code: string): Promise<GithubUser>;
+  /** Exchanges an OAuth code and its PKCE verifier (ADR-134) for the signed-in user. */
+  exchangeCode(input: { code: string; codeVerifier: string }): Promise<GithubUser>;
 };
 
 export type GithubRepository = {

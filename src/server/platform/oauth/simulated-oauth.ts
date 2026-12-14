@@ -1,12 +1,16 @@
 /**
  * Simulated authorization server for GitHub and Google integrations (ADR-056). Deterministic and
  * in memory: code "sim-ok" grants every requested scope, "sim-partial" only the first, anything
- * else is refused. Tokens last one hour; refresh tokens are single use (rotated on every refresh, as
+ * else is refused. A code issued through `authorizationUrl` ("sim-ok.<challenge>") carries its PKCE
+ * challenge, so a callback served by another route bundle can check it, and is used once:
+ * exchanging it needs the matching verifier (ADR-134). The bare codes are
+ * a shortcut for tests that connect without a browser. Tokens last one hour; refresh tokens are single use (rotated on every refresh, as
  * GitHub does), so a second refresh with the same token is refused as revoked. Tests drive provider-side events through the returned
  * controls: `revokeAll` (the owner revoked access at the provider) and `setOutage` (provider down).
  * Public: createSimulatedOAuth(provider, requestedScopes), type SimulatedOAuth.
  */
 import { ProviderError } from "../errors";
+import { pkceChallengeOf } from "./pkce";
 import type { IntegrationOAuth, IntegrationProvider, OAuthGrant, OAuthTokens } from "./types";
 
 const TOKEN_LIFETIME_MS = 60 * 60_000;
@@ -46,6 +50,35 @@ function spend(used: Set<string>, refreshToken: string, grant: number): number {
   return grant;
 }
 
+/** The scope key of a code: "sim-ok.<challenge>" and "sim-ok" both grant what "sim-ok" grants. */
+function baseCode(code: string): string {
+  return code.split(".")[0] ?? code;
+}
+
+/** Spends an issued code: throws "denied" when it was used or its verifier does not match. */
+function redeem(used: Set<string>, code: string, codeVerifier: string): void {
+  const challenge = code.slice(baseCode(code).length + 1);
+  if (challenge === "") return;
+  const isFresh = !used.has(code);
+  used.add(code);
+  if (!isFresh || challenge !== pkceChallengeOf(codeVerifier)) {
+    throw new ProviderError("denied", "Authorization code or verifier refused", false);
+  }
+}
+
+/** Consent granted at once: back to the callback with the state and a code carrying the challenge. */
+function consentRedirect(input: {
+  state: string;
+  redirectUri: string;
+  codeChallenge: string;
+}): string {
+  const { state, redirectUri, codeChallenge } = input;
+  const callback = new URL(redirectUri);
+  callback.searchParams.set("state", state);
+  callback.searchParams.set("code", `sim-ok.${codeChallenge}`);
+  return callback.toString();
+}
+
 /** Runs synchronous simulator work as a provider call: a throw becomes a rejection. */
 function settle<T>(work: () => T): Promise<T> {
   try {
@@ -63,6 +96,7 @@ export function createSimulatedOAuth(
   const revokedGrants = new Set<number>();
   const revokedTokens: string[] = [];
   const usedRefreshTokens = new Set<string>();
+  const usedCodes = new Set<string>();
   const scopesByCode = new Map<string, readonly string[]>([
     ["sim-ok", requestedScopes],
     ["sim-partial", requestedScopes.slice(0, 1)],
@@ -96,19 +130,15 @@ export function createSimulatedOAuth(
 
   return {
     provider,
-    authorizationUrl: ({ state, redirectUri }) => {
-      const callback = new URL(redirectUri);
-      callback.searchParams.set("state", state);
-      callback.searchParams.set("code", "sim-ok");
-      return callback.toString();
-    },
-    exchangeCode: ({ code, now }) =>
+    authorizationUrl: consentRedirect,
+    exchangeCode: ({ code, codeVerifier, now }) =>
       settle((): OAuthGrant => {
         assertUp();
-        const scopes = scopesByCode.get(code);
+        const scopes = scopesByCode.get(baseCode(code));
         if (scopes === undefined) {
           throw new ProviderError("denied", "Authorization code refused", false);
         }
+        redeem(usedCodes, code, codeVerifier);
         grantCount += 1;
         return { account: ACCOUNTS[provider], scopes: [...scopes], tokens: issue(grantCount, now) };
       }),

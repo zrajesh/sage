@@ -13,7 +13,11 @@ import {
   type IntegrationProviderId,
   type IntegrationTool,
 } from "@/contracts/integrations";
-import { OAUTH_STATE_TTL_MS, verifyOAuthState } from "@/server/modules/access/service";
+import {
+  OAUTH_STATE_TTL_MS,
+  pkceVerifierFor,
+  verifyOAuthState,
+} from "@/server/modules/access/service";
 import { permissionRows, setToolMode } from "@/server/modules/tools/service";
 import { getConfig } from "@/server/platform/config/config";
 import { createKeyring } from "@/server/platform/crypto/secret-box";
@@ -131,19 +135,21 @@ export async function completeConnectResponse(input: ProviderRoute): Promise<Res
   const params = new URL(request.url).searchParams;
   const page = new URL("/integrations", getConfig().appUrl);
   const cleared = clearCookie(stateCookie(provider), isSecure());
+  const state = params.get("state");
   const isStateValid = verifyOAuthState({
     secret: stateSecret(),
-    fromQuery: params.get("state"),
+    fromQuery: state,
     fromCookie: readCookie(request, stateCookie(provider)),
     now: deps.now,
   });
   const code = params.get("code");
-  if (!isStateValid || code === null) {
+  if (!isStateValid || state === null || code === null) {
     page.searchParams.set("error", "expired" satisfies ConnectError);
     return redirect(page.toString(), [cleared]);
   }
   try {
-    await connectAccount({ ...deps, code, redirectUri: callbackUrl(provider) });
+    const codeVerifier = pkceVerifierFor(stateSecret(), state);
+    await connectAccount({ ...deps, code, redirectUri: callbackUrl(provider), codeVerifier });
     page.searchParams.set("connected", provider);
   } catch (error) {
     const reason = connectError(error);

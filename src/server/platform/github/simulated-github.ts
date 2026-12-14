@@ -233,7 +233,7 @@ export function createSimulatedGithubApi(): GithubApi {
 export function createSimulatedGithub(): GithubProvider {
   return {
     id: "simulated-github",
-    exchangeCode: (code) => {
+    exchangeCode: ({ code }) => {
       const user = USERS.find(({ login }) => `code-${login}` === code);
       return user
         ? Promise.resolve(user)

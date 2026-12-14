@@ -40,7 +40,7 @@ function deps(input: { oauth?: SimulatedOAuth; userId?: string; at?: Date } = {}
 
 async function connect(input: { oauth?: SimulatedOAuth; userId?: string; code?: string } = {}) {
   const { code = "sim-ok", ...rest } = input;
-  return await connectAccount({ ...deps(rest), code, redirectUri });
+  return await connectAccount({ ...deps(rest), code, redirectUri, codeVerifier: "v" });
 }
 
 async function allAuditActions(): Promise<string[]> {

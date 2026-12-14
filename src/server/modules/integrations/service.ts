@@ -15,10 +15,11 @@ import {
   type IntegrationSource,
   type IntegrationSummary,
 } from "@/contracts/integrations";
-import { createOAuthState } from "@/server/modules/access/service";
+import { createOAuthState, pkceVerifierFor } from "@/server/modules/access/service";
 import { uuidv7 } from "@/server/platform/db/ids";
 import type { Tx } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
+import { pkceChallengeOf } from "@/server/platform/oauth/pkce";
 import { REQUESTED_SCOPES, type IntegrationOAuth } from "@/server/platform/oauth/types";
 import { errors } from "@/server/platform/http/api-error";
 import { openTokens, sealTokens, withDeadline, type IntegrationDeps } from "./access-token";
@@ -108,19 +109,24 @@ export function beginConnect(input: {
   const { oauth, stateSecret, redirectUri, now } = input;
   const state = createOAuthState(stateSecret, now);
   const scopes = REQUESTED_SCOPES[oauth.provider];
-  return { location: oauth.authorizationUrl({ state, redirectUri, scopes }), state };
+  const codeChallenge = pkceChallengeOf(pkceVerifierFor(stateSecret, state));
+  return {
+    location: oauth.authorizationUrl({ state, redirectUri, scopes, codeChallenge }),
+    state,
+  };
 }
 
 /**
- * Exchanges the consent code (outside any transaction), then stores the account and its sealed
- * tokens in one transaction. Throws ProviderError "denied" for a refused code.
+ * Exchanges the consent code with its PKCE verifier (outside any transaction), then stores the
+ * account and its sealed tokens in one transaction. Throws ProviderError "denied" for a refused
+ * code or verifier.
  */
 export async function connectAccount(
-  deps: IntegrationDeps & { code: string; redirectUri: string },
+  deps: IntegrationDeps & { code: string; redirectUri: string; codeVerifier: string },
 ): Promise<IntegrationSummary> {
-  const { db, userId, oauth, keyring, now, code, redirectUri } = deps;
+  const { db, userId, oauth, keyring, now, code, redirectUri, codeVerifier } = deps;
   const { provider } = oauth;
-  const grant = await withDeadline(oauth.exchangeCode({ code, redirectUri, now }));
+  const grant = await withDeadline(oauth.exchangeCode({ code, redirectUri, codeVerifier, now }));
   const { account, scopes, tokens } = grant;
   const { externalId, label } = account;
   return await withOwner(db, userId, async (tx) => {

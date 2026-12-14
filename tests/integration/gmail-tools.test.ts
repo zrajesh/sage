@@ -86,7 +86,7 @@ function call(toolId: string, rawInput: unknown, extra: Partial<ToolCall> = {}):
 }
 
 async function connect(userId: string, code = "sim-ok"): Promise<void> {
-  await connectAccount({ ...integration(userId), code, redirectUri });
+  await connectAccount({ ...integration(userId), code, redirectUri, codeVerifier: "v" });
 }
 
 async function sentCount(): Promise<number> {

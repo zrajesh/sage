@@ -15,7 +15,13 @@ import { errors } from "@/server/platform/http/api-error";
 import type { Db } from "@/server/platform/db/tx";
 import { uuidv7 } from "@/server/platform/db/ids";
 import type { GithubProvider } from "@/server/platform/github/types";
-import { OAUTH_STATE_TTL_MS, createOAuthState, verifyOAuthState } from "./oauth-state";
+import { pkceChallengeOf, PKCE_METHOD } from "@/server/platform/oauth/pkce";
+import {
+  OAUTH_STATE_TTL_MS,
+  createOAuthState,
+  pkceVerifierFor,
+  verifyOAuthState,
+} from "./oauth-state";
 import {
   type GithubIdentity,
   type ResolvedSession,
@@ -115,6 +121,9 @@ export function beginGithubSignIn(
     authorize.searchParams.set("redirect_uri", callback.toString());
     authorize.searchParams.set("state", state);
     authorize.searchParams.set("scope", "read:user");
+    const codeChallenge = pkceChallengeOf(pkceVerifierFor(secretOf(config), state));
+    authorize.searchParams.set("code_challenge", codeChallenge);
+    authorize.searchParams.set("code_challenge_method", PKCE_METHOD);
     return { location: authorize.toString(), cookie };
   }
   callback.searchParams.set("state", state);
@@ -133,17 +142,19 @@ export async function finishGithubSignIn(input: {
   const { url, headers } = request;
   const params = new URL(url).searchParams;
   const secure = isSecure(config);
+  const state = params.get("state");
   const stateOk = verifyOAuthState({
     secret: secretOf(config),
-    fromQuery: params.get("state"),
+    fromQuery: state,
     fromCookie: readCookie(request, cookieName(STATE_COOKIE, secure)),
     now,
   });
   const code = params.get("code");
-  if (!stateOk || code === null) {
+  if (!stateOk || state === null || code === null) {
     throw errors.forbidden();
   }
-  const identity = await github.exchangeCode(code);
+  const codeVerifier = pkceVerifierFor(secretOf(config), state);
+  const identity = await github.exchangeCode({ code, codeVerifier });
   await syncAllowlist(sql, config, identity);
   const session = await signInWithGithub(sql, {
     identity,

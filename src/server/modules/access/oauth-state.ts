@@ -1,6 +1,7 @@
 /**
  * OAuth state: a signed, short-lived value that ties the callback to the browser that started
- * sign-in (login CSRF defence). Public: createOAuthState, verifyOAuthState.
+ * sign-in (login CSRF defence), and the PKCE code verifier derived from it (ADR-134).
+ * Public: createOAuthState, verifyOAuthState, pkceVerifierFor.
  * Format: `<nonce>.<expiresAtMs>.<hmac>`; the same value goes in the redirect and in a cookie, and
  * the callback requires both to match and the signature and expiry to hold.
  */
@@ -43,4 +44,13 @@ export function verifyOAuthState(input: {
     expiresAt > now.getTime() &&
     sameText(signature, sign(secret, `${nonce}.${expires}`))
   );
+}
+
+/**
+ * The PKCE code verifier for a state: an HMAC of the state under the server secret (43 base64url
+ * characters, within RFC 7636's 43 to 128). The state travels in the URL, but the verifier cannot
+ * be computed without the secret, so nothing has to be stored between consent and callback.
+ */
+export function pkceVerifierFor(secret: string, state: string): string {
+  return sign(secret, `pkce.${state}`);
 }

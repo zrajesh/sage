@@ -13,7 +13,12 @@ import { ApiError, errors } from "@/server/platform/http/api-error";
 
 export { ownerTimeZone, ownerToday } from "./profile";
 export { profileContext } from "./profile-settings";
-export { createOAuthState, OAUTH_STATE_TTL_MS, verifyOAuthState } from "./oauth-state";
+export {
+  createOAuthState,
+  OAUTH_STATE_TTL_MS,
+  pkceVerifierFor,
+  verifyOAuthState,
+} from "./oauth-state";
 
 const DAY_MS = 86_400_000;
 export const SESSION_ABSOLUTE_MS = 30 * DAY_MS;
