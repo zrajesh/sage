@@ -3,19 +3,22 @@
  * GitHub repositories and recent events (PRD GH-1, GH-3, GH-4; ADR-057), shown while GitHub is
  * connected. Sage reads only the repositories chosen here; Write lets it propose issues, branches
  * and pull requests, each still approved. A readable repository opens "Ask about code" on itself
- * (ENG). Event titles come from GitHub and are shown as text only.
+ * (ENG). Event titles come from GitHub and are shown as text only. Long lists show a page at a
+ * time with a find field (ADR-127).
  * Public: GithubRepositories.
  */
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/controls";
+import { Field, TextInput } from "@/components/ui/field";
 import { Card, EmptyState } from "@/components/ui/surface";
 import type { GithubEventKind, RepositoryAccessChoice, RepositoryChoice } from "@/contracts/github";
 import { LoadView } from "@/features/shell/load-view";
 import { useOverlays } from "@/features/shell/overlay-context";
 import { useLoad } from "@/features/shell/use-load";
 import { fetchGithubEvents, fetchRepositories, saveRepositoryAccess } from "./api";
+import { REPOSITORY_PAGE, repositoryWindow } from "./repository-window";
 import { useRowSaves, useSaveFailureToast } from "./use-row-saves";
 
 const ACCESS_OPTIONS = [
@@ -75,6 +78,64 @@ function RepositoryRow(props: {
   );
 }
 
+function RepositoryList(props: {
+  repositories: RepositoryChoice[];
+  pending: ReadonlyMap<string, RepositoryAccessChoice>;
+  onChange: (fullName: string, access: RepositoryAccessChoice) => void;
+  onAsk: (fullName: string) => () => void;
+}) {
+  const { repositories, pending, onChange, onAsk } = props;
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(REPOSITORY_PAGE);
+  const { shown, matches, hidden } = repositoryWindow(repositories, query, limit);
+  return (
+    <div className="flex flex-col gap-3">
+      {repositories.length > REPOSITORY_PAGE ? (
+        <Field id="repository-find" label="Find a repository">
+          <TextInput
+            id="repository-find"
+            type="search"
+            autoComplete="off"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setLimit(REPOSITORY_PAGE);
+            }}
+          />
+        </Field>
+      ) : null}
+      {matches === 0 ? (
+        <p className="text-sm text-muted">No repository name contains “{query.trim()}”.</p>
+      ) : (
+        <ul aria-label="Repositories">
+          {shown.map((repository) => (
+            <RepositoryRow
+              key={repository.fullName}
+              repository={repository}
+              pendingAccess={pending.get(repository.fullName)}
+              onChange={(access) => {
+                onChange(repository.fullName, access);
+              }}
+              onAsk={onAsk(repository.fullName)}
+            />
+          ))}
+        </ul>
+      )}
+      {hidden > 0 ? (
+        <Button
+          size="sm"
+          className="self-start"
+          onClick={() => {
+            setLimit((current) => current + REPOSITORY_PAGE);
+          }}
+        >
+          Show {Math.min(hidden, REPOSITORY_PAGE)} more of {hidden}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 function RecentEvents() {
   const load = useCallback(() => fetchGithubEvents(), []);
   const { view, reload } = useLoad(load);
@@ -131,19 +192,12 @@ export function GithubRepositories() {
                 description="This GitHub account has no repositories Sage can see."
               />
             ) : (
-              <ul aria-label="Repositories">
-                {repositories.map((repository) => (
-                  <RepositoryRow
-                    key={repository.fullName}
-                    repository={repository}
-                    pendingAccess={pending.get(repository.fullName)}
-                    onChange={(access) => {
-                      change(repository.fullName, access);
-                    }}
-                    onAsk={askAboutCode(repository.fullName)}
-                  />
-                ))}
-              </ul>
+              <RepositoryList
+                repositories={repositories}
+                pending={pending}
+                onChange={change}
+                onAsk={askAboutCode}
+              />
             )
           }
         </LoadView>

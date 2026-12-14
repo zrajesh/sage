@@ -175,3 +175,59 @@ test("a permission that could not be saved offers Retry, which saves it", async 
   await expect(row.getByRole("radio", { name: "Off" })).toHaveAttribute("aria-checked", "true");
   expect(attempts).toBe(2);
 });
+
+test("a long repository list shows a page at a time and finds by name (F14)", async ({ page }) => {
+  await signIn(page);
+  // A connected GitHub account that sees 45 repositories, answered by the stub so no other test is touched.
+  const repositories = Array.from({ length: 45 }, (_, index) => ({
+    fullName: `synthetic-owner/repo-${String(index).padStart(2, "0")}`,
+    description: "",
+    isPrivate: false,
+    access: "none",
+  }));
+  await page.route("**/api/v1/integrations", async (route) => {
+    await route.fulfill({
+      json: {
+        integrations: [
+          {
+            provider: "github",
+            name: "GitHub",
+            status: "connected",
+            accountLabel: "synthetic-owner",
+            scopes: [],
+            connectedAt: "2031-05-01T08:00:00.000Z",
+            lastCheckedAt: null,
+            lastErrorCode: null,
+            sources: [],
+          },
+        ],
+      },
+    });
+  });
+  await page.route("**/api/v1/github/repositories", async (route) => {
+    await route.fulfill({ json: { repositories } });
+  });
+  await page.route("**/api/v1/github/events", async (route) => {
+    await route.fulfill({ json: { events: [] } });
+  });
+  await page.goto("/integrations");
+  const list = page.getByRole("list", { name: "Repositories" });
+  const rows = list.getByRole("listitem");
+  await expect(rows).toHaveCount(20);
+  await page.getByRole("button", { name: "Show 20 more of 25" }).click();
+  await expect(rows).toHaveCount(40);
+  await page.getByRole("button", { name: "Show 5 more of 5" }).click();
+  await expect(rows).toHaveCount(45);
+  await expect(page.getByRole("button", { name: /^Show \d+ more/ })).toHaveCount(0);
+
+  const find = page.getByRole("searchbox", { name: "Find a repository" });
+  await find.fill("repo-4");
+  await expect(rows).toHaveCount(5);
+  await expect(
+    list.getByRole("radiogroup", { name: "Access to synthetic-owner/repo-44" }),
+  ).toBeVisible();
+  await expectCleanPage(page);
+  await find.fill("no-such-repository");
+  await expect(page.getByText("No repository name contains “no-such-repository”.")).toBeVisible();
+  await expect(list).toHaveCount(0);
+});

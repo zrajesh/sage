@@ -2933,3 +2933,19 @@ toasts); closing the sheet on failure (loses the owner's place).
 
 **Revisit** if toasts move to a design that is not affected by modal inertness (for example, the
 `dialog` elements are replaced).
+
+## ADR-127: The GitHub repository list shows 20 at a time with a find field (task 9.2, F14)
+
+**Context.** The GitHub card on the integrations screen rendered every repository the account can
+see. An account with hundreds of repositories made a very long page of access controls (audit F14).
+
+**Decision.** The list keeps the provider's name order and shows the first 20 repositories; "Show N
+more of M" adds 20 at a time. When the account sees more than 20, a "Find a repository" field narrows
+the list to names that contain the text (any case) and starts again from one page. Chosen
+repositories are not moved to the top: a row would jump away right after its access was saved.
+
+**Alternatives.** Server-side paging (the provider call returns the whole list anyway, and access is
+checked against it); chosen repositories first (rows move under the pointer after a save).
+
+**Revisit** if accounts with thousands of repositories appear: then page the provider call and search
+on the server.
