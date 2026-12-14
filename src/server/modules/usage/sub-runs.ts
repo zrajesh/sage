@@ -3,9 +3,9 @@
  * delegation. A sub-run is a workflow-driven run with its parent's id and the key of the parent's
  * delegate call, so a resumed parent finds the same sub-run instead of starting another. It inherits
  * the parent's taint and data class, never acts on the owner's explicit request, and when it ends it
- * wakes its parent, which reads a checked summary of it as untrusted data.
- * A run delegates at most once. Public: startSubRun, findSubRun, hasSubRun, subRunReport,
- * wakeParentRun, settleRunEnd, unfinishedSubRuns, SUBRUN_PROMPT, type SubRun,
+ * wakes its parent, which reads a checked summary of it as untrusted data. Starting one writes an
+ * audit row. A run delegates at most once. Public: startSubRun, findSubRun, hasSubRun,
+ * subRunReport, wakeParentRun, settleRunEnd, unfinishedSubRuns, SUBRUN_PROMPT, type SubRun,
  * type SubRunSpend.
  */
 import type { AgentLimits, ProfileId, RunState } from "@/server/agent/types";
@@ -77,6 +77,11 @@ export async function startSubRun(
     conversationId: null,
     parent: { runId: parentRunId, delegationKey },
   });
+  // Every delegation is audited when it starts, like any other tool call of the run.
+  await tx`
+    insert into audit_logs (id, user_id, actor, action, target, details)
+    values (${uuidv7()}, ${userId}, 'agent', 'tool.delegated', 'agent.delegate',
+      ${tx.json({ runId: parentRunId, subRunId: runId, profile })})`;
   return runId;
 }
 

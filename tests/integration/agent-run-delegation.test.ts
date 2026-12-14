@@ -115,6 +115,7 @@ beforeAll(async () => {
   await as((tx) => tx`insert into users (id, github_id, login) values (${owner}, '9631', 'sim')`);
 });
 beforeEach(async () => {
+  await sql`delete from audit_logs where target = 'agent.delegate'`;
   await as((tx) => tx`delete from workflow_records`);
   await as((tx) => tx`delete from agent_runs`);
 });
@@ -159,6 +160,15 @@ describe("delegation to a sub-run", () => {
     expect(toolMessage.startsWith("<untrusted_data>")).toBe(true);
     expect(toolMessage).toContain(SUB_ANSWER);
     expect(toolMessage).toContain('"delegated":true');
+    const audit = await as(
+      (tx) => tx`select action, details from audit_logs where target = 'agent.delegate'`,
+    );
+    expect(audit).toEqual([
+      {
+        action: "tool.delegated",
+        details: { runId: parentId, subRunId: subId, profile: "research" },
+      },
+    ]);
   });
 
   it("hands the task to the sub-run as data from another run, under fixed instructions", async () => {
