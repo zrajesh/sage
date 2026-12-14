@@ -18,6 +18,18 @@ describe("uuidv7", () => {
     const ids = new Set(Array.from({ length: 1000 }, () => uuidv7(1_700_000_000_000)));
     expect(ids.size).toBe(1000);
   });
+
+  it("rises within the same millisecond, in creation order", () => {
+    const ids = Array.from({ length: 500 }, () => uuidv7(1_700_000_002_000));
+    expect([...ids].sort()).toEqual(ids);
+  });
+
+  it("starts a fresh counter when the millisecond changes, even backwards", () => {
+    const later = uuidv7(1_700_000_003_000);
+    const earlier = uuidv7(1_700_000_000_500);
+    expect(earlier < later).toBe(true);
+    expect(earlier.slice(14, 18) < "7800").toBe(true);
+  });
 });
 
 describe("nameUuid", () => {
