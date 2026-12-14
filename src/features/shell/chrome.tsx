@@ -47,7 +47,7 @@ export function Sidebar({ collapsed, onCollapse, onNewChat, footer }: SidebarPro
   return (
     <aside
       aria-label="Sidebar"
-      className={`hidden shrink-0 flex-col gap-3 border-r border-border bg-surface p-3 sm:flex ${collapsed ? "w-14" : "w-60"}`}
+      className={`sticky top-0 hidden h-dvh shrink-0 flex-col gap-3 overflow-y-auto border-r border-border bg-surface p-3 sm:flex ${collapsed ? "w-14" : "w-60"}`}
     >
       <div className="flex items-center justify-between text-accent">
         <Link

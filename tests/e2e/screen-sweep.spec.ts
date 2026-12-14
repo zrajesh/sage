@@ -1,15 +1,24 @@
 /**
  * Screen sweep (design 06, sections 2 and 6). Responsibility: visit every screen at every target
  * width in both themes and check the two automated layout rules: the page never scrolls sideways,
- * and on touch devices every control is at least 44 × 44 px. Runs once (desktop project); each
- * width makes its own browser context so touch and size match the device class.
+ * and on touch devices every control is at least 44 × 44 px. Desktop at 200% browser zoom (design 06
+ * section 2, patterns: text to 200% without loss) is swept as half the CSS width and height at
+ * twice the pixel density, which is what zoom gives the page; there the fixed and sticky bars must
+ * also leave at least half the window for content. Runs once (desktop project); each width makes
+ * its own browser context so touch and size match the device class.
  */
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { z } from "zod";
 
 const BASE = "http://localhost:3201";
 
-type Device = { name: string; width: number; height: number; isTouch: boolean };
+type Device = {
+  name: string;
+  width: number;
+  height: number;
+  isTouch: boolean;
+  zoom?: number;
+};
 
 const DEVICES: readonly Device[] = [
   { name: "narrowest", width: 320, height: 640, isTouch: true },
@@ -22,7 +31,12 @@ const DEVICES: readonly Device[] = [
   { name: "small laptop", width: 1280, height: 800, isTouch: false },
   { name: "desktop", width: 1440, height: 900, isTouch: false },
   { name: "large desktop", width: 1920, height: 1080, isTouch: false },
+  { name: "small laptop at 200% zoom", width: 640, height: 400, isTouch: false, zoom: 2 },
+  { name: "desktop at 200% zoom", width: 720, height: 450, isTouch: false, zoom: 2 },
 ];
+
+/** The most of the window that fixed and sticky bars may cover at 200% zoom. */
+const MAX_CHROME_SHARE = 0.5;
 
 const STATIC_SCREENS = [
   "/",
@@ -45,7 +59,7 @@ const STATIC_SCREENS = [
   "/onboarding",
 ];
 
-type Finding = { overflow: number; small: string[] };
+type Finding = { overflow: number; small: string[]; chrome: number; sidebarPast: number };
 
 /** Runs in the page: sideways overflow and controls under 44 px (inline links in text excepted). */
 function measure(isTouch: boolean): Finding {
@@ -84,14 +98,41 @@ function measure(isTouch: boolean): Finding {
       `${tagName.toLowerCase()} "${name}" ${String(Math.round(width))}x${String(Math.round(height))}`,
     );
   }
+  // Height of the window covered by fixed or sticky bars (each counted once, outermost only).
+  const bars = [...document.querySelectorAll("body *")].filter((element) => {
+    const { position, display, visibility } = getComputedStyle(element);
+    const isPinned = position === "fixed" || position === "sticky";
+    return isPinned && display !== "none" && visibility !== "hidden";
+  });
+  const outermost = bars.filter(
+    (bar) => !bars.some((other) => other !== bar && other.contains(bar)),
+  );
+  const { innerHeight, innerWidth } = window;
+  const chrome = outermost
+    .map((bar) => bar.getBoundingClientRect())
+    // A side bar or an open overlay is not a strip across the window.
+    .filter(({ width, height }) => width >= innerWidth / 2 && height < innerHeight)
+    .reduce(
+      (sum, { top, bottom }) => sum + Math.max(0, Math.min(bottom, innerHeight) - Math.max(top, 0)),
+      0,
+    );
+  // The sidebar stays within the window (scrolling itself), so its lower links are never a page away.
+  const sidebar = document.querySelector("aside[aria-label=Sidebar]");
+  const sidebarBottom = sidebar === null ? 0 : sidebar.getBoundingClientRect().bottom;
   const { scrollWidth, clientWidth } = document.documentElement;
-  return { overflow: scrollWidth - clientWidth, small: [...new Set(small)] };
+  return {
+    overflow: scrollWidth - clientWidth,
+    small: [...new Set(small)],
+    chrome: chrome / innerHeight,
+    sidebarPast: Math.max(0, Math.round(sidebarBottom - innerHeight)),
+  };
 }
 
 async function openSignedIn(browser: Browser, device: Device, colorScheme: "light" | "dark") {
-  const { width, height, isTouch } = device;
+  const { width, height, isTouch, zoom = 1 } = device;
   const context = await browser.newContext({
     viewport: { width, height },
+    deviceScaleFactor: zoom,
     colorScheme,
     hasTouch: isTouch,
     isMobile: isTouch && width < 640,
@@ -145,7 +186,7 @@ async function seedDetailScreens(page: Page): Promise<string[]> {
 test.describe.configure({ mode: "parallel" });
 
 for (const device of DEVICES) {
-  const { name, width, height, isTouch } = device;
+  const { name, width, height, isTouch, zoom } = device;
   for (const colorScheme of ["light", "dark"] as const) {
     test(`${name} ${String(width)}×${String(height)} in ${colorScheme}: no sideways scroll, touch targets`, async ({
       browser,
@@ -157,9 +198,13 @@ for (const device of DEVICES) {
       const problems: string[] = [];
       for (const screen of screens) {
         await page.goto(`${BASE}${screen}`, { waitUntil: "networkidle" });
-        const { overflow, small } = await page.evaluate(measure, isTouch);
+        const { overflow, small, chrome, sidebarPast } = await page.evaluate(measure, isTouch);
+        if (sidebarPast > 0)
+          problems.push(`${screen}: sidebar runs ${String(sidebarPast)} px past the window`);
         if (overflow > 0)
           problems.push(`${screen}: page scrolls sideways by ${String(overflow)} px`);
+        if (zoom !== undefined && chrome > MAX_CHROME_SHARE)
+          problems.push(`${screen}: bars cover ${String(Math.round(chrome * 100))}% of the window`);
         for (const item of small) problems.push(`${screen}: ${item}`);
       }
       await context.close();
