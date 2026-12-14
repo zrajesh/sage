@@ -1,8 +1,8 @@
 /**
  * GitHub repository (ADR-057). Responsibility: SQL for the repositories the owner chose, the webhook
  * events recorded for them and their audit rows. Public: GrantRow, WebhookEventRow, listGrants,
- * findGrant, saveGrant, deleteGrant, ownersOfRepository, insertWebhookEvent, listWebhookEvents,
- * recordAudit.
+ * findGrant, saveGrant, deleteGrant, ownersOfRepository, insertWebhookEvent,
+ * deleteWebhookEventsBefore, listWebhookEvents, recordAudit.
  */
 import { uuidv7 } from "@/server/platform/db/ids";
 import type { Db, Tx } from "@/server/platform/db/tx";
@@ -67,6 +67,7 @@ export async function insertWebhookEvent(
   input: {
     userId: string;
     deliveryId: string;
+    bodyHash: string;
     kind: WebhookEventKind;
     repository: string;
     number: number | null;
@@ -74,15 +75,22 @@ export async function insertWebhookEvent(
     receivedAt: Date;
   },
 ): Promise<boolean> {
-  const { userId, deliveryId, kind, repository, number, title, receivedAt } = input;
+  const { userId, deliveryId, bodyHash, kind, repository, number, title, receivedAt } = input;
+  // No conflict target: a repeated delivery ID and a replayed body (fresh ID) are both dropped.
   const rows = await tx<{ id: string }[]>`
     insert into webhook_events
-      (id, user_id, source, delivery_id, kind, repository, number, title, received_at)
-    values (${uuidv7()}, ${userId}, 'github', ${deliveryId}, ${kind}, ${repository}, ${number},
-      ${title}, ${receivedAt})
-    on conflict (user_id, source, delivery_id) do nothing
+      (id, user_id, source, delivery_id, body_hash, kind, repository, number, title, received_at)
+    values (${uuidv7()}, ${userId}, 'github', ${deliveryId}, ${bodyHash}, ${kind}, ${repository},
+      ${number}, ${title}, ${receivedAt})
+    on conflict do nothing
     returning id`;
   return rows.length === 1;
+}
+
+/** Deletes the owner's events received before `before` (7-day retention, architecture 03). */
+export async function deleteWebhookEventsBefore(tx: Tx, before: Date): Promise<number> {
+  const rows = await tx`delete from webhook_events where received_at < ${before} returning id`;
+  return rows.length;
 }
 
 export async function listWebhookEvents(tx: Tx, limit: number): Promise<WebhookEventRow[]> {

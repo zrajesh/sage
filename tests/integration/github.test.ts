@@ -54,6 +54,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   api = createSimulatedGithubApi();
   await sql`truncate github_repositories, webhook_events`;
+  await sql`delete from rate_limit_buckets where bucket = 'webhook:github'`;
 });
 afterAll(async () => {
   await sql`truncate users cascade`;

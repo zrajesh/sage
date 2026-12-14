@@ -4,17 +4,32 @@
  * issue opened, a check that failed) for owners who chose the repository, and record each delivery
  * once per owner. Everything else is acknowledged and dropped. Titles are untrusted provider text
  * and are stored as data only, cut to 300 characters; they never reach automations, which learn only
- * that something arrived. Public: receiveGithubWebhook.
+ * that something arrived. A replay of a signed body under a fresh delivery ID is dropped by the
+ * body's hash, and deliveries are rate limited before the signature is checked, so a flood of forged
+ * requests costs one counter update each (ADR-131). Events are kept 7 days (architecture 03).
+ * Public: receiveGithubWebhook, pruneWebhookEventsForOwners.
  */
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Db } from "@/server/platform/db/tx";
+import { listOwnerIds } from "@/server/platform/db/owners";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { isValidWebhookSignature } from "@/server/platform/github/webhook-signature";
 import { errors } from "@/server/platform/http/api-error";
+import { log } from "@/server/platform/http/logger";
+import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { queueArrivalRuns } from "@/server/modules/automations/arrivals";
-import { insertWebhookEvent, ownersOfRepository, type WebhookEventKind } from "./repository";
+import {
+  deleteWebhookEventsBefore,
+  insertWebhookEvent,
+  ownersOfRepository,
+  type WebhookEventKind,
+} from "./repository";
 
 const TITLE_LIMIT = 300;
+/** Deliveries accepted per minute across all callers, counted before the signature check. */
+const DELIVERIES_PER_MINUTE = 300;
+const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const FAILED_CONCLUSIONS = new Set(["failure", "timed_out"]);
 
 const repositorySchema = z.object({ full_name: z.string().min(1).max(201) });
@@ -108,6 +123,12 @@ export async function receiveGithubWebhook(input: {
   now: Date;
 }): Promise<WebhookResult> {
   const { db, secret = "", body, signature, event, deliveryId, now } = input;
+  await enforceRateLimit(db, {
+    bucket: "webhook:github",
+    limit: DELIVERIES_PER_MINUTE,
+    windowSeconds: 60,
+    now,
+  });
   if (!isValidWebhookSignature({ secret, body, signature })) {
     throw errors.unauthenticated();
   }
@@ -123,12 +144,14 @@ export async function receiveGithubWebhook(input: {
   if (owners.length === 0) {
     return { status: "ignored" };
   }
+  const bodyHash = createHash("sha256").update(body).digest("hex");
   let isRecorded = false;
   for (const userId of owners) {
     const row = {
       ...relevant,
       userId,
       deliveryId,
+      bodyHash,
       title: title.slice(0, TITLE_LIMIT),
       receivedAt: now,
     };
@@ -141,4 +164,22 @@ export async function receiveGithubWebhook(input: {
     isRecorded = isNew || isRecorded;
   }
   return { status: isRecorded ? "recorded" : "duplicate" };
+}
+
+/** Deletes every owner's events older than 7 days (daily cron); one owner's failure never stops the rest. */
+export async function pruneWebhookEventsForOwners(db: Db, now: Date): Promise<number> {
+  const before = new Date(now.getTime() - RETENTION_MS);
+  let pruned = 0;
+  for (const userId of await listOwnerIds(db)) {
+    pruned += await withOwner(db, userId, (tx) => deleteWebhookEventsBefore(tx, before)).catch(
+      (error: unknown) => {
+        log("warn", "github.webhook_prune_failed", {
+          userId,
+          causeName: error instanceof Error ? error.name : typeof error,
+        });
+        return 0;
+      },
+    );
+  }
+  return pruned;
 }

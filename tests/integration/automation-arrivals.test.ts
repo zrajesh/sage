@@ -46,7 +46,8 @@ async function addAutomation(user: string, trigger: AutomationTrigger): Promise<
 }
 
 async function deliver(input: { id: string; at: string; title?: string }) {
-  const { id, at, title = "Synthetic pull request" } = input;
+  // Real deliveries differ in their body; a replayed body is dropped (ADR-131).
+  const { id, at, title = `Synthetic pull request ${id}` } = input;
   const body = JSON.stringify({
     action: "opened",
     repository: { full_name: NOTES },
@@ -97,6 +98,7 @@ beforeEach(async () => {
       await tx`delete from webhook_events`;
     });
   }
+  await sql`delete from rate_limit_buckets where bucket = 'webhook:github'`;
 });
 afterAll(async () => {
   for (const user of [owner, other]) {

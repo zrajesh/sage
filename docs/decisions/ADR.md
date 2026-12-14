@@ -3014,3 +3014,27 @@ background work, and its copy would be wrong); a per-conversation switch (more p
 one setting).
 
 **Revisit** when chat gets more tools: each joins `CHAT_TOOL_CATALOG`.
+
+## ADR-131: Webhook replays dropped by body hash, deliveries rate limited before the signature check, 7-day retention (task 9.3, carried from 5.7 S1 and B10)
+
+**Context.** GitHub signs the body of a delivery but not the `X-GitHub-Delivery` header, so anyone
+who captured one signed delivery could resend it with fresh delivery IDs and start the owner's GitHub
+automations again. The signature check ran before any limit, so a flood of forged requests cost one
+HMAC each with no ceiling. Architecture 03 keeps webhook data 7 days, but nothing deleted it.
+
+**Decision.** (1) `webhook_events` gets `body_hash` (SHA-256 of the signed body, hex) with a unique
+constraint per owner and source next to the delivery-ID one; the insert uses `on conflict do
+nothing`, so a repeated delivery ID and a replayed body are both answered "duplicate" and queue no
+runs. Rows from before migration 0053 have no hash. (2) Every delivery first counts against one
+fixed-window bucket, `webhook:github`, 300 a minute across all callers, before the signature is
+checked; past it the answer is the shared 429. (3) The daily cron deletes each owner's events
+received more than 7 days ago (`pruneWebhookEventsForOwners`, per owner under row-level security);
+one owner's failure is logged and never stops planning.
+
+**Alternatives.** A per-address limit (the address is not trusted behind the platform proxy and
+GitHub sends from many addresses); checking an event timestamp in the payload (not every event has
+one); keeping raw payloads to compare (more untrusted text stored).
+
+**Revisit** when the real GitHub App adapter is added: GitHub's own redelivery of a failed delivery
+resends the same body and is correctly a duplicate; raise the per-minute limit if real traffic on
+the chosen repositories comes near it.

@@ -14,6 +14,7 @@
 import { readMailArrivals } from "@/server/modules/automations/mail-reader";
 import { readMeetingStarts } from "@/server/modules/automations/meeting-reader";
 import { reconcileAll } from "@/server/modules/automations/reconcile";
+import { pruneWebhookEventsForOwners } from "@/server/modules/github/webhooks";
 import { queueStaleReindexForOwners } from "@/server/modules/knowledge/service";
 import { expireDueForOwners } from "@/server/modules/memory/service";
 import { planScans } from "@/server/modules/suggestions/service";
@@ -150,6 +151,12 @@ export async function reconcileAndDispatch(): Promise<{ owners: number; planned:
   // Documents indexed with an older embedding model are re-indexed in the background (KB-8).
   await queueStaleReindexForOwners(getDb()).catch((error: unknown) => {
     log("error", "knowledge.reindex_queue_failed", {
+      causeName: error instanceof Error ? error.name : typeof error,
+    });
+  });
+  // Webhook events are kept 7 days (architecture 03); a failure never stops planning.
+  await pruneWebhookEventsForOwners(getDb(), new Date()).catch((error: unknown) => {
+    log("error", "github.webhook_prune_failed", {
       causeName: error instanceof Error ? error.name : typeof error,
     });
   });
