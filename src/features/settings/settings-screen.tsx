@@ -18,7 +18,7 @@ import { DeleteAccountCard, DeleteCategoriesCard } from "./data-delete-cards";
 import { NotificationsSection } from "./notifications-section";
 import { ProfileCard } from "./profile-card";
 import { SessionsCard } from "./sessions-card";
-import { SandboxToolsCard } from "./sandbox-tools-card";
+import { ChatToolsCard, SandboxToolsCard } from "./tool-switches-card";
 import { loadedValue, useLoad } from "@/features/shell/use-load";
 import {
   decide,
@@ -173,6 +173,10 @@ export function SettingsScreen() {
       <NotificationsSection />
       <AutonomyCard />
       <MutedCard />
+      <h2 id="chat-tools" className="mt-2 text-lg font-semibold">
+        Chat
+      </h2>
+      <ChatToolsCard />
       <h2 id="background-work" className="mt-2 text-lg font-semibold">
         Background work
       </h2>

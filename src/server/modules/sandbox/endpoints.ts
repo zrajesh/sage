@@ -6,8 +6,7 @@
  * setBrowserSitesResponse, getSandboxToolsResponse, setSandboxToolModeResponse.
  */
 import { browserSitesSchema, MAX_BROWSER_SITES } from "@/contracts/browser";
-import { toolPermissionInputSchema, type IntegrationTool } from "@/contracts/integrations";
-import { permissionRows, setToolMode } from "@/server/modules/tools/service";
+import { setToolSwitchResponse, toolSwitchesResponse } from "@/server/modules/tools/service";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -57,37 +56,20 @@ export async function setBrowserSitesResponse(input: {
   return Response.json({ allowedHosts });
 }
 
-async function sandboxTools(userId: string): Promise<IntegrationTool[]> {
-  return await withOwner(getDb(), userId, (tx) => permissionRows(tx, SANDBOX_TOOL_CATALOG));
-}
-
 export async function getSandboxToolsResponse(input: { userId: string }): Promise<Response> {
   const { userId } = input;
-  return Response.json({ tools: await sandboxTools(userId) });
+  return await toolSwitchesResponse({ userId, catalog: SANDBOX_TOOL_CATALOG });
 }
 
+/** Shares the browser sites' write limit. */
 export async function setSandboxToolModeResponse(input: {
   request: Request;
   userId: string;
   toolId: string;
 }): Promise<Response> {
-  const { request, userId, toolId } = input;
-  assertSameOrigin(request, getConfig().appUrl);
-  await limitWrites(userId);
-  const tool = SANDBOX_TOOL_CATALOG.find(({ id }) => id === toolId);
-  if (tool === undefined) {
-    throw errors.notFound();
-  }
-  const body: unknown = await request.json().catch(() => undefined);
-  const { success, data } = toolPermissionInputSchema.safeParse(body);
-  if (!success) {
-    throw errors.invalidInput("Choose off, ask every time or automatic.");
-  }
-  const { mode } = data;
-  const isSaved = await withOwner(getDb(), userId, (tx) => setToolMode(tx, { userId, tool, mode }));
-  if (!isSaved) {
-    throw errors.conflict("tool_always_asks", "This tool always asks before it runs.");
-  }
-  const saved = (await sandboxTools(userId)).find(({ id }) => id === toolId);
-  return Response.json({ tool: saved });
+  return await setToolSwitchResponse({
+    ...input,
+    catalog: SANDBOX_TOOL_CATALOG,
+    bucket: "browser-sites:write",
+  });
 }

@@ -2991,3 +2991,26 @@ and Docker cannot start containers in the cloud build environment); a hosted vis
 (paid, sends screenshots out).
 
 **Revisit** if CI gets a pinned rendering container whose images can be kept outside the repository.
+
+## ADR-130: Chat tools get their own switch list in Settings (task 9.2, carried from 9.1f)
+
+**Context.** CHAT-6 shows an approval card in the conversation when a chat tool call is set to ask
+first (ADR-101), but the owner could only choose that mode for integration, sandbox and browser
+tools. The one chat tool, `tasks.create`, follows its risk (internal write, so automatic) unless a
+permission row exists, so the card was reachable only through the database.
+
+**Decision.** Settings gets a "Chat" section with a "Chat tools" card that lists the chat tool catalog
+(`CHAT_TOOL_CATALOG`, today "Create tasks you ask for") with Off / Ask every time / Automatic, read
+and changed through `GET /api/v1/settings/chat-tools` and `PUT /api/v1/settings/chat-tools/{toolId}`.
+Both tool lists in Settings use one shared server helper (`toolSwitchesResponse`,
+`setToolSwitchResponse` in the tools module: origin check, rate limit, catalog lookup, audited
+change) and one card component, so the sandbox list keeps its behaviour and bucket. A unit test keeps
+the catalog equal to the tool definitions. Off makes a reply's task call end as "refused" with the
+existing "switched off" text; the model is still offered the tool, so it can say why nothing was
+created.
+
+**Alternatives.** Adding `tasks.create` to the code and browser tools card (that card is about
+background work, and its copy would be wrong); a per-conversation switch (more places to look for
+one setting).
+
+**Revisit** when chat gets more tools: each joins `CHAT_TOOL_CATALOG`.

@@ -1,12 +1,12 @@
 /**
- * Browser sites and sandbox tool switches API for the interface (ADV-3, ADV-4; ADR-087, ADR-088).
- * Public: fetchBrowserSites, saveBrowserSites, type SaveSitesResult, fetchSandboxTools,
- * saveSandboxToolMode.
+ * Browser sites and tool switches API for the interface (ADV-3, ADV-4, TSK-6; ADR-087, ADR-088,
+ * ADR-130). Public: fetchBrowserSites, saveBrowserSites, type SaveSitesResult, fetchToolSwitches,
+ * saveToolSwitch, SANDBOX_TOOLS_URL, CHAT_TOOLS_URL.
  */
 import {
   browserSitesErrorSchema,
   browserSitesSchema,
-  sandboxToolListSchema,
+  toolSwitchListSchema,
   type BrowserSites,
 } from "@/contracts/browser";
 import {
@@ -50,18 +50,21 @@ export async function saveBrowserSites(allowedHosts: readonly string[]): Promise
   return { kind: "failed" };
 }
 
-const TOOLS_URL = "/api/v1/settings/tools";
+export const SANDBOX_TOOLS_URL = "/api/v1/settings/tools";
+export const CHAT_TOOLS_URL = "/api/v1/settings/chat-tools";
 
-export async function fetchSandboxTools() {
-  return await loadJson(TOOLS_URL, sandboxToolListSchema);
+/** One list of tool switches: the sandbox and browser tools, or the chat tools. */
+export async function fetchToolSwitches(url: string) {
+  return await loadJson(url, toolSwitchListSchema);
 }
 
 /** Saves one tool's mode; null when the request failed or the mode is not allowed. */
-export async function saveSandboxToolMode(
+export async function saveToolSwitch(
+  url: string,
   toolId: string,
   mode: ToolPermissionMode,
 ): Promise<IntegrationTool | null> {
-  const response = await apiFetch(`${TOOLS_URL}/${encodeURIComponent(toolId)}`, {
+  const response = await apiFetch(`${url}/${encodeURIComponent(toolId)}`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ mode }),

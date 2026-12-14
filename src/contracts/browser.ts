@@ -2,8 +2,8 @@
  * Browser action contracts shared by the API and the interface (ADV-3, ADR-087): the sites Sage may
  * open and fill in forms on during background work. The server checks each entry; the interface
  * shows which ones it refused. Public: browserSitesSchema, BrowserSites, MAX_BROWSER_SITES,
- * browserSitesErrorSchema, sandboxToolListSchema (the owner's switches for the sandbox and browser
- * tools, ADR-088; a single change answers with integrationToolResultSchema).
+ * browserSitesErrorSchema, toolSwitchListSchema (the owner's tool switches: sandbox and browser
+ * tools, ADR-088, and chat tools, ADR-130; a single change answers with integrationToolResultSchema).
  */
 import { z } from "zod";
 import { integrationToolSchema } from "./integrations";
@@ -24,4 +24,4 @@ export const browserSitesErrorSchema = z.object({
 });
 
 /** The sandbox and browser tools with the owner's mode for each (Off, Ask, Automatic). */
-export const sandboxToolListSchema = z.object({ tools: z.array(integrationToolSchema) });
+export const toolSwitchListSchema = z.object({ tools: z.array(integrationToolSchema) });

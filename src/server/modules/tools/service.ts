@@ -34,6 +34,11 @@ export {
   toolModes,
   type PermissionTarget,
 } from "./permissions";
+export {
+  setToolSwitchResponse,
+  toolSwitchesResponse,
+  type SwitchCatalogTool,
+} from "./switch-endpoints";
 
 export type PermissionMode = "off" | "ask" | "allow";
 
