@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionSentence, requesterItem } from "./wording";
+import { actionSentence, requesterItem, untrustedSourceLabels } from "./wording";
 
 describe("approval wording (TOOL-4)", () => {
   it("says the action in the owner's words, never the tool ID", () => {
@@ -33,5 +33,23 @@ describe("approval wording (TOOL-4)", () => {
       label: "A background run",
       href: "/activity/runs/r1",
     });
+  });
+
+  it("names each kind of untrusted content read once, in words, never as a tool ID", () => {
+    expect(
+      untrustedSourceLabels([
+        "gmail.read_thread",
+        "gmail.search",
+        "mcp.srv1.lookup",
+        "browser.open_page",
+        "unknown.tool",
+      ]),
+    ).toEqual([
+      "Email",
+      "Results from a connected MCP server",
+      "Web pages",
+      "Results from a connected tool",
+    ]);
+    expect(untrustedSourceLabels([])).toEqual([]);
   });
 });

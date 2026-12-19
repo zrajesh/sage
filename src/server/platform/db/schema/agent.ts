@@ -190,6 +190,11 @@ export const approvalRequests = pgTable(
     /** SHA-256 of tool, version and canonical input; consumption must match it exactly. */
     actionHash: bytea("action_hash").notNull(),
     risk: text("risk").notNull(),
+    /** Tools whose untrusted output the run had read when it asked; shown in words (security 4). */
+    untrustedSources: text("untrusted_sources")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     status: text("status").notNull().default("pending"),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
@@ -200,5 +205,6 @@ export const approvalRequests = pgTable(
   ({ userId, status }) => [
     index("approval_requests_user_status").on(userId, status),
     check("approval_requests_status_check", oneOf("status", APPROVAL_STATUSES)),
+    check("approval_requests_untrusted_sources_check", sql`cardinality(untrusted_sources) <= 20`),
   ],
 );

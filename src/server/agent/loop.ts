@@ -19,7 +19,13 @@ import {
 } from "@/server/platform/llm/types";
 import type { ToolOutcome } from "@/server/modules/tools/service";
 import { isFailedStatus, isOutOfRevisions, reviseAfterFailure, revisionNote } from "./revision";
-import type { AgentLimits, AgentOutcome, AgentRunInput, RunState } from "./types";
+import {
+  MAX_UNTRUSTED_READS,
+  type AgentLimits,
+  type AgentOutcome,
+  type AgentRunInput,
+  type RunState,
+} from "./types";
 
 type Priority = "interactive" | "background";
 
@@ -44,6 +50,8 @@ export type AgentPorts = {
     idempotencyKey: string;
     isTainted: boolean;
     explicitRequest: boolean;
+    /** The tools whose untrusted output the run has read, for an approval request to show. */
+    untrustedReads: readonly string[];
   }) => Promise<ToolOutcome | SubRunStarted | SubRunEnded>;
   checkpoint: (state: RunState) => Promise<void>;
   isCancelRequested: (runId: string) => Promise<boolean>;
@@ -101,6 +109,18 @@ function isUntrustedResult(outcome: ToolOutcome): boolean {
   }
   const { trust } = outcome;
   return trust === "untrusted";
+}
+
+/** The run's untrusted reads after `toolId` answered with `outcome`: each tool once, capped. */
+function addedUntrustedRead(reads: string[], toolId: string, outcome: ToolOutcome): string[] {
+  if (
+    !isUntrustedResult(outcome) ||
+    reads.includes(toolId) ||
+    reads.length >= MAX_UNTRUSTED_READS
+  ) {
+    return reads;
+  }
+  return [...reads, toolId];
 }
 
 /** The run's data class after reading `outcome`: raised, never lowered (architecture 04). */
@@ -174,7 +194,7 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
   const { maxToolCalls, maxIdenticalCalls } = limits;
   const { pending, toolCallCount, callCounts, messages, summaries, userId, runId, isTainted } =
     state;
-  const { explicitRequest, requestedTools, dataClass: runDataClass } = state;
+  const { explicitRequest, requestedTools, dataClass: runDataClass, untrustedReads } = state;
   const [call] = pending;
   if (call === undefined) {
     return { state, stop: undefined };
@@ -199,6 +219,7 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
     idempotencyKey: `${runId}:${state.iteration}:${summaries.length}`,
     isTainted,
     explicitRequest: explicitRequest || requestedTools.includes(name),
+    untrustedReads,
   });
   if (outcome.status === "needs_approval") {
     return { state, stop: { status: "awaiting_approval", toolId: name } };
@@ -221,6 +242,7 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
     callCounts: { ...callCounts, [key]: repeats + 1 },
     toolCallCount: toolCallCount + 1 + toolCalls,
     isTainted: isTainted || isUntrustedResult(outcome),
+    untrustedReads: addedUntrustedRead(untrustedReads, name, outcome),
     dataClass: raisedDataClass(runDataClass, outcome),
     messages: [
       ...messages,

@@ -4,7 +4,12 @@
  * Public: parseRunState.
  */
 import { z } from "zod";
-import { MAX_RUN_DEPTH, PROFILE_IDS, type RunState } from "@/server/agent/types";
+import {
+  MAX_RUN_DEPTH,
+  MAX_UNTRUSTED_READS,
+  PROFILE_IDS,
+  type RunState,
+} from "@/server/agent/types";
 import { DATA_CLASSES, toolCallSchema } from "@/server/platform/llm/types";
 
 const messageSchema = z.union([
@@ -20,6 +25,8 @@ const stateSchema = z.object({
   iteration: z.number().int().nonnegative(),
   toolCallCount: z.number().int().nonnegative(),
   isTainted: z.boolean(),
+  // Checkpoints written before approvals named the untrusted content read had no list.
+  untrustedReads: z.array(z.string().max(200)).max(MAX_UNTRUSTED_READS).default([]),
   explicitRequest: z.boolean(),
   // Checkpoints written before per-tool requests asked for no tool by name.
   requestedTools: z.array(z.string().max(100)).max(20).default([]),

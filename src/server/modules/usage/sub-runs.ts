@@ -53,7 +53,7 @@ export async function startSubRun(
   },
 ): Promise<string> {
   const { parent, delegationKey, profile, limits, task } = input;
-  const { runId: parentRunId, userId, dataClass, isTainted, depth } = parent;
+  const { runId: parentRunId, userId, dataClass, isTainted, untrustedReads, depth } = parent;
   const runId = uuidv7();
   const fresh = newRunState({
     runId,
@@ -71,7 +71,7 @@ export async function startSubRun(
     limits,
   });
   // A tainted parent's sub-run is tainted too (architecture 06 section 4).
-  const state = { ...fresh, isTainted };
+  const state = { ...fresh, isTainted, untrustedReads };
   await insertWorkflowRun(tx, {
     state,
     conversationId: null,

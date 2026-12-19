@@ -87,7 +87,8 @@ describe("approvals in chat (CHAT-6)", () => {
     expect(status).toBe("needs_approval");
     expect(target).toBe("Book the vet");
     expect(text).toBe("Waiting for your approval before creating the task.");
-    expect(approval).toMatchObject({ state: "pending", risk: "medium" });
+    // A reply that read no documents read nothing untrusted (security 4).
+    expect(approval).toMatchObject({ state: "pending", risk: "medium", untrustedSources: [] });
     expect(await tasksTitled("Book the vet")).toHaveLength(0);
     const [run] = await withOwner(
       sql,

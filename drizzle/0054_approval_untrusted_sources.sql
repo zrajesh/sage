@@ -1,0 +1,2 @@
+ALTER TABLE "approval_requests" ADD COLUMN "untrusted_sources" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "approval_requests" ADD CONSTRAINT "approval_requests_untrusted_sources_check" CHECK (cardinality(untrusted_sources) <= 20);

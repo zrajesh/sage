@@ -6,7 +6,11 @@
  */
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { decideApproval } from "@/server/modules/approvals/service";
+import {
+  decideApproval,
+  listPendingApprovals,
+  untrustedSourceLabels,
+} from "@/server/modules/approvals/service";
 import { getAllowedHosts, setAllowedHosts } from "@/server/modules/sandbox/allowed-hosts";
 import { createBrowserTools } from "@/server/modules/sandbox/browser-tools";
 import { offeredSandboxTools, SANDBOX_TOOL_CATALOG } from "@/server/modules/sandbox/tool-catalog";
@@ -264,7 +268,31 @@ describe("browser.submit_form in background runs", () => {
     expect(browser.submissions()).toEqual([]);
     const [request] = await approvalInputs(runId);
     expect(JSON.stringify(request?.input)).toContain('"form_version":"3"');
+    const [clean] = await as(
+      (tx) => tx<{ untrusted_sources: string[] }[]>`
+      select untrusted_sources from approval_requests where run_id = ${runId}`,
+    );
+    expect(clean?.untrusted_sources).toEqual([]);
     expect(JSON.stringify(request?.input)).toContain("https://docs.example/feedback/send");
+  });
+
+  it("names the untrusted pages the run read on the approval card (security 4)", async () => {
+    const runId = await start(true);
+    await dispatch([
+      callTool(openPage("https://docs.example/handbook")),
+      callTool(openPage("https://docs.example/feedback")),
+      callTool(submitCall(feedback)),
+    ]);
+    expect((await runOf(runId))?.status).toBe("awaiting_approval");
+    const [stored] = await as(
+      (tx) => tx<{ untrusted_sources: string[] }[]>`
+      select untrusted_sources from approval_requests where run_id = ${runId}`,
+    );
+    expect(stored?.untrusted_sources).toEqual(["browser.open_page"]);
+    const pending = await as((tx) => listPendingApprovals(tx, new Date()));
+    const [shown] = pending.filter((approval) => approval.runId === runId);
+    expect(shown?.untrustedSources).toEqual(["browser.open_page"]);
+    expect(untrustedSourceLabels(shown?.untrustedSources ?? [])).toEqual(["Web pages"]);
   });
 
   it("sends exactly the approved form once approved", async () => {

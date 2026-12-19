@@ -20,7 +20,12 @@ import {
   type ChatTaskResult,
   type CreatedChatTask,
 } from "@/server/modules/tasks/service";
-import { APPROVAL_TTL_MS, requestApproval, riskLevel } from "@/server/modules/approvals/service";
+import {
+  APPROVAL_TTL_MS,
+  requestApproval,
+  riskLevel,
+  untrustedSourceLabels,
+} from "@/server/modules/approvals/service";
 import { ensureStreamRun } from "@/server/modules/usage/service";
 import {
   createPostgresExecutor,
@@ -151,13 +156,24 @@ const titleOf = (rawInput: unknown): unknown => {
   return success ? data.title : undefined;
 };
 
+/** What a tainted chat reply read: the owner's documents, which hold outside text (security 4). */
+const CHAT_KNOWLEDGE_SOURCE = "knowledge.search";
+
 /** Records the owner's approval request for a call that waits for it; the block shows its card. */
 async function askOwner(
   db: Db,
-  request: { userId: string; runId: string; conversationId: string; title: unknown },
+  request: {
+    userId: string;
+    runId: string;
+    conversationId: string;
+    title: unknown;
+    isTainted: boolean;
+  },
   outcome: Extract<ToolOutcome, { status: "needs_approval" }>,
 ): Promise<BlockApproval> {
-  const { userId, runId, conversationId, title } = request;
+  const { userId, runId, conversationId, title, isTainted } = request;
+  // A chat reply is tainted only by the documents it was given (chat reply, knowledge sources).
+  const untrustedSources = isTainted ? [CHAT_KNOWLEDGE_SOURCE] : [];
   const { actionHash, risk, input } = outcome;
   const now = new Date();
   const target = typeof title === "string" ? title : CHAT_TASK_TOOL_ID;
@@ -166,7 +182,7 @@ async function askOwner(
     const toolId = CHAT_TASK_TOOL_ID;
     return await requestApproval(
       tx,
-      { userId, runId, toolId, target, input, actionHash, risk },
+      { userId, runId, toolId, target, input, actionHash, risk, untrustedSources },
       now,
     );
   });
@@ -175,6 +191,7 @@ async function askOwner(
   return {
     ...{ id, state: "pending", risk: riskLevel(risk), input: shown },
     expiresAt: expiresAt.toISOString(),
+    untrustedSources: untrustedSourceLabels(untrustedSources),
   };
 }
 
@@ -235,7 +252,8 @@ export function chatTools(input: {
       return blockFor(outcome, Date.now() - started);
     }
     const title = titleOf(rawInput);
-    const approval = await askOwner(db, { userId, runId, conversationId, title }, outcome);
+    const asking = { userId, runId, conversationId, title, isTainted };
+    const approval = await askOwner(db, asking, outcome);
     const { block, text } = blockFor(outcome, Date.now() - started, approval);
     // The card names the task it would create.
     return { block: { ...block, target: typeof title === "string" ? title : null }, text };

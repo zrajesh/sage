@@ -7,6 +7,7 @@ const approval = (state: "pending" | "approved" | "rejected" | "expired") => ({
   risk: "medium" as const,
   input: "{}",
   expiresAt: "2026-12-13T12:00:00.000Z",
+  untrustedSources: [],
 });
 
 describe("toolBlockPill", () => {

@@ -18,6 +18,8 @@ export const approvalItemSchema = z.object({
   input: z.string(),
   risk: z.enum(["low", "medium", "high"]),
   expiresAt: z.iso.datetime(),
+  /** The untrusted content the run had read before it asked, in words (security 4). */
+  untrustedSources: z.array(z.string()).max(20),
 });
 
 export const approvalListSchema = z.object({ items: z.array(approvalItemSchema) });

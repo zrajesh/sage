@@ -16,6 +16,7 @@ export type ApprovalRow = {
   status: string;
   expires_at: Date;
   created_at: Date;
+  untrusted_sources: string[];
 };
 
 export type NewApproval = {
@@ -26,17 +27,20 @@ export type NewApproval = {
   input: unknown;
   actionHash: Buffer;
   risk: string;
+  untrustedSources: readonly string[];
   expiresAt: Date;
 };
 
-const COLUMNS = "id, run_id, tool_id, target, input, risk, status, expires_at, created_at";
+const COLUMNS =
+  "id, run_id, tool_id, target, input, risk, status, expires_at, created_at, untrusted_sources";
 
 export async function insertApproval(tx: Tx, approval: NewApproval): Promise<string> {
   const { userId, runId, toolId, target, input, actionHash, risk, expiresAt } = approval;
+  const { untrustedSources } = approval;
   const id = uuidv7();
   await tx`
-    insert into approval_requests (id, user_id, run_id, tool_id, target, input, action_hash, risk, expires_at)
-    values (${id}, ${userId}, ${runId}, ${toolId}, ${target}, ${tx.json(toJsonValue(input))}, ${actionHash}, ${risk}, ${expiresAt})`;
+    insert into approval_requests (id, user_id, run_id, tool_id, target, input, action_hash, risk, untrusted_sources, expires_at)
+    values (${id}, ${userId}, ${runId}, ${toolId}, ${target}, ${tx.json(toJsonValue(input))}, ${actionHash}, ${risk}, ${untrustedSources}::text[], ${expiresAt})`;
   return id;
 }
 
@@ -49,7 +53,7 @@ export type PendingRow = ApprovalRow & {
 export async function listPending(tx: Tx, now: Date): Promise<PendingRow[]> {
   return await tx<PendingRow[]>`
     select a.id, a.run_id, a.tool_id, a.target, a.input, a.risk, a.status, a.expires_at,
-      a.created_at, r.conversation_id, c.title as conversation_title
+      a.created_at, a.untrusted_sources, r.conversation_id, c.title as conversation_title
     from approval_requests a
     join agent_runs r on r.id = a.run_id
     left join conversations c on c.id = r.conversation_id

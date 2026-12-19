@@ -121,7 +121,7 @@ async function askWhenNeeded(
   if (outcome.status !== "needs_approval") {
     return outcome;
   }
-  const { userId, runId, toolId } = call;
+  const { userId, runId, toolId, untrustedReads: untrustedSources } = call;
   const { actionHash, risk, input } = outcome;
   const now = new Date();
   const state = await inOwner((tx) => actionApprovalState(tx, { runId, actionHash, now }));
@@ -130,7 +130,7 @@ async function askWhenNeeded(
   }
   if (state === "none") {
     const request = { userId, runId, toolId, target: toolId, input, actionHash, risk };
-    await inOwner((tx) => requestApproval(tx, request, now));
+    await inOwner((tx) => requestApproval(tx, { ...request, untrustedSources }, now));
   }
   return outcome;
 }

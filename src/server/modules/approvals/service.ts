@@ -3,7 +3,7 @@
  * only until it expires; anything else executes nothing.
  * Public: requestApproval, listPendingApprovals, listRunApprovals, listApprovalHistory,
  * decideApproval, consumeApproval, expireApprovals, expireRunApprovals, actionApprovalState,
- * approvalStates, findApproval, riskLevel.
+ * approvalStates, findApproval, riskLevel, untrustedSourceLabels (from wording, for other modules).
  * Every function takes a transaction from withOwner(), so the owner comes from row-level security.
  */
 import type { Tx } from "@/server/platform/db/tx";
@@ -17,6 +17,8 @@ import {
 } from "@/server/platform/http/pagination";
 import * as repository from "./repository";
 
+export { untrustedSourceLabels } from "./wording";
+
 export const APPROVAL_TTL_MS = 15 * 60 * 1000;
 
 export type ApprovalRequestInput = {
@@ -27,6 +29,8 @@ export type ApprovalRequestInput = {
   input: unknown;
   actionHash: Buffer;
   risk: string;
+  /** Tools whose untrusted output the run had read before asking (security 4). */
+  untrustedSources?: readonly string[];
 };
 
 /** Who asked: the chat whose reply made the call, or a background run (TOOL-4). */
@@ -42,6 +46,8 @@ export type ApprovalView = {
   risk: string;
   expiresAt: Date;
   requester: Requester;
+  /** Tool IDs; the owner sees them through untrustedSourceLabels. */
+  untrustedSources: string[];
 };
 
 function requesterOf(row: repository.PendingRow): Requester {
@@ -55,14 +61,17 @@ export async function requestApproval(
   now: Date,
 ): Promise<string> {
   const expiresAt = new Date(now.getTime() + APPROVAL_TTL_MS);
-  return await repository.insertApproval(tx, { ...request, expiresAt });
+  const { untrustedSources = [] } = request;
+  return await repository.insertApproval(tx, { ...request, untrustedSources, expiresAt });
 }
 
 export async function listPendingApprovals(tx: Tx, now: Date): Promise<ApprovalView[]> {
   const rows = await repository.listPending(tx, now);
   return rows.map((row) => {
     const { id, run_id: runId, tool_id: toolId, target, input, risk, expires_at: expiresAt } = row;
-    return { id, runId, toolId, target, input, risk, expiresAt, requester: requesterOf(row) };
+    const { untrusted_sources: untrustedSources } = row;
+    const requester = requesterOf(row);
+    return { id, runId, toolId, target, input, risk, expiresAt, requester, untrustedSources };
   });
 }
 

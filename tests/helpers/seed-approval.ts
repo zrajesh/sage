@@ -7,8 +7,13 @@ import { z } from "zod";
 import { asUser } from "./db-actor";
 import { TEST_DATABASE_URL } from "./test-db";
 
-export async function seedApproval(input: { target: string; toolId?: string }): Promise<string> {
-  const { target, toolId = "email.send" } = input;
+export async function seedApproval(input: {
+  target: string;
+  toolId?: string;
+  /** Tools whose untrusted output the run had read before asking. */
+  untrustedSources?: string[];
+}): Promise<string> {
+  const { target, toolId = "email.send", untrustedSources = [] } = input;
   const pool = new pg.Pool({ connectionString: TEST_DATABASE_URL });
   try {
     const client = await pool.connect();
@@ -29,9 +34,9 @@ export async function seedApproval(input: { target: string; toolId?: string }): 
       );
       const runId = z.object({ id: z.string() }).parse(run.rows[0]).id;
       await client.query(
-        `insert into approval_requests (id, user_id, run_id, tool_id, target, input, action_hash, risk, expires_at)
-         values (gen_random_uuid(), $1, $2, $3, $4, '{"subject":"Synthetic"}', '\\x01', 'high', now() + interval '10 minutes')`,
-        [userId, runId, toolId, target],
+        `insert into approval_requests (id, user_id, run_id, tool_id, target, input, action_hash, risk, untrusted_sources, expires_at)
+         values (gen_random_uuid(), $1, $2, $3, $4, '{"subject":"Synthetic"}', '\\x01', 'high', $5, now() + interval '10 minutes')`,
+        [userId, runId, toolId, target, untrustedSources],
       );
       return runId;
     });

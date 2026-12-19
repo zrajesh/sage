@@ -26,7 +26,7 @@ const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute:
 function WaitingCard({ waiting }: { waiting: Waiting }) {
   const { block, approval } = waiting;
   const { target } = block;
-  const { id, risk, input, expiresAt } = approval;
+  const { id, risk, input, expiresAt, untrustedSources } = approval;
   const [isExpired, setIsExpired] = useState(false);
   const toast = useToast();
   const decide = async (decision: Decision) => {
@@ -44,6 +44,7 @@ function WaitingCard({ waiting }: { waiting: Waiting }) {
       requester={{ label: "this chat" }}
       risk={risk}
       input={input}
+      untrustedSources={untrustedSources}
       expiresAt={timeFormat.format(new Date(expiresAt))}
       isExpired={isExpired}
       onApprove={() => void decide("approved")}

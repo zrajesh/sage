@@ -144,3 +144,16 @@ describe("agent loop handoff", () => {
     expect(background).toBeGreaterThan(chat);
   });
 });
+
+describe("untrusted reads", () => {
+  it("remembers each tool that returned untrusted content once, for the approval card", async () => {
+    const { run } = setup([
+      call("c1", "notes.read", { q: "a" }),
+      call("c2", "web.fetch", { url: "https://a.test" }),
+      call("c3", "mail.read", { id: "m1" }),
+      { kind: "text", text: "Done" },
+    ]);
+    const { state } = await run();
+    expect(state.untrustedReads).toEqual(["web.fetch", "mail.read"]);
+  });
+});

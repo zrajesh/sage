@@ -16,7 +16,7 @@ import { replyAfterDecision } from "@/server/modules/chat/service";
 import { wakeWorkflow } from "@/server/modules/workflows/service";
 import { kickDispatcher } from "@/workflows/dispatcher";
 import { decideApproval, listApprovalHistory, listPendingApprovals, riskLevel } from "./service";
-import { actionSentence, requesterItem } from "./wording";
+import { actionSentence, requesterItem, untrustedSourceLabels } from "./wording";
 import { readJsonBody } from "@/server/platform/http/limited-form";
 
 /** Approval decisions an owner may record in ten minutes (security section 7, ADR-139). */
@@ -24,16 +24,20 @@ export const APPROVAL_DECISION_LIMIT = 300;
 
 export async function listApprovalsResponse(userId: string): Promise<Response> {
   const pending = await withOwner(getDb(), userId, (tx) => listPendingApprovals(tx, new Date()));
-  const items = pending.map(({ id, toolId, target, input, risk, expiresAt, requester }) => ({
-    id,
-    toolId,
-    action: actionSentence(toolId, target),
-    requester: requesterItem(requester),
-    target,
-    input: JSON.stringify(input, null, 2),
-    risk: riskLevel(risk),
-    expiresAt: expiresAt.toISOString(),
-  }));
+  const items = pending.map((approval) => {
+    const { id, toolId, target, input, risk, expiresAt, requester, untrustedSources } = approval;
+    return {
+      id,
+      toolId,
+      action: actionSentence(toolId, target),
+      requester: requesterItem(requester),
+      target,
+      input: JSON.stringify(input, null, 2),
+      risk: riskLevel(risk),
+      expiresAt: expiresAt.toISOString(),
+      untrustedSources: untrustedSourceLabels(untrustedSources),
+    };
+  });
   return Response.json({ items });
 }
 

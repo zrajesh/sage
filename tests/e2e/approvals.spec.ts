@@ -37,6 +37,29 @@ test("a pending approval can be reviewed and rejected from the sheet", async ({ 
   await expect(card).toHaveCount(0);
 });
 
+test("an approval names the untrusted content the run read, in words (security 4)", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/");
+  const target = `synthetic-${Date.now()}@example.test`;
+  await seedApproval({
+    target,
+    toolId: "gmail.send",
+    untrustedSources: ["gmail.read_thread", "browser.open_page"],
+  });
+  await page.getByRole("button", { name: "Approvals" }).first().click();
+  const card = page
+    .getByRole("dialog", { name: "Approvals" })
+    .getByRole("region", { name: "Approval needed" })
+    .filter({ hasText: target });
+  await expect(card.getByText("Read untrusted sources")).toBeVisible();
+  await expect(card.getByRole("listitem")).toHaveText(["Email", "Web pages"]);
+  await expect(card).not.toContainText("read_thread");
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+});
+
 test("approvals need a signed-in owner", async ({ request }) => {
   const response = await request.get("/api/v1/approvals");
   expect(response.status()).toBe(401);

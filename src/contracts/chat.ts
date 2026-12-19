@@ -47,6 +47,8 @@ export const toolBlockSchema = z.object({
       /** Exactly what would run, as the approvals sheet shows it. */
       input: z.string(),
       expiresAt: z.iso.datetime(),
+      /** The untrusted content read before asking, in words (security 4); older replies had none. */
+      untrustedSources: z.array(z.string()).max(20).default([]),
     })
     .nullable(),
 });

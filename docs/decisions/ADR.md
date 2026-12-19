@@ -3229,3 +3229,25 @@ hashes instead of nonces (the framework's inline scripts change per page); `'uns
 scripts (no protection).
 
 **Revisit** after report-only has run cleanly: switch `CSP_HEADER` to `Content-Security-Policy`.
+
+## ADR-141: Approval cards name the untrusted content read (task 9.3, hostile-content suite)
+
+**Context.** Security section 4 says the approval card shows the exact inputs and the untrusted
+sources read. The card had a slot for them, but no approval ever filled it, so an owner approving
+an action from a run that had read hostile mail saw no warning.
+
+**Decision.** The run state keeps `untrustedReads`: each tool whose untrusted output the run read,
+once, in the order first read, at most 20 (older checkpoints parse with an empty list; a sub-run
+starts with its parent's). The loop hands the list to the executor port, and the request stores it
+as tool IDs in `approval_requests.untrusted_sources` (migration 0054, at most 20). A chat reply is
+tainted only by the documents it was given, so its requests store `knowledge.search` when it read
+any. Lists and chat blocks turn the IDs into plain words by tool family (`untrustedSourceLabels`:
+Email, Web pages, GitHub content, Code output and so on), so the card never shows a tool ID. The
+list is a snapshot of what was read when the run asked.
+
+**Alternatives.** Reading the run's checkpoint when listing approvals (chat runs keep no
+checkpoint, and the list could change after the owner saw it); storing labels (the words could
+not change later).
+
+**Revisit** when guard-model screening (security 4, rule 7) exists: a flagged source should say so
+on the card.

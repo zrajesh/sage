@@ -7,6 +7,8 @@ export type ProfileId = (typeof PROFILE_IDS)[number];
 
 /** Delegation depth limit: a run the owner started is at 0, its sub-run at 1, and no deeper. */
 export const MAX_RUN_DEPTH = 1;
+/** At most this many tools are remembered as untrusted reads (the approval column allows 20). */
+export const MAX_UNTRUSTED_READS = 20;
 
 export type AgentLimits = {
   maxIterations: number;
@@ -46,6 +48,11 @@ export type RunState = {
   iteration: number;
   toolCallCount: number;
   isTainted: boolean;
+  /**
+   * Tools whose untrusted output the run has read, each once in the order first read; an approval
+   * request shows them (security 4). A sub-run starts with its parent's.
+   */
+  untrustedReads: string[];
   /** True only when the owner explicitly asked for this run's drafts or actions (ACT-1, ACT-2). */
   explicitRequest: boolean;
   /**
@@ -120,6 +127,7 @@ export function newRunState(input: {
     iteration: 0,
     toolCallCount: 0,
     isTainted: false,
+    untrustedReads: [],
     pending: [],
     callCounts: {},
     summaries: [],
