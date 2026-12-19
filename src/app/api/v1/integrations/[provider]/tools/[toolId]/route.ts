@@ -1,5 +1,5 @@
 /** Changes one tool's permission: off, ask every time, or automatic where allowed. */
-import { ownerOf } from "@/server/modules/access/endpoints";
+import { recentOwnerOf } from "@/server/modules/access/endpoints";
 import { setToolPermissionResponse } from "@/server/modules/integrations/endpoints";
 import { route } from "@/server/platform/http/handler";
 
@@ -12,7 +12,7 @@ export const PUT = (request: Request, { params }: Context) =>
     const { provider, toolId } = await params;
     return await setToolPermissionResponse({
       request,
-      userId: await ownerOf(request),
+      userId: await recentOwnerOf(request),
       provider,
       toolId,
     });

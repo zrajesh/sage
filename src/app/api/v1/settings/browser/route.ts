@@ -1,5 +1,5 @@
 /** The sites Sage may open during background work (ADV-3, ADR-087). */
-import { ownerOf } from "@/server/modules/access/endpoints";
+import { ownerOf, recentOwnerOf } from "@/server/modules/access/endpoints";
 import {
   getBrowserSitesResponse,
   setBrowserSitesResponse,
@@ -12,6 +12,6 @@ export const GET = (request: Request) =>
   route(async () => await getBrowserSitesResponse({ userId: await ownerOf(request) }))(request);
 
 export const PUT = (request: Request) =>
-  route(async () => await setBrowserSitesResponse({ request, userId: await ownerOf(request) }))(
-    request,
-  );
+  route(
+    async () => await setBrowserSitesResponse({ request, userId: await recentOwnerOf(request) }),
+  )(request);

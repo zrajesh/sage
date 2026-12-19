@@ -20,7 +20,13 @@ import { CaptureOwnerProvider, useCaptureOwner } from "@/features/capture/owner"
 import { useCaptureSync } from "@/features/capture/sync";
 import { useHasUnread } from "@/features/notifications/use-unread";
 import { ResearchStartDialog } from "@/features/research/start-dialog";
-import { ApprovalsSheet, NotificationsSheet, QuickCapture, ShortcutHelp } from "./overlays";
+import {
+  ApprovalsSheet,
+  NotificationsSheet,
+  QuickCapture,
+  ReauthDialog,
+  ShortcutHelp,
+} from "./overlays";
 import { signOut } from "./sign-out";
 import { useShortcuts } from "./use-shortcuts";
 import { useIsOnline, useServiceWorker } from "./use-installable";
@@ -137,6 +143,7 @@ function ShellOverlays({ open, hide, show, repository, theme }: ShellOverlaysPro
       <ShortcutHelp open={open === "help"} onClose={hide("help")} />
       <ApprovalsSheet open={open === "approvals"} onClose={hide("approvals")} />
       <NotificationsSheet open={open === "notifications"} onClose={hide("notifications")} />
+      <ReauthDialog />
       <MoreSheet
         open={open === "more"}
         onClose={hide("more")}

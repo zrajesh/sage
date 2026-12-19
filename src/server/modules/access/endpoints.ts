@@ -1,8 +1,10 @@
 /**
  * Endpoint-level wiring for sign-in: binds the web flow to the shared configuration, database and
  * providers, and turns results into responses, so route files stay one call long.
- * Public: startGithub, completeGithub, testSignInResponse, signOutResponse, sessionStatus.
+ * Public: startGithub, completeGithub, testSignInResponse, signOutResponse, sessionStatus, ownerOf,
+ * recentOwnerOf, recentOwnerOrSignIn.
  */
+import type { ReturnTarget } from "@/contracts/reauth";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { ApiError } from "@/server/platform/http/api-error";
@@ -20,6 +22,7 @@ import {
   signOut,
   testSignIn,
 } from "./web";
+import { assertRecentSignIn, isRecentSignIn } from "./service";
 
 function withCookies(response: Response, cookies: string[]): Response {
   const { headers } = response;
@@ -112,4 +115,31 @@ export async function ownerOf(request: Request): Promise<string> {
     now: new Date(),
   });
   return userId;
+}
+
+/**
+ * The owner's ID for a permission or key change (security 6; ADR-137): a 401 without a session and
+ * a 403 `reauth_required` when the sign-in is older than RECENT_SIGN_IN_MS.
+ */
+export async function recentOwnerOf(request: Request): Promise<string> {
+  const now = new Date();
+  const session = await requireSession({ sql: getDb(), config: getConfig(), request, now });
+  assertRecentSignIn(session, now);
+  return session.userId;
+}
+
+/**
+ * Like recentOwnerOf for a page navigation (starting a connection): a stale sign-in is sent to
+ * sign in again and come back to `target`, instead of seeing an error body.
+ */
+export async function recentOwnerOrSignIn(
+  request: Request,
+  target: ReturnTarget,
+): Promise<string | Response> {
+  const now = new Date();
+  const config = getConfig();
+  const session = await requireSession({ sql: getDb(), config, request, now });
+  if (isRecentSignIn(session, now)) return session.userId;
+  const location = new URL(`/api/v1/auth/github/start?return=${target}`, config.appUrl);
+  return redirect(location.toString(), []);
 }

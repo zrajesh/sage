@@ -2,6 +2,7 @@
 /**
  * Toasts (design 02, section 6). Responsibility: transient feedback with an optional action.
  * Public: ToastProvider, useToast. Max 3 stacked; errors stay until closed, others last 5 s.
+ * Error toasts are dropped while muted (toast-mute.ts).
  * While a modal dialog or sheet is open the rest of the page is inert, so the toasts render inside
  * the topmost open one; otherwise their actions (Retry, Dismiss) could not be reached.
  */
@@ -16,6 +17,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "./button";
+import { areErrorToastsMuted } from "./toast-mute";
 
 export type ToastInput = {
   title: string;
@@ -66,6 +68,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
   const push = useCallback(
     (toast: ToastInput) => {
+      if (toast.tone === "danger" && areErrorToastsMuted()) return;
       const id = Date.now() + Math.random();
       setItems((current) => [...current, { ...toast, id }].slice(-MAX_VISIBLE));
       if (toast.tone !== "danger")

@@ -4,6 +4,7 @@
  * Public: beginGithubSignIn, finishGithubSignIn, testSignIn, requireSession, signOut,
  * returnCookies, returnPathOf, clearSessionCookie.
  */
+import { RETURN_PATHS, type ReturnTarget } from "@/contracts/reauth";
 import type { Config } from "@/server/platform/config/config";
 import {
   cookieName,
@@ -38,13 +39,6 @@ type WebConfig = Pick<
 const SESSION_COOKIE = "sage_session";
 const STATE_COOKIE = "sage_oauth_state";
 const RETURN_COOKIE = "sage_return";
-
-/**
- * Where a sign-in may return to (ADR-097: signing in again before export or deletion). A fixed
- * allowlist, so the value can never become an open redirect.
- */
-const RETURN_PATHS = { "settings-data": "/settings#data" } as const;
-type ReturnTarget = keyof typeof RETURN_PATHS;
 
 function isReturnTarget(value: string | null | undefined): value is ReturnTarget {
   return value !== null && value !== undefined && Object.hasOwn(RETURN_PATHS, value);

@@ -3144,3 +3144,30 @@ callback after the state check (the start route would then have no limit at all)
 
 **Revisit** if the deployment moves behind a proxy that does not overwrite `x-forwarded-for`: then
 the first entry is the caller's own claim and only the proxy-set header may be used.
+
+## ADR-137: Recent sign-in for permission and key changes (task 9.3, security review)
+
+**Context.** Security 6 asks for a recent sign-in before export, deletion, key and permission
+changes. ADR-097 applied it to export and deletion only; the whole-code-base review listed the other
+changes: tool modes, MCP servers and their tool reviews, GitHub repository grants, browser sites, the
+autonomy level, and connecting or disconnecting an account.
+
+**Decision.** Those write routes resolve the owner with `recentOwnerOf` (same 15-minute rule and 403
+`reauth_required` as ADR-097): integration tool permissions, disconnect, MCP server add and remove,
+MCP tool review, chat, code and browser tool modes, browser sites, GitHub repository access and the
+profile (autonomy level). Reads, MCP refresh (a changed tool still needs a review) and work such as
+automations stay on the ordinary session. Connecting is a page navigation, so a stale sign-in is
+redirected to sign in again and come back to Integrations (`recentOwnerOrSignIn`) instead of seeing
+an error body. On the client, `apiFetch` raises an event for a `reauth_required` reply and the shell
+shows one "Sign in again" dialog ("Nothing was changed"); signing in returns to Settings or
+Integrations, the new allowlisted targets beside `settings-data` (moved to `contracts/reauth.ts`).
+The Data cards keep their own notice and turn the dialog off. Disconnecting and removing an MCP
+server also ask, because both delete stored keys. The total client bundle budget rises to 424 KB for
+the dialog.
+
+**Alternatives.** A notice in every card (about ten cards to change, and a new card could forget it);
+checking inside each endpoint function (the rule belongs to the request, and one route list is easier
+to review); exempting disconnect so access can be cut quickly (signing in again takes seconds, and the
+session list can revoke a stolen session without it).
+
+**Revisit** if passkeys arrive: a passkey check in the dialog could replace the full sign-in.

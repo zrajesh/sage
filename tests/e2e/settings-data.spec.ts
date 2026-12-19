@@ -49,6 +49,8 @@ test("an old sign-in is asked to sign in again and comes back to Data", async ({
   await page.getByRole("button", { name: "Export data" }).click();
   const notice = page.getByRole("status").filter({ hasText: "sign in again before you export" });
   await expect(notice).toBeVisible();
+  // The card shows its own notice, so the shell's dialog stays closed.
+  await expect(page.getByRole("dialog", { name: "Sign in again" })).toHaveCount(0);
   await notice.getByRole("button", { name: "Sign in again" }).click();
   await page.waitForURL(`${BASE}/settings#data`);
   await expect(page.getByRole("heading", { name: "Data", exact: true })).toBeVisible();

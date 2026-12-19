@@ -1,5 +1,5 @@
 /** Repositories the GitHub account can see, and which of them Sage may read or write (GH-1, GH-4). */
-import { ownerOf } from "@/server/modules/access/endpoints";
+import { ownerOf, recentOwnerOf } from "@/server/modules/access/endpoints";
 import {
   listRepositoriesResponse,
   setRepositoryAccessResponse,
@@ -13,5 +13,6 @@ export const GET = route(
 );
 
 export const PUT = route(
-  async (request) => await setRepositoryAccessResponse({ request, userId: await ownerOf(request) }),
+  async (request) =>
+    await setRepositoryAccessResponse({ request, userId: await recentOwnerOf(request) }),
 );

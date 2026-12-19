@@ -9,22 +9,19 @@ import {
   DELETE_ACCOUNT_URL,
   deletedCountSchema,
   EXPORT_URL,
-  REAUTH_REQUIRED,
   type DataCategory,
 } from "@/contracts/data";
-import { apiFetch } from "@/features/shell/api-fetch";
+import { apiFetch, isReauthBody } from "@/features/shell/api-fetch";
+
+/** These cards show their own "Sign in again" notice, so the shell's dialog stays closed. */
+const NOTICE_SHOWN_HERE = { reauthPrompt: false };
 
 export type ExportOutcome = "downloaded" | "reauth" | "failed";
 
 /** True when the failure body says the sign-in is too old. */
 export async function needsReauth(response: Response): Promise<boolean> {
   if (response.status !== 403) return false;
-  const body: unknown = await response.json().catch(() => null);
-  if (typeof body !== "object" || body === null) return false;
-  const error: unknown = Reflect.get(body, "error");
-  return (
-    typeof error === "object" && error !== null && Reflect.get(error, "code") === REAUTH_REQUIRED
-  );
+  return isReauthBody(await response.json().catch(() => null));
 }
 
 function fileNameOf(response: Response): string {
@@ -48,7 +45,9 @@ function saveBlob(blob: Blob, fileName: string): void {
 }
 
 export async function exportData(): Promise<ExportOutcome> {
-  const response = await apiFetch(EXPORT_URL, { method: "POST" }).catch(() => undefined);
+  const response = await apiFetch(EXPORT_URL, { method: "POST" }, NOTICE_SHOWN_HERE).catch(
+    () => undefined,
+  );
   if (response === undefined) return "failed";
   if (!response.ok) return (await needsReauth(response)) ? "reauth" : "failed";
   const blob = await response.blob().catch(() => undefined);
@@ -60,9 +59,11 @@ export async function exportData(): Promise<ExportOutcome> {
 export type DeleteOutcome = { kind: "deleted"; count: number } | { kind: "reauth" | "failed" };
 
 export async function deleteDataCategory(category: DataCategory): Promise<DeleteOutcome> {
-  const response = await apiFetch(`${CATEGORIES_URL}/${encodeURIComponent(category)}`, {
-    method: "DELETE",
-  }).catch(() => undefined);
+  const response = await apiFetch(
+    `${CATEGORIES_URL}/${encodeURIComponent(category)}`,
+    { method: "DELETE" },
+    NOTICE_SHOWN_HERE,
+  ).catch(() => undefined);
   if (response === undefined) return { kind: "failed" };
   if (!response.ok) return { kind: (await needsReauth(response)) ? "reauth" : "failed" };
   const { success, data } = deletedCountSchema.safeParse(await response.json().catch(() => null));
@@ -70,11 +71,15 @@ export async function deleteDataCategory(category: DataCategory): Promise<Delete
 }
 
 export async function deleteWholeAccount(): Promise<"deleted" | "reauth" | "failed"> {
-  const response = await apiFetch(DELETE_ACCOUNT_URL, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ confirm: DELETE_ACCOUNT_PHRASE }),
-  }).catch(() => undefined);
+  const response = await apiFetch(
+    DELETE_ACCOUNT_URL,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ confirm: DELETE_ACCOUNT_PHRASE }),
+    },
+    NOTICE_SHOWN_HERE,
+  ).catch(() => undefined);
   if (response === undefined) return "failed";
   if (response.ok) return "deleted";
   return (await needsReauth(response)) ? "reauth" : "failed";

@@ -1,6 +1,6 @@
 /**
  * Access service: sign-in by allowlisted GitHub identity, server-side sessions, revocation.
- * Public: signInWithGithub, resolveSession, assertRecentSignIn, revokeSession, revokeOtherSessions.
+ * Public: signInWithGithub, resolveSession, isRecentSignIn, assertRecentSignIn, revokeSession, revokeOtherSessions.
  * Tokens are random, shown once, and stored only as a SHA-256 hash. A missing, expired, idle or
  * revoked session all look the same to the caller (undefined), so nothing is learned by probing.
  */
@@ -8,7 +8,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { Db } from "@/server/platform/db/tx";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { withOwner } from "@/server/platform/db/with-owner";
-import { REAUTH_REQUIRED } from "@/contracts/data";
+import { REAUTH_REQUIRED } from "@/contracts/reauth";
 import { ApiError, errors } from "@/server/platform/http/api-error";
 
 export { ownerTimeZone, ownerToday } from "./profile";
@@ -160,9 +160,14 @@ export async function resolveSession(
   });
 }
 
+/** True when the session's sign-in is no older than RECENT_SIGN_IN_MS. */
+export function isRecentSignIn(session: ResolvedSession, now: Date): boolean {
+  return now.getTime() - session.signedInAt.getTime() <= RECENT_SIGN_IN_MS;
+}
+
 /** Refuses (403 `reauth_required`) a session whose sign-in is older than RECENT_SIGN_IN_MS. */
 export function assertRecentSignIn(session: ResolvedSession, now: Date): void {
-  if (now.getTime() - session.signedInAt.getTime() > RECENT_SIGN_IN_MS) {
+  if (!isRecentSignIn(session, now)) {
     throw new ApiError({
       status: 403,
       code: REAUTH_REQUIRED,

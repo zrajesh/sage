@@ -1,5 +1,5 @@
 /** Removes an MCP server, its sealed credential and its tools. */
-import { ownerOf } from "@/server/modules/access/endpoints";
+import { recentOwnerOf } from "@/server/modules/access/endpoints";
 import { removeMcpServerResponse } from "@/server/modules/mcp/endpoints";
 import { route } from "@/server/platform/http/handler";
 
@@ -12,7 +12,7 @@ export const DELETE = (request: Request, { params }: Context) =>
     async () =>
       await removeMcpServerResponse({
         request,
-        userId: await ownerOf(request),
+        userId: await recentOwnerOf(request),
         serverId: (await params).serverId,
       }),
   )(request);

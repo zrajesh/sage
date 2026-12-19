@@ -8,7 +8,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
-import { REAUTH_URL } from "@/contracts/data";
+import { REAUTH_URL } from "@/contracts/reauth";
 import { exportData } from "./data-api";
 
 export function ReauthNotice(props: { action: string }) {
