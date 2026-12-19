@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import type { TaskItem } from "@/contracts/tasks";
-import { formatDay } from "@/features/projects/format";
+import { useDayFormat } from "@/features/projects/use-day-format";
 import { Icon } from "@/features/shell/icon";
 import { useRowGestures } from "./use-row-gestures";
 
@@ -44,6 +44,7 @@ export function PriorityIcon({ priority }: { priority: TaskItem["priority"] }) {
 
 function DueDate({ task }: { task: TaskItem }) {
   const { dueDate, isOverdue } = task;
+  const formatDay = useDayFormat();
   if (dueDate === null) return null;
   return (
     <span className={`text-sm whitespace-nowrap ${isOverdue ? "text-danger" : "text-muted"}`}>

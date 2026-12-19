@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/components/ui/dialog";
 import { TextInput } from "@/components/ui/field";
 import { Banner, Card, EmptyState } from "@/components/ui/surface";
 import { LoadView, RefreshIndicator } from "@/features/shell/load-view";
-import { useLoad } from "@/features/shell/use-load";
+import { useInitialLoad } from "@/features/shell/use-load";
 import { useToast } from "@/components/ui/toast";
 import { AddMemoryForm } from "./add-memory-form";
 import {
@@ -114,24 +114,32 @@ function MemoryList(props: {
   );
 }
 
-function useExplorer() {
+/**
+ * What the page loaded on the server (ADR-146): the active memories (the first view without
+ * filters) and how many suggestions wait for review, when those reads worked.
+ */
+export type MemoryInitial = { memories: MemoryDetail[] | undefined; waiting: number | undefined };
+
+function useExplorer(initial: MemoryInitial) {
+  const { memories, waiting: initialWaiting } = initial;
   const [tab, setTab] = useState<TypeTab>("all");
   const [text, setText] = useState("");
   const [filters, setFilters] = useState<MemoryFilters>(NO_FILTERS);
-  const [waiting, setWaiting] = useState(0);
+  const [waiting, setWaiting] = useState(initialWaiting ?? 0);
   const load = useCallback(
     () => fetchMemories({ type: tab === "all" ? "" : tab, q: text.trim(), ...filters }),
     [tab, text, filters],
   );
   // Debounced so typing a search does not send a request per key.
-  const { view, reload } = useLoad(load, 200);
+  const { view, reload } = useInitialLoad(load, memories, { delayMs: 200 });
   useEffect(() => {
+    if (initialWaiting !== undefined) return;
     void fetchCandidates().then((result) => {
       if (result.kind !== "loaded") return;
       const { value } = result;
       setWaiting(value.length);
     });
-  }, []);
+  }, [initialWaiting]);
   const isFiltered = text !== "" || tab !== "all" || activeFilterCount(filters) > 0;
   const clear = () => {
     setTab("all");
@@ -186,8 +194,8 @@ function useActions(reload: () => Promise<void>) {
   };
 }
 
-export function MemoryScreen() {
-  const { tab, setTab, text, setText, view, waiting, reload, filtering } = useExplorer();
+export function MemoryScreen({ initial }: { initial: MemoryInitial }) {
+  const { tab, setTab, text, setText, view, waiting, reload, filtering } = useExplorer(initial);
   const { filters, setFilters, isFiltered, clear } = filtering;
   const actions = useActions(reload);
   const { isBusy, open, setOpen, pending, setPending, add, save, expire, remove } = actions;

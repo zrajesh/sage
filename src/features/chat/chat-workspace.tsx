@@ -4,11 +4,17 @@ import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { EmptyState } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
+import type { ConversationSummary } from "@/contracts/chat";
 import { createConversation } from "./api";
 import { ConversationList } from "./conversation-list";
 import { ConversationView } from "./conversation-view";
 
-export function ChatWorkspace({ activeId }: { activeId: string | undefined }) {
+/** `initialList` is the active conversation list the page loaded on the server (ADR-146). */
+export function ChatWorkspace(props: {
+  activeId: string | undefined;
+  initialList: ConversationSummary[] | undefined;
+}) {
+  const { activeId, initialList } = props;
   const router = useRouter();
   const toast = useToast();
   const [refreshKey, setRefreshKey] = useState(0);
@@ -33,6 +39,7 @@ export function ChatWorkspace({ activeId }: { activeId: string | undefined }) {
           activeId={activeId}
           refreshKey={refreshKey}
           onNew={() => void newChat()}
+          initial={initialList}
         />
       </div>
       <div

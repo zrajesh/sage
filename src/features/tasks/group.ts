@@ -38,11 +38,12 @@ function dueKey(task: TaskItem, today: string): string {
   return date < today ? today : date;
 }
 
-function dueLabel(key: string, today: string): string {
+function dueLabel(key: string, context: { today: string; dayLabel: (isoDate: string) => string }) {
+  const { today, dayLabel } = context;
   if (key === "overdue") return "Overdue";
   if (key === "none") return "No due date";
   if (key === today) return "Today";
-  return formatDay(key);
+  return dayLabel(key);
 }
 
 function collect(items: readonly TaskItem[], keyOf: (task: TaskItem) => string) {
@@ -60,9 +61,15 @@ function collect(items: readonly TaskItem[], keyOf: (task: TaskItem) => string) 
  */
 export function groupTasks(
   items: readonly TaskItem[],
-  options: { by: GroupBy; view: TaskListView; today: string },
+  options: {
+    by: GroupBy;
+    view: TaskListView;
+    today: string;
+    /** Wording of a due date heading; the browser-locale date unless the caller is not hydrated. */
+    dayLabel?: (isoDate: string) => string;
+  },
 ): TaskGroup[] {
-  const { by, view, today } = options;
+  const { by, view, today, dayLabel = formatDay } = options;
   const status = VIEW_STATUS[view];
   const base = status === undefined ? undefined : { status };
   if (by === "project") {
@@ -86,7 +93,7 @@ export function groupTasks(
   const keys = [...groups.keys()].sort((a, b) => rank(a).localeCompare(rank(b)));
   return keys.map((key) => ({
     key,
-    label: dueLabel(key, today),
+    label: dueLabel(key, { today, dayLabel }),
     items: groups.get(key) ?? [],
     addDefaults:
       base === undefined || key === "overdue" || (key === "none" && DATED_VIEWS.has(view))

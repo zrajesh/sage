@@ -57,8 +57,14 @@ export function useLoad<T>(load: () => Promise<LoadResult<T>>, delayMs = 0, isEn
   return useLoadFrom(load, { delayMs, isEnabled, initial: undefined });
 }
 
-export function useInitialLoad<T>(load: () => Promise<LoadResult<T>>, initial: T | undefined) {
-  return useLoadFrom(load, { delayMs: 0, isEnabled: true, initial });
+/** `options` as for useLoad: a debounce for later loads, and whether the surface is shown. */
+export function useInitialLoad<T>(
+  load: () => Promise<LoadResult<T>>,
+  initial: T | undefined,
+  options: { delayMs?: number; isEnabled?: boolean } = {},
+) {
+  const { delayMs = 0, isEnabled = true } = options;
+  return useLoadFrom(load, { delayMs, isEnabled, initial });
 }
 
 function useLoadFrom<T>(load: () => Promise<LoadResult<T>>, settings: LoadSettings<T>) {

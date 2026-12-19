@@ -7,8 +7,15 @@
 import { useCallback, useMemo, useState } from "react";
 import { useToast } from "@/components/ui/toast";
 import type { CreateTaskBody, TaskItem, TaskListQuery } from "@/contracts/tasks";
-import { useLoad } from "@/features/shell/use-load";
-import { createTask, deleteTask, fetchTasks, updateTask, type TaskWrite } from "./api";
+import { useInitialLoad } from "@/features/shell/use-load";
+import {
+  createTask,
+  deleteTask,
+  fetchTasks,
+  updateTask,
+  type TaskList,
+  type TaskWrite,
+} from "./api";
 import { useWriteQueue } from "./use-write-queue";
 
 export type TaskActions = {
@@ -20,15 +27,20 @@ export type TaskActions = {
   reload: () => Promise<void>;
 };
 
-/** `isHidden` while the board shows instead of the list: the list then loads nothing. */
-export function useTasks(query: TaskListQuery & { isHidden?: boolean }) {
+/**
+ * `isHidden` while the board shows instead of the list: the list then loads nothing. `initial` is
+ * the list the page loaded on the server for the first view without filters (ADR-146).
+ */
+export function useTasks(
+  query: TaskListQuery & { isHidden?: boolean; initial?: TaskList | undefined },
+) {
   const toast = useToast();
-  const { view: taskView, projectId, priority, isHidden = false } = query;
+  const { view: taskView, projectId, priority, isHidden = false, initial } = query;
   const load = useCallback(
     () => fetchTasks({ view: taskView, projectId, priority }),
     [taskView, projectId, priority],
   );
-  const { view, reload } = useLoad(load, 0, !isHidden);
+  const { view, reload } = useInitialLoad(load, initial, { isEnabled: !isHidden });
   const [isBusy, setBusy] = useState(false);
   const { enqueue, versionOf, noteWrite } = useWriteQueue();
   const run = useCallback(

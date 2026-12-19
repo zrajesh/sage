@@ -8,10 +8,20 @@ import {
   type ConversationDetail,
   type ConversationSummary,
 } from "@/contracts/chat";
+import * as z from "zod/mini";
 import { apiFetch } from "@/features/shell/api-fetch";
 export { createConversation, forgetChatDraft, keepChatDraft, peekChatDraft } from "./start";
 
 const JSON_HEADERS = { "content-type": "application/json" };
+
+/** The first page of the list the screen shows: the active chats, newest first. */
+export const FIRST_LIST_PATH = "/api/v1/conversations?limit=50&archived=false&search=";
+
+/** The conversation list as the screen uses it; also validates the page's server-loaded list. */
+export const conversationItems = z.pipe(
+  conversationListSchema,
+  z.transform(({ items }: z.output<typeof conversationListSchema>) => items),
+);
 
 export async function fetchConversations(input: {
   search: string;

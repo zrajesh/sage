@@ -8,11 +8,14 @@ import { SourceChip } from "@/components/ui/source-chip";
 import type { ProjectDetail, ReportLine } from "@/contracts/projects";
 import { TaskFromRecommendation } from "@/features/tasks/task-from-recommendation";
 import { ActivityList } from "./activity-list";
-import { formatDay } from "./format";
+import { useDayFormat } from "./use-day-format";
 
 const RECENT = 5;
 
-function nextMilestone(milestones: ProjectDetail["milestones"]): string {
+function nextMilestone(
+  milestones: ProjectDetail["milestones"],
+  formatDay: (isoDate: string) => string,
+): string {
   const open = milestones.filter(({ completedAt }) => completedAt === null);
   if (open.length === 0)
     return milestones.length === 0 ? "No milestones yet." : "All milestones are complete.";
@@ -59,6 +62,7 @@ function Recommendation(props: { projectId: string; line: ReportLine }) {
 }
 
 export function OverviewTab({ detail }: { detail: ProjectDetail }) {
+  const formatDay = useDayFormat();
   const { project, milestones, risks, activity, recommendation } = detail;
   const { id: projectId, objective, description, health, status } = project;
   const { reasons } = health;
@@ -96,7 +100,7 @@ export function OverviewTab({ detail }: { detail: ProjectDetail }) {
         </Card>
       </div>
       <Card title="Next milestone">
-        <p>{nextMilestone(milestones)}</p>
+        <p>{nextMilestone(milestones, formatDay)}</p>
       </Card>
       <Card title="Open risks">
         {openRisks.length === 0 ? (

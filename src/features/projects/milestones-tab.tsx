@@ -9,7 +9,7 @@ import { Checkbox } from "@/components/ui/controls";
 import { Field, TextInput } from "@/components/ui/field";
 import { ProgressBar } from "@/components/ui/progress";
 import type { ProjectDetail } from "@/contracts/projects";
-import { formatDay } from "./format";
+import { useDayFormat } from "./use-day-format";
 import { NoneYet, TabSection } from "./item-list";
 import type { ProjectActions } from "./use-project";
 
@@ -70,6 +70,7 @@ function MilestoneForm(props: { actions: ProjectActions; onDone: () => void }) {
 function MilestoneRow(props: { milestone: Milestone; actions: ProjectActions }) {
   const { milestone, actions } = props;
   const { id, title, dueDate, completedAt } = milestone;
+  const formatDay = useDayFormat();
   // Ticks at once; the reload after the write confirms it, or puts it back if the write failed.
   const [shown, setShown] = useState<boolean | undefined>(undefined);
   const isDone = shown ?? completedAt !== null;

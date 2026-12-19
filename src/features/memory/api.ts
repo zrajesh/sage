@@ -22,11 +22,12 @@ export type MemoryFilter = {
   q?: string;
 };
 
-const memoryItems = z.pipe(
+/** The memory list as the screens use it; also validates the page's server-loaded first answer. */
+export const memoryItems = z.pipe(
   memoryListSchema,
   z.transform(({ items }: z.output<typeof memoryListSchema>) => items),
 );
-const candidateItems = z.pipe(
+export const candidateItems = z.pipe(
   candidateListSchema,
   z.transform(({ items }: z.output<typeof candidateListSchema>) => items),
 );

@@ -43,6 +43,18 @@ describe("groupTasks by due date", () => {
     ]);
   });
 
+  it("words date headings with the caller's formatter (the date as written before hydration)", () => {
+    const items = [task({ dueDate: "2027-03-20" })];
+    const asWritten = (isoDate: string) => isoDate;
+    const groups = groupTasks(items, {
+      by: "due",
+      view: "inbox",
+      today: TODAY,
+      dayLabel: asWritten,
+    });
+    expect(groups.map(({ label }) => label)).toEqual(["2027-03-20"]);
+  });
+
   it("adds inline with the group's date and the view's status, never to Overdue", () => {
     const items = [task({ dueDate: "2027-03-01", isOverdue: true }), task({ dueDate: TODAY })];
     const [overdue, today] = groupTasks(items, { by: "due", view: "today", today: TODAY });

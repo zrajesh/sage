@@ -1,12 +1,13 @@
 "use client";
 /** Conversation list (design 04, section 4): search, Active or Archived, new chat, rows. */
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ConversationSummary } from "@/contracts/chat";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/controls";
 import { TextInput } from "@/components/ui/field";
 import { EmptyState, Skeleton } from "@/components/ui/surface";
+import { useHydrated } from "@/features/shell/use-hydrated";
 import { fetchConversations } from "./api";
 import { plainText } from "./markdown";
 
@@ -14,6 +15,8 @@ const SEARCH_DELAY_MS = 250;
 
 function Row({ item, isActive }: { item: ConversationSummary; isActive: boolean }) {
   const { id, title, preview, updatedAt } = item;
+  // The short date follows the browser's language and time zone, so it appears once interactive.
+  const isHydrated = useHydrated();
   return (
     <li>
       <Link
@@ -24,7 +27,9 @@ function Row({ item, isActive }: { item: ConversationSummary; isActive: boolean 
         <span className="flex items-baseline justify-between gap-2">
           <span className="truncate font-medium">{title}</span>
           <time dateTime={updatedAt} className="shrink-0 text-xs text-muted">
-            {new Date(updatedAt).toLocaleDateString([], { month: "short", day: "numeric" })}
+            {isHydrated
+              ? new Date(updatedAt).toLocaleDateString([], { month: "short", day: "numeric" })
+              : ""}
           </time>
         </span>
         <span className="truncate text-sm text-muted">
@@ -35,14 +40,28 @@ function Row({ item, isActive }: { item: ConversationSummary; isActive: boolean 
   );
 }
 
-type Props = { activeId: string | undefined; refreshKey: number; onNew: () => void };
+/** `initial` is the active list the page loaded on the server, when that read worked (ADR-146). */
+type Props = {
+  activeId: string | undefined;
+  refreshKey: number;
+  onNew: () => void;
+  initial: ConversationSummary[] | undefined;
+};
 
-export function ConversationList({ activeId, refreshKey, onNew }: Props) {
+export function ConversationList({ activeId, refreshKey, onNew, initial }: Props) {
   const [search, setSearch] = useState("");
   const [view, setView] = useState<"active" | "archived">("active");
-  const [items, setItems] = useState<ConversationSummary[] | undefined | "loading">("loading");
+  const [items, setItems] = useState<ConversationSummary[] | undefined | "loading">(
+    initial ?? "loading",
+  );
+  // The server's list answers the first load; later searches, tabs and refreshes fetch.
+  const isServed = useRef(initial !== undefined);
 
   useEffect(() => {
+    if (isServed.current) {
+      isServed.current = false;
+      return;
+    }
     let isCurrent = true;
     const timer = setTimeout(
       () => {

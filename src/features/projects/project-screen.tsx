@@ -97,9 +97,10 @@ function isMissing(view: ReturnType<typeof useProject>["view"]): boolean {
   return failure.status === 404;
 }
 
-export function ProjectScreen({ projectId }: { projectId: string }) {
+export function ProjectScreen(props: { projectId: string; initial: ProjectDetail | undefined }) {
+  const { projectId, initial } = props;
   const router = useRouter();
-  const { view, reload, actions } = useProject(projectId);
+  const { view, reload, actions } = useProject(projectId, initial);
   const searchParams = useSearchParams();
   const tab = TABS.find(({ value }) => value === searchParams.get("tab"))?.value ?? "overview";
   // The tab lives in the address, so a report's source chip can open the record's tab.

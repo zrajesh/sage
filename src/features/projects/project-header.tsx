@@ -10,18 +10,27 @@ import { ConfirmDialog } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/field";
 import { PROJECT_STATUS_VALUES, type ProjectItem } from "@/contracts/projects";
 import { EditProjectDialog } from "./edit-project-dialog";
-import { formatDay } from "./format";
+import { useDayFormat } from "./use-day-format";
 import { HealthPill } from "./health-pill";
 import { statusLabel } from "./project-card";
 import type { ProjectActions } from "./use-project";
 
 const STATUS_OPTIONS = PROJECT_STATUS_VALUES.map((value) => ({ value, label: statusLabel(value) }));
 
-function datesOf(startDate: string | null, targetDate: string | null): string {
+function datesOf(
+  dates: { startDate: string | null; targetDate: string | null },
+  formatDay: (isoDate: string) => string,
+): string {
+  const { startDate, targetDate } = dates;
   if (startDate === null && targetDate === null) return "No dates set";
   if (startDate === null) return `Target ${formatDay(targetDate ?? "")}`;
   if (targetDate === null) return `Started ${formatDay(startDate)}`;
   return `${formatDay(startDate)} to ${formatDay(targetDate)}`;
+}
+
+function ProjectDates(props: { startDate: string | null; targetDate: string | null }) {
+  const formatDay = useDayFormat();
+  return <span>{datesOf(props, formatDay)}</span>;
 }
 
 export function ProjectHeader(props: {
@@ -76,7 +85,7 @@ export function ProjectHeader(props: {
           {`${priority.charAt(0).toUpperCase()}${priority.slice(1)} priority`}
         </Badge>
         <HealthPill health={health} />
-        <span>{datesOf(startDate, targetDate)}</span>
+        <ProjectDates startDate={startDate} targetDate={targetDate} />
       </div>
       <EditProjectDialog
         project={project}

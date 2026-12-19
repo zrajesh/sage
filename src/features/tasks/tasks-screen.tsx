@@ -11,7 +11,9 @@ import { EmptyState } from "@/components/ui/surface";
 import type { CreateTaskBody, TaskItem, TaskView } from "@/contracts/tasks";
 import { LoadView } from "@/features/shell/load-view";
 import { loadedValue } from "@/features/shell/use-load";
+import { useDayFormat } from "@/features/projects/use-day-format";
 import { PullIndicator, usePullToRefresh } from "@/features/shell/use-pull-to-refresh";
+import type { TaskList as TaskListData } from "./api";
 import { BoardPanel } from "./board-panel";
 import { BulkBar } from "./bulk-bar";
 import { groupTasks, type GroupBy } from "./group";
@@ -73,6 +75,7 @@ function TaskResults(props: {
   const { items, today, options, isFiltered, onClearFilters, onOpen, actions, selection } = props;
   const { view, groupBy, filterDefaults } = options;
   const { setCompleted, create, remove } = actions;
+  const dayLabel = useDayFormat();
   if (items.length === 0 && isFiltered) {
     return (
       <EmptyState
@@ -86,7 +89,7 @@ function TaskResults(props: {
       />
     );
   }
-  const groups = groupTasks(items, { by: groupBy, view, today }).map((group) => {
+  const groups = groupTasks(items, { by: groupBy, view, today, dayLabel }).map((group) => {
     const { addDefaults } = group;
     return addDefaults === undefined
       ? group
@@ -194,14 +197,15 @@ function useCreateEverywhere(
   return useCreateWithToast(createAndShow, onView);
 }
 
-export function TasksScreen() {
+/** `initial` is the Inbox list the page loaded on the server, when that read worked. */
+export function TasksScreen({ initial }: { initial: TaskListData | undefined }) {
   const [taskView, setTaskView] = useState<TaskView>("inbox");
   const projects = useProjectOptions();
   const { state, set, filters, clearFilters } = useTaskFilters();
   const { projectId, priority, groupBy, layout } = state;
   const { setProjectId, setPriority, setGroupBy, setLayout } = set;
   const isBoard = layout === "board";
-  const { view, actions } = useTasks({ ...filters, view: taskView, isHidden: isBoard });
+  const { view, actions } = useTasks({ ...filters, view: taskView, isHidden: isBoard, initial });
   const reloadList = useCallback(() => void actions.reload(), [actions]);
   const { openTaskId, setOpenTaskId, changeCount, closeSheet, onTaskChanged, reloadBoard } =
     useOpenTask(reloadList);

@@ -3389,3 +3389,21 @@ browser-loaded screens.
 **Alternatives.** Preloading the first API request with `<link rel="preload" as="fetch">` (saves
 one round trip, still waits for hydration, about 3.1 s); server-rendering whole screens without the
 client loader (loses the shared loading, refresh and error states).
+
+## ADR-147: Server first data for Tasks, Memory, project detail and Chat; Activity stays in the browser (task 9.5)
+
+**Decision.** The ADR-146 path now covers Tasks (Inbox without filters), Memory (active memories and
+the review count, so the "waiting for review" banner no longer pushes the list down), project detail
+(the whole project, any tab) and the chat conversation list on `/chat` and `/chat/[id]`.
+`useInitialLoad` takes the same debounce and visibility options as `useLoad`, so debounced and
+hideable surfaces can start from server data. Calendar dates on these screens use `useDayFormat`:
+the date as written (2027-03-12) before hydration, the browser-locale wording after, which keeps
+the server's HTML and avoids an empty heading; relative times ("3 days ago") and chat row dates
+appear after hydration. The first-load error state is now tested on the review queue, which still
+loads in the browser. Activity is not moved: it groups runs by the browser's calendar day and shows
+browser-local times, so the server cannot produce the same groups; moving it needs the day grouping
+to follow the owner's profile time zone, which is a product change, not a performance fix.
+
+**Alternatives.** Rendering Activity on the server without day groups and adding them after
+hydration (a layout shift on every visit); formatting every date in a fixed locale on the server
+(differs from the owner's browser language).

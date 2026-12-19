@@ -24,7 +24,10 @@ async function createTask(page: Page, title: string) {
 /** Real touch input through the browser, so the row sees pointer events of type "touch". */
 async function touch(page: Page, row: Locator, path: { dx: number; holdMs?: number }) {
   const { dx, holdMs = 0 } = path;
-  await row.scrollIntoViewIfNeeded();
+  // Centred, so the phone bottom bar and the floating button never cover the touch point.
+  await row.evaluate((element) => {
+    element.scrollIntoView({ block: "center" });
+  });
   const box = await row.boundingBox();
   if (box === null) throw new Error("row is not on screen");
   const { x: left, y: top, width, height } = box;
@@ -52,6 +55,8 @@ test("phones complete a task by swiping right and reach its actions by swipe, pr
   await page.goto("/tasks");
   const row = (title: string) => page.getByRole("listitem").filter({ hasText: title });
   await expect(row(done)).toBeVisible();
+  // The list arrives with the page (ADR-147); touch handlers attach on hydration.
+  await page.waitForLoadState("networkidle");
 
   await touch(page, row(done), { dx: 120 });
   await expect(page.getByText(`Completed: ${done}`)).toBeVisible();
@@ -95,6 +100,7 @@ test("phones pull the task list down to refresh it", async ({ page, isMobile }) 
   await page.goto("/tasks");
   await expect(page.getByRole("heading", { name: "Tasks", level: 1 })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Inbox" })).toBeVisible();
+  await page.waitForLoadState("networkidle"); // touch handlers attach on hydration
   let listLoads = 0;
   page.on("request", (request) => {
     if (request.method() === "GET" && request.url().includes("/api/v1/tasks?")) listLoads += 1;

@@ -7,13 +7,14 @@ import { useCallback, useState } from "react";
 import { useToast } from "@/components/ui/toast";
 import type {
   DecisionBody,
+  ProjectDetail,
   MilestoneBody,
   RiskBody,
   UpdateMilestoneBody,
   UpdateProjectBody,
   UpdateRiskBody,
 } from "@/contracts/projects";
-import { loadedValue, useLoad } from "@/features/shell/use-load";
+import { loadedValue, useInitialLoad } from "@/features/shell/use-load";
 import {
   addItem,
   changeItem,
@@ -35,10 +36,11 @@ export type ProjectActions = {
   destroy: () => Promise<boolean>;
 };
 
-export function useProject(projectId: string) {
+/** `initial` is the project the page loaded on the server, when that read worked (ADR-146). */
+export function useProject(projectId: string, initial?: ProjectDetail) {
   const toast = useToast();
   const load = useCallback(() => fetchProject(projectId), [projectId]);
-  const { view, reload } = useLoad(load);
+  const { view, reload } = useInitialLoad(load, initial);
   const [isBusy, setBusy] = useState(false);
   const version = loadedValue(view)?.project.version ?? 0;
   const run = async (work: () => Promise<WriteResult>, shouldReload = true): Promise<boolean> => {

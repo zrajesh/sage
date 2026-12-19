@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import * as z from "zod/mini";
 
 const BASE = "http://localhost:3201";
 test.use({ baseURL: BASE });
@@ -282,11 +283,42 @@ test.describe("in a browser whose time zone and language differ from the server'
       if (message.type() === "error") errors.push(message.text());
     });
     await signIn(page);
-    await page.request.post("/api/v1/projects", {
-      headers: { origin: BASE, "idempotency-key": crypto.randomUUID() },
-      data: { name: `Zone check ${unique()}` },
+    // Records with every browser-dependent date the server-loaded screens show.
+    const post = async (path: string, data: object) => {
+      const response = await page.request.post(path, {
+        headers: { origin: BASE, "idempotency-key": crypto.randomUUID() },
+        data,
+      });
+      expect(response.ok()).toBe(true);
+      return z.object({ id: z.string() }).parse(await response.json());
+    };
+    const { id } = await post("/api/v1/projects", {
+      name: `Zone check ${unique()}`,
+      startDate: "2027-01-04",
+      targetDate: "2027-06-30",
     });
-    for (const path of ["/projects", "/knowledge"]) {
+    await post(`/api/v1/projects/${id}/milestones`, { title: "Draft", dueDate: "2027-02-01" });
+    await post(`/api/v1/projects/${id}/decisions`, {
+      decision: "Ship it",
+      decidedOn: "2027-01-05",
+    });
+    await post("/api/v1/conversations", {});
+    const taskTitle = `Zone task ${unique()}`;
+    await post("/api/v1/tasks", { title: taskTitle, dueDate: "2027-02-02" });
+    // The server's HTML already holds the records (first data loaded on the server).
+    expect(await (await page.request.get("/tasks")).text()).toContain(taskTitle);
+    expect(await (await page.request.get(`/projects/${id}`)).text()).toContain("Draft, due");
+    const project = `/projects/${id}`;
+    const tabs = [`${project}?tab=milestones`, `${project}?tab=decisions`];
+    for (const path of [
+      "/projects",
+      "/knowledge",
+      "/tasks",
+      "/memory",
+      "/chat",
+      project,
+      ...tabs,
+    ]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await page.waitForLoadState("networkidle");

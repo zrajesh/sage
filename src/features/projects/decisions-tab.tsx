@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Textarea, TextInput } from "@/components/ui/field";
 import type { ProjectDetail } from "@/contracts/projects";
-import { formatDay } from "./format";
+import { useDayFormat } from "./use-day-format";
 import { NoneYet, TabSection } from "./item-list";
 import type { ProjectActions } from "./use-project";
 
@@ -80,6 +80,7 @@ function DecisionForm(props: { actions: ProjectActions; onDone: () => void }) {
 
 function DecisionRow({ item }: { item: Decision }) {
   const { decidedOn, decision, reason, alternatives } = item;
+  const formatDay = useDayFormat();
   return (
     <li className="flex flex-col gap-1 border-b border-border py-3 last:border-b-0">
       <span className="text-sm text-muted">{formatDay(decidedOn)}</span>

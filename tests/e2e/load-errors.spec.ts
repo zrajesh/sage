@@ -32,13 +32,15 @@ async function failReads(page: Page, pattern: RegExp) {
   };
 }
 
-test("a failed memory load shows the cause, the request ID and a working Retry", async ({
+// Memory's first list arrives with the page (ADR-146); the review queue still loads in the browser,
+// so it shows the first-load error state.
+test("a failed first load shows the cause, the request ID and a working Retry", async ({
   page,
 }) => {
   await signIn(page);
-  const restore = await failReads(page, /\/api\/v1\/memories(\?.*)?$/);
-  await page.goto("/memory");
-  const alert = page.getByRole("alert").filter({ hasText: "Could not load memories." });
+  const restore = await failReads(page, /\/api\/v1\/memories\/candidates(\?.*)?$/);
+  await page.goto("/memory/review");
+  const alert = page.getByRole("alert").filter({ hasText: "Could not load the review queue." });
   await expect(alert).toBeVisible();
   await expect(alert.getByText("req_e2e_failure")).toBeVisible();
   const { violations } = await new AxeBuilder({ page }).analyze();
@@ -46,7 +48,7 @@ test("a failed memory load shows the cause, the request ID and a working Retry",
   restore();
   await alert.getByRole("button", { name: "Retry" }).click();
   await expect(alert).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: "All" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Review memories" })).toBeVisible();
 });
 
 test("a failed refresh keeps the memories on screen with an out-of-date warning", async ({

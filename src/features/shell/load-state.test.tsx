@@ -189,9 +189,10 @@ describe("loadJson", () => {
 });
 
 describe("server-loaded first data", () => {
-  function Screen({ initial }: { initial: string[] | undefined }) {
+  function Screen(props: { initial: string[] | undefined; isEnabled?: boolean }) {
+    const { initial, isEnabled = true } = props;
     const load = () => Promise.resolve({ kind: "loaded" as const, value: ["from browser"] });
-    const { view } = useInitialLoad(load, initial);
+    const { view } = useInitialLoad(load, initial, { delayMs: 200, isEnabled });
     return (
       <LoadView view={view} what="projects" onRetry={noop} placeholder={<p>placeholder</p>}>
         {(items) => <ul>{items.join(",")}</ul>}
@@ -202,6 +203,12 @@ describe("server-loaded first data", () => {
   it("the first view is the server's data, so the first paint shows it", () => {
     expect(initialView(["a"])).toEqual(loaded);
     expect(renderToStaticMarkup(<Screen initial={["a"]} />)).toBe(
+      '<div class="flex flex-col gap-3"><ul>a</ul></div>',
+    );
+  });
+
+  it("a debounced or hidden surface still starts from the server's data", () => {
+    expect(renderToStaticMarkup(<Screen initial={["a"]} isEnabled={false} />)).toBe(
       '<div class="flex flex-col gap-3"><ul>a</ul></div>',
     );
   });
