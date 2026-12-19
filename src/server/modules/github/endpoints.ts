@@ -9,7 +9,7 @@ import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
-import { readLimitedText } from "@/server/platform/http/limited-form";
+import { readLimitedText, readJsonBody } from "@/server/platform/http/limited-form";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { listWebhookEvents } from "./repository";
@@ -37,7 +37,7 @@ export async function setRepositoryAccessResponse(input: Owner): Promise<Respons
     limit: 30,
     windowSeconds: 600,
   });
-  const body: unknown = await request.json().catch(() => undefined);
+  const body: unknown = await readJsonBody(request);
   const { success, data } = repositoryAccessInputSchema.safeParse(body);
   if (!success) {
     throw errors.invalidInput("Choose a repository and read, write or none.");

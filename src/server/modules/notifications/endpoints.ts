@@ -32,11 +32,12 @@ import {
   updateNotificationRule,
   validNotificationId,
 } from "./service";
+import { readJsonBody } from "@/server/platform/http/limited-form";
 
 type Owner = { request: Request; userId: string };
 
 async function jsonBody(request: Request): Promise<unknown> {
-  return await request.json().catch(() => undefined);
+  return await readJsonBody(request);
 }
 
 async function guardWrite(request: Request, userId: string): Promise<void> {

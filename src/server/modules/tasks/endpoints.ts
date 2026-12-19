@@ -39,12 +39,13 @@ import {
   updateTaskFields,
   validId,
 } from "./service";
+import { readJsonBody } from "@/server/platform/http/limited-form";
 
 type Owner = { request: Request; userId: string };
 type OnTask = Owner & { id: string };
 
 async function jsonBody(request: Request): Promise<unknown> {
-  return await request.json().catch(() => undefined);
+  return await readJsonBody(request);
 }
 
 /** Same-origin check plus a per-owner limit on task writes (security section 7). */

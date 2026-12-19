@@ -44,6 +44,7 @@ import { readMeetingStarts } from "./meeting-reader";
 import { meetingWindow } from "./meeting-runs";
 import { PLANNING_HORIZON_HOURS } from "./service";
 import { isMeetingTrigger, type MeetingStarts } from "./meetings";
+import { readJsonBody } from "@/server/platform/http/limited-form";
 
 type Owner = { request: Request; userId: string };
 type OneAutomation = Owner & { id: string };
@@ -52,7 +53,7 @@ type OneAutomation = Owner & { id: string };
 const runIdSchema = z.object({ runId: z.uuid() });
 
 async function jsonBody(request: Request): Promise<unknown> {
-  return await request.json().catch(() => undefined);
+  return await readJsonBody(request);
 }
 
 async function guardWrite(request: Request, userId: string): Promise<void> {

@@ -15,6 +15,7 @@ import { buildDataExport } from "./data-export";
 import { assertRecentSignIn, type ResolvedSession } from "./service";
 import { clearSessionCookie, requireSession } from "./web";
 import { deleteAccount, deleteCategory } from "./data-delete";
+import { readJsonBody } from "@/server/platform/http/limited-form";
 
 async function recentSession(request: Request, now: Date): Promise<ResolvedSession> {
   const config = getConfig();
@@ -70,7 +71,7 @@ export async function deleteCategoryResponse(input: {
 export async function deleteAccountResponse(request: Request): Promise<Response> {
   const now = new Date();
   const { userId } = await recentSession(request, now);
-  const body: unknown = await request.json().catch(() => null);
+  const body: unknown = await readJsonBody(request);
   if (!deleteAccountBodySchema.safeParse(body).success) {
     throw errors.invalidInput('Type "delete my account" to confirm.', { fields: ["confirm"] });
   }

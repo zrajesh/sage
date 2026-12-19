@@ -37,6 +37,7 @@ import { replyEvents, toEventStream, type ReplyPorts } from "./reply";
 import { chatTools } from "./tools";
 import { createProviders } from "@/server/platform/providers";
 import { getChatModel } from "@/server/platform/llm/chat-model";
+import { MAX_JSON_BYTES, readJsonBody, readLimitedText } from "@/server/platform/http/limited-form";
 
 /**
  * One reply at a time per conversation, so two tabs cannot interleave messages. Held in this
@@ -181,9 +182,7 @@ export async function sendMessageResponse(input: {
   assertSameOrigin(request, getConfig().appUrl);
   const conversationId = validId(id);
   await enforceRateLimit(getDb(), { bucket: `chat:${userId}`, limit: 60, windowSeconds: 60 });
-  const { success, data } = sendMessageBodySchema.safeParse(
-    await request.json().catch(() => undefined),
-  );
+  const { success, data } = sendMessageBodySchema.safeParse(await readJsonBody(request));
   if (!success) {
     throw errors.invalidInput("The message is empty or too long.");
   }
@@ -238,7 +237,7 @@ export async function backgroundReplyResponse(input: {
       "A reply is already being written. Wait or stop it.",
     );
   }
-  const text = await request.text().catch(() => "");
+  const text = await readLimitedText(request, MAX_JSON_BYTES);
   const { success, data } = backgroundBodySchema.safeParse(text === "" ? {} : safeJson(text));
   if (!success) {
     throw errors.invalidInput("The request is not valid.");

@@ -1,5 +1,5 @@
 /** Onboarding endpoints. Public: proposalsResponse, notesResponse, finishResponse. */
-import { readLimitedForm } from "@/server/platform/http/limited-form";
+import { readLimitedForm, readJsonBody } from "@/server/platform/http/limited-form";
 import { finishBodySchema, MAX_NOTE_BYTES, onboardingAnswersSchema } from "@/contracts/onboarding";
 import { getChatModel } from "@/server/platform/llm/chat-model";
 import { getConfig } from "@/server/platform/config/config";
@@ -21,9 +21,7 @@ export async function proposalsResponse({ request, userId }: Input): Promise<Res
     limit: 20,
     windowSeconds: 600,
   });
-  const { success, data } = onboardingAnswersSchema.safeParse(
-    await request.json().catch(() => undefined),
-  );
+  const { success, data } = onboardingAnswersSchema.safeParse(await readJsonBody(request));
   if (!success) {
     throw errors.invalidInput("Some answers are missing or too long.");
   }
@@ -57,7 +55,7 @@ export async function finishResponse({ request, userId }: Input): Promise<Respon
     limit: 10,
     windowSeconds: 600,
   });
-  const { success, data } = finishBodySchema.safeParse(await request.json().catch(() => undefined));
+  const { success, data } = finishBodySchema.safeParse(await readJsonBody(request));
   if (!success) {
     throw errors.invalidInput("Some memories are empty or too long.");
   }

@@ -10,6 +10,7 @@ import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { getChatModel } from "@/server/platform/llm/chat-model";
 import { assistWithMessage } from "./assist";
+import { readJsonBody } from "@/server/platform/http/limited-form";
 
 /** Model calls allowed per owner in each 10-minute window. */
 const ASSIST_LIMIT = 30;
@@ -23,7 +24,7 @@ export async function assistResponse(input: { request: Request; userId: string }
     limit: ASSIST_LIMIT,
     windowSeconds: WINDOW_SECONDS,
   });
-  const { success, data } = assistBodySchema.safeParse(await request.json().catch(() => undefined));
+  const { success, data } = assistBodySchema.safeParse(await readJsonBody(request));
   if (!success) {
     throw errors.invalidInput(
       `Share a message of up to ${MAX_SHARED_MESSAGE_LENGTH.toLocaleString("en")} characters and pick Summarize or Draft a reply.`,

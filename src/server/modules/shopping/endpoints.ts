@@ -29,6 +29,7 @@ import {
   startShopping,
   watchProductPrice,
 } from "./service";
+import { readJsonBody } from "@/server/platform/http/limited-form";
 
 type Owner = { request: Request; userId: string };
 type OneRun = { userId: string; id: string };
@@ -70,7 +71,7 @@ export async function getShoppingResponse({ userId, id }: OneRun): Promise<Respo
 export async function startShoppingResponse({ request, userId }: Owner): Promise<Response> {
   await guardWrite(request, userId);
   const key = requireIdempotencyKey(request);
-  const raw: unknown = await request.json().catch(() => undefined);
+  const raw: unknown = await readJsonBody(request);
   const input = startShoppingSchema.parse(raw);
   const requestHash = hashRequest(["shopping.start", JSON.stringify(raw ?? null)]);
   const response = await withOwner(getDb(), userId, async (tx) => {
@@ -99,7 +100,7 @@ export async function cancelShoppingResponse(input: Owner & { id: string }): Pro
 export async function watchPriceResponse(input: Owner & { id: string }): Promise<Response> {
   const { request, userId, id } = input;
   await guardWrite(request, userId);
-  const raw: unknown = await request.json().catch(() => undefined);
+  const raw: unknown = await readJsonBody(request);
   const { productKey } = watchPriceBodySchema.parse(raw);
   const automationId = await withOwner(getDb(), userId, (tx) =>
     watchProductPrice(tx, { userId, id: validId(id), productKey, now: new Date() }),

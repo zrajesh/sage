@@ -15,6 +15,7 @@ import { errors } from "@/server/platform/http/api-error";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { briefingDepsFor, generateBriefing, latestOf } from "./service";
+import { readJsonBody } from "@/server/platform/http/limited-form";
 
 type Owner = { request: Request; userId: string };
 
@@ -38,7 +39,7 @@ export async function generateBriefingResponse(input: Owner): Promise<Response> 
   const { request, userId } = input;
   assertSameOrigin(request, getConfig().appUrl);
   await enforceRateLimit(getDb(), { bucket: `briefings:generate:${userId}`, ...GENERATE_LIMIT });
-  const body: unknown = await request.json().catch(() => undefined);
+  const body: unknown = await readJsonBody(request);
   const { success, data } = generateBriefingSchema.safeParse(body);
   if (!success) {
     throw errors.invalidInput("Kind must be daily or weekly.");

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ProviderTimeoutError, RateLimitError } from "../errors";
 import { ApiError, errors, toApiError } from "./api-error";
 import { route } from "./handler";
-import { readLimitedForm, readLimitedText } from "./limited-form";
+import { MAX_JSON_BYTES, readJsonBody, readLimitedForm, readLimitedText } from "./limited-form";
 import { createLogger } from "./logger";
 import { OutputInvalidError, parseOutput } from "./output";
 import { encodeCursor, MAX_LIMIT, pageOf, parsePage } from "./pagination";
@@ -243,5 +243,37 @@ describe("readLimitedText", () => {
     await expect(
       readLimitedText(textRequest("x", { "content-length": "5000" }), 100),
     ).rejects.toThrow();
+  });
+});
+
+describe("readJsonBody", () => {
+  const post = (body: BodyInit | null) =>
+    new Request("https://sage.test/x", { method: "POST", body });
+
+  it("parses JSON and leaves empty or broken bodies to the caller's schema", async () => {
+    expect(await readJsonBody(post('{"mode":"ask"}'))).toEqual({ mode: "ask" });
+    expect(await readJsonBody(post(null))).toBeUndefined();
+    expect(await readJsonBody(post("{not json"))).toBeUndefined();
+  });
+
+  it("refuses a body over 1 MB, even when streamed without a length", async () => {
+    const big = `"${"x".repeat(MAX_JSON_BYTES)}"`;
+    await expect(readJsonBody(post(big))).rejects.toMatchObject({ status: 400 });
+    const chunk = new TextEncoder().encode("x".repeat(64 * 1024));
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sent += 1;
+        if (sent > 40) controller.close();
+        else controller.enqueue(chunk);
+      },
+    });
+    const streamed = new Request("https://sage.test/x", {
+      method: "POST",
+      body: stream,
+      duplex: "half",
+    } as RequestInit);
+    await expect(readJsonBody(streamed)).rejects.toMatchObject({ status: 400 });
+    expect(sent).toBeLessThan(40);
   });
 });

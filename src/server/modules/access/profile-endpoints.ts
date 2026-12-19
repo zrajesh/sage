@@ -9,6 +9,7 @@ import { withOwner } from "@/server/platform/db/with-owner";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { getOwnerProfile, updateOwnerProfile } from "./profile-settings";
+import { readJsonBody } from "@/server/platform/http/limited-form";
 
 export async function getOwnerProfileResponse(input: { userId: string }): Promise<Response> {
   const { userId } = input;
@@ -26,7 +27,7 @@ export async function updateOwnerProfileResponse(input: {
     limit: 120,
     windowSeconds: 600,
   });
-  const body = updateOwnerProfileBodySchema.parse(await request.json().catch(() => undefined));
+  const body = updateOwnerProfileBodySchema.parse(await readJsonBody(request));
   const profile = await withOwner(getDb(), userId, (tx) =>
     updateOwnerProfile(tx, { userId, body }),
   );

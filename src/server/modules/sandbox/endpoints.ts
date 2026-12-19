@@ -15,6 +15,7 @@ import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { getAllowedHosts, parseAllowedHosts, setAllowedHosts } from "./allowed-hosts";
 import { SANDBOX_TOOL_CATALOG } from "./tool-catalog";
+import { readJsonBody } from "@/server/platform/http/limited-form";
 
 async function limitWrites(userId: string): Promise<void> {
   await enforceRateLimit(getDb(), {
@@ -37,7 +38,7 @@ export async function setBrowserSitesResponse(input: {
   const { request, userId } = input;
   assertSameOrigin(request, getConfig().appUrl);
   await limitWrites(userId);
-  const body: unknown = await request.json().catch(() => undefined);
+  const body: unknown = await readJsonBody(request);
   const { allowedHosts: entries } = browserSitesSchema.parse(body);
   const parsed = parseAllowedHosts(entries);
   if ("invalid" in parsed) {

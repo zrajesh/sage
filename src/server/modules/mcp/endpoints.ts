@@ -23,6 +23,7 @@ import {
   reviewMcpTool,
   type McpDeps,
 } from "./service";
+import { readJsonBody } from "@/server/platform/http/limited-form";
 
 type Owner = { request: Request; userId: string };
 type ServerRoute = Owner & { serverId: string };
@@ -70,7 +71,7 @@ function parseServerId(value: string): string {
 }
 
 async function readBody(request: Request): Promise<unknown> {
-  const body: unknown = await request.json().catch(() => undefined);
+  const body: unknown = await readJsonBody(request);
   return body;
 }
 

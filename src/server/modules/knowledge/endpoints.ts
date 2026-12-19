@@ -5,7 +5,7 @@
  * retryDocumentResponse, searchResponse, documentTextResponse, reindexDocumentResponse,
  * reindexStaleResponse, originalResponse, summaryResponse. Writes check the origin and are rate limited per owner.
  */
-import { readLimitedForm } from "@/server/platform/http/limited-form";
+import { readLimitedForm, readJsonBody } from "@/server/platform/http/limited-form";
 import { z } from "zod";
 import {
   createCollectionBodySchema,
@@ -75,9 +75,7 @@ export async function listCollectionsResponse({ userId }: Input): Promise<Respon
 export async function createCollectionResponse(input: Input): Promise<Response> {
   const { request, userId } = input;
   await guardWrite({ request, userId, budget: "collections" });
-  const { success, data } = createCollectionBodySchema.safeParse(
-    await request.json().catch(() => undefined),
-  );
+  const { success, data } = createCollectionBodySchema.safeParse(await readJsonBody(request));
   if (!success) {
     throw errors.invalidInput("A collection needs a name of up to 80 characters.");
   }
@@ -118,9 +116,7 @@ export async function uploadDocumentResponse(input: Input): Promise<Response> {
 export async function ingestUrlResponse(input: Input): Promise<Response> {
   const { request, userId } = input;
   await guardWrite({ request, userId, budget: "url" });
-  const { success, data } = ingestUrlBodySchema.safeParse(
-    await request.json().catch(() => undefined),
-  );
+  const { success, data } = ingestUrlBodySchema.safeParse(await readJsonBody(request));
   if (!success) {
     throw errors.invalidInput("Enter a web address.", { fields: ["url"] });
   }
@@ -153,9 +149,7 @@ export async function deleteDocumentResponse(input: ByIdInput): Promise<Response
 export async function moveDocumentResponse(input: ByIdInput): Promise<Response> {
   const { request, userId, id } = input;
   await guardWrite({ request, userId, budget: "move" });
-  const { success, data } = moveDocumentBodySchema.safeParse(
-    await request.json().catch(() => undefined),
-  );
+  const { success, data } = moveDocumentBodySchema.safeParse(await readJsonBody(request));
   if (!success) {
     throw errors.invalidInput("Choose a collection.", { fields: ["collectionId"] });
   }

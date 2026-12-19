@@ -1,5 +1,6 @@
 /**
- * Multipart form and text reading with a hard byte limit. Public: readLimitedForm, readLimitedText.
+ * Multipart form, text and JSON reading with a hard byte limit.
+ * Public: readLimitedForm, readLimitedText, readJsonBody, MAX_JSON_BYTES.
  * The body is counted while it streams in, so a request without a Content-Length (chunked) or with
  * a false one is cut off at the limit instead of being buffered whole in memory.
  */
@@ -59,4 +60,23 @@ export async function readLimitedForm(
   return await new Response(bytes, { headers: { "content-type": contentType } })
     .formData()
     .catch(() => undefined);
+}
+
+/** JSON request bodies are small settings and texts; files go through readLimitedForm. */
+export const MAX_JSON_BYTES = 1024 * 1024;
+
+/**
+ * The request body parsed as JSON, or undefined when it is empty or not JSON (callers validate it
+ * with a schema). Throws past maxBytes, so an endpoint never buffers an unbounded body.
+ */
+export async function readJsonBody(
+  request: Request,
+  maxBytes: number = MAX_JSON_BYTES,
+): Promise<unknown> {
+  const text = await readLimitedText(request, maxBytes);
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
 }

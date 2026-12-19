@@ -13,6 +13,7 @@ import { errors } from "@/server/platform/http/api-error";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { permissionRows, setToolMode, type PermissionTarget } from "./permissions";
+import { readJsonBody } from "@/server/platform/http/limited-form";
 
 export type SwitchCatalogTool = PermissionTarget & { label: string };
 
@@ -48,7 +49,7 @@ export async function setToolSwitchResponse(input: {
   if (tool === undefined) {
     throw errors.notFound();
   }
-  const body: unknown = await request.json().catch(() => undefined);
+  const body: unknown = await readJsonBody(request);
   const { success, data } = toolPermissionInputSchema.safeParse(body);
   if (!success) {
     throw errors.invalidInput("Choose off, ask every time or automatic.");

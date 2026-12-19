@@ -16,6 +16,7 @@ import { wakeWorkflow } from "@/server/modules/workflows/service";
 import { kickDispatcher } from "@/workflows/dispatcher";
 import { decideApproval, listApprovalHistory, listPendingApprovals, riskLevel } from "./service";
 import { actionSentence, requesterItem } from "./wording";
+import { readJsonBody } from "@/server/platform/http/limited-form";
 
 export async function listApprovalsResponse(userId: string): Promise<Response> {
   const pending = await withOwner(getDb(), userId, (tx) => listPendingApprovals(tx, new Date()));
@@ -66,9 +67,7 @@ export async function decideApprovalResponse(input: {
   if (!z.uuid().safeParse(id).success) {
     throw errors.notFound();
   }
-  const { success, data } = decisionBodySchema.safeParse(
-    await request.json().catch(() => undefined),
-  );
+  const { success, data } = decisionBodySchema.safeParse(await readJsonBody(request));
   if (!success) {
     throw errors.invalidInput("The request is not valid.");
   }

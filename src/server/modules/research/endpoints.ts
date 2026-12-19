@@ -22,6 +22,7 @@ import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { parsePage } from "@/server/platform/http/pagination";
 import { kickDispatcher } from "@/workflows/dispatcher";
 import { cancelResearch, estimateFor, getResearch, listResearch, startResearch } from "./service";
+import { readJsonBody } from "@/server/platform/http/limited-form";
 
 type Owner = { request: Request; userId: string };
 type OneReport = { userId: string; id: string };
@@ -64,7 +65,7 @@ export async function getResearchResponse({ userId, id }: OneReport): Promise<Re
 export async function startResearchResponse({ request, userId }: Owner): Promise<Response> {
   await guardWrite(request, `research:write:${userId}`);
   const key = requireIdempotencyKey(request);
-  const raw: unknown = await request.json().catch(() => undefined);
+  const raw: unknown = await readJsonBody(request);
   const input = startResearchSchema.parse(raw);
   const requestHash = hashRequest(["research.start", JSON.stringify(raw ?? null)]);
   const response = await withOwner(getDb(), userId, async (tx) => {

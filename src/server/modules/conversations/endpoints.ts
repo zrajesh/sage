@@ -24,11 +24,12 @@ import {
   updateConversation,
   validId,
 } from "./service";
+import { readJsonBody } from "@/server/platform/http/limited-form";
 
 const MAX_SEARCH_LENGTH = 100;
 
 async function jsonBody(request: Request): Promise<unknown> {
-  return await request.json().catch(() => undefined);
+  return await readJsonBody(request);
 }
 
 export async function listConversationsResponse(input: {

@@ -45,6 +45,7 @@ import {
   listIntegrations,
   type IntegrationDeps,
 } from "./service";
+import { readJsonBody } from "@/server/platform/http/limited-form";
 
 type Owner = { request: Request; userId: string };
 type ProviderRoute = Owner & { provider: string };
@@ -199,7 +200,7 @@ export async function setToolPermissionResponse(input: ToolRoute): Promise<Respo
   if (tool === undefined) {
     throw errors.notFound();
   }
-  const body: unknown = await request.json().catch(() => undefined);
+  const body: unknown = await readJsonBody(request);
   const { success, data } = toolPermissionInputSchema.safeParse(body);
   if (!success) {
     throw errors.invalidInput("Choose off, ask every time or automatic.");

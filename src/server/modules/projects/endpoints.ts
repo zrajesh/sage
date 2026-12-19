@@ -58,6 +58,7 @@ import {
   validId,
   type ProjectTaskReader,
 } from "./service";
+import { readJsonBody } from "@/server/platform/http/limited-form";
 
 type Owner = { request: Request; userId: string };
 type InProject = Owner & { projectId: string };
@@ -65,7 +66,7 @@ type InProject = Owner & { projectId: string };
 type WithTasks = { tasks: ProjectTaskReader };
 
 async function jsonBody(request: Request): Promise<unknown> {
-  return await request.json().catch(() => undefined);
+  return await readJsonBody(request);
 }
 
 /** Same-origin check plus a per-owner limit on project writes (security section 7). */

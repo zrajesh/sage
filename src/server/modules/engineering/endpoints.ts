@@ -12,6 +12,7 @@ import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { getChatModel } from "@/server/platform/llm/chat-model";
 import { answerEngineeringTask, type EngineeringTask } from "./service";
+import { readJsonBody } from "@/server/platform/http/limited-form";
 
 const TASK_LIMIT = 20;
 const WINDOW_SECONDS = 3_600;
@@ -27,7 +28,7 @@ export async function engineeringResponse(input: {
     limit: TASK_LIMIT,
     windowSeconds: WINDOW_SECONDS,
   });
-  const body: unknown = await request.json().catch(() => undefined);
+  const body: unknown = await readJsonBody(request);
   const { success, data } = engineeringInputSchema.safeParse(body);
   if (!success) {
     throw errors.invalidInput("Choose a repository, a task and, for a pull request, its number.");

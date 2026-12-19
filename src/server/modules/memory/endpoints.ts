@@ -15,6 +15,7 @@ import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { decideCandidate } from "./lifecycle";
 import { correctMemory, expireMemory, exploreMemories, memoryWithHistory } from "./explorer";
 import { addMemory, removeMemory, reviewQueue } from "./service";
+import { readJsonBody } from "@/server/platform/http/limited-form";
 
 const TRUSTS = ["owner_stated", "observed", "inferred"] as const;
 const STATUSES = ["active", "expired"] as const;
@@ -76,9 +77,7 @@ export async function editMemoryResponse(input: {
   if (!z.uuid().safeParse(id).success) {
     throw errors.notFound();
   }
-  const { success, data } = editMemoryBodySchema.safeParse(
-    await request.json().catch(() => undefined),
-  );
+  const { success, data } = editMemoryBodySchema.safeParse(await readJsonBody(request));
   if (!success) {
     throw errors.invalidInput("The memory is empty or too long.");
   }
@@ -109,9 +108,7 @@ export async function createMemoryResponse(input: {
 }): Promise<Response> {
   const { request, userId } = input;
   await guardWrite(request, userId);
-  const { success, data } = createMemoryBodySchema.safeParse(
-    await request.json().catch(() => undefined),
-  );
+  const { success, data } = createMemoryBodySchema.safeParse(await readJsonBody(request));
   if (!success) {
     throw errors.invalidInput("The memory is empty or too long, or its dates are out of order.");
   }
@@ -155,9 +152,7 @@ export async function decideCandidateResponse(input: {
   if (!z.uuid().safeParse(id).success) {
     throw errors.notFound();
   }
-  const { success, data } = decideCandidateBodySchema.safeParse(
-    await request.json().catch(() => undefined),
-  );
+  const { success, data } = decideCandidateBodySchema.safeParse(await readJsonBody(request));
   if (!success) {
     throw errors.invalidInput("Choose accept or reject.");
   }
