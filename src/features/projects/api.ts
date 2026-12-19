@@ -31,7 +31,8 @@ import { loadJson, type LoadResult } from "@/features/shell/load-result";
 
 export type StatusFilter = (typeof PROJECT_STATUS_VALUES)[number] | "all";
 
-const projectItems = z.pipe(
+/** The project list as the screen uses it; also validates the page's server-loaded first answer. */
+export const projectItems = z.pipe(
   projectListSchema,
   z.transform(({ items }: z.output<typeof projectListSchema>) => items),
 );

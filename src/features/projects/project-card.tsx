@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { ProgressBar } from "@/components/ui/progress";
 import type { ProjectItem } from "@/contracts/projects";
+import { useHydrated } from "@/features/shell/use-hydrated";
 import { formatAgo, formatDay } from "./format";
 import { HealthPill } from "./health-pill";
 
@@ -22,13 +23,15 @@ export function statusLabel(status: ProjectItem["status"]): string {
 
 function MilestoneLine({ milestones }: { milestones: ProjectItem["milestones"] }) {
   const { total, completed, nextDueDate } = milestones;
+  // Dates follow the browser's locale, so they appear once the page is interactive.
+  const isHydrated = useHydrated();
   if (total === 0) return <p className="text-sm text-muted">No milestones yet</p>;
   return (
     <div className="flex flex-col gap-1">
       <ProgressBar value={completed} max={total} label="Milestones completed" />
       <p className="text-sm text-muted">
         {completed} of {total} milestones
-        {nextDueDate === null ? "" : ` · next due ${formatDay(nextDueDate)}`}
+        {nextDueDate === null || !isHydrated ? "" : ` · next due ${formatDay(nextDueDate)}`}
       </p>
     </div>
   );
@@ -37,6 +40,7 @@ function MilestoneLine({ milestones }: { milestones: ProjectItem["milestones"] }
 export function ProjectCard({ project }: { project: ProjectItem }) {
   const { id, name, objective, status, health, milestones, openTaskCount, lastActivityAt } =
     project;
+  const isHydrated = useHydrated();
   return (
     <li className="flex">
       <Link
@@ -58,7 +62,7 @@ export function ProjectCard({ project }: { project: ProjectItem }) {
         </p>
         <p className="mt-auto flex items-center gap-2 text-sm text-muted">
           {status === "active" ? null : <Badge>{statusLabel(status)}</Badge>}
-          Last activity {formatAgo(lastActivityAt)}
+          {isHydrated ? `Last activity ${formatAgo(lastActivityAt)}` : "Last activity"}
         </p>
       </Link>
     </li>

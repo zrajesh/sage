@@ -7,7 +7,11 @@ import { useCallback, useState } from "react";
 import type { Collection, DocumentItem } from "@/contracts/knowledge";
 import { Button } from "@/components/ui/button";
 import { LoadView, RefreshIndicator } from "@/features/shell/load-view";
-import { loadedValue, useLoad, type LoadView as LoadViewState } from "@/features/shell/use-load";
+import {
+  loadedValue,
+  useInitialLoad,
+  type LoadView as LoadViewState,
+} from "@/features/shell/use-load";
 import { UploadDialog, UrlDialog } from "./add-dialogs";
 import { fetchCollections, fetchDocuments } from "./api";
 import { CollectionsNav } from "./collections-nav";
@@ -17,13 +21,23 @@ import { SearchForm, SearchResults, useKnowledgeSearch, type SearchState } from 
 
 const NO_COLLECTIONS: readonly Collection[] = [];
 
+/** What the page loaded on the server: all documents and the collections, when those reads worked. */
+export type KnowledgeInitial = {
+  documents: DocumentItem[] | undefined;
+  collections: Collection[] | undefined;
+};
+
 /** Documents of the chosen collection (all when undefined) and the collection list with counts. */
-function useLibrary() {
+function useLibrary(initial: KnowledgeInitial) {
+  const { documents, collections: initialCollections } = initial;
   const [collectionId, setCollectionId] = useState<string | undefined>(undefined);
   const load = useCallback(() => fetchDocuments(collectionId), [collectionId]);
-  const { view, reload: reloadDocuments } = useLoad(load);
+  const { view, reload: reloadDocuments } = useInitialLoad(load, documents);
   // A failed count refresh keeps the counts already shown.
-  const { view: collectionsView, reload: reloadCollections } = useLoad(fetchCollections);
+  const { view: collectionsView, reload: reloadCollections } = useInitialLoad(
+    fetchCollections,
+    initialCollections,
+  );
   const collections = loadedValue(collectionsView) ?? NO_COLLECTIONS;
   const reload = useCallback(async () => {
     await Promise.all([reloadDocuments(), reloadCollections()]);
@@ -88,8 +102,8 @@ function shownQuery(search: SearchState): string | undefined {
   }
 }
 
-export function KnowledgeScreen() {
-  const { collectionId, select, view, collections, reload } = useLibrary();
+export function KnowledgeScreen({ initial }: { initial: KnowledgeInitial }) {
+  const { collectionId, select, view, collections, reload } = useLibrary(initial);
   const collection = collections.find(({ id }) => id === collectionId);
   const { busyId, pending, setPending, retry, remove } = useDocumentActions(reload);
   const { state: search, run: runSearch } = useKnowledgeSearch();

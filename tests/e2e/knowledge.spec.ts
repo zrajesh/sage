@@ -214,3 +214,25 @@ test("the upload dialog stays open while files upload and says when files were l
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toBeHidden();
 });
+
+test("the document list and collections arrive with the page", async ({ page }) => {
+  const name = `Server first ${tag()}`;
+  await signIn(page);
+  const created = await page.request.post("/api/v1/knowledge/collections", {
+    headers: { origin: BASE },
+    data: { name },
+  });
+  expect(created.ok()).toBe(true);
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith("/api/v1/knowledge/")) reads.push(pathname);
+  });
+  const response = await page.goto("/knowledge");
+  // In the server's HTML, before any script runs (architecture 05, section 4).
+  expect(await response?.text()).toContain(name);
+  await expect(page.getByRole("heading", { name: "Knowledge", level: 1 })).toBeVisible();
+  await expect(page.getByText(name).first()).toBeVisible();
+  expect(reads).toEqual([]);
+  await expectAccessible(page);
+});

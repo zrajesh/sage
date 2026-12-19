@@ -26,7 +26,8 @@
     "db:generate": "drizzle-kit generate",
     "test:workflows": "vitest run --config vitest.workflow.config.ts",
     "eval": "tsx evals/run.ts",
-    "load-test": "tsx scripts/load-test.ts"
+    "load-test": "tsx scripts/load-test.ts",
+    "perf-mobile": "tsx scripts/perf-mobile.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",

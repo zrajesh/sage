@@ -3357,3 +3357,35 @@ skipping validation of the API's own answers on the client (breaks the boundary 
 
 **Revisit** if a later zod or Turbopack release shrinks the classic build or deduplicates shared
 lazy modules.
+
+## ADR-146: Throttled mobile lab test; screens get their first data from the server (task 9.5)
+
+**Decision.** `pnpm perf-mobile <url>` (`scripts/perf-mobile.ts`) is the throttled mid-range mobile
+lab test of PRD 04: each main screen opens cold on a Pixel 7 profile with the throttling Lighthouse
+applies to its mobile run (4x CPU, 562.5 ms request latency, 1.44 Mbps down, 675 kbps up) and
+reports LCP, CLS and INP (a tap that opens and closes the command palette) against 2.5 s, 0.1 and
+200 ms. It runs against a production build with test sign-in on, like `pnpm load-test`; it is not a
+CI step, because shared CI machines make throttled timings noisy.
+
+The first run found two causes. (1) Screens that load their data in the browser paint their
+largest element only after the JavaScript, hydration and one API round trip: LCP about 3.7 to 4.4 s
+on seven screens, against 1.6 s on Home, whose heading is server-rendered. Architecture 05
+section 4 already says server components load initial data, so screens now do: the page runs the
+same endpoint function its API route runs (`initialData` in `src/server/platform/http`), validates
+the body with the interface's own schema, and hands it to the screen, whose `useInitialLoad` starts
+from it and skips the first browser request. Any failure on the server is logged and the screen
+loads in the browser as before, with its own loading and error states. `requirePageSession` is
+wrapped in React `cache`, so the layout and the page share one session check. Projects is the
+first screens on this path (Projects LCP 3.7 to 1.6 s; Knowledge); the others follow in 9.5.
+Text that depends on the browser (its locale, time zone or clock: "3 days ago", short dates) now
+renders after hydration (`useHydrated`), because the server cannot produce the same words and a
+mismatch makes React discard the server's HTML; an end-to-end test opens these screens with a
+different time zone and language and expects no hydration error. (2) Settings shifted by
+0.38 when the profile form replaced a 64 px placeholder; it now has a layout-matched skeleton
+(CLS 0.001). Geist Mono is no longer preloaded on every route (70 KB that competed with the
+route's JavaScript; it sets only code, IDs and table numbers); LCP fell by about 0.6 s on the
+browser-loaded screens.
+
+**Alternatives.** Preloading the first API request with `<link rel="preload" as="fetch">` (saves
+one round trip, still waits for hydration, about 3.1 s); server-rendering whole screens without the
+client loader (loses the shared loading, refresh and error states).

@@ -1,8 +1,8 @@
 /** Root layout. Responsibility: document shell and global styles only. */
 import type { Metadata, Viewport } from "next";
-import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import type { ReactNode } from "react";
+import { GeistMono } from "./fonts";
 import "./globals.css";
 import { SPLASH_DARK, SPLASH_LIGHT } from "./manifest";
 

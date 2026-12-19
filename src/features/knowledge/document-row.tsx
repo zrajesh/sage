@@ -7,6 +7,7 @@ import Link from "next/link";
 import { isRetryable, type DocumentItem } from "@/contracts/knowledge";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useHydrated } from "@/features/shell/use-hydrated";
 
 const STATUS: Record<DocumentItem["status"], { label: string; tone: BadgeTone; mark: string }> = {
   queued: { label: "Queued", tone: "neutral", mark: "○" },
@@ -45,6 +46,8 @@ export function DocumentRow(props: {
   const { item, isBusy, onRetry, onDelete } = props;
   // Read once when the row mounts: render stays pure, and the list reloads after every change.
   const [shownAt] = useState(() => Date.now());
+  // The date follows the browser's locale and time zone, so it appears once the page is interactive.
+  const isHydrated = useHydrated();
   const { id, title, status, statusReason, mediaType, byteSize, createdAt, source } = item;
   const { version, isSensitive } = item;
   const { label, tone, mark } = STATUS[status];
@@ -78,7 +81,7 @@ export function DocumentRow(props: {
           <span>{type}</span>
           <span>{sizeLabel(byteSize)}</span>
           {version > 1 ? <span>Version {version}</span> : null}
-          <time dateTime={createdAt}>{DATE.format(new Date(createdAt))}</time>
+          <time dateTime={createdAt}>{isHydrated ? DATE.format(new Date(createdAt)) : ""}</time>
         </p>
         {statusReason === null ? null : <p className="mt-1 text-sm text-muted">{statusReason}</p>}
       </div>

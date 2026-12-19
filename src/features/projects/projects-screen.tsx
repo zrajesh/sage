@@ -11,7 +11,7 @@ import { Tabs } from "@/components/ui/controls";
 import { EmptyState } from "@/components/ui/surface";
 import type { ProjectItem } from "@/contracts/projects";
 import { LoadView, RefreshIndicator } from "@/features/shell/load-view";
-import { useLoad } from "@/features/shell/use-load";
+import { useInitialLoad } from "@/features/shell/use-load";
 import { fetchProjects, type StatusFilter } from "./api";
 import { NewProjectDialog } from "./new-project-dialog";
 import { ProjectCard } from "./project-card";
@@ -76,13 +76,14 @@ function ProjectGrid(props: {
   );
 }
 
-export function ProjectsScreen() {
+/** `initial` is the active projects the page loaded on the server, when that read worked. */
+export function ProjectsScreen({ initial }: { initial: ProjectItem[] | undefined }) {
   const router = useRouter();
   const [filter, setFilter] = useState<StatusFilter>("active");
   const [sort, setSort] = useState<SortKey>("activity");
   const [isCreating, setCreating] = useState(false);
   const load = useCallback(() => fetchProjects(filter), [filter]);
-  const { view, reload } = useLoad(load);
+  const { view, reload } = useInitialLoad(load, initial);
   const openCreate = () => {
     setCreating(true);
   };

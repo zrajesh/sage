@@ -17,11 +17,12 @@ import {
 import { apiFetch } from "@/features/shell/api-fetch";
 import { loadJson, type LoadResult } from "@/features/shell/load-result";
 
-const documentItems = z.pipe(
+/** Exported for the page's server-loaded first answer (ADR-146). */
+export const documentItems = z.pipe(
   z.object({ items: z.array(documentItemSchema) }),
   z.transform(({ items }) => items),
 );
-const collectionItems = z.pipe(
+export const collectionItems = z.pipe(
   z.object({ items: z.array(collectionSchema) }),
   z.transform(({ items }) => items),
 );

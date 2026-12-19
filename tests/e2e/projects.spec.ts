@@ -241,3 +241,56 @@ test("documents are added to the project and the status report is saved there", 
   await expect(documents.getByText(`Status report: ${name}`, { exact: false })).toBeVisible();
   await noAxeViolations(page);
 });
+
+test("the projects list arrives with the page, and the other tabs still load", async ({ page }) => {
+  const name = `Server first ${unique()}`;
+  await signIn(page);
+  const created = await page.request.post("/api/v1/projects", {
+    headers: { origin: BASE, "idempotency-key": crypto.randomUUID() },
+    data: { name },
+  });
+  expect(created.status()).toBe(201);
+  const listReads: string[] = [];
+  page.on("request", (request) => {
+    const { pathname, search } = new URL(request.url());
+    if (pathname === "/api/v1/projects") listReads.push(search);
+  });
+  const response = await page.goto("/projects");
+  // In the server's HTML, before any script runs (architecture 05, section 4).
+  expect(await response?.text()).toContain(name);
+  const list = page.getByRole("list", { name: "Projects" });
+  await expect(list.getByRole("link").filter({ hasText: name })).toBeVisible();
+  expect(listReads).toEqual([]);
+
+  const allTab = page.getByRole("tab", { name: "All" });
+  // A tap before the page is interactive does nothing; repeat until the tab is chosen.
+  await expect(async () => {
+    await allTab.click();
+    await expect(allTab).toHaveAttribute("aria-selected", "true", { timeout: 500 });
+  }).toPass();
+  await expect.poll(() => listReads).toEqual([""]);
+  await expect(list.getByRole("link").filter({ hasText: name })).toBeVisible();
+});
+
+test.describe("in a browser whose time zone and language differ from the server's", () => {
+  test.use({ timezoneId: "Pacific/Kiritimati", locale: "de-DE" });
+
+  test("server-loaded screens keep their HTML (no hydration mismatch)", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    await signIn(page);
+    await page.request.post("/api/v1/projects", {
+      headers: { origin: BASE, "idempotency-key": crypto.randomUUID() },
+      data: { name: `Zone check ${unique()}` },
+    });
+    for (const path of ["/projects", "/knowledge"]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await page.waitForLoadState("networkidle");
+    }
+    expect(errors).toEqual([]);
+  });
+});

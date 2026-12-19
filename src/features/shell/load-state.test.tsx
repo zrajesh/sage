@@ -3,7 +3,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod/mini";
 import { loadJson, resultValue, type LoadFailure } from "./load-result";
 import { LoadView, RefreshFailure, RefreshIndicator } from "./load-view";
-import { loadedValue, settleView, withChanges, type LoadView as View } from "./use-load";
+import {
+  initialView,
+  loadedValue,
+  settleView,
+  useInitialLoad,
+  withChanges,
+  type LoadView as View,
+} from "./use-load";
 
 const failure: LoadFailure = { kind: "failed", requestId: "req_0123", status: 500 };
 const loaded: View<string[]> = { kind: "loaded", value: ["a"], isRefreshing: false, failure: null };
@@ -178,5 +185,29 @@ describe("loadJson", () => {
       requestId: null,
       status: null,
     });
+  });
+});
+
+describe("server-loaded first data", () => {
+  function Screen({ initial }: { initial: string[] | undefined }) {
+    const load = () => Promise.resolve({ kind: "loaded" as const, value: ["from browser"] });
+    const { view } = useInitialLoad(load, initial);
+    return (
+      <LoadView view={view} what="projects" onRetry={noop} placeholder={<p>placeholder</p>}>
+        {(items) => <ul>{items.join(",")}</ul>}
+      </LoadView>
+    );
+  }
+
+  it("the first view is the server's data, so the first paint shows it", () => {
+    expect(initialView(["a"])).toEqual(loaded);
+    expect(renderToStaticMarkup(<Screen initial={["a"]} />)).toBe(
+      '<div class="flex flex-col gap-3"><ul>a</ul></div>',
+    );
+  });
+
+  it("without server data the screen starts loading in the browser", () => {
+    expect(initialView(undefined)).toEqual({ kind: "loading" });
+    expect(renderToStaticMarkup(<Screen initial={undefined} />)).toBe("<p>placeholder</p>");
   });
 });

@@ -18,6 +18,7 @@ import {
 import { LoadView } from "@/features/shell/load-view";
 import { useLoad } from "@/features/shell/use-load";
 import { fetchOwnerProfile, saveOwnerProfile, type SaveOutcome } from "./profile-api";
+import { ProfileSkeleton } from "./profile-skeleton";
 
 type FieldKey = keyof OwnerProfile;
 type Status = { kind: "saving" | "saved" } | { kind: "error"; message: string };
@@ -283,7 +284,12 @@ export function ProfileCard() {
   );
   return (
     <Card title="Profile" description="Sage uses these in every answer. Changes save on their own.">
-      <LoadView view={view} what="your profile" onRetry={() => void reload()}>
+      <LoadView
+        view={view}
+        what="your profile"
+        onRetry={() => void reload()}
+        placeholder={<ProfileSkeleton />}
+      >
         {(profile) => <ProfileFields profile={profile} onSaved={onSaved} />}
       </LoadView>
     </Card>

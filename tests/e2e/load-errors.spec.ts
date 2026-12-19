@@ -74,11 +74,27 @@ test("a failed refresh keeps the memories on screen with an out-of-date warning"
   await expect(row).toBeVisible();
 });
 
+// The first document list arrives with the page (ADR-146); a browser read happens when the owner
+// picks a collection, and its failure keeps the list with a warning.
 test("a failed document list load offers Retry with the request ID", async ({ page }) => {
   await signIn(page);
-  const restore = await failReads(page, /\/api\/v1\/knowledge\/documents(\?.*)?$/);
+  const name = `Failing ${String(Date.now())}`;
+  const created = await page.request.post("/api/v1/knowledge/collections", {
+    headers: { origin: BASE },
+    data: { name },
+  });
+  expect(created.ok()).toBe(true);
   await page.goto("/knowledge");
-  const alert = page.getByRole("alert").filter({ hasText: "Could not load your documents." });
+  const restore = await failReads(page, /\/api\/v1\/knowledge\/documents(\?.*)?$/);
+  const collection = page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", { name });
+  // A tap before the page is interactive does nothing; repeat until the collection is chosen.
+  await expect(async () => {
+    await collection.click();
+    await expect(collection).toHaveAttribute("aria-pressed", "true", { timeout: 500 });
+  }).toPass();
+  const alert = page.getByRole("alert").filter({ hasText: "Could not refresh your documents." });
   await expect(alert).toBeVisible();
   await expect(alert.getByText("req_e2e_failure")).toBeVisible();
   restore();
