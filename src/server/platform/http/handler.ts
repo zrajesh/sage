@@ -1,7 +1,8 @@
 /**
  * Route handler wrapper. Responsibility: request ID, one log line, and error-to-response mapping,
  * so handlers only parse, call one service and return data.
- * Public: route(handler). Adds `x-request-id` to every response and `Retry-After` on 429.
+ * Public: route(handler), causeOf(error). Adds `x-request-id` to every response and `Retry-After`
+ * on 429 and 503.
  */
 import { ApiError, errorBody, toApiError } from "./api-error";
 import { log } from "./logger";
@@ -14,7 +15,7 @@ export type RouteHandler = (
 ) => Promise<Response> | Response;
 
 /** Safe description of an unexpected failure: class name and error code, never the message. */
-function causeOf(error: unknown): Record<string, unknown> {
+export function causeOf(error: unknown): Record<string, unknown> {
   if (error instanceof ApiError) {
     return {};
   }

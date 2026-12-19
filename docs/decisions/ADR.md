@@ -3303,3 +3303,27 @@ endpoint (more surface for little gain at one owner).
 
 **Revisit** if a new library injects inline scripts or styles: give it the nonce rather than
 loosening the policy.
+
+## ADR-144: Database outages answer 503 and show the error page (task 9.4)
+
+**Context.** Architecture 07 section 4 says dependent work is rejected with 503 while the database is
+unavailable. Failure injection showed that an unreachable database (refused or dropped
+connection, too many connections, server shutting down) fell through to a generic 500, the
+driver waited up to 30 seconds to connect, and a signed-in page sent the owner to sign-in as if
+their session had ended. There was also no Error page from design 04 section 23.
+
+**Decision.** `toApiError` maps socket and driver connection codes and server SQLSTATEs of class
+08, 53300 and 57P01 to 57P03 to 503 `unavailable` with `Retry-After: 5`, without details. The
+client connects with a 10 second timeout. The page guard redirects only a real 401 to sign-in;
+any other failure is logged as `page.failed` with a fresh reference and goes to `/error`, a
+server-rendered page with no client code (the bundle budget had no room for a client error
+boundary, task 9.5). Its "Try again" returns to the failed page: the proxy forwards the page path
+in `x-sage-page-path` (replacing any incoming value) and `safeReturnPath` keeps only same-site
+paths, so the parameter cannot send the owner to another site. The reference is the logged ID,
+not a framework digest, so it can be found in the logs.
+
+**Alternatives.** A client `error.tsx` boundary (adds about 0.6 KB to every route, over the
+budget); rendering the error inside the layout (each page would need its own handling).
+
+**Revisit** when task 9.5 frees bundle room: a client boundary could also catch failures in pages
+that query after the guard (they currently show the framework's default error screen).

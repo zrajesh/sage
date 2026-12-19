@@ -12,7 +12,8 @@ export function getDb(): Db {
     if (databaseUrl === undefined) {
       throw errors.unavailable();
     }
-    shared = postgres(databaseUrl, { max: 10 });
+    // A database that does not answer fails fast as a 503 instead of holding the request open.
+    shared = postgres(databaseUrl, { max: 10, connect_timeout: 10 });
   }
   return shared;
 }

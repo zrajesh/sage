@@ -1,7 +1,8 @@
 /**
  * Typed API failures and their shared wire format (architecture 02, section 5).
  * Public: ApiError, errors (factories), errorBody(), toApiError() (also maps database deadlocks
- * and vanished references from concurrent writes to 503 and 409), rateLimitSecondsOf().
+ * and vanished references from concurrent writes to 503 and 409, and an unreachable database to
+ * 503), rateLimitSecondsOf().
  * Messages are safe to show the owner; internal details never leave the server.
  */
 import { ZodError } from "zod";
@@ -92,6 +93,39 @@ const TRANSIENT_DB_CODES = new Set(["40P01", "40001"]); // deadlock, serializati
 /** A row this write points at was removed by a concurrent request (foreign key violation). */
 const VANISHED_REFERENCE_CODE = "23503";
 
+/**
+ * The database cannot be reached or is refusing work (architecture 07, section 4: dependent work
+ * gets a 503). Client-side codes come from the driver and the socket; server-side SQLSTATEs are
+ * connection exceptions (class 08), too many connections and shutdowns in progress.
+ */
+const UNREACHABLE_CLIENT_CODES = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "EHOSTUNREACH",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "CONNECT_TIMEOUT",
+  "CONNECTION_CLOSED",
+  "CONNECTION_ENDED",
+  "CONNECTION_DESTROYED",
+]);
+const UNREACHABLE_SERVER_CODES = new Set(["53300", "57P01", "57P02", "57P03"]);
+
+function isDatabaseUnreachable(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  const code: unknown = Reflect.get(error, "code");
+  if (typeof code !== "string") {
+    return false;
+  }
+  if (error.name === "PostgresError") {
+    return code.startsWith("08") || UNREACHABLE_SERVER_CODES.has(code);
+  }
+  return UNREACHABLE_CLIENT_CODES.has(code);
+}
+
 function databaseCode(error: unknown): string | undefined {
   if (!(error instanceof Error) || error.name !== "PostgresError") {
     return undefined;
@@ -138,6 +172,14 @@ export function toApiError(error: unknown): ApiError {
   const fromDb = dbCode === undefined ? undefined : fromDatabase(dbCode);
   if (fromDb !== undefined) {
     return fromDb;
+  }
+  if (isDatabaseUnreachable(error)) {
+    return new ApiError({
+      status: 503,
+      code: "unavailable",
+      message: "Sage cannot reach its database right now. Try again shortly.",
+      retryAfterSeconds: 5,
+    });
   }
   return new ApiError({ status: 500, code: "internal", message: "Something went wrong." });
 }

@@ -68,6 +68,26 @@ describe("error mapping", () => {
     expect(other.message).not.toContain("table");
   });
 
+  it("maps an unreachable or refusing database to a retryable 503 without details", () => {
+    const socketError = (code: string) =>
+      Object.assign(new Error("connect 10.0.0.5:5432 user sage"), { code });
+    const serverError = (code: string) =>
+      Object.assign(new Error("FATAL detail"), { name: "PostgresError", code });
+    for (const error of [
+      socketError("ECONNREFUSED"),
+      socketError("CONNECT_TIMEOUT"),
+      socketError("CONNECTION_CLOSED"),
+      serverError("08006"),
+      serverError("53300"),
+      serverError("57P01"),
+    ]) {
+      const mapped = toApiError(error);
+      expect(mapped).toMatchObject({ status: 503, code: "unavailable", retryAfterSeconds: 5 });
+      expect(mapped.message).not.toMatch(/5432|sage|FATAL/u);
+    }
+    expect(toApiError(socketError("EACCES"))).toMatchObject({ status: 500 });
+  });
+
   it("hides unknown failures behind a generic 500", () => {
     const mapped = toApiError(new Error("database password is hunter2"));
     expect(mapped).toMatchObject({
