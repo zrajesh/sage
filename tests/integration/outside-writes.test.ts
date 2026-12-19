@@ -3,7 +3,7 @@
  * ADR-063). Real Postgres with row-level security; the one tool is synthetic.
  */
 import postgres from "postgres";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { postgresPorts } from "@/server/modules/tools/postgres-ports";
 import { createRegistry, createToolExecutor, defineTool } from "@/server/modules/tools/service";

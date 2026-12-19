@@ -7,7 +7,7 @@
  * Task counts and signals come in through a ProjectTaskReader that the caller passes, so the
  * projects module never imports the tasks module (tasks depends on projects, not the reverse).
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import type { Health, Milestone, ProjectItem, ProjectOverview, Risk } from "@/contracts/projects";
 import { ownerToday } from "@/server/modules/access/service";
 import type { Tx } from "@/server/platform/db/tx";

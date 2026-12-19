@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { searchMail, type GmailDeps } from "@/server/modules/gmail/service";
 import { createGmailTools, GMAIL_TOOL_IDS } from "@/server/modules/gmail/tools";

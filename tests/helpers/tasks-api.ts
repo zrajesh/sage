@@ -2,7 +2,7 @@
  * Calls task and project endpoints through the real route wrapper for integration tests, so errors
  * arrive as HTTP responses. Import after the environment is stubbed.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { projectDetailSchema } from "@/contracts/projects";
 import { taskDetailSchema, taskListSchema } from "@/contracts/tasks";
 

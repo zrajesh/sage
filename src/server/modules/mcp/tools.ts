@@ -7,7 +7,7 @@
  * checked again: removed, switched off or changed since the registry was built means it does not run.
  * Public: mcpToolId, createMcpTools, loadMcpTools (what an assistant adds to its registry).
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { accessFor, defineTool, type Tool } from "@/server/modules/tools/service";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { ProviderError } from "@/server/platform/errors";
@@ -22,11 +22,11 @@ export function mcpToolId(serverId: string, name: string): string {
   return `mcp.${serverId}.${name}`;
 }
 
-const argumentsSchema = z
-  .record(z.string(), z.unknown())
-  .refine((value) => JSON.stringify(value).length <= MAX_ARGUMENT_CHARS, {
+const argumentsSchema = z.record(z.string(), z.unknown()).check(
+  z.refine((value) => JSON.stringify(value).length <= MAX_ARGUMENT_CHARS, {
     error: "The arguments are too large.",
-  });
+  }),
+);
 
 const resultSchema = z.object({ content: z.string(), isError: z.boolean() });
 

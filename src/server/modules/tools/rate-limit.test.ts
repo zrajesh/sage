@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { RateLimitError } from "@/server/platform/errors";
 import { ApiError } from "@/server/platform/http/api-error";
 import { defineTool, type ToolDefinition } from "./define-tool";

@@ -4,7 +4,7 @@
  * Returns the record's id; `deadLetterStatus` reads its status back.
  */
 import pg from "pg";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { asUser } from "./db-actor";
 import { TEST_DATABASE_URL } from "./test-db";
 
@@ -47,6 +47,6 @@ export async function seedDeadLetter(attempts: number): Promise<string> {
 export async function deadLetterStatus(id: string): Promise<string | undefined> {
   return await withTestOwner(async (client) => {
     const { rows } = await client.query("select status from workflow_records where id = $1", [id]);
-    return z.object({ status: z.string() }).optional().parse(rows[0])?.status;
+    return z.optional(z.object({ status: z.string() })).parse(rows[0])?.status;
   });
 }

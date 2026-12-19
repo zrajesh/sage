@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { BASE, DEVICES, openSignedIn, STATIC_SCREENS } from "../helpers/screens";
 import { VISUAL_SEED_FILE, VISUAL_SESSION_FILE } from "./seed-file";
 

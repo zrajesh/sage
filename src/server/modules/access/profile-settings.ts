@@ -6,7 +6,7 @@
  * default is never presented as something the owner said.
  * Public: getOwnerProfile, updateOwnerProfile, profileContext. Takes a withOwner() transaction.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   ownerProfileSchema,
   type OwnerProfile,

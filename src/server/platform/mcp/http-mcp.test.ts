@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { ProviderError } from "../errors";
 import type { Resolver } from "../net/guarded-fetch";
 import type { HttpSend, SentResponse } from "../net/guarded-http";
@@ -28,9 +28,9 @@ function json(status: number, body?: unknown): SentResponse {
 }
 
 const rpcSchema = z.object({
-  id: z.union([z.number(), z.string()]).optional(),
+  id: z.optional(z.union([z.number(), z.string()])),
   method: z.string(),
-  params: z.record(z.string(), z.unknown()).optional(),
+  params: z.optional(z.record(z.string(), z.unknown())),
 });
 
 type Rpc = z.infer<typeof rpcSchema>;

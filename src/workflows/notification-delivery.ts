@@ -4,7 +4,7 @@
  * configured providers. Input is the delivery id only.
  * Public: deliverNotificationWork.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { deliverNotification } from "@/server/modules/notifications/service";
 import { PermanentWorkflowError, type WorkflowHandler } from "@/server/modules/workflows/service";
 import { getConfig } from "@/server/platform/config/config";

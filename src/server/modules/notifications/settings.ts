@@ -23,7 +23,7 @@ import {
   type UpdateNotificationPreferencesBody,
   type UpdateNotificationRuleBody,
 } from "@/contracts/notifications";
-import { z } from "zod";
+import * as z from "zod/mini";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import * as repository from "./repository";
@@ -74,7 +74,7 @@ export function channelAllowed(
   return rule[channel] && priorityRank(priority) >= priorityRank(rule.minPriority);
 }
 
-function parsedOr<T>(schema: z.ZodType<T>, value: unknown, fallback: T): T {
+function parsedOr<T>(schema: z.ZodMiniType<T>, value: unknown, fallback: T): T {
   const { success, data } = schema.safeParse(value);
   return success ? data : fallback;
 }

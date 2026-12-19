@@ -8,7 +8,7 @@
  * updateAutomation, setAutomationStatus, deleteAutomation, listAutomationRuns, testRunAutomation,
  * startManualRun, runStatus, validAutomationId. A manual run acts for real at once, whatever the status (ADR-046).
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   describeTrigger,
   automationActionSchema,
@@ -83,7 +83,7 @@ function parsed(row: repository.DefinitionRow) {
     action: automationActionSchema.parse(action),
     conditions: automationConditionsSchema.parse(conditions),
     // A stored list that breaks the contract grants nothing; it never breaks the read (B1).
-    permissions: automationPermissionsSchema.catch([]).parse(permissions),
+    permissions: z.catch(automationPermissionsSchema, []).parse(permissions),
   };
 }
 

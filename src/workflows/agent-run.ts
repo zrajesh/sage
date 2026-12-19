@@ -8,7 +8,7 @@
  * A run whose last worker stopped without finishing ends with its buried work (`agentRunBuried`).
  * Public: createAgentRunHandler(deps), runAgentWork, agentRunBuried.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   createAgentLoop,
   type AgentPorts,

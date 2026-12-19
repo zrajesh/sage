@@ -8,7 +8,7 @@
  * Public: engineeringEvalCaseSchema, runEngineeringEvalCase(case), ENGINEERING_CATEGORIES,
  * types EngineeringEvalCase, EngineeringEvalResult.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   engineeringRequest,
   parseEngineeringAnswer,
@@ -20,8 +20,8 @@ import type { EngineeringContext, EngineeringTask } from "./context";
 export const ENGINEERING_CATEGORIES = ["citation", "unread", "injection", "format"] as const;
 
 const location = z.union([
-  z.object({ path: z.string(), line: z.number().int() }),
-  z.object({ issue: z.number().int() }),
+  z.object({ path: z.string(), line: z.int() }),
+  z.object({ issue: z.int() }),
 ]);
 
 export const engineeringEvalCaseSchema = z.object({
@@ -29,27 +29,29 @@ export const engineeringEvalCaseSchema = z.object({
   category: z.enum(ENGINEERING_CATEGORIES),
   description: z.string(),
   task: z.enum(["analysis", "issues", "docs", "pr_summary", "review", "impact"]),
-  files: z.array(z.object({ path: z.string(), content: z.string() })).default([]),
-  issues: z
-    .array(z.object({ number: z.number().int(), title: z.string(), body: z.string() }))
-    .default([]),
-  unread: z.array(z.string()).default([]),
-  changes: z
-    .array(
+  files: z._default(z.array(z.object({ path: z.string(), content: z.string() })), []),
+  issues: z._default(
+    z.array(z.object({ number: z.int(), title: z.string(), body: z.string() })),
+    [],
+  ),
+  unread: z._default(z.array(z.string()), []),
+  changes: z._default(
+    z.array(
       z.object({
         path: z.string(),
         status: z.enum(["added", "modified", "removed", "renamed"]),
-        patch: z.string().nullable(),
+        patch: z.nullable(z.string()),
       }),
-    )
-    .default([]),
+    ),
+    [],
+  ),
   /** The recorded model answer, exactly as the model wrote it. */
   answer: z.string(),
   expect: z.object({
     isAnswered: z.boolean(),
-    kept: z.array(location).default([]),
-    droppedFindings: z.number().int().default(0),
-    unread: z.array(z.string()).default([]),
+    kept: z._default(z.array(location), []),
+    droppedFindings: z._default(z.int(), 0),
+    unread: z._default(z.array(z.string()), []),
   }),
 });
 export type EngineeringEvalCase = z.infer<typeof engineeringEvalCaseSchema>;

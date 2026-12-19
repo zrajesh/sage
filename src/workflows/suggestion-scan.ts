@@ -4,7 +4,7 @@
  * same suggestions once (one per subject). Public: createSuggestionScanHandler(depsFor),
  * runSuggestionScan.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { runScan, scanDepsFor, type ScanDeps } from "@/server/modules/suggestions/service";
 import { PermanentWorkflowError, type WorkflowHandler } from "@/server/modules/workflows/service";
 

@@ -4,6 +4,7 @@
  * started after the transaction that queued them commits.
  * Public: one `...Response` function per route.
  */
+import * as z from "zod/mini";
 import {
   notificationActionBodySchema,
   notificationListQuerySchema,
@@ -136,8 +137,8 @@ export async function addPushDeviceResponse(input: Owner): Promise<Response> {
 export async function removePushDeviceResponse(input: Owner): Promise<Response> {
   const { request, userId } = input;
   await guardWrite(request, userId);
-  const { endpoint } = pushSubscriptionBodySchema
-    .pick({ endpoint: true })
+  const { endpoint } = z
+    .pick(pushSubscriptionBodySchema, { endpoint: true })
     .parse(await jsonBody(request));
   await withOwner(getDb(), userId, (tx) => removePushDevice(tx, endpoint));
   return Response.json({ status: "removed" });

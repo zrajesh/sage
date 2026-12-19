@@ -6,7 +6,7 @@
  * category is missing. INR and India by default.
  * Public: budgetIn, criteriaRequest, parseCriteria, wordsOf, type CriteriaOutcome.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   DEFAULT_CURRENCY,
   DEFAULT_REGION,
@@ -85,8 +85,11 @@ export function criteriaRequest({ request }: StartShoppingInput): ModelRequest {
 }
 
 const answerSchema = z.object({
-  category: z.string().trim().min(1).max(80).nullable(),
-  mustHaves: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+  category: z.nullable(z.string().check(z.trim(), z.minLength(1), z.maxLength(80))),
+  mustHaves: z._default(
+    z.array(z.string().check(z.trim(), z.minLength(1), z.maxLength(80))).check(z.maxLength(20)),
+    [],
+  ),
 });
 
 export const wordsOf = (text: string) =>

@@ -1,5 +1,5 @@
 /** Task contracts shared by the API and the interface (TSK-1 to TSK-5, TSK-8). Decisions: ADR-031. */
-import { z } from "zod";
+import * as z from "zod/mini";
 
 export const TASK_STATUS_VALUES = [
   "inbox",
@@ -23,24 +23,24 @@ export const taskItemSchema = z.object({
   description: z.string(),
   status: z.enum(TASK_STATUS_VALUES),
   priority: z.enum(TASK_PRIORITY_VALUES),
-  projectId: z.uuid().nullable(),
+  projectId: z.nullable(z.uuid()),
   /** Null when the task has no project; the name is read with the task, never stored twice. */
-  projectName: z.string().nullable(),
-  parentId: z.uuid().nullable(),
-  scheduledOn: isoDate.nullable(),
-  dueDate: isoDate.nullable(),
+  projectName: z.nullable(z.string()),
+  parentId: z.nullable(z.uuid()),
+  scheduledOn: z.nullable(isoDate),
+  dueDate: z.nullable(isoDate),
   /** Open and due before the owner's today (TSK-8). */
   isOverdue: z.boolean(),
   /** Tasks this one depends on that are not completed or cancelled yet. */
-  openDependencies: z.number().int().nonnegative(),
+  openDependencies: z.int().check(z.nonnegative()),
   subtasks: z.object({
-    total: z.number().int().nonnegative(),
-    completed: z.number().int().nonnegative(),
+    total: z.int().check(z.nonnegative()),
+    completed: z.int().check(z.nonnegative()),
   }),
-  completedAt: z.iso.datetime().nullable(),
+  completedAt: z.nullable(z.iso.datetime()),
   createdAt: z.iso.datetime(),
   /** Sent back with an edit; a stale version is refused with 409 (architecture 02, section 5). */
-  version: z.number().int().positive(),
+  version: z.int().check(z.positive()),
 });
 
 export const taskListSchema = z.object({
@@ -50,11 +50,11 @@ export const taskListSchema = z.object({
 });
 
 export const taskListQuerySchema = z.object({
-  view: z.enum(TASK_LIST_VIEW_VALUES).default("inbox"),
-  projectId: z.uuid().optional(),
-  priority: z.enum(TASK_PRIORITY_VALUES).optional(),
+  view: z._default(z.enum(TASK_LIST_VIEW_VALUES), "inbox"),
+  projectId: z.optional(z.uuid()),
+  priority: z.optional(z.enum(TASK_PRIORITY_VALUES)),
   /** Words the title contains, matched literally and ignoring case. */
-  search: z.string().trim().min(1).max(100).optional(),
+  search: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(100))),
 });
 
 const datesInOrder = (value: {
@@ -68,35 +68,40 @@ const DATES_MESSAGE = { message: "The start date must be on or before the due da
 
 export const createTaskBodySchema = z
   .object({
-    title: z.string().trim().min(1).max(300),
-    description: z.string().trim().max(10000).default(""),
-    status: z.enum(["inbox", "planned", "in_progress"]).default("inbox"),
-    priority: z.enum(TASK_PRIORITY_VALUES).default("medium"),
-    projectId: z.uuid().nullable().default(null),
+    title: z.string().check(z.trim(), z.minLength(1), z.maxLength(300)),
+    description: z._default(z.string().check(z.trim(), z.maxLength(10000)), ""),
+    status: z._default(z.enum(["inbox", "planned", "in_progress"]), "inbox"),
+    priority: z._default(z.enum(TASK_PRIORITY_VALUES), "medium"),
+    projectId: z._default(z.nullable(z.uuid()), null),
     /** Makes the new task a subtask; it then takes its parent's project. */
-    parentId: z.uuid().nullable().default(null),
-    scheduledOn: isoDate.nullable().default(null),
-    dueDate: isoDate.nullable().default(null),
+    parentId: z._default(z.nullable(z.uuid()), null),
+    scheduledOn: z._default(z.nullable(isoDate), null),
+    dueDate: z._default(z.nullable(isoDate), null),
   })
-  .refine(datesInOrder, DATES_MESSAGE);
+  .check(z.refine(datesInOrder, DATES_MESSAGE));
 
 export const updateTaskBodySchema = z
-  .object({
-    title: z.string().trim().min(1).max(300),
-    description: z.string().trim().max(10000),
-    status: z.enum(TASK_STATUS_VALUES),
-    priority: z.enum(TASK_PRIORITY_VALUES),
-    projectId: z.uuid().nullable(),
-    scheduledOn: isoDate.nullable(),
-    dueDate: isoDate.nullable(),
-  })
-  .partial()
-  .extend({ version: z.number().int().positive() })
-  .refine(datesInOrder, DATES_MESSAGE);
+  .extend(
+    z.partial(
+      z.object({
+        title: z.string().check(z.trim(), z.minLength(1), z.maxLength(300)),
+        description: z.string().check(z.trim(), z.maxLength(10000)),
+        status: z.enum(TASK_STATUS_VALUES),
+        priority: z.enum(TASK_PRIORITY_VALUES),
+        projectId: z.nullable(z.uuid()),
+        scheduledOn: z.nullable(isoDate),
+        dueDate: z.nullable(isoDate),
+      }),
+    ),
+    { version: z.int().check(z.positive()) },
+  )
+  .check(z.refine(datesInOrder, DATES_MESSAGE));
 
 export const dependencyBodySchema = z.object({ dependsOnId: z.uuid() });
 
-export const commentBodySchema = z.object({ body: z.string().trim().min(1).max(4000) });
+export const commentBodySchema = z.object({
+  body: z.string().check(z.trim(), z.minLength(1), z.maxLength(4000)),
+});
 
 /** Most tasks one bulk change takes; a view lists at most 200. */
 export const BULK_TASK_LIMIT = 200;
@@ -104,23 +109,23 @@ export const BULK_TASK_LIMIT = 200;
 /** One change applied to every selected task in one transaction (design 04 section 6 bulk bar). */
 export const bulkTaskChangeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("status"), status: z.enum(TASK_STATUS_VALUES) }),
-  z.object({ kind: z.literal("due_date"), dueDate: isoDate.nullable() }),
-  z.object({ kind: z.literal("project"), projectId: z.uuid().nullable() }),
+  z.object({ kind: z.literal("due_date"), dueDate: z.nullable(isoDate) }),
+  z.object({ kind: z.literal("project"), projectId: z.nullable(z.uuid()) }),
   z.object({ kind: z.literal("delete") }),
 ]);
 
 export const bulkTaskBodySchema = z.object({
-  ids: z
-    .array(z.uuid())
-    .min(1)
-    .max(BULK_TASK_LIMIT)
-    .refine((ids) => new Set(ids).size === ids.length, { error: "Each task once." }),
+  ids: z.array(z.uuid()).check(
+    z.minLength(1),
+    z.maxLength(BULK_TASK_LIMIT),
+    z.refine((ids) => new Set(ids).size === ids.length, { error: "Each task once." }),
+  ),
   change: bulkTaskChangeSchema,
 });
 
 export const bulkTaskResultSchema = z.object({
   /** Tasks changed or deleted; a delete skips tasks that are already gone. */
-  count: z.number().int().nonnegative(),
+  count: z.int().check(z.nonnegative()),
 });
 
 export const taskLinkSchema = z.object({
@@ -153,7 +158,7 @@ export const taskDetailSchema = z.object({
 });
 
 /** Turns a task into a milestone of its project; the version guards against a repeated request. */
-export const convertTaskBodySchema = z.object({ version: z.number().int().positive() });
+export const convertTaskBodySchema = z.object({ version: z.int().check(z.positive()) });
 
 export const convertTaskResultSchema = z.object({ projectId: z.uuid(), milestoneId: z.uuid() });
 

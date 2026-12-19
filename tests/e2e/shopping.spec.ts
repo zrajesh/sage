@@ -6,7 +6,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { z } from "zod";
+import * as z from "zod/mini";
 
 const BASE = "http://localhost:3201";
 test.use({ baseURL: BASE });
@@ -118,7 +118,7 @@ test("a purchase researched from the palette shows a cited comparison", async ({
 
 const runSchema = z.object({
   status: z.string(),
-  report: z.object({ recommendation: z.object({ key: z.string() }).nullable() }).nullable(),
+  report: z.nullable(z.object({ recommendation: z.nullable(z.object({ key: z.string() })) })),
 });
 
 /** Starts a run through the API and waits until the simulators finish it. */

@@ -7,7 +7,7 @@
  * is found word for word in the page it came from; the report is written from extracted facts only
  * and every citation must name a fact that was supplied, or the claim is dropped and named as a gap.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { neutralizeTags } from "@/server/platform/llm/delimit";
 import type { ModelRequest } from "@/server/platform/llm/types";
 import type { Claim, Fact, Plan, Report } from "./state";
@@ -16,18 +16,21 @@ export const MAX_SOURCE_CHARS = 8_000;
 const MAX_FACTS_PER_SOURCE = 6;
 const MAX_ITEMS = 12;
 
-const text = (max: number) => z.string().trim().min(3).max(max);
+const text = (max: number) => z.string().check(z.trim(), z.minLength(3), z.maxLength(max));
 const planSchema = z.object({
   objective: text(500),
-  questions: z.array(text(300)).min(1),
+  questions: z.array(text(300)).check(z.minLength(1)),
 });
 const factSchema = z.object({ statement: text(600), quote: text(600) });
-const claimSchema = z.object({ text: text(1200), factIds: z.array(z.string()).max(8).default([]) });
+const claimSchema = z.object({
+  text: text(1200),
+  factIds: z._default(z.array(z.string()).check(z.maxLength(8)), []),
+});
 const reportSchema = z.object({
   summary: text(2000),
-  findings: z.array(claimSchema).default([]),
-  interpretation: z.array(claimSchema).default([]),
-  gaps: z.array(text(400)).default([]),
+  findings: z._default(z.array(claimSchema), []),
+  interpretation: z._default(z.array(claimSchema), []),
+  gaps: z._default(z.array(text(400)), []),
 });
 
 /** The JSON value in a model answer (between the first opening and last closing bracket). */

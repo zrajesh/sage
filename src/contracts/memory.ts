@@ -1,5 +1,5 @@
 /** Memory contracts shared by the API and the interface. */
-import { z } from "zod";
+import * as z from "zod/mini";
 
 export const MEMORY_TYPE_VALUES = [
   "profile",
@@ -19,11 +19,11 @@ export const memoryItemSchema = z.object({
 });
 
 /** A memory as shown in the explorer, with the fields behind its trust and validity. */
-export const memoryDetailSchema = memoryItemSchema.extend({
+export const memoryDetailSchema = z.extend(memoryItemSchema, {
   sensitivity: z.enum(["public", "personal", "sensitive"]),
-  version: z.number().int().positive(),
-  validFrom: z.iso.datetime().nullable(),
-  validUntil: z.iso.datetime().nullable(),
+  version: z.int().check(z.positive()),
+  validFrom: z.nullable(z.iso.datetime()),
+  validUntil: z.nullable(z.iso.datetime()),
 });
 
 export const MEMORY_SOURCE_KIND_VALUES = [
@@ -39,9 +39,9 @@ export const MEMORY_SOURCE_KIND_VALUES = [
 export const memorySourceSchema = z.object({
   id: z.uuid(),
   kind: z.enum(MEMORY_SOURCE_KIND_VALUES),
-  excerpt: z.string().nullable(),
+  excerpt: z.nullable(z.string()),
   /** Set while the conversation still exists, so the owner can open it. */
-  conversationId: z.uuid().nullable(),
+  conversationId: z.nullable(z.uuid()),
   createdAt: z.iso.datetime(),
 });
 
@@ -51,14 +51,14 @@ export const memoryHistorySchema = z.object({
   sources: z.array(memorySourceSchema),
   /** Every version, oldest first, including the current one. */
   versions: z.array(
-    memoryDetailSchema.extend({
+    z.extend(memoryDetailSchema, {
       status: z.enum(["active", "superseded", "expired", "candidate", "rejected"]),
     }),
   ),
 });
 
 export const editMemoryBodySchema = z.object({
-  content: z.string().trim().min(1).max(MAX_MEMORY_LENGTH),
+  content: z.string().check(z.trim(), z.minLength(1), z.maxLength(MAX_MEMORY_LENGTH)),
 });
 
 export const memoryListSchema = z.object({ items: z.array(memoryDetailSchema) });
@@ -66,23 +66,26 @@ export const memoryListSchema = z.object({ items: z.array(memoryDetailSchema) })
 /** Optional validity window of a memory the owner adds (MEM-6); the end must follow the start. */
 export const memoryValiditySchema = z
   .object({
-    validFrom: z.iso.datetime({ offset: true }).optional(),
-    validUntil: z.iso.datetime({ offset: true }).optional(),
+    validFrom: z.optional(z.iso.datetime({ offset: true })),
+    validUntil: z.optional(z.iso.datetime({ offset: true })),
   })
-  .refine(
-    ({ validFrom, validUntil }) =>
-      validFrom === undefined ||
-      validUntil === undefined ||
-      Date.parse(validUntil) > Date.parse(validFrom),
-    { error: "The end date must come after the start date.", path: ["validUntil"] },
+  .check(
+    z.refine(
+      ({ validFrom, validUntil }) =>
+        validFrom === undefined ||
+        validUntil === undefined ||
+        Date.parse(validUntil) > Date.parse(validFrom),
+      { error: "The end date must come after the start date.", path: ["validUntil"] },
+    ),
   );
 
-export const createMemoryBodySchema = z
-  .object({
-    content: z.string().trim().min(1).max(MAX_MEMORY_LENGTH),
-    memoryType: z.enum(MEMORY_TYPE_VALUES).default("semantic"),
-  })
-  .and(memoryValiditySchema);
+export const createMemoryBodySchema = z.intersection(
+  z.object({
+    content: z.string().check(z.trim(), z.minLength(1), z.maxLength(MAX_MEMORY_LENGTH)),
+    memoryType: z._default(z.enum(MEMORY_TYPE_VALUES), "semantic"),
+  }),
+  memoryValiditySchema,
+);
 
 /** The answer to adding a memory: a new one, or the existing memory with the same words (MEM-5). */
 export const createMemoryResultSchema = z.object({
@@ -103,16 +106,16 @@ export const candidateItemSchema = z.object({
   trust: z.enum(["owner_stated", "observed", "inferred", "untrusted"]),
   sensitivity: z.enum(["public", "personal", "sensitive"]),
   /** The memory this one would replace, shown side by side in review. */
-  current: z.string().nullable(),
+  current: z.nullable(z.string()),
   /** What the candidate was taken from, shown on the review card. */
-  source: memorySourceSchema.nullable(),
+  source: z.nullable(memorySourceSchema),
   createdAt: z.iso.datetime(),
 });
 export const candidateListSchema = z.object({ items: z.array(candidateItemSchema) });
 
 export const decideCandidateBodySchema = z.object({
   decision: z.enum(["accept", "reject"]),
-  content: z.string().trim().min(1).max(MAX_MEMORY_LENGTH).optional(),
+  content: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(MAX_MEMORY_LENGTH))),
 });
 
 export type CandidateItem = z.infer<typeof candidateItemSchema>;

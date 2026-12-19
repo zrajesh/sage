@@ -1,6 +1,6 @@
 /** Research progress screen (design 04, section 13). */
 import { notFound } from "next/navigation";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { ResearchProgress } from "@/features/research/progress-view";
 
 export default async function ResearchPage({ params }: { params: Promise<{ id: string }> }) {

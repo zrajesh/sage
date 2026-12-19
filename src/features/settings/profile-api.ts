@@ -9,7 +9,7 @@ import {
 } from "@/contracts/profile";
 import { apiFetch } from "@/features/shell/api-fetch";
 import { loadJson, type LoadResult } from "@/features/shell/load-result";
-import { z } from "zod";
+import * as z from "zod/mini";
 
 const URL = "/api/v1/settings/profile";
 

@@ -4,7 +4,7 @@
  * mark one read or dismissed, and mark all read.
  * Public: listNotifications, actOnNotification, markAllNotificationsRead, validNotificationId.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   NOTIFICATION_PRIORITY_VALUES,
   NOTIFICATION_STATUS_VALUES,

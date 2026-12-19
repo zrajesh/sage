@@ -1,5 +1,5 @@
 /** Knowledge API calls from the browser, with validated responses. */
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   collectionSchema,
   documentItemSchema,
@@ -17,12 +17,14 @@ import {
 import { apiFetch } from "@/features/shell/api-fetch";
 import { loadJson, type LoadResult } from "@/features/shell/load-result";
 
-const documentItems = z
-  .object({ items: z.array(documentItemSchema) })
-  .transform(({ items }) => items);
-const collectionItems = z
-  .object({ items: z.array(collectionSchema) })
-  .transform(({ items }) => items);
+const documentItems = z.pipe(
+  z.object({ items: z.array(documentItemSchema) }),
+  z.transform(({ items }) => items),
+);
+const collectionItems = z.pipe(
+  z.object({ items: z.array(collectionSchema) }),
+  z.transform(({ items }) => items),
+);
 
 /** Query string for an optional collection filter, empty when showing everything. */
 const inCollection = (collectionId: string | undefined, extra: Record<string, string> = {}) => {

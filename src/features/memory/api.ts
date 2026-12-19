@@ -1,4 +1,5 @@
 /** Memory API calls from the browser, with validated responses. */
+import * as z from "zod/mini";
 import {
   candidateListSchema,
   createMemoryResultSchema,
@@ -21,8 +22,14 @@ export type MemoryFilter = {
   q?: string;
 };
 
-const memoryItems = memoryListSchema.transform(({ items }) => items);
-const candidateItems = candidateListSchema.transform(({ items }) => items);
+const memoryItems = z.pipe(
+  memoryListSchema,
+  z.transform(({ items }: z.output<typeof memoryListSchema>) => items),
+);
+const candidateItems = z.pipe(
+  candidateListSchema,
+  z.transform(({ items }: z.output<typeof candidateListSchema>) => items),
+);
 
 export async function fetchMemories(
   filter: MemoryFilter = {},

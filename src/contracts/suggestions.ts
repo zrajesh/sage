@@ -3,7 +3,7 @@
  * ADR-083). Evidence marked `external` came from outside Sage (a mail subject, a web page title) and
  * is shown as text only.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 
 export const SUGGESTION_KIND_VALUES = [
   "deadline_at_risk",
@@ -30,13 +30,15 @@ export const SUGGESTION_ACTION_LABELS: Record<SuggestionKind, string> = {
 };
 
 export const evidenceSchema = z.object({
-  label: z.string().min(1).max(300),
-  detail: z.string().max(300),
+  label: z.string().check(z.minLength(1), z.maxLength(300)),
+  detail: z.string().check(z.maxLength(300)),
   /** The record behind it: a Sage page, or the provider's page for outside records. */
   href: z
     .string()
-    .max(2000)
-    .regex(/^(?:\/(?![/\\])|https:\/\/)/u, "A Sage path or an https link"),
+    .check(
+      z.maxLength(2000),
+      z.regex(/^(?:\/(?![/\\])|https:\/\/)/u, "A Sage path or an https link"),
+    ),
   external: z.boolean(),
 });
 
@@ -45,22 +47,22 @@ export const suggestionSchema = z.object({
   kind: z.enum(SUGGESTION_KIND_VALUES),
   title: z.string(),
   reason: z.string(),
-  evidence: z.array(evidenceSchema).min(1).max(5),
-  weight: z.number().int().min(0).max(100),
+  evidence: z.array(evidenceSchema).check(z.minLength(1), z.maxLength(5)),
+  weight: z.int().check(z.gte(0), z.lte(100)),
   status: z.enum(SUGGESTION_STATUS_VALUES),
   /** What accepting does, in a short sentence. */
   action: z.string(),
   /** The task accepting created or changed, once accepted. */
-  taskId: z.uuid().nullable(),
+  taskId: z.nullable(z.uuid()),
   /** Who accepted it: the owner, or Sage under the low-risk autonomy level. */
-  actedBy: z.enum(["owner", "sage"]).nullable(),
+  actedBy: z.nullable(z.enum(["owner", "sage"])),
   detectedAt: z.iso.datetime(),
 });
 
 export const suggestionListSchema = z.object({ items: z.array(suggestionSchema) });
 
 export const suggestionListQuerySchema = z.object({
-  status: z.enum(["open", "muted"]).default("open"),
+  status: z._default(z.enum(["open", "muted"]), "open"),
 });
 
 /** Accept creates or changes a task; dismiss lasts until the facts change; mute until unmuted. */
@@ -70,7 +72,7 @@ export const suggestionDecisionBodySchema = z.object({
 
 export const suggestionDecisionResultSchema = z.object({
   status: z.enum(SUGGESTION_STATUS_VALUES),
-  taskId: z.uuid().nullable(),
+  taskId: z.nullable(z.uuid()),
 });
 
 /** Autonomy levels (PRO-4, design 04 section 21). Sensitive actions always need approval. */

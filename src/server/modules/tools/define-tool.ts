@@ -4,7 +4,7 @@
  * (TOOL-1, ADR-120); contradicting declarations are refused when the tool is defined.
  * Public: defineTool(definition), accessFor, declarationProblem, types Tool, ToolContext, Risk.
  */
-import { z, ZodError } from "zod";
+import * as z from "zod/mini";
 import type { DataClass } from "@/server/platform/llm/types";
 
 export const RISKS = ["read", "internal_write", "external_write", "sensitive"] as const;
@@ -47,8 +47,8 @@ export type ToolDefinition<Input, Output> = {
   id: string;
   version: number;
   description: string;
-  input: z.ZodType<Input>;
-  output: z.ZodType<Output>;
+  input: z.ZodMiniType<Input>;
+  output: z.ZodMiniType<Output>;
   /** The permission the tool needs (TOOL-1); its access must agree with the risk and effect. */
   permission: Permission;
   risk: Risk;
@@ -165,7 +165,7 @@ export function defineTool<Input, Output>(definition: ToolDefinition<Input, Outp
       try {
         return { input: inputSchema.parse(raw), invalidFields: [] };
       } catch (error) {
-        if (error instanceof ZodError) {
+        if (error instanceof z.core.$ZodError) {
           return {
             input: undefined,
             invalidFields: error.issues.map(({ path }) => path.join(".")),

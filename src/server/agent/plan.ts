@@ -6,7 +6,7 @@
  * A plan the owner sends to the background is given to that run as delimited data (ADR-104).
  * Public: PLAN_RULES, PLAN_TAG, planFrom(text), planRunRules(plan).
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { planSchema, type Plan } from "@/contracts/chat";
 import { neutralizeTags } from "@/server/platform/llm/delimit";
 
@@ -28,13 +28,12 @@ const rawPlanSchema = z.object({
   steps: z
     .array(
       z.object({
-        title: z.string().trim().min(1).max(160),
-        dependsOn: z.array(z.int()).max(8).default([]),
-        done: z.string().trim().min(1).max(240),
+        title: z.string().check(z.trim(), z.minLength(1), z.maxLength(160)),
+        dependsOn: z._default(z.array(z.int()).check(z.maxLength(8)), []),
+        done: z.string().check(z.trim(), z.minLength(1), z.maxLength(240)),
       }),
     )
-    .min(2)
-    .max(8),
+    .check(z.minLength(2), z.maxLength(8)),
 });
 
 function parsed(json: string): Plan | null {

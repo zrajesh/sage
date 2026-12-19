@@ -1,5 +1,5 @@
 /** Project contracts shared by the API and the interface (PRJ-1 to PRJ-5). */
-import { z } from "zod";
+import * as z from "zod/mini";
 
 export const PROJECT_STATUS_VALUES = ["active", "paused", "completed", "archived"] as const;
 export const PROJECT_PRIORITY_VALUES = ["low", "medium", "high"] as const;
@@ -7,7 +7,7 @@ export const RISK_LEVEL_VALUES = ["low", "medium", "high"] as const;
 export const HEALTH_VALUES = ["on_track", "at_risk", "off_track", "stale", "inactive"] as const;
 
 const isoDate = z.iso.date();
-const optionalText = (max: number) => z.string().trim().max(max).default("");
+const optionalText = (max: number) => z._default(z.string().check(z.trim(), z.maxLength(max)), "");
 
 export const healthSchema = z.object({
   level: z.enum(HEALTH_VALUES),
@@ -22,20 +22,20 @@ export const projectItemSchema = z.object({
   objective: z.string(),
   status: z.enum(PROJECT_STATUS_VALUES),
   priority: z.enum(PROJECT_PRIORITY_VALUES),
-  startDate: isoDate.nullable(),
-  targetDate: isoDate.nullable(),
+  startDate: z.nullable(isoDate),
+  targetDate: z.nullable(isoDate),
   health: healthSchema,
   milestones: z.object({
-    total: z.number().int().nonnegative(),
-    completed: z.number().int().nonnegative(),
-    nextDueDate: isoDate.nullable(),
+    total: z.int().check(z.nonnegative()),
+    completed: z.int().check(z.nonnegative()),
+    nextDueDate: z.nullable(isoDate),
   }),
   /** Top-level tasks of the project that still need work (inbox, planned, in progress, blocked). */
-  openTaskCount: z.number().int().nonnegative(),
+  openTaskCount: z.int().check(z.nonnegative()),
   lastActivityAt: z.iso.datetime(),
   createdAt: z.iso.datetime(),
   /** Sent back with an edit; a stale version is refused with 409 (architecture 02, section 5). */
-  version: z.number().int().positive(),
+  version: z.int().check(z.positive()),
 });
 
 export const projectListSchema = z.object({ items: z.array(projectItemSchema) });
@@ -51,48 +51,51 @@ const DATES_MESSAGE = { message: "The start date must be on or before the target
 
 export const createProjectBodySchema = z
   .object({
-    name: z.string().trim().min(1).max(120),
+    name: z.string().check(z.trim(), z.minLength(1), z.maxLength(120)),
     description: optionalText(4000),
     objective: optionalText(1000),
-    priority: z.enum(PROJECT_PRIORITY_VALUES).default("medium"),
-    startDate: isoDate.nullable().default(null),
-    targetDate: isoDate.nullable().default(null),
+    priority: z._default(z.enum(PROJECT_PRIORITY_VALUES), "medium"),
+    startDate: z._default(z.nullable(isoDate), null),
+    targetDate: z._default(z.nullable(isoDate), null),
   })
-  .refine(datesInOrder, DATES_MESSAGE);
+  .check(z.refine(datesInOrder, DATES_MESSAGE));
 
 export const updateProjectBodySchema = z
-  .object({
-    name: z.string().trim().min(1).max(120),
-    description: z.string().trim().max(4000),
-    objective: z.string().trim().max(1000),
-    status: z.enum(PROJECT_STATUS_VALUES),
-    priority: z.enum(PROJECT_PRIORITY_VALUES),
-    startDate: isoDate.nullable(),
-    targetDate: isoDate.nullable(),
-  })
-  .partial()
-  .extend({ version: z.number().int().positive() })
-  .refine(datesInOrder, DATES_MESSAGE);
+  .extend(
+    z.partial(
+      z.object({
+        name: z.string().check(z.trim(), z.minLength(1), z.maxLength(120)),
+        description: z.string().check(z.trim(), z.maxLength(4000)),
+        objective: z.string().check(z.trim(), z.maxLength(1000)),
+        status: z.enum(PROJECT_STATUS_VALUES),
+        priority: z.enum(PROJECT_PRIORITY_VALUES),
+        startDate: z.nullable(isoDate),
+        targetDate: z.nullable(isoDate),
+      }),
+    ),
+    { version: z.int().check(z.positive()) },
+  )
+  .check(z.refine(datesInOrder, DATES_MESSAGE));
 
 export const milestoneSchema = z.object({
   id: z.uuid(),
   title: z.string(),
-  dueDate: isoDate.nullable(),
-  completedAt: z.iso.datetime().nullable(),
+  dueDate: z.nullable(isoDate),
+  completedAt: z.nullable(z.iso.datetime()),
 });
 
 export const milestoneBodySchema = z.object({
-  title: z.string().trim().min(1).max(200),
-  dueDate: isoDate.nullable().default(null),
+  title: z.string().check(z.trim(), z.minLength(1), z.maxLength(200)),
+  dueDate: z._default(z.nullable(isoDate), null),
 });
 
-export const updateMilestoneBodySchema = z
-  .object({
-    title: z.string().trim().min(1).max(200),
-    dueDate: isoDate.nullable(),
+export const updateMilestoneBodySchema = z.partial(
+  z.object({
+    title: z.string().check(z.trim(), z.minLength(1), z.maxLength(200)),
+    dueDate: z.nullable(isoDate),
     isCompleted: z.boolean(),
-  })
-  .partial();
+  }),
+);
 
 export const decisionSchema = z.object({
   id: z.uuid(),
@@ -104,7 +107,7 @@ export const decisionSchema = z.object({
 
 export const decisionBodySchema = z.object({
   decidedOn: isoDate,
-  decision: z.string().trim().min(1).max(1000),
+  decision: z.string().check(z.trim(), z.minLength(1), z.maxLength(1000)),
   reason: optionalText(2000),
   alternatives: optionalText(2000),
 });
@@ -119,21 +122,21 @@ export const riskSchema = z.object({
 });
 
 export const riskBodySchema = z.object({
-  title: z.string().trim().min(1).max(300),
-  likelihood: z.enum(RISK_LEVEL_VALUES).default("medium"),
-  impact: z.enum(RISK_LEVEL_VALUES).default("medium"),
+  title: z.string().check(z.trim(), z.minLength(1), z.maxLength(300)),
+  likelihood: z._default(z.enum(RISK_LEVEL_VALUES), "medium"),
+  impact: z._default(z.enum(RISK_LEVEL_VALUES), "medium"),
   mitigation: optionalText(2000),
 });
 
-export const updateRiskBodySchema = z
-  .object({
-    title: z.string().trim().min(1).max(300),
+export const updateRiskBodySchema = z.partial(
+  z.object({
+    title: z.string().check(z.trim(), z.minLength(1), z.maxLength(300)),
     likelihood: z.enum(RISK_LEVEL_VALUES),
     impact: z.enum(RISK_LEVEL_VALUES),
-    mitigation: z.string().trim().max(2000),
+    mitigation: z.string().check(z.trim(), z.maxLength(2000)),
     status: z.enum(["open", "closed"]),
-  })
-  .partial();
+  }),
+);
 
 export const activitySchema = z.object({
   id: z.uuid(),
@@ -173,7 +176,7 @@ export const statusReportSchema = z.object({
   /** The owner's date when the report was made, in their time zone (all report dates use it). */
   day: isoDate,
   /** Activity and decisions are reported for this many days before `generatedAt`. */
-  periodDays: z.number().int().positive(),
+  periodDays: z.int().check(z.positive()),
   sections: z.array(z.object({ title: z.string(), lines: z.array(reportLineSchema) })),
 });
 
@@ -189,7 +192,7 @@ export const projectOverviewSchema = z.object({
 export const projectOverviewListSchema = z.object({
   items: z.array(projectOverviewSchema),
   /** Active projects in all; `items` holds the first few. */
-  total: z.number().int().nonnegative(),
+  total: z.int().check(z.nonnegative()),
 });
 
 export type ReportLine = z.infer<typeof reportLineSchema>;

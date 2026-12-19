@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { actionHash } from "@/server/platform/crypto/action-hash";
 import { declarationProblem, defineTool, type ToolDefinition } from "./define-tool";
 import { createRegistry } from "./registry";

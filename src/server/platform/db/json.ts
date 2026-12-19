@@ -1,5 +1,5 @@
 /** Validates a value is JSON-safe before it is stored in a jsonb column. */
-import { z } from "zod";
+import * as z from "zod/mini";
 
 const jsonSchema = z.json();
 

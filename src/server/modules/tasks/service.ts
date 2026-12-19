@@ -6,7 +6,7 @@
  * Functions take a transaction from withOwner(); dependencies and comments live in links.ts.
  * Decisions: ADR-031.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   TASK_PRIORITY_VALUES,
   TASK_STATUS_VALUES,

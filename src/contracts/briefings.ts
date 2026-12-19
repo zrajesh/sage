@@ -2,7 +2,7 @@
  * Briefing contracts shared by the API and the interface (BRF-1 to BRF-4, design 04 section 3,
  * ADR-073). Item titles marked `external` came from outside Sage and are shown as text only.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 
 export const BRIEFING_KIND_VALUES = ["daily", "weekly"] as const;
 export type BriefingKind = (typeof BRIEFING_KIND_VALUES)[number];
@@ -29,7 +29,7 @@ export const briefingSectionSchema = z.object({
   id: z.string(),
   title: z.string(),
   items: z.array(briefingItemSchema),
-  note: z.string().nullable(),
+  note: z.nullable(z.string()),
 });
 
 export const briefingContentSchema = z.object({
@@ -62,8 +62,8 @@ export type Briefing = z.infer<typeof briefingSchema>;
  * automation), so an empty card can say when the first one arrives.
  */
 export const latestBriefingSchema = z.object({
-  briefing: briefingSchema.nullable(),
-  nextScheduledAt: z.iso.datetime({ offset: true }).nullable(),
+  briefing: z.nullable(briefingSchema),
+  nextScheduledAt: z.nullable(z.iso.datetime({ offset: true })),
 });
 
 export const generateBriefingSchema = z.object({ kind: z.enum(BRIEFING_KIND_VALUES) });

@@ -3,7 +3,7 @@
  * ADR-056). A summary never carries credentials: only who the account is, the granted scopes,
  * health and which sources (the reading permissions tools declare, ACT-4) are usable.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 
 export const INTEGRATION_PROVIDER_VALUES = ["github", "google"] as const;
 export type IntegrationProviderId = (typeof INTEGRATION_PROVIDER_VALUES)[number];
@@ -53,11 +53,11 @@ const integrationSummarySchema = z.object({
   provider: integrationProviderSchema,
   name: z.string(),
   status: z.enum(INTEGRATION_STATUS_VALUES),
-  accountLabel: z.string().nullable(),
+  accountLabel: z.nullable(z.string()),
   scopes: z.array(z.string()),
-  connectedAt: z.string().nullable(),
-  lastCheckedAt: z.string().nullable(),
-  lastErrorCode: z.string().nullable(),
+  connectedAt: z.nullable(z.string()),
+  lastCheckedAt: z.nullable(z.string()),
+  lastErrorCode: z.nullable(z.string()),
   sources: z.array(
     z.object({
       id: z.enum(INTEGRATION_SOURCE_VALUES),
@@ -65,16 +65,16 @@ const integrationSummarySchema = z.object({
       isAvailable: z.boolean(),
     }),
   ),
-}) satisfies z.ZodType<IntegrationSummary>;
+}) satisfies z.ZodMiniType<IntegrationSummary>;
 
 export const integrationListSchema = z.object({
   integrations: z.array(integrationSummarySchema),
-}) satisfies z.ZodType<IntegrationList>;
+}) satisfies z.ZodMiniType<IntegrationList>;
 
 export const disconnectResultSchema = z.object({
   provider: integrationProviderSchema,
   isRevokedAtProvider: z.boolean(),
-}) satisfies z.ZodType<DisconnectResult>;
+}) satisfies z.ZodMiniType<DisconnectResult>;
 
 /** A tool's permission (design 04 section 16): off, ask every time, or automatic where allowed. */
 export const TOOL_PERMISSION_MODE_VALUES = ["off", "ask", "allow"] as const;

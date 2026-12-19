@@ -6,7 +6,7 @@
  * against a schema; secrets are dropped; sensitive items and anything that contradicts an existing
  * memory go to review; untrusted sources can only ever become candidates.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { MAX_MEMORY_LENGTH, MEMORY_TYPE_VALUES } from "@/contracts/memory";
 import type { Tx } from "@/server/platform/db/tx";
 import { neutralizeTags } from "@/server/platform/llm/delimit";
@@ -20,12 +20,12 @@ const MAX_SOURCE_CHARS = 6000;
 const KNOWN_LIMIT = 30;
 
 const itemSchema = z.object({
-  content: z.string().trim().min(MIN_LENGTH).max(MAX_MEMORY_LENGTH),
-  memoryType: z.enum(MEMORY_TYPE_VALUES).default("semantic"),
-  sensitivity: z.enum(["public", "personal", "sensitive"]).default("personal"),
-  statedByOwner: z.boolean().default(false),
+  content: z.string().check(z.trim(), z.minLength(MIN_LENGTH), z.maxLength(MAX_MEMORY_LENGTH)),
+  memoryType: z._default(z.enum(MEMORY_TYPE_VALUES), "semantic"),
+  sensitivity: z._default(z.enum(["public", "personal", "sensitive"]), "personal"),
+  statedByOwner: z._default(z.boolean(), false),
   /** 1-based number of an existing memory this one contradicts. */
-  contradicts: z.number().int().positive().optional(),
+  contradicts: z.optional(z.int().check(z.positive())),
 });
 export type ExtractedItem = z.infer<typeof itemSchema>;
 

@@ -3,7 +3,7 @@
  * "rate_limited", for a connected service's limit, ADR-122) for the test owner (GitHub id 1001).
  * Its workflow record is due only at `resumeAt`, so the app leaves it alone. Returns the run's id.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { withTestOwner } from "./seed-dead-letter";
 
 export async function seedWaitingRun(

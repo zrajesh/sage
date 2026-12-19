@@ -7,7 +7,7 @@
  * another way. Public: skipReasonOf, extractionRequest, parseExtraction, MAX_PAGE_CHARS,
  * type SkipReason, type Opinion, type Extraction.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import type { ShoppingCriteria } from "@/contracts/shopping";
 import { neutralizeTags } from "@/server/platform/llm/delimit";
 import type { ModelRequest } from "@/server/platform/llm/types";
@@ -55,23 +55,19 @@ export function extractionRequest(pageText: string, criteria: ShoppingCriteria):
   };
 }
 
-const phrase = z.string().trim().min(3).max(400);
+const phrase = z.string().check(z.trim(), z.minLength(3), z.maxLength(400));
 const opinionSchema = z.object({ text: phrase, quote: phrase });
 const productSchema = z.object({
-  name: z.string().trim().min(1).max(300),
-  brand: z.string().trim().min(1).max(100).nullable().default(null),
-  price: z.number().positive().nullable().default(null),
-  currency: z
-    .string()
-    .regex(/^[A-Z]{3}$/)
-    .nullable()
-    .default(null),
-  rating: z.number().min(0).max(5).nullable().default(null),
-  reviewCount: z.number().int().nonnegative().nullable().default(null),
-  pros: z.array(opinionSchema).max(10).default([]),
-  cons: z.array(opinionSchema).max(10).default([]),
+  name: z.string().check(z.trim(), z.minLength(1), z.maxLength(300)),
+  brand: z._default(z.nullable(z.string().check(z.trim(), z.minLength(1), z.maxLength(100))), null),
+  price: z._default(z.nullable(z.number().check(z.positive())), null),
+  currency: z._default(z.nullable(z.string().check(z.regex(/^[A-Z]{3}$/))), null),
+  rating: z._default(z.nullable(z.number().check(z.gte(0), z.lte(5))), null),
+  reviewCount: z._default(z.nullable(z.int().check(z.nonnegative())), null),
+  pros: z._default(z.array(opinionSchema).check(z.maxLength(10)), []),
+  cons: z._default(z.array(opinionSchema).check(z.maxLength(10)), []),
 });
-const answerSchema = z.object({ products: z.array(productSchema).max(20) });
+const answerSchema = z.object({ products: z.array(productSchema).check(z.maxLength(20)) });
 type ExtractedProduct = z.infer<typeof productSchema>;
 
 const squash = (text: string) => text.replace(/\s+/g, " ").trim().toLowerCase();

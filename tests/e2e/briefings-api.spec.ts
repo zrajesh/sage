@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { briefingSchema, latestBriefingSchema } from "@/contracts/briefings";
 
 const BASE = "http://localhost:3201";

@@ -6,7 +6,7 @@
  * scan is a single forward pass with size limits, and nothing read here is ever an instruction.
  * Public: productsFromPage, type ProductListing, type Availability.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 
 export type Availability = "in_stock" | "out_of_stock" | "preorder" | "unknown";
 
@@ -48,47 +48,42 @@ function jsonLdBlocks(html: string): string[] {
   return blocks;
 }
 
-const shortText = z.string().trim().min(1).max(300);
+const shortText = z.string().check(z.trim(), z.minLength(1), z.maxLength(300));
 const numberLike = z.union([
   z.number(),
-  z
-    .string()
-    .trim()
-    .regex(/^\d+(\.\d+)?$/)
-    .transform(Number),
+  z.pipe(z.string().check(z.trim(), z.regex(/^\d+(\.\d+)?$/)), z.transform(Number)),
 ]);
-const one = <T extends z.ZodType>(schema: T) =>
-  z.union([schema, z.array(schema)]).transform((value) => (Array.isArray(value) ? value : [value]));
+const one = <T extends z.ZodMiniType>(schema: T) =>
+  z.pipe(
+    z.union([schema, z.array(schema)]),
+    z.transform((value) => (Array.isArray(value) ? value : [value])),
+  );
 
 const offerSchema = z.object({
-  price: numberLike.optional(),
-  lowPrice: numberLike.optional(),
-  priceCurrency: z
-    .string()
-    .trim()
-    .regex(/^[A-Z]{3}$/)
-    .optional(),
-  availability: z.string().max(200).optional(),
+  price: z.optional(numberLike),
+  lowPrice: z.optional(numberLike),
+  priceCurrency: z.optional(z.string().check(z.trim(), z.regex(/^[A-Z]{3}$/))),
+  availability: z.optional(z.string().check(z.maxLength(200))),
 });
 const ratingSchema = z.object({
   ratingValue: numberLike,
-  bestRating: numberLike.optional(),
-  reviewCount: numberLike.optional(),
-  ratingCount: numberLike.optional(),
+  bestRating: z.optional(numberLike),
+  reviewCount: z.optional(numberLike),
+  ratingCount: z.optional(numberLike),
 });
-const reviewSchema = z.object({ datePublished: z.string().max(40).optional() });
+const reviewSchema = z.object({ datePublished: z.optional(z.string().check(z.maxLength(40))) });
 const propertySchema = z.object({ name: shortText, value: z.union([shortText, z.number()]) });
 const productSchema = z.object({
   name: shortText,
-  brand: z.union([shortText, z.object({ name: shortText })]).optional(),
-  gtin13: z.string().max(40).optional(),
-  gtin: z.string().max(40).optional(),
-  mpn: z.string().max(80).optional(),
-  sku: z.string().max(80).optional(),
-  offers: one(offerSchema).optional(),
-  aggregateRating: ratingSchema.optional(),
-  review: one(reviewSchema).optional(),
-  additionalProperty: z.array(propertySchema).optional(),
+  brand: z.optional(z.union([shortText, z.object({ name: shortText })])),
+  gtin13: z.optional(z.string().check(z.maxLength(40))),
+  gtin: z.optional(z.string().check(z.maxLength(40))),
+  mpn: z.optional(z.string().check(z.maxLength(80))),
+  sku: z.optional(z.string().check(z.maxLength(80))),
+  offers: z.optional(one(offerSchema)),
+  aggregateRating: z.optional(ratingSchema),
+  review: z.optional(one(reviewSchema)),
+  additionalProperty: z.optional(z.array(propertySchema)),
 });
 type Product = z.infer<typeof productSchema>;
 

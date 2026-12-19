@@ -1,5 +1,5 @@
 /** Memory endpoints. Public: listMemoriesResponse, createMemoryResponse, deleteMemoryResponse. */
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   createMemoryBodySchema,
   decideCandidateBodySchema,

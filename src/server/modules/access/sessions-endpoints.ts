@@ -4,7 +4,7 @@
  * so a stray Revoke can never lock the owner out mid-page.
  * Public: listSessionsResponse, revokeSessionResponse, revokeOtherSessionsResponse.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { errors } from "@/server/platform/http/api-error";

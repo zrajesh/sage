@@ -4,7 +4,7 @@
  * in the same transaction that marks the run completed, so a retry after a crash never acts twice.
  * Public: runAutomation, runAutomationAction.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { readMeetingStarts } from "@/server/modules/automations/meeting-reader";
 import { runMeetingStarts } from "@/server/modules/automations/meeting-runs";
 import { runOccurrence, type ActionRunner } from "@/server/modules/automations/service";

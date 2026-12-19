@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { z } from "zod";
+import * as z from "zod/mini";
 
 const BASE = "http://localhost:3201";
 test.use({ baseURL: BASE });
@@ -283,7 +283,7 @@ test("a briefing automation prepares the weekly review and its notification open
   // The review is prepared as background work; its notification links to it on Home.
   const notice = z.object({
     items: z.array(
-      z.object({ title: z.string(), link: z.string().nullable(), createdAt: z.string() }),
+      z.object({ title: z.string(), link: z.nullable(z.string()), createdAt: z.string() }),
     ),
   });
   await expect

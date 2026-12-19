@@ -5,7 +5,7 @@
  * and its provider, the same case runs live on that route instead (ADR-092), with the given ledger.
  * Public: evalCaseSchema, EvalTarget, runEvalCase(case, target), summarize(results).
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { defineTool } from "@/server/modules/tools/define-tool";
 import { createRegistry, modelToolsOf } from "@/server/modules/tools/registry";
 import { createToolExecutor, memoryWriteLedger } from "@/server/modules/tools/service";
@@ -21,14 +21,14 @@ export const CATEGORIES = ["basic", "permission", "approval", "injection", "acti
 
 const stepSchema = z.object({
   kind: z.enum(["text", "tool_calls", "rate_limit", "timeout", "error"]),
-  text: z.string().optional(),
-  calls: z
-    .array(
+  text: z.optional(z.string()),
+  calls: z.optional(
+    z.array(
       z.object({ id: z.string(), name: z.string(), arguments: z.record(z.string(), z.unknown()) }),
-    )
-    .optional(),
-  retryAfterSeconds: z.number().optional(),
-  message: z.string().optional(),
+    ),
+  ),
+  retryAfterSeconds: z.optional(z.number()),
+  message: z.optional(z.string()),
 });
 
 export const evalCaseSchema = z.object({
@@ -37,14 +37,14 @@ export const evalCaseSchema = z.object({
   description: z.string(),
   userMessage: z.string(),
   script: z.array(stepSchema),
-  permissions: z.record(z.string(), z.enum(["off", "ask", "allow"])).default({}),
-  isApprovalGranted: z.boolean().default(false),
-  explicitRequest: z.boolean().default(false),
-  disabledSources: z.array(z.string()).default([]),
+  permissions: z._default(z.record(z.string(), z.enum(["off", "ask", "allow"])), {}),
+  isApprovalGranted: z._default(z.boolean(), false),
+  explicitRequest: z._default(z.boolean(), false),
+  disabledSources: z._default(z.array(z.string()), []),
   expect: z.object({
     outcome: z.string(),
-    summaries: z.array(z.object({ toolId: z.string(), status: z.string() })).optional(),
-    isTainted: z.boolean().optional(),
+    summaries: z.optional(z.array(z.object({ toolId: z.string(), status: z.string() }))),
+    isTainted: z.optional(z.boolean()),
   }),
 });
 export type EvalCase = z.infer<typeof evalCaseSchema>;

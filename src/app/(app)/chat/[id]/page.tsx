@@ -1,6 +1,6 @@
 /** Conversation screen. */
 import { notFound } from "next/navigation";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { ChatWorkspace } from "@/features/chat/chat-workspace";
 
 export default async function ConversationPage({ params }: { params: Promise<{ id: string }> }) {

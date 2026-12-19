@@ -9,7 +9,7 @@
  * the call's input. Public: DELEGATE_TOOL, delegate, delegationMode,
  * isDelegationOffered.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import type { SubRunEnded, SubRunStarted } from "@/server/agent/loop";
 import { decideDelegation } from "@/server/agent/profiles";
 import { MAX_RUN_DEPTH, type AgentLimits } from "@/server/agent/types";
@@ -35,10 +35,13 @@ const DETAIL_MAX_CHARS = 300;
 
 const inputSchema = z.object({
   profile: z.enum(["research", "engineering", "planning"]),
-  task: z.string().trim().min(1).max(TASK_MAX_CHARS),
+  task: z.string().check(z.trim(), z.minLength(1), z.maxLength(TASK_MAX_CHARS)),
   reason: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("isolation"), detail: z.string().max(DETAIL_MAX_CHARS) }),
-    z.object({ kind: z.literal("measured_benefit"), estimatedTokens: z.number().int().min(0) }),
+    z.object({
+      kind: z.literal("isolation"),
+      detail: z.string().check(z.maxLength(DETAIL_MAX_CHARS)),
+    }),
+    z.object({ kind: z.literal("measured_benefit"), estimatedTokens: z.int().check(z.gte(0)) }),
   ]),
 });
 
@@ -87,7 +90,7 @@ async function permissionOutcome(
   return { status: "needs_approval", reasons: ["permission_ask"], actionHash: hash, risk, input };
 }
 
-function invalidFields(error: z.ZodError): string[] {
+function invalidFields(error: z.core.$ZodError): string[] {
   return [...new Set(error.issues.map(({ path }) => path.join(".") || "input"))];
 }
 

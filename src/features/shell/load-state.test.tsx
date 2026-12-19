@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { loadJson, resultValue, type LoadFailure } from "./load-result";
 import { LoadView, RefreshFailure, RefreshIndicator } from "./load-view";
 import { loadedValue, settleView, withChanges, type LoadView as View } from "./use-load";
@@ -140,7 +140,10 @@ describe("loadJson", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
-  const schema = z.object({ items: z.array(z.string()) }).transform(({ items }) => items);
+  const schema = z.pipe(
+    z.object({ items: z.array(z.string()) }),
+    z.transform(({ items }) => items),
+  );
   const answer = (body: string, init: ResponseInit) => {
     vi.stubGlobal("fetch", () => Promise.resolve(new Response(body, init)));
   };

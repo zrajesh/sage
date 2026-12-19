@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import pg from "pg";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { asUser } from "../helpers/db-actor";
 import { TEST_DATABASE_URL } from "../helpers/test-db";
 

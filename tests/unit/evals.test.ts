@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { evalCaseSchema, runEvalCase, summarize } from "@/server/agent/eval-harness";
 
 const directory = join("evals", "cases");

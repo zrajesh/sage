@@ -8,7 +8,7 @@
  * its own browser context so touch and size match the device class.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { BASE, DEVICES, openSignedIn, STATIC_SCREENS } from "../helpers/screens";
 
 /** The most of the window that fixed and sticky bars may cover at 200% zoom. */

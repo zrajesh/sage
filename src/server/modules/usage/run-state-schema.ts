@@ -3,7 +3,7 @@
  * parsed like any outside data; fields added later have defaults that describe older checkpoints.
  * Public: parseRunState.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   MAX_RUN_DEPTH,
   MAX_UNTRUSTED_READS,
@@ -22,46 +22,56 @@ const stateSchema = z.object({
   runId: z.uuid(),
   userId: z.uuid(),
   messages: z.array(messageSchema),
-  iteration: z.number().int().nonnegative(),
-  toolCallCount: z.number().int().nonnegative(),
+  iteration: z.int().check(z.nonnegative()),
+  toolCallCount: z.int().check(z.nonnegative()),
   isTainted: z.boolean(),
   // Checkpoints written before approvals named the untrusted content read had no list.
-  untrustedReads: z.array(z.string().max(200)).max(MAX_UNTRUSTED_READS).default([]),
+  untrustedReads: z._default(
+    z.array(z.string().check(z.maxLength(200))).check(z.maxLength(MAX_UNTRUSTED_READS)),
+    [],
+  ),
   // Checkpoints written before screening (ADR-142) had no flagged reads.
-  flaggedReads: z.array(z.string().max(200)).max(MAX_UNTRUSTED_READS).default([]),
+  flaggedReads: z._default(
+    z.array(z.string().check(z.maxLength(200))).check(z.maxLength(MAX_UNTRUSTED_READS)),
+    [],
+  ),
   explicitRequest: z.boolean(),
   // Checkpoints written before per-tool requests asked for no tool by name.
-  requestedTools: z.array(z.string().max(100)).max(20).default([]),
+  requestedTools: z._default(
+    z.array(z.string().check(z.maxLength(100))).check(z.maxLength(20)),
+    [],
+  ),
   pending: z.array(toolCallSchema),
-  callCounts: z.record(z.string(), z.number().int().nonnegative()),
+  callCounts: z.record(z.string(), z.int().check(z.nonnegative())),
   summaries: z.array(z.object({ toolId: z.string(), status: z.string() })),
   // Checkpoints written before plan revision (ADR-090) had no failed steps recorded.
-  revisions: z
-    .array(
+  revisions: z._default(
+    z.array(
       z.object({
-        iteration: z.number().int().nonnegative(),
+        iteration: z.int().check(z.nonnegative()),
         toolId: z.string(),
         status: z.string(),
         notRun: z.array(z.string()),
       }),
-    )
-    .default([]),
-  elapsedMs: z.number().nonnegative(),
+    ),
+    [],
+  ),
+  elapsedMs: z.number().check(z.nonnegative()),
   // Checkpoints written before runs carried a data class were all personal.
-  dataClass: z.enum(DATA_CLASSES).default("personal"),
+  dataClass: z._default(z.enum(DATA_CLASSES), "personal"),
   // Checkpoints written before capability profiles were all general runs the owner started.
-  profile: z.enum(PROFILE_IDS).default("general"),
-  depth: z.number().int().min(0).max(MAX_RUN_DEPTH).default(0),
-  limits: z
-    .object({
-      maxIterations: z.number().int().positive(),
-      maxToolCalls: z.number().int().positive(),
-      wallTimeMs: z.number().positive(),
-      maxIdenticalCalls: z.number().int().positive(),
+  profile: z._default(z.enum(PROFILE_IDS), "general"),
+  depth: z._default(z.int().check(z.gte(0), z.lte(MAX_RUN_DEPTH)), 0),
+  limits: z.optional(
+    z.object({
+      maxIterations: z.int().check(z.positive()),
+      maxToolCalls: z.int().check(z.positive()),
+      wallTimeMs: z.number().check(z.positive()),
+      maxIdenticalCalls: z.int().check(z.positive()),
       // Stored limits are a sub-run's, which is a background run.
-      maxPlanRevisions: z.number().int().nonnegative().default(4),
-    })
-    .optional(),
+      maxPlanRevisions: z._default(z.int().check(z.nonnegative()), 4),
+    }),
+  ),
 });
 
 /** The checkpoint as run state; undefined when it does not parse. */

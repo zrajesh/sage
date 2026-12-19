@@ -5,7 +5,7 @@
  * Every tool is offered unless a test narrows it. With `isScreening`, untrusted results are screened
  * by the simulated guard through the same router (the web page reads as an injection, mail does not).
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { defineTool } from "@/server/modules/tools/define-tool";
 import { createRegistry, modelToolsOf } from "@/server/modules/tools/registry";
 import { createToolExecutor, memoryWriteLedger } from "@/server/modules/tools/service";

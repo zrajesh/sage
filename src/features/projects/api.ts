@@ -1,4 +1,5 @@
 /** Project API calls from the browser, with validated responses. */
+import * as z from "zod/mini";
 import {
   projectDetailSchema,
   projectListSchema,
@@ -30,7 +31,10 @@ import { loadJson, type LoadResult } from "@/features/shell/load-result";
 
 export type StatusFilter = (typeof PROJECT_STATUS_VALUES)[number] | "all";
 
-const projectItems = projectListSchema.transform(({ items }) => items);
+const projectItems = z.pipe(
+  projectListSchema,
+  z.transform(({ items }: z.output<typeof projectListSchema>) => items),
+);
 
 export async function fetchProjects(status: StatusFilter): Promise<LoadResult<ProjectItem[]>> {
   const query = status === "all" ? "" : `?status=${status}`;
@@ -123,7 +127,10 @@ export async function fetchStatusReport(id: string): Promise<LoadResult<StatusRe
   return await loadJson(`${projectUrl(id)}/report`, statusReportSchema);
 }
 
-const memoryItems = memoryListSchema.transform(({ items }) => items);
+const memoryItems = z.pipe(
+  memoryListSchema,
+  z.transform(({ items }: z.output<typeof memoryListSchema>) => items),
+);
 
 /** Memories linked to the project (design 04, section 8, Memory tab). */
 export async function fetchProjectMemories(id: string): Promise<LoadResult<MemoryDetail[]>> {

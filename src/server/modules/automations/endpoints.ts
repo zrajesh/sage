@@ -10,7 +10,7 @@ import {
   updateAutomationBodySchema,
   type AutomationTrigger,
 } from "@/contracts/automations";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";

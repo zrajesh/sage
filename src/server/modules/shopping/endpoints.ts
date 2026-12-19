@@ -5,7 +5,7 @@
  * Watching a product's price makes (or returns) a daily price-watch automation (SHOP-6, ADR-078).
  * Public: one `...Response` function per route.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { startShoppingSchema, watchPriceBodySchema } from "@/contracts/shopping";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";

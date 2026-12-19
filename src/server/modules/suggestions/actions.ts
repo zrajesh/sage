@@ -4,6 +4,7 @@
  * A deadline at risk makes its task high priority; the other kinds add a task for today.
  * Public: actOn, isLowRisk.
  */
+import * as z from "zod/mini";
 import { evidenceSchema, type SuggestionKind } from "@/contracts/suggestions";
 import { ownerToday } from "@/server/modules/access/service";
 import { createTask, getTaskDetail, updateTaskFields } from "@/server/modules/tasks/service";
@@ -29,7 +30,7 @@ export function isLowRisk(kind: SuggestionKind): boolean {
 
 /** The first evidence item's label: the project name, the mail subject or the report title. */
 function firstLabel(row: SuggestionRow): string {
-  const { success, data } = evidenceSchema.array().safeParse(row.evidence);
+  const { success, data } = z.array(evidenceSchema).safeParse(row.evidence);
   return success ? (data[0]?.label ?? "") : "";
 }
 

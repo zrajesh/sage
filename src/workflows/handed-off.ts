@@ -3,7 +3,7 @@
  * queued (a briefing or a price check) ended, so failing work counts towards the auto-pause.
  * Public: reportHandedOff, handedOffBuried.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { endHandedOffRun } from "@/server/modules/automations/service";
 import {
   PermanentWorkflowError,

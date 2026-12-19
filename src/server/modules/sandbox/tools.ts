@@ -7,7 +7,7 @@
  * but counts as egress, so a tainted run needs the owner's approval to run code.
  * Public: createSandboxTools(sandbox), SANDBOX_RUN_CODE_TOOL_ID.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { defineTool, type Tool } from "@/server/modules/tools/service";
 import { SANDBOX_LANGUAGES, SANDBOX_LIMITS, type Sandbox } from "@/server/platform/sandbox/types";
 
@@ -19,27 +19,22 @@ const TOOL_TIMEOUT_MS = maxTimeoutMs + 10_000;
 
 const inputSchema = z.strictObject({
   language: z.enum(SANDBOX_LANGUAGES),
-  code: z
-    .string()
-    .min(1)
-    .refine((code) => Buffer.byteLength(code, "utf8") <= maxCodeBytes, {
+  code: z.string().check(
+    z.minLength(1),
+    z.refine((code) => Buffer.byteLength(code, "utf8") <= maxCodeBytes, {
       error: `Code is limited to ${maxCodeBytes} bytes.`,
     }),
-  timeoutSeconds: z
-    .number()
-    .int()
-    .min(1)
-    .max(maxTimeoutMs / 1000)
-    .optional(),
+  ),
+  timeoutSeconds: z.optional(z.int().check(z.gte(1), z.lte(maxTimeoutMs / 1000))),
 });
 
 const outputSchema = z.object({
   status: z.enum(["ok", "error", "timeout", "output_limit", "memory_limit", "cancelled"]),
-  exitCode: z.number().int().nullable(),
+  exitCode: z.nullable(z.int()),
   stdout: z.string(),
   stderr: z.string(),
   isTruncated: z.boolean(),
-  durationMs: z.number().int(),
+  durationMs: z.int(),
 });
 
 export function createSandboxTools(sandbox: Sandbox): Tool[] {

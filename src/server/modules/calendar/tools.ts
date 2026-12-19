@@ -6,7 +6,7 @@
  * guests, so it is sensitive: approved every time. Every change acts outside Sage, so it needs the
  * owner's explicit request. Public: createCalendarTools(depsFor), CALENDAR_TOOL_IDS.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { defineTool, type Tool } from "@/server/modules/tools/service";
 import {
   cancelEvent,
@@ -25,13 +25,13 @@ const MAX_EVENT_HOURS = 24;
 
 type DepsFor = (userId: string) => CalendarDeps;
 
-const id = z.string().regex(/^[A-Za-z0-9_-]{1,200}$/u, "Not a valid event ID.");
-const etag = z.string().min(1).max(200);
+const id = z.string().check(z.regex(/^[A-Za-z0-9_-]{1,200}$/u, "Not a valid event ID."));
+const etag = z.string().check(z.minLength(1), z.maxLength(200));
 const dateTime = z.iso.datetime({ offset: true });
 const range = z.object({ from: dateTime, to: dateTime });
 const response = z.enum(["accepted", "tentative", "declined", "needs_action"]);
 const brief = z.object({ id: z.string(), title: z.string(), start: z.string(), end: z.string() });
-const event = brief.extend({
+const event = z.extend(brief, {
   description: z.string(),
   location: z.string(),
   isAllDay: z.boolean(),
@@ -44,12 +44,12 @@ const event = brief.extend({
 });
 
 const fields = {
-  title: z.string().trim().min(1).max(250),
-  description: z.string().max(8000),
-  location: z.string().max(500),
+  title: z.string().check(z.trim(), z.minLength(1), z.maxLength(250)),
+  description: z.string().check(z.maxLength(8000)),
+  location: z.string().check(z.maxLength(500)),
   start: dateTime,
   end: dateTime,
-  attendees: z.array(z.email()).max(MAX_ATTENDEES),
+  attendees: z.array(z.email()).check(z.maxLength(MAX_ATTENDEES)),
 };
 
 /** An event ends after it starts and lasts at most a day. */
@@ -63,12 +63,11 @@ function isSpanValid(value: { start?: string | undefined; end?: string | undefin
 }
 
 const spanRule = { error: "End must be after start, within a day.", path: ["end"] };
-const newEvent = z.object(fields).refine(isSpanValid, spanRule);
-const changes = z
-  .object(fields)
-  .partial()
-  .refine((value) => Object.keys(value).length > 0, { error: "Change at least one field." })
-  .refine(isSpanValid, spanRule);
+const newEvent = z.object(fields).check(z.refine(isSpanValid, spanRule));
+const changes = z.partial(z.object(fields)).check(
+  z.refine((value) => Object.keys(value).length > 0, { error: "Change at least one field." }),
+  z.refine(isSpanValid, spanRule),
+);
 
 const readBase = {
   version: 1,
@@ -120,11 +119,7 @@ function readTools(depsFor: DepsFor): Tool[] {
       id: "calendar.upcoming",
       description: "List meetings that start within the next minutes.",
       input: z.object({
-        minutes: z
-          .number()
-          .int()
-          .min(1)
-          .max(24 * 60),
+        minutes: z.int().check(z.gte(1), z.lte(24 * 60)),
       }),
       output: z.array(brief),
       execute: (input, { userId }) => listUpcoming(depsFor(userId), input.minutes),

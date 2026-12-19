@@ -5,13 +5,15 @@
  * browserSitesErrorSchema, toolSwitchListSchema (the owner's tool switches: sandbox and browser
  * tools, ADR-088, and chat tools, ADR-130; a single change answers with integrationToolResultSchema).
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { integrationToolSchema } from "./integrations";
 
 export const MAX_BROWSER_SITES = 10;
 
 export const browserSitesSchema = z.object({
-  allowedHosts: z.array(z.string().min(1).max(300)).max(MAX_BROWSER_SITES),
+  allowedHosts: z
+    .array(z.string().check(z.minLength(1), z.maxLength(300)))
+    .check(z.maxLength(MAX_BROWSER_SITES)),
 });
 export type BrowserSites = z.infer<typeof browserSitesSchema>;
 
@@ -19,7 +21,7 @@ export type BrowserSites = z.infer<typeof browserSitesSchema>;
 export const browserSitesErrorSchema = z.object({
   error: z.object({
     message: z.string(),
-    details: z.object({ invalid: z.array(z.string()).optional() }),
+    details: z.object({ invalid: z.optional(z.array(z.string())) }),
   }),
 });
 

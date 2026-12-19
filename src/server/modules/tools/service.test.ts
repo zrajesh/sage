@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { actionHash } from "@/server/platform/crypto/action-hash";
 import { accessFor, defineTool, type Effect, type Risk } from "./define-tool";
 import { createRegistry } from "./registry";
@@ -193,7 +193,7 @@ describe("tool output", () => {
       version: 1,
       description: "d",
       input: z.object({ text: z.string() }),
-      output: z.object({ echoed: z.string().min(10) }),
+      output: z.object({ echoed: z.string().check(z.minLength(10)) }),
       risk: "read",
       permission: "demo:read",
       retry: { attempts: 1 },

@@ -7,7 +7,7 @@
  * ADR-108) rebuilds the document's vectors only while they are still from an older model.
  * Public: indexDocumentVersion.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { indexDocument } from "@/server/modules/knowledge/ingest";
 import { reindexIfStale } from "@/server/modules/knowledge/maintenance";
 import { knowledgeOwner } from "@/server/modules/knowledge/runtime";
@@ -16,7 +16,7 @@ import { PermanentWorkflowError, type WorkflowHandler } from "@/server/modules/w
 const inputSchema = z.object({
   documentId: z.uuid(),
   versionId: z.uuid(),
-  reindex: z.literal("true").optional(),
+  reindex: z.optional(z.literal("true")),
 });
 
 export const indexDocumentVersion: WorkflowHandler = async ({ userId, input }) => {

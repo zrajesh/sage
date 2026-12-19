@@ -4,7 +4,7 @@
  * also carries the server's message, which says when to try again (PRD INT, ADR-122).
  * Public: loadJson, resultValue, type LoadResult, type LoadFailure.
  */
-import { z, type ZodType } from "zod";
+import * as z from "zod/mini";
 import { apiFetch } from "./api-fetch";
 
 /** `status` is null when Sage could not be reached or answered with something unexpected. */
@@ -16,7 +16,9 @@ export type LoadFailure = {
   limitMessage?: string;
 };
 
-const limitBodySchema = z.object({ error: z.object({ message: z.string().min(1).max(200) }) });
+const limitBodySchema = z.object({
+  error: z.object({ message: z.string().check(z.minLength(1), z.maxLength(200)) }),
+});
 
 async function limitMessageOf(response: Response): Promise<string | undefined> {
   const body: unknown = await response.json().catch(() => undefined);
@@ -27,7 +29,7 @@ async function limitMessageOf(response: Response): Promise<string | undefined> {
 export type LoadResult<T> = { kind: "loaded"; value: T } | LoadFailure;
 
 /** GETs the URL and validates the JSON body; never throws. */
-export async function loadJson<T>(url: string, schema: ZodType<T>): Promise<LoadResult<T>> {
+export async function loadJson<T>(url: string, schema: z.ZodMiniType<T>): Promise<LoadResult<T>> {
   const response = await apiFetch(url, { cache: "no-store" }).catch(() => undefined);
   if (response === undefined) {
     return { kind: "failed", requestId: null, status: null };

@@ -21,7 +21,7 @@ import { withOwner } from "@/server/platform/db/with-owner";
 import { ProviderError, ProviderTimeoutError } from "@/server/platform/errors";
 import type { IntegrationOAuth, OAuthTokens } from "@/server/platform/oauth/types";
 import { setTimeout as sleep } from "node:timers/promises";
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   findAccount,
   markAccount,
@@ -56,9 +56,9 @@ export type AccessResult =
     };
 
 const tokensSchema = z.object({
-  accessToken: z.string().min(1),
-  refreshToken: z.string().min(1).optional(),
-  expiresAt: z.string().optional(),
+  accessToken: z.string().check(z.minLength(1)),
+  refreshToken: z.optional(z.string().check(z.minLength(1))),
+  expiresAt: z.optional(z.string()),
 });
 
 /** Every provider call gets a deadline (coding standards 6). */

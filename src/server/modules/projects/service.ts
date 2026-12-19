@@ -7,7 +7,7 @@
  * Reads that show task counts take a ProjectTaskReader from the caller (the tasks module provides
  * it), so this module never imports tasks.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import type {
   CreateProjectBody,
   MilestoneBody,

@@ -9,7 +9,7 @@
  * hash covers it, and the browser refuses when the page's form no longer matches. Public: createBrowserTools(deps),
  * BROWSER_OPEN_PAGE_TOOL_ID, BROWSER_SUBMIT_FORM_TOOL_ID.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { defineTool, type Tool } from "@/server/modules/tools/service";
 import { BROWSER_LIMITS, type Browser } from "@/server/platform/sandbox/browser-types";
 
@@ -25,16 +25,16 @@ export type BrowserToolDeps = {
   allowedHostsFor: (userId: string) => Promise<string[]>;
 };
 
-const url = z.string().min(1).max(2048);
+const url = z.string().check(z.minLength(1), z.maxLength(2048));
 
 const fieldSchema = z.object({
   name: z.string(),
   type: z.string(),
   label: z.string(),
   isRequired: z.boolean(),
-  options: z.array(z.string()).optional(),
-  value: z.string().optional(),
-  isChecked: z.boolean().optional(),
+  options: z.optional(z.array(z.string())),
+  value: z.optional(z.string()),
+  isChecked: z.optional(z.boolean()),
 });
 
 const pageSchema = z.object({
@@ -45,7 +45,7 @@ const pageSchema = z.object({
   links: z.array(z.object({ text: z.string(), url: z.string() })),
   forms: z.array(
     z.object({
-      index: z.number().int(),
+      index: z.int(),
       action: z.string(),
       method: z.enum(["get", "post"]),
       fields: z.array(fieldSchema),
@@ -61,10 +61,15 @@ const resultSchema = z.discriminatedUnion("status", [
 ]);
 
 const valuesSchema = z
-  .record(z.string().max(maxFieldNameChars), z.string().max(maxFieldValueChars))
-  .refine((fields) => Object.keys(fields).length <= maxFieldsPerForm, {
-    error: `A form has at most ${maxFieldsPerForm} fields.`,
-  });
+  .record(
+    z.string().check(z.maxLength(maxFieldNameChars)),
+    z.string().check(z.maxLength(maxFieldValueChars)),
+  )
+  .check(
+    z.refine((fields) => Object.keys(fields).length <= maxFieldsPerForm, {
+      error: `A form has at most ${maxFieldsPerForm} fields.`,
+    }),
+  );
 
 export function createBrowserTools(deps: BrowserToolDeps): Tool[] {
   const { browser, allowedHostsFor } = deps;
@@ -105,11 +110,7 @@ export function createBrowserTools(deps: BrowserToolDeps): Tool[] {
         "sees all of it.",
       input: z.strictObject({
         url,
-        formIndex: z
-          .number()
-          .int()
-          .min(0)
-          .max(maxForms - 1),
+        formIndex: z.int().check(z.gte(0), z.lte(maxForms - 1)),
         action: url,
         method: z.enum(["get", "post"]),
         fixedValues: valuesSchema,

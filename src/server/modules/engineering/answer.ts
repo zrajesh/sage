@@ -8,7 +8,7 @@
  * Rules: repository text (code, comments, diffs) is delimited data and never an instruction; the
  * request is sensitive data (private code, architecture 04), so only providers allowed it see it.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { MAX_SHOWN_FINDINGS } from "@/contracts/engineering";
 import { attributeValue, neutralizeTags } from "@/server/platform/llm/delimit";
 import type { ModelRequest } from "@/server/platform/llm/types";
@@ -19,25 +19,22 @@ const TAGS = ["repository", "file", "diff", "issue"];
 
 const SEVERITIES = ["high", "medium", "low"] as const;
 const findingBase = {
-  text: z.string().trim().min(3).max(800),
-  severity: z.enum(SEVERITIES).catch("low"),
+  text: z.string().check(z.trim(), z.minLength(3), z.maxLength(800)),
+  severity: z.catch(z.enum(SEVERITIES), "low"),
 };
 const locatedSchema = z.object({
   ...findingBase,
-  path: z.string().trim().min(1).max(500),
-  line: z.number().int(),
+  path: z.string().check(z.trim(), z.minLength(1), z.maxLength(500)),
+  line: z.int(),
 });
-const issueFindingSchema = z.object({ ...findingBase, issue: z.number().int() });
+const issueFindingSchema = z.object({ ...findingBase, issue: z.int() });
 const SUMMARY_MAX = 3_000;
 /** A documentation draft is the summary, so it may be longer. */
 const DRAFT_MAX = 8_000;
 const answerSchema = (summaryMax: number) =>
   z.object({
-    summary: z.string().trim().min(3).max(summaryMax),
-    findings: z
-      .array(z.unknown())
-      .max(MAX_FINDINGS * 2)
-      .default([]),
+    summary: z.string().check(z.trim(), z.minLength(3), z.maxLength(summaryMax)),
+    findings: z._default(z.array(z.unknown()).check(z.maxLength(MAX_FINDINGS * 2)), []),
   });
 
 export type Finding = z.infer<typeof locatedSchema> | z.infer<typeof issueFindingSchema>;

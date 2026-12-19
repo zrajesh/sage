@@ -3,7 +3,7 @@
  * plan changes it made after failed steps) and mark an unfinished run for cancellation. Public: getRunHeader, requestRunCancel, cancelRun.
  * Takes a transaction from withOwner(), so another owner's run is simply not found.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { expireRunApprovals } from "@/server/modules/approvals/service";
 import { wakeWorkflow } from "@/server/modules/workflows/service";
 import type { Tx } from "@/server/platform/db/tx";
@@ -15,9 +15,13 @@ import { unfinishedSubRuns, wakeParentRun } from "./sub-runs";
 export type PlanChange = { toolId: string; status: string; notRun: string[] };
 
 const MAX_PLAN_CHANGES = 20;
-const toolName = z.string().max(100);
+const toolName = z.string().check(z.maxLength(100));
 const planChangesSchema = z.array(
-  z.object({ toolId: toolName, status: toolName, notRun: z.array(toolName).max(20) }),
+  z.object({
+    toolId: toolName,
+    status: toolName,
+    notRun: z.array(toolName).check(z.maxLength(20)),
+  }),
 );
 
 /** The checkpoint's recorded revisions; none for chat replies, older checkpoints or bad data. */

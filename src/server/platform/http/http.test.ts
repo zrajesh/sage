@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { ProviderTimeoutError, RateLimitError } from "../errors";
 import { ApiError, errors, toApiError } from "./api-error";
 import { route } from "./handler";
@@ -31,7 +31,7 @@ describe("error mapping", () => {
   });
 
   it("maps a response that fails its own contract to 500, not the caller's 400", () => {
-    const schema = z.object({ reviewCount: z.number().int() });
+    const schema = z.object({ reviewCount: z.int() });
     expect(parseOutput(schema, { reviewCount: 3 })).toEqual({ reviewCount: 3 });
     let thrown: unknown;
     try {

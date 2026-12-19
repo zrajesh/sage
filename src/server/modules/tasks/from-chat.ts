@@ -10,7 +10,7 @@
  * asksForTask(ownerText).
  * Decisions: ADR-035.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { defineTool } from "@/server/modules/tools/service";
 import { ownerToday } from "@/server/modules/access/service";
 import { projectNamed, projectNames } from "@/server/modules/projects/service";
@@ -26,9 +26,9 @@ import { resolveTimeframe } from "./timeframe";
 export const CHAT_TASK_TOOL_ID = "tasks.create";
 
 export const chatTaskInputSchema = z.object({
-  title: z.string().trim().min(1).max(300),
-  project: z.string().trim().max(200).nullish(),
-  timeframe: z.string().trim().max(100).nullish(),
+  title: z.string().check(z.trim(), z.minLength(1), z.maxLength(300)),
+  project: z.nullish(z.string().check(z.trim(), z.maxLength(200))),
+  timeframe: z.nullish(z.string().check(z.trim(), z.maxLength(100))),
 });
 export type ChatTaskInput = z.infer<typeof chatTaskInputSchema>;
 
@@ -64,9 +64,9 @@ export function asksForTask(ownerText: string, title?: unknown): boolean {
 const createdTaskSchema = z.object({
   taskId: z.uuid(),
   title: z.string(),
-  projectName: z.string().nullable(),
-  scheduledOn: isoDay.nullable(),
-  dueDate: isoDay.nullable(),
+  projectName: z.nullable(z.string()),
+  scheduledOn: z.nullable(isoDay),
+  dueDate: z.nullable(isoDay),
   /** "unclear" keeps the owner's phrase so the reply can ask for the date (TSK-7). */
   timeframe: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("none") }),

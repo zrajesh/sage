@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { evalCaseSchema, runEvalCase, type EvalTarget } from "@/server/agent/eval-harness";
 import { createMemoryLedger, type QuotaLedger } from "@/server/platform/llm/quota-ledger";
 import { DEFAULT_ROUTES, type ModelRoute } from "@/server/platform/llm/routes";

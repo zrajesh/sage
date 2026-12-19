@@ -2,7 +2,7 @@
  * Workflow endpoints (WF-3, ADR-040): the owner's dead-letter list, and a retry that queues an item
  * again and starts the dispatcher. Public: listDeadLettersResponse, retryDeadLetterResponse.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { kickDispatcher } from "@/workflows/dispatcher";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";

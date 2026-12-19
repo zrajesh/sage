@@ -1,5 +1,5 @@
 /** Engineering API calls from the browser, with validated responses (ENG, ADR-070). */
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   engineeringResultSchema,
   type EngineeringInput,

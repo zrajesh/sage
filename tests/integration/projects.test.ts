@@ -1,6 +1,6 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { projectDetailSchema, projectListSchema, statusReportSchema } from "@/contracts/projects";
 import type { Tx } from "@/server/platform/db/tx";
 import { TEST_DATABASE_URL } from "../helpers/test-db";

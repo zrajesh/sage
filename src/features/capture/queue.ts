@@ -8,7 +8,7 @@
  * Public: CAPTURE_KEY, CAPTURE_KINDS, type CaptureKind, type CaptureItem, parseQueue, readQueue,
  * writeQueue, newCapture, sharedText.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 
 export const CAPTURE_KEY = "sage-capture-queue";
 
@@ -23,11 +23,11 @@ const itemSchema = z.object({
   /** The signed-in owner who wrote it; only that owner's session sends it. */
   ownerId: z.uuid(),
   kind: z.enum(["note", "task"]),
-  text: z.string().trim().min(1).max(MAX_CAPTURE_LENGTH),
-  projectId: z.uuid().nullable(),
+  text: z.string().check(z.trim(), z.minLength(1), z.maxLength(MAX_CAPTURE_LENGTH)),
+  projectId: z.nullable(z.uuid()),
   at: z.iso.datetime(),
   /** Why the server refused it; a refused capture waits for the owner instead of being retried. */
-  failure: z.string().max(500).nullable(),
+  failure: z.nullable(z.string().check(z.maxLength(500))),
 });
 
 /** Ask Sage needs the network, so only notes and tasks are queued. */

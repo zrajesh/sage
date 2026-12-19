@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIResponse, type Page } from "@playwright/test";
-import { z } from "zod";
+import * as z from "zod/mini";
 
 const BASE = "http://localhost:3201";
 test.use({ baseURL: BASE });
@@ -84,7 +84,7 @@ test("Duplicate in the task sheet creates a copy in the same project", async ({ 
     `/api/v1/tasks?view=open&search=${encodeURIComponent(title)}`,
   );
   const titles = z
-    .object({ items: z.array(z.object({ title: z.string(), projectId: z.string().nullable() })) })
+    .object({ items: z.array(z.object({ title: z.string(), projectId: z.nullable(z.string()) })) })
     .parse(await copies.json())
     .items.map(({ title: itemTitle, projectId: itemProject }) => [itemTitle, itemProject]);
   expect(titles).toContainEqual([`${title} (copy)`, projectId]);

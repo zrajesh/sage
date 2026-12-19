@@ -11,7 +11,7 @@ import {
   type McpServerSummary,
   type ReviewMcpToolInput,
 } from "@/contracts/mcp";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { apiFetch } from "@/features/shell/api-fetch";
 import { loadJson } from "@/features/shell/load-result";
 

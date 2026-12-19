@@ -2,7 +2,7 @@
  * Automation contracts shared by the API and the interface (AUT-1, AUT-2; design 04 section 15).
  * A time trigger runs at a wall-clock time in the owner's time zone. Decisions: ADR-042.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { BRIEFING_KIND_VALUES, type BriefingKind } from "@/contracts/briefings";
 import { MAX_TOPIC_LENGTH, RESEARCH_DEPTH_VALUES } from "@/contracts/research";
 import { formatPrice } from "@/contracts/shopping-words";
@@ -12,7 +12,7 @@ import { automationPermissionsSchema } from "@/contracts/automation-permissions"
 export const SCHEDULE_FREQUENCY_VALUES = ["daily", "weekdays", "weekly"] as const;
 
 /** 0 is Sunday, as in `Date.prototype.getDay`. */
-export const weekdaySchema = z.number().int().min(0).max(6);
+export const weekdaySchema = z.int().check(z.gte(0), z.lte(6));
 
 export { wallTimeSchema };
 
@@ -22,7 +22,7 @@ export const scheduleSchema = z.discriminatedUnion("frequency", [
   z.object({
     frequency: z.literal("weekly"),
     time: wallTimeSchema,
-    days: z.array(weekdaySchema).min(1).max(7),
+    days: z.array(weekdaySchema).check(z.minLength(1), z.maxLength(7)),
   }),
 ]);
 
@@ -91,7 +91,7 @@ export const conditionTriggerSchema = z.object({
   type: z.literal("condition"),
   condition: z.enum(AUTOMATION_CONDITION_VALUES),
   /** Only for `project_inactive`. */
-  days: z.number().int().min(1).max(90).optional(),
+  days: z.optional(z.int().check(z.gte(1), z.lte(90))),
 });
 
 export type ConditionTrigger = z.infer<typeof conditionTriggerSchema>;
@@ -99,13 +99,13 @@ export type ConditionTrigger = z.infer<typeof conditionTriggerSchema>;
 /** Conditions an automation can add in its "If" section (AUT-2, ADR-118); all must hold. */
 export const MAX_AUTOMATION_CONDITIONS = 3;
 
-export const automationConditionSchema = conditionTriggerSchema.omit({ type: true });
+export const automationConditionSchema = z.omit(conditionTriggerSchema, { type: true });
 
 export type AutomationIfCondition = z.infer<typeof automationConditionSchema>;
 
 export const automationConditionsSchema = z
   .array(automationConditionSchema)
-  .max(MAX_AUTOMATION_CONDITIONS);
+  .check(z.maxLength(MAX_AUTOMATION_CONDITIONS));
 
 /** An "If" condition in the owner's words: "a project has had no activity for 14 days". */
 export function describeIfCondition(item: AutomationIfCondition): string {
@@ -155,7 +155,7 @@ export const LEAD_MINUTES_MAX = 1440;
 export const eventTriggerSchema = z.object({
   type: z.literal("event"),
   event: z.enum(AUTOMATION_EVENT_VALUES),
-  leadMinutes: z.number().int().min(LEAD_MINUTES_MIN).max(LEAD_MINUTES_MAX).optional(),
+  leadMinutes: z.optional(z.int().check(z.gte(LEAD_MINUTES_MIN), z.lte(LEAD_MINUTES_MAX))),
 });
 
 export type EventTrigger = z.infer<typeof eventTriggerSchema>;
@@ -217,7 +217,7 @@ export function describeTrigger(trigger: AutomationTrigger): string {
 /** A price watch reads at most this many store pages of one product on each run (SHOP-6). */
 export const MAX_WATCHED_PAGES = 5;
 
-const watchedName = z.string().trim().min(1).max(200);
+const watchedName = z.string().check(z.trim(), z.minLength(1), z.maxLength(200));
 
 /**
  * A price watch (SHOP-6, ADR-078): each run reads the product's store pages GET-only and tells the
@@ -228,15 +228,16 @@ export const priceWatchActionSchema = z.object({
   type: z.literal("price_watch"),
   product: watchedName,
   pages: z
-    .array(z.object({ url: z.url({ protocol: /^https$/ }).max(2000), name: watchedName }))
-    .min(1)
-    .max(MAX_WATCHED_PAGES),
+    .array(
+      z.object({ url: z.url({ protocol: /^https$/ }).check(z.maxLength(2000)), name: watchedName }),
+    )
+    .check(z.minLength(1), z.maxLength(MAX_WATCHED_PAGES)),
   price: z.object({
-    amount: z.number().positive().max(100_000_000),
-    currency: z.string().regex(/^[A-Z]{3}$/),
+    amount: z.number().check(z.positive(), z.lte(100_000_000)),
+    currency: z.string().check(z.regex(/^[A-Z]{3}$/)),
   }),
   shoppingRunId: z.uuid(),
-  productKey: z.string().min(1).max(300),
+  productKey: z.string().check(z.minLength(1), z.maxLength(300)),
 });
 
 export type PriceWatchAction = z.infer<typeof priceWatchActionSchema>;
@@ -248,12 +249,15 @@ export type PriceWatchAction = z.infer<typeof priceWatchActionSchema>;
  * BRF-2, ADR-074). Notify actions join this union.
  */
 export const automationActionSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("create_task"), title: z.string().trim().min(1).max(200) }),
+  z.object({
+    type: z.literal("create_task"),
+    title: z.string().check(z.trim(), z.minLength(1), z.maxLength(200)),
+  }),
   z.object({
     type: z.literal("research"),
-    topic: z.string().trim().min(3).max(MAX_TOPIC_LENGTH),
+    topic: z.string().check(z.trim(), z.minLength(3), z.maxLength(MAX_TOPIC_LENGTH)),
     depth: z.enum(RESEARCH_DEPTH_VALUES),
-    collectionId: z.uuid().optional(),
+    collectionId: z.optional(z.uuid()),
   }),
   z.object({ type: z.literal("briefing"), kind: z.enum(BRIEFING_KIND_VALUES) }),
   priceWatchActionSchema,
@@ -276,22 +280,22 @@ export type AutomationRunStatus = (typeof AUTOMATION_RUN_STATUS_VALUES)[number];
 /** Failed runs in a row that pause an automation (AUT-5; design 04 section 15). */
 export const AUTO_PAUSE_FAILURES = 3;
 
-const automationNameSchema = z.string().trim().min(1).max(120);
+const automationNameSchema = z.string().check(z.trim(), z.minLength(1), z.maxLength(120));
 
 export const createAutomationBodySchema = z.object({
   name: automationNameSchema,
   trigger: automationTriggerSchema,
   action: automationActionSchema,
-  conditions: automationConditionsSchema.optional(),
+  conditions: z.optional(automationConditionsSchema),
   /** Granted permissions (ADR-119); left out on create means none, on edit keeps them. */
-  permissions: automationPermissionsSchema.optional(),
+  permissions: z.optional(automationPermissionsSchema),
 });
 
 export type CreateAutomationBody = z.infer<typeof createAutomationBodySchema>;
 
-export const updateAutomationBodySchema = createAutomationBodySchema
-  .partial()
-  .refine((body) => Object.keys(body).length > 0, { error: "Nothing to change." });
+export const updateAutomationBodySchema = z
+  .partial(createAutomationBodySchema)
+  .check(z.refine((body) => Object.keys(body).length > 0, { error: "Nothing to change." }));
 
 export type UpdateAutomationBody = z.infer<typeof updateAutomationBodySchema>;
 
@@ -299,10 +303,10 @@ export const automationStatusBodySchema = z.object({ status: z.enum(["active", "
 
 /** Expected cost of an automation before it is activated (AUT-6). */
 export const automationEstimateSchema = z.object({
-  runsPerMonth: z.number().int(),
+  runsPerMonth: z.int(),
   /** Background work events a month: each run is one step of three events (architecture 07). */
-  workflowEventsPerMonth: z.number().int(),
-  modelTokensPerRun: z.number().int(),
+  workflowEventsPerMonth: z.int(),
+  modelTokensPerRun: z.int(),
 });
 
 export type AutomationEstimate = z.infer<typeof automationEstimateSchema>;
@@ -314,18 +318,18 @@ export const automationSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
   status: statusSchema,
-  pausedReason: z.string().nullable(),
+  pausedReason: z.nullable(z.string()),
   schedulePreview: z.string(),
   actionPreview: z.string(),
-  nextRunAt: z.string().nullable(),
-  lastRun: z.object({ status: runStatusSchema, at: z.string() }).nullable(),
+  nextRunAt: z.nullable(z.string()),
+  lastRun: z.nullable(z.object({ status: runStatusSchema, at: z.string() })),
 });
 
 export type AutomationSummary = z.infer<typeof automationSummarySchema>;
 
 export const automationListSchema = z.object({ items: z.array(automationSummarySchema) });
 
-export const automationDetailSchema = automationSummarySchema.extend({
+export const automationDetailSchema = z.extend(automationSummarySchema, {
   trigger: automationTriggerSchema,
   action: automationActionSchema,
   conditions: automationConditionsSchema,
@@ -333,7 +337,7 @@ export const automationDetailSchema = automationSummarySchema.extend({
   requiredPermissions: automationPermissionsSchema,
   permissions: automationPermissionsSchema,
   nextRuns: z.array(z.string()),
-  consecutiveFailures: z.number().int(),
+  consecutiveFailures: z.int(),
   estimate: automationEstimateSchema,
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -345,11 +349,11 @@ export const automationRunItemSchema = z.object({
   id: z.string(),
   reason: z.enum(["schedule", "test", "manual"]),
   status: runStatusSchema,
-  outcomeCode: z.string().nullable(),
+  outcomeCode: z.nullable(z.string()),
   scheduledFor: z.string(),
-  finishedAt: z.string().nullable(),
+  finishedAt: z.nullable(z.string()),
   /** The task an action made, when it made one. */
-  resultId: z.string().nullable(),
+  resultId: z.nullable(z.string()),
 });
 
 export type AutomationRunItem = z.infer<typeof automationRunItemSchema>;

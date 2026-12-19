@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { ProviderError } from "@/server/platform/errors";
 import { errors } from "@/server/platform/http/api-error";
 import { accessFor, defineTool, type Effect } from "./define-tool";

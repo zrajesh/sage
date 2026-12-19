@@ -6,7 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import pg from "pg";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { asUser } from "./db-actor";
 import { TEST_DATABASE_URL } from "./test-db";
 

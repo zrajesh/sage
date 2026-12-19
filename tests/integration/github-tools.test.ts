@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setRepositoryAccess, type GithubDeps } from "@/server/modules/github/service";
 import { createGithubTools, GITHUB_TOOL_IDS } from "@/server/modules/github/tools";

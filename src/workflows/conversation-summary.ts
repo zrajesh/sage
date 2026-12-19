@@ -5,7 +5,7 @@
  * out of quota is retried by the dispatcher. Re-running is safe: an older summary never replaces a
  * newer one. Public: summarizeChat.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { summarizeConversation } from "@/server/modules/chat/summary";
 import { PermanentWorkflowError, type WorkflowHandler } from "@/server/modules/workflows/service";
 import { getChatModel } from "@/server/platform/llm/chat-model";

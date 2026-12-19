@@ -5,7 +5,7 @@
  * have a tighter limit of their own. Answers never carry the credential or server error text.
  * Public: one `...Response` function per route.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { addMcpServerInputSchema, reviewMcpToolInputSchema } from "@/contracts/mcp";
 import { getConfig } from "@/server/platform/config/config";
 import { createKeyring } from "@/server/platform/crypto/secret-box";

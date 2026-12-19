@@ -6,7 +6,7 @@
  * good counts towards the automation's auto-pause (AUT-5).
  * Public: createPriceCheckHandler(deps), runPriceCheckWork.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { priceWatchOfRun } from "@/server/modules/automations/service";
 import { readWatchedPrice, recordPriceCheck } from "@/server/modules/shopping/service";
 import { PermanentWorkflowError, type WorkflowHandler } from "@/server/modules/workflows/service";

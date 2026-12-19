@@ -4,7 +4,7 @@
  * repeated submit starts one run. The estimate is shown before starting (RSH-6).
  * Public: one `...Response` function per route.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { RESEARCH_DEPTH_VALUES, startResearchSchema } from "@/contracts/research";
 import { createResearchMonitor } from "@/server/modules/automations/service";
 import { getConfig } from "@/server/platform/config/config";

@@ -1,7 +1,7 @@
 /** Runs every recorded evaluation case and prints pass rates. Exit code 1 when a threshold is missed. */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { evalCaseSchema, runEvalCase, summarize } from "../src/server/agent/eval-harness";
 import {
   ENGINEERING_CATEGORIES,
@@ -9,7 +9,7 @@ import {
   runEngineeringEvalCase,
 } from "../src/server/modules/engineering/eval-harness";
 
-function casesIn<T>(directory: string, schema: z.ZodType<T>): T[] {
+function casesIn<T>(directory: string, schema: z.ZodMiniType<T>): T[] {
   return readdirSync(directory)
     .filter((name) => name.endsWith(".json"))
     .flatMap((name) =>

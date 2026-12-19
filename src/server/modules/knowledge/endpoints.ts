@@ -6,7 +6,7 @@
  * reindexStaleResponse, originalResponse, summaryResponse. Writes check the origin and are rate limited per owner.
  */
 import { readLimitedForm, readJsonBody } from "@/server/platform/http/limited-form";
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   createCollectionBodySchema,
   ingestUrlBodySchema,

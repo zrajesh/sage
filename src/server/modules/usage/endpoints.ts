@@ -13,7 +13,7 @@ import { assertSameOrigin } from "@/server/platform/http/origin";
 import { parsePage } from "@/server/platform/http/pagination";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { kickDispatcher } from "@/workflows/dispatcher";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { cancelRun, getRunHeader } from "./run-detail";
 import { RUN_FILTERS, listRuns, type RunFilter, type RunNarrowing } from "./run-list";
 import { listRunSteps } from "./service";
@@ -25,16 +25,20 @@ function runFilter(value: string | null): RunFilter {
 }
 
 const narrowingSchema = z.object({
-  status: z.enum(["completed", "failed", "cancelled", "unfinished"]).optional(),
-  source: z.enum(["chat", "background"]).optional(),
-  after: z.iso
-    .datetime()
-    .transform((value) => new Date(value))
-    .optional(),
-  before: z.iso
-    .datetime()
-    .transform((value) => new Date(value))
-    .optional(),
+  status: z.optional(z.enum(["completed", "failed", "cancelled", "unfinished"])),
+  source: z.optional(z.enum(["chat", "background"])),
+  after: z.optional(
+    z.pipe(
+      z.iso.datetime(),
+      z.transform((value) => new Date(value)),
+    ),
+  ),
+  before: z.optional(
+    z.pipe(
+      z.iso.datetime(),
+      z.transform((value) => new Date(value)),
+    ),
+  ),
 });
 
 /** Activity filters from the query string; a malformed one is a 400, never silently ignored. */

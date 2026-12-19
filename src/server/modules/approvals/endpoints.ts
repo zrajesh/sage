@@ -3,7 +3,7 @@
  * already resolved the owner; and the history of every request for Activity.
  * Public: listApprovalsResponse, approvalHistoryResponse, decideApprovalResponse.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { decisionBodySchema } from "@/contracts/approvals";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";

@@ -1,6 +1,6 @@
 /** Document screen. */
 import { notFound } from "next/navigation";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { DocumentView } from "@/features/knowledge/document-view";
 
 export default async function DocumentPage({

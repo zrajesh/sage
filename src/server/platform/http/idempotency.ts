@@ -7,7 +7,7 @@
  */
 import { createHash } from "node:crypto";
 import type { TransactionSql } from "postgres";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { errors } from "./api-error";
 
 // Stored responses must be JSON; parsing here rejects anything else before it reaches the database.
@@ -68,7 +68,7 @@ export async function completeIdempotent(
     where user_id = ${userId} and key = ${key}`;
 }
 
-const keySchema = z.string().trim().min(8).max(200);
+const keySchema = z.string().check(z.trim(), z.minLength(8), z.maxLength(200));
 
 /** The request's Idempotency-Key header; a write that creates records refuses to run without one. */
 export function requireIdempotencyKey(request: Request): string {

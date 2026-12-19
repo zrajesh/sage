@@ -4,7 +4,7 @@
  * with a schema). Public: researchStateSchema and the types Plan, Source, Fact, Claim, Report,
  * ResearchState.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { RESEARCH_DEPTH_VALUES } from "@/contracts/research";
 
 const planSchema = z.object({ objective: z.string(), questions: z.array(z.string()) });
@@ -13,7 +13,7 @@ const sourceSchema = z.object({
   url: z.string(),
   title: z.string(),
   accessedAt: z.string(),
-  publishedAt: z.string().optional(),
+  publishedAt: z.optional(z.string()),
 });
 const factSchema = z.object({
   id: z.string(),
@@ -47,17 +47,17 @@ export const researchStateSchema = z.object({
   topic: z.string(),
   depth: z.enum(RESEARCH_DEPTH_VALUES),
   /** Next question to search, or next candidate to read. */
-  cursor: z.number().int().nonnegative(),
+  cursor: z.int().check(z.nonnegative()),
   /** Bad model answers in a row for the current step. */
-  badAnswers: z.number().int().nonnegative(),
-  plan: planSchema.optional(),
+  badAnswers: z.int().check(z.nonnegative()),
+  plan: z.optional(planSchema),
   candidates: z.array(z.object({ url: z.string(), title: z.string() })),
   sources: z.array(sourceSchema),
   facts: z.array(factSchema),
   skipped: z.array(z.object({ url: z.string(), reason: z.enum(["unreachable", "no_facts"]) })),
   disagreements: z.array(claimSchema),
-  report: reportSchema.optional(),
-  failure: z.enum(RESEARCH_FAILURES).optional(),
+  report: z.optional(reportSchema),
+  failure: z.optional(z.enum(RESEARCH_FAILURES)),
 });
 
 export type Plan = z.infer<typeof planSchema>;

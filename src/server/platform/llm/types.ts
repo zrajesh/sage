@@ -2,7 +2,7 @@
  * Model provider contract (architecture 04). Business code depends on this interface only.
  * Public types: ModelProvider, ModelRequest, ModelResult, ModelStreamEvent, DataClass, Tier.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 
 export const DATA_CLASSES = ["public", "personal", "sensitive", "secret"] as const;
 export type DataClass = (typeof DATA_CLASSES)[number];
@@ -11,8 +11,8 @@ export const TIERS = ["guard", "light", "standard", "deep"] as const;
 export type Tier = (typeof TIERS)[number];
 
 export const toolCallSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
+  id: z.string().check(z.minLength(1)),
+  name: z.string().check(z.minLength(1)),
   arguments: z.record(z.string(), z.unknown()),
 });
 export type ToolCall = z.infer<typeof toolCallSchema>;

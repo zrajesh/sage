@@ -5,7 +5,7 @@
  * 503), rateLimitSecondsOf().
  * Messages are safe to show the owner; internal details never leave the server.
  */
-import { ZodError } from "zod";
+import * as z from "zod/mini";
 import { ProviderError, RateLimitError } from "../errors";
 
 export type ErrorBody = {
@@ -74,7 +74,7 @@ export function rateLimitSecondsOf(error: unknown): number | undefined {
   return undefined;
 }
 
-function fromValidation(error: ZodError): ApiError {
+function fromValidation(error: z.core.$ZodError): ApiError {
   const fields = error.issues.map(({ path }) => path.join("."));
   return errors.invalidInput("The request is not valid.", { fields });
 }
@@ -162,7 +162,7 @@ export function toApiError(error: unknown): ApiError {
   if (error instanceof ApiError) {
     return error;
   }
-  if (error instanceof ZodError) {
+  if (error instanceof z.core.$ZodError) {
     return fromValidation(error);
   }
   if (error instanceof ProviderError) {

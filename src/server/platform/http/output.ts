@@ -4,7 +4,7 @@
  * A response that fails its own contract is a server fault (500), never the caller's invalid input
  * (400), so the Zod error is wrapped instead of being thrown as it is.
  */
-import type { z } from "zod";
+import type * as z from "zod/mini";
 
 export class OutputInvalidError extends Error {
   constructor(options: { cause: unknown }) {
@@ -13,7 +13,7 @@ export class OutputInvalidError extends Error {
   }
 }
 
-export function parseOutput<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
+export function parseOutput<T extends z.ZodMiniType>(schema: T, value: unknown): z.output<T> {
   const { success, error, data } = schema.safeParse(value);
   if (!success) {
     throw new OutputInvalidError({ cause: error });

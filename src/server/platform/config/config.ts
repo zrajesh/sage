@@ -6,22 +6,22 @@
  * app, the tests and the unattended build run without any real key. In production the core
  * secrets are mandatory and loading fails loudly instead of limping along.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 
-const optionalText = z
-  .string()
-  .optional()
-  .transform((value) => (value === undefined || value.trim() === "" ? undefined : value.trim()));
+const optionalText = z.pipe(
+  z.optional(z.string()),
+  z.transform((value) => (value === undefined || value.trim() === "" ? undefined : value.trim())),
+);
 
 const envSchema = z.object({
-  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  APP_URL: z.url().default("http://localhost:3000"),
+  NODE_ENV: z._default(z.enum(["development", "test", "production"]), "development"),
+  APP_URL: z._default(z.url(), "http://localhost:3000"),
   DATABASE_URL: optionalText,
   AUTH_SECRET: optionalText,
   ENCRYPTION_KEY: optionalText,
   ALLOWED_GITHUB_ID: optionalText,
   CRON_SECRET: optionalText,
-  ENABLE_TEST_SIGN_IN: z.enum(["true", "false"]).default("false"),
+  ENABLE_TEST_SIGN_IN: z._default(z.enum(["true", "false"]), "false"),
   GITHUB_OAUTH_CLIENT_ID: optionalText,
   GITHUB_OAUTH_CLIENT_SECRET: optionalText,
   GITHUB_WEBHOOK_SECRET: optionalText,
@@ -38,7 +38,7 @@ const envSchema = z.object({
   VAPID_PRIVATE_KEY: optionalText,
   SENTRY_DSN: optionalText,
   BLOB_READ_WRITE_TOKEN: optionalText,
-  ENABLE_WEB_FETCH: z.enum(["true", "false"]).default("false"),
+  ENABLE_WEB_FETCH: z._default(z.enum(["true", "false"]), "false"),
   FILE_STORE_DIR: optionalText,
   /** Set by the hosting platform on every deployment (preview and production alike). */
   VERCEL: optionalText,
@@ -150,7 +150,7 @@ function parseEnv(source: Record<string, string | undefined>): Env {
   try {
     return envSchema.parse(source);
   } catch (error) {
-    if (error instanceof z.ZodError) {
+    if (error instanceof z.core.$ZodError) {
       const names = error.issues.map(({ path }) => path.join(".")).join(", ");
       throw new ConfigError(`Invalid environment variables: ${names}`);
     }

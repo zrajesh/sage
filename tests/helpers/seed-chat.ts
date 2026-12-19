@@ -2,7 +2,7 @@
  * End-to-end seeding: one synthetic chat for the test owner (GitHub id 1001) whose last message has
  * no reply yet. Returns the conversation's id.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { withTestOwner } from "./seed-dead-letter";
 
 export async function seedUnansweredChat(text: string): Promise<string> {
@@ -65,6 +65,6 @@ export async function chatSummaryOf(
        where conversation_id = $1`,
       [conversationId],
     );
-    return z.object({ messageCount: z.number(), content: z.string() }).optional().parse(rows[0]);
+    return z.optional(z.object({ messageCount: z.number(), content: z.string() })).parse(rows[0]);
   });
 }

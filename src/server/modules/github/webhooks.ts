@@ -10,7 +10,7 @@
  * Public: receiveGithubWebhook, pruneWebhookEventsForOwners.
  */
 import { createHash } from "node:crypto";
-import { z } from "zod";
+import * as z from "zod/mini";
 import type { Db } from "@/server/platform/db/tx";
 import { listOwnerIds } from "@/server/platform/db/owners";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -32,8 +32,10 @@ const DELIVERIES_PER_MINUTE = 300;
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const FAILED_CONCLUSIONS = new Set(["failure", "timed_out"]);
 
-const repositorySchema = z.object({ full_name: z.string().min(1).max(201) });
-const numbered = z.object({ number: z.number().int().positive(), title: z.string() });
+const repositorySchema = z.object({
+  full_name: z.string().check(z.minLength(1), z.maxLength(201)),
+});
+const numbered = z.object({ number: z.int().check(z.positive()), title: z.string() });
 
 const pullRequestEvent = z.object({
   action: z.literal("opened"),
@@ -48,7 +50,7 @@ const issueEvent = z.object({
 const checkRunEvent = z.object({
   action: z.literal("completed"),
   repository: repositorySchema,
-  check_run: z.object({ name: z.string(), conclusion: z.string().nullable() }),
+  check_run: z.object({ name: z.string(), conclusion: z.nullable(z.string()) }),
 });
 
 type Relevant = {

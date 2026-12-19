@@ -1,5 +1,5 @@
 /** Task API calls from the browser, with validated responses (design 04, section 6). */
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   bulkTaskResultSchema,
   convertTaskResultSchema,
@@ -75,8 +75,8 @@ async function request(url: string, init: SendInit): Promise<Sent> {
 
 /** What a write answers with: an id for creates, the new version for edits. */
 const savedBodySchema = z.object({
-  id: z.string().optional(),
-  version: z.number().int().optional(),
+  id: z.optional(z.string()),
+  version: z.optional(z.int()),
 });
 
 async function send(url: string, init: SendInit): Promise<TaskWrite> {

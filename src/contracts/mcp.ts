@@ -4,7 +4,7 @@
  * password (credentials go in the separate field, which is sealed and never returned) and no
  * fragment. Whether its address is public is checked again on every connection, not here.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 
 export const MCP_REVIEW_STATES = ["new", "approved", "changed", "removed"] as const;
 
@@ -25,14 +25,16 @@ function isAcceptableServerUrl(value: string): boolean {
 
 export const mcpServerUrlSchema = z
   .string()
-  .trim()
-  .max(2000)
-  .refine(isAcceptableServerUrl, { error: "Use an https:// address without a password in it." });
+  .check(
+    z.trim(),
+    z.maxLength(2000),
+    z.refine(isAcceptableServerUrl, { error: "Use an https:// address without a password in it." }),
+  );
 
 export const addMcpServerInputSchema = z.object({
-  name: z.string().trim().min(1).max(80),
+  name: z.string().check(z.trim(), z.minLength(1), z.maxLength(80)),
   url: mcpServerUrlSchema,
-  credential: z.string().min(1).max(4000).optional(),
+  credential: z.optional(z.string().check(z.minLength(1), z.maxLength(4000))),
 });
 
 export type AddMcpServerInput = z.infer<typeof addMcpServerInputSchema>;
@@ -43,7 +45,7 @@ export const MCP_TOOL_EFFECTS = ["none", "act"] as const;
 export const reviewMcpToolInputSchema = z.discriminatedUnion("decision", [
   z.object({
     decision: z.literal("approve"),
-    fingerprint: z.string().regex(/^[0-9a-f]{64}$/u),
+    fingerprint: z.string().check(z.regex(/^[0-9a-f]{64}$/u)),
     effect: z.enum(MCP_TOOL_EFFECTS),
   }),
   z.object({ decision: z.literal("off") }),
@@ -70,8 +72,8 @@ export const mcpServerSummarySchema = z.object({
   url: z.string(),
   hasCredential: z.boolean(),
   status: z.enum(["active", "needs_attention"]),
-  lastErrorCode: z.string().nullable(),
-  lastCheckedAt: z.string().nullable(),
+  lastErrorCode: z.nullable(z.string()),
+  lastCheckedAt: z.nullable(z.string()),
   tools: z.array(mcpToolSummarySchema),
 });
 
@@ -82,5 +84,5 @@ export const mcpServerListSchema = z.object({ servers: z.array(mcpServerSummaryS
 /** Answer to adding or checking a server again; skipped tools were malformed or over the limits. */
 export const mcpServerResultSchema = z.object({
   server: mcpServerSummarySchema,
-  skippedTools: z.number().int().optional(),
+  skippedTools: z.optional(z.int()),
 });

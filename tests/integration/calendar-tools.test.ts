@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { CalendarDeps } from "@/server/modules/calendar/service";
 import { CALENDAR_TOOL_IDS, createCalendarTools } from "@/server/modules/calendar/tools";

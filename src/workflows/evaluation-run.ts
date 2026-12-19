@@ -7,7 +7,7 @@
  * is lost the handler stops and leaves the run to the worker that took over.
  * Public: createEvaluationRunHandler(deps), runEvaluationWork, evaluationRunBuried.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { evaluationCases } from "@/server/agent/eval-cases";
 import { LiveEvaluationStopped, runLiveEvaluation } from "@/server/agent/live-eval";
 import {

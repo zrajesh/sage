@@ -15,7 +15,7 @@ import {
   type ConversationDetail,
   type ConversationSummary,
 } from "@/contracts/chat";
-import { z } from "zod";
+import * as z from "zod/mini";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import {
@@ -102,18 +102,22 @@ export async function listConversationPage(
   };
 }
 
-const storedCitations = z.array(citationSchema).catch([]);
+const storedCitations = z.catch(z.array(citationSchema), []);
 /** Blocks saved before CHAT-6 have no approval; the approval's state is read live (overlay below). */
-const storedTools = z
-  .array(
-    toolBlockSchema.extend({
-      approval: toolBlockSchema.shape.approval.optional().transform((value) => value ?? null),
+const storedTools = z.catch(
+  z.array(
+    z.extend(toolBlockSchema, {
+      approval: z.pipe(
+        z.optional(toolBlockSchema.shape.approval),
+        z.transform((value) => value ?? null),
+      ),
     }),
-  )
-  .catch([]);
+  ),
+  [],
+);
 
 /** A stored plan that no longer parses is left out rather than breaking the chat. */
-const storedPlan = planSchema.nullable().catch(null);
+const storedPlan = z.catch(z.nullable(planSchema), null);
 
 type View = ChatMessageView;
 

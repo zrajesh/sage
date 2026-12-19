@@ -3,7 +3,7 @@
  * monitoring screen scores the same cases as `pnpm eval`. Parsed once, on first use.
  * Public: evaluationCases.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import phase1 from "../../../evals/cases/phase1.json";
 import { evalCaseSchema, type EvalCase } from "./eval-harness";
 

@@ -3,7 +3,7 @@
  * draft a reply the owner copies and sends themselves. Public: assistBodySchema,
  * assistResponseSchema, MAX_SHARED_MESSAGE_LENGTH, ASSIST_ACTIONS and their types.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 
 /** Longest shared text Sage reads, matching the capture field. */
 export const MAX_SHARED_MESSAGE_LENGTH = 10000;
@@ -13,7 +13,7 @@ export type AssistAction = (typeof ASSIST_ACTIONS)[number];
 
 export const assistBodySchema = z.object({
   action: z.enum(ASSIST_ACTIONS),
-  text: z.string().trim().min(1).max(MAX_SHARED_MESSAGE_LENGTH),
+  text: z.string().check(z.trim(), z.minLength(1), z.maxLength(MAX_SHARED_MESSAGE_LENGTH)),
 });
 
 export type AssistBody = z.infer<typeof assistBodySchema>;

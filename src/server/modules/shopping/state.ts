@@ -4,19 +4,19 @@
  * schema), as for research runs (ADR-065). Public: shoppingStateSchema, SHOPPING_PHASES,
  * SHOPPING_FAILURES, type ShoppingState, type Candidate.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { shoppingCriteriaSchema, startShoppingSchema } from "@/contracts/shopping";
 
 const AVAILABILITY = ["in_stock", "out_of_stock", "preorder", "unknown"] as const;
 
 const listingSchema = z.object({
   name: z.string(),
-  brand: z.string().nullable(),
+  brand: z.nullable(z.string()),
   ids: z.array(z.string()),
-  price: z.object({ amount: z.number(), currency: z.string() }).nullable(),
+  price: z.nullable(z.object({ amount: z.number(), currency: z.string() })),
   availability: z.enum(AVAILABILITY),
-  rating: z.number().nullable(),
-  reviewCount: z.number().nullable(),
+  rating: z.nullable(z.number()),
+  reviewCount: z.nullable(z.number()),
   reviewDates: z.array(z.string()),
   specs: z.record(z.string(), z.string()),
   store: z.string(),
@@ -49,18 +49,18 @@ export const SHOPPING_FAILURES = ["bad_model_output", "no_model", "no_products"]
 export const shoppingStateSchema = z.object({
   phase: z.enum(SHOPPING_PHASES),
   input: startShoppingSchema,
-  criteria: shoppingCriteriaSchema.optional(),
+  criteria: z.optional(shoppingCriteriaSchema),
   /** The one question Sage asks when the category is missing (SHOP-1). */
-  question: z.string().optional(),
+  question: z.optional(z.string()),
   /** Next query to search, or next candidate to read. */
-  cursor: z.number().int().nonnegative(),
+  cursor: z.int().check(z.nonnegative()),
   /** Bad model answers in a row for the current step. */
-  badAnswers: z.number().int().nonnegative(),
+  badAnswers: z.int().check(z.nonnegative()),
   candidates: z.array(z.object({ url: z.string(), title: z.string() })),
   listings: z.array(listingSchema),
   opinions: z.array(opinionSchema),
   skipped: z.array(skippedSchema),
-  failure: z.enum(SHOPPING_FAILURES).optional(),
+  failure: z.optional(z.enum(SHOPPING_FAILURES)),
 });
 
 export type ShoppingState = z.infer<typeof shoppingStateSchema>;

@@ -5,7 +5,7 @@
  * the Google integration's token through their own modules.
  * Public: latestBriefingResponse, generateBriefingResponse.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { BRIEFING_KIND_VALUES, generateBriefingSchema } from "@/contracts/briefings";
 import { nextBriefingAt } from "@/server/modules/automations/service";
 import { getConfig } from "@/server/platform/config/config";

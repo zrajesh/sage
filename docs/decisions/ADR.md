@@ -3327,3 +3327,33 @@ budget); rendering the error inside the layout (each page would need its own han
 
 **Revisit** when task 9.5 frees bundle room: a client boundary could also catch failures in pages
 that query after the guard (they currently show the framework's default error screen).
+
+## ADR-145: Schemas use zod/mini; overlays stay in the shell chunk (task 9.5, ADR-068 revisit)
+
+**Decision.** Every schema, in contracts, server and interface, is written with `zod/mini`
+(functional forms: `z.optional(x)`, `x.check(z.maxLength(n))`, `z.partial(schema)`), imported as
+`import * as z from "zod/mini"`. The classic `zod` build cannot be tree-shaken and put 31.3 KB of
+gzip JavaScript into the shell chunk of every route; with `zod/mini` the same contracts cost about
+19 KB. First-load JavaScript of the heaviest route went from 214.9 KB to about 207 KB, the total from
+423.7 KB to about 414 KB, and the per-route ceiling in `scripts/check-bundle.mjs` drops to match.
+One schema language everywhere keeps contracts shared between the API and the interface (axiom
+security: validate at every trust boundary with the same schema).
+
+`zod/mini` has no English message locale. No server response carries zod's wording (errors name
+fields only), and the interface shows a schema message only in Settings > Profile, where every
+check now states its own message.
+
+**Measured and not taken.** Loading quick capture, shortcut help and the approvals and notifications
+sheets on first open saved 7 KB per route but added 93 KB to the total: Turbopack then copies the
+modules they share with screens (feature API modules, dialogs) into each screen's chunk instead of
+the one shell chunk.
+
+**Known gap.** The target of 170 KB stays out of reach for now: the framework's own root chunks
+(React and Next.js) are 129 KB of it, the shell about 55 KB. Further work in 9.5: trim shell client
+code and the heaviest screens.
+
+**Alternatives.** Hand-written validators on the client (two schema languages to keep in step);
+skipping validation of the API's own answers on the client (breaks the boundary rule).
+
+**Revisit** if a later zod or Turbopack release shrinks the classic build or deduplicates shared
+lazy modules.

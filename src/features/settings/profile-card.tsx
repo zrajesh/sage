@@ -4,6 +4,7 @@
  * answer style. Text fields save when left, choices save at once; each field shows its own "Saved"
  * (design 05, fades after 2 s) or the reason it was not saved. Public: ProfileCard.
  */
+import * as z from "zod/mini";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { SegmentedControl } from "@/components/ui/controls";
 import { Field, Select, TextInput } from "@/components/ui/field";
@@ -74,7 +75,7 @@ function useFieldSaves(onSaved: (profile: OwnerProfile) => void) {
   const save: Save = useCallback(
     (key, body, revert) => {
       window.clearTimeout(timers.current.get(key));
-      const { success: isValid, error } = ownerProfileSchema.partial().safeParse(body);
+      const { success: isValid, error } = z.partial(ownerProfileSchema).safeParse(body);
       if (!isValid) {
         revert?.();
         set(key, { kind: "error", message: error.issues[0]?.message ?? "Not saved." });

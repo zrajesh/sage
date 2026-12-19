@@ -1,5 +1,5 @@
 /** Automation API calls from the browser, with validated responses. */
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   automationDetailSchema,
   automationListSchema,
@@ -16,8 +16,14 @@ import { loadJson, type LoadResult } from "@/features/shell/load-result";
 const BASE = "/api/v1/automations";
 const urlOf = (id: string, rest = "") => `${BASE}/${encodeURIComponent(id)}${rest}`;
 
-const listItems = automationListSchema.transform(({ items }) => items);
-const runItems = automationRunListSchema.transform(({ items }) => items);
+const listItems = z.pipe(
+  automationListSchema,
+  z.transform(({ items }) => items),
+);
+const runItems = z.pipe(
+  automationRunListSchema,
+  z.transform(({ items }) => items),
+);
 
 export async function fetchAutomations(): Promise<LoadResult<AutomationSummary[]>> {
   return await loadJson(BASE, listItems);

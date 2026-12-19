@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {

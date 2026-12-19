@@ -6,7 +6,7 @@
  * bulkTasksResponse, convertTaskResponse, addDependencyResponse, removeDependencyResponse,
  * addCommentResponse.
  */
-import type { z } from "zod";
+import type * as z from "zod/mini";
 import {
   bulkTaskBodySchema,
   commentBodySchema,
@@ -59,7 +59,7 @@ async function guardWrite(request: Request, userId: string): Promise<void> {
 }
 
 /** Parses the body and runs `work` once per Idempotency-Key; a repeat replays the stored answer. */
-async function createOnce<S extends z.ZodType>(
+async function createOnce<S extends z.ZodMiniType>(
   owner: Owner,
   input: { schema: S; scope: string; work: (tx: Tx, body: z.output<S>) => Promise<string> },
 ): Promise<Response> {

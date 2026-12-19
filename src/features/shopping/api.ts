@@ -1,5 +1,5 @@
 /** Shopping research API calls from the browser, with validated responses (design 04, 13a). */
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   shoppingDetailSchema,
   shoppingEstimateSchema,

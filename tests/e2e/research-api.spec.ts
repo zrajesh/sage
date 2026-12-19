@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { z } from "zod";
+import * as z from "zod/mini";
 
 const BASE = "http://localhost:3201";
 test.use({ baseURL: BASE });

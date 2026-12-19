@@ -5,7 +5,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { expect, test as setup } from "@playwright/test";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { BASE } from "../helpers/screens";
 import { VISUAL_SEED_FILE, VISUAL_SESSION_FILE } from "./seed-file";
 

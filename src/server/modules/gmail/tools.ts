@@ -7,7 +7,7 @@
  * exact recipients, subject and body every time, and any change needs a new approval (ACT-3).
  * Public: createGmailTools(depsFor), GMAIL_TOOL_IDS.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { defineTool, type Tool } from "@/server/modules/tools/service";
 import {
   listNeedsReply,
@@ -25,8 +25,8 @@ const MAX_RECIPIENTS = 10;
 
 type DepsFor = (userId: string) => GmailDeps;
 
-const id = z.string().regex(/^[A-Za-z0-9_-]{1,200}$/u, "Not a valid Gmail ID.");
-const body = z.string().trim().min(1).max(20_000);
+const id = z.string().check(z.regex(/^[A-Za-z0-9_-]{1,200}$/u, "Not a valid Gmail ID."));
+const body = z.string().check(z.trim(), z.minLength(1), z.maxLength(20_000));
 const address = z.object({ name: z.string(), email: z.string() });
 const summary = z.object({
   id: z.string(),
@@ -39,17 +39,17 @@ const summary = z.object({
   labels: z.array(z.string()),
   isAutomated: z.boolean(),
 });
-const message = summary.extend({
+const message = z.extend(summary, {
   body: z.string(),
   isTruncated: z.boolean(),
   messageIdHeader: z.string(),
 });
 const outgoing = z.object({
-  to: z.array(z.email()).min(1).max(MAX_RECIPIENTS),
-  subject: z.string().trim().min(1).max(250),
+  to: z.array(z.email()).check(z.minLength(1), z.maxLength(MAX_RECIPIENTS)),
+  subject: z.string().check(z.trim(), z.minLength(1), z.maxLength(250)),
   body,
-  threadId: id.optional(),
-  inReplyTo: z.string().max(500).optional(),
+  threadId: z.optional(id),
+  inReplyTo: z.optional(z.string().check(z.maxLength(500))),
 });
 
 const readBase = {
@@ -74,8 +74,8 @@ function readTools(depsFor: DepsFor): Tool[] {
       id: "gmail.search",
       description: "Search the owner's mail with Gmail search syntax; newest first.",
       input: z.object({
-        query: z.string().trim().min(1).max(500),
-        limit: z.number().int().min(1).max(50).default(20),
+        query: z.string().check(z.trim(), z.minLength(1), z.maxLength(500)),
+        limit: z._default(z.int().check(z.gte(1), z.lte(50)), 20),
       }),
       output: z.array(summary),
       execute: (input, { userId }) => searchMail(depsFor(userId), input),
@@ -126,7 +126,7 @@ function replyTools(depsFor: DepsFor): Tool[] {
         "Prepare a reply to a message, shown to the owner; sends nothing. Only when the owner asked.",
       effect: "draft",
       input: z.object({ messageId: id, body }),
-      output: outgoing.extend({ to: z.array(z.string()) }),
+      output: z.extend(outgoing, { to: z.array(z.string()) }),
       execute: (input, { userId }) => prepareReply(depsFor(userId), input),
     }),
     defineTool({

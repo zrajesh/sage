@@ -3,7 +3,7 @@
  * ADR-052, ADR-054). Real Postgres and the real tool executor; the model is simulated.
  */
 import postgres from "postgres";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPostgresExecutor, createRegistry, defineTool } from "@/server/modules/tools/service";
 import { cancelRun } from "@/server/modules/usage/run-detail";

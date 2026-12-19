@@ -1,5 +1,5 @@
 /** Data export and deletion in Settings (ACC-5, ACC-6; design 04 section 21, Data; ADR-097). */
-import { z } from "zod";
+import * as z from "zod/mini";
 
 export const EXPORT_URL = "/api/v1/data/export";
 
@@ -42,7 +42,7 @@ export const DATA_CATEGORIES = [
 export type DataCategory = (typeof DATA_CATEGORIES)[number]["value"];
 export const DATA_CATEGORY_VALUES = DATA_CATEGORIES.map(({ value }) => value);
 
-export const deletedCountSchema = z.object({ deleted: z.number().int().min(0) });
+export const deletedCountSchema = z.object({ deleted: z.int().check(z.gte(0)) });
 
 /** The words typed to confirm deleting the account (design 04 section 21). */
 export const DELETE_ACCOUNT_PHRASE = "delete my account";

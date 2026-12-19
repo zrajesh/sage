@@ -2,7 +2,7 @@
  * Background work contracts (WF-3, WF-6; architecture 07 section 4). The dead-letter list holds work
  * whose retries ran out or that failed for good; the owner can queue an item again.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 
 /** Every kind of background work, with the name the owner sees; any of them can stop for good. */
 export const WORKFLOW_KIND_LABELS = {
@@ -39,9 +39,9 @@ export const deadLetterSchema = z.object({
   id: z.uuid(),
   kind: z.enum(WORKFLOW_KINDS),
   status: z.literal("dead"),
-  attempts: z.number().int().nonnegative(),
+  attempts: z.int().check(z.nonnegative()),
   /** A stable code such as `retries_exhausted`; never a message. */
-  errorCode: z.string().nullable(),
+  errorCode: z.nullable(z.string()),
   createdAt: z.iso.datetime(),
   failedAt: z.iso.datetime(),
 });

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { holdDeletes } from "../helpers/hold-deletes";
 
 const BASE = "http://localhost:3201";

@@ -1,6 +1,6 @@
 /** Shopping research progress and comparison (design 04, section 13a). */
 import { notFound } from "next/navigation";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { ShoppingRunView } from "@/features/shopping/run-view";
 
 export default async function ShoppingPage({ params }: { params: Promise<{ id: string }> }) {

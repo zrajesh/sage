@@ -5,7 +5,7 @@
  * slow source never holds that transaction open; a retry replaces the same period's briefing and
  * notifies at most once per run. Public: createBriefingHandler(deps), runBriefingWork.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { BRIEFING_KIND_VALUES } from "@/contracts/briefings";
 import {
   briefingDepsFor,

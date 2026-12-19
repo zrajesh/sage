@@ -1,11 +1,11 @@
 /** Approval contracts shared by the API and the interface. */
-import { z } from "zod";
+import * as z from "zod/mini";
 
 /** Who asked for the action (TOOL-4): a chat, or a background run; href opens it. */
 export const approvalRequesterSchema = z.object({
   kind: z.enum(["chat", "run"]),
   label: z.string(),
-  href: z.string().startsWith("/"),
+  href: z.string().check(z.startsWith("/")),
 });
 
 export const approvalItemSchema = z.object({
@@ -19,9 +19,9 @@ export const approvalItemSchema = z.object({
   risk: z.enum(["low", "medium", "high"]),
   expiresAt: z.iso.datetime(),
   /** The untrusted content the run had read before it asked, in words (security 4). */
-  untrustedSources: z.array(z.string()).max(20),
+  untrustedSources: z.array(z.string()).check(z.maxLength(20)),
   /** Of those, the ones screening flagged as a likely injection (ADR-142); a signal only. */
-  flaggedSources: z.array(z.string()).max(20),
+  flaggedSources: z.array(z.string()).check(z.maxLength(20)),
 });
 
 export const approvalListSchema = z.object({ items: z.array(approvalItemSchema) });
@@ -39,12 +39,12 @@ export const approvalHistoryItemSchema = z.object({
   risk: z.string(),
   status: z.string(),
   createdAt: z.iso.datetime(),
-  decidedAt: z.iso.datetime().nullable(),
+  decidedAt: z.nullable(z.iso.datetime()),
 });
 
 export const approvalHistoryPageSchema = z.object({
   items: z.array(approvalHistoryItemSchema),
-  nextCursor: z.string().nullable(),
+  nextCursor: z.nullable(z.string()),
 });
 
 export type ApprovalHistoryItem = z.infer<typeof approvalHistoryItemSchema>;

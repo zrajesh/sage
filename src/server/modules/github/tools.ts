@@ -9,7 +9,7 @@
  * Public: createGithubTools(depsFor), createGithubReadTools(depsFor), offeredGithubReads(tx, tools),
  * GITHUB_TOOL_IDS.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { repositoryNameSchema } from "@/contracts/github";
 import { isSourceEnabled } from "@/server/modules/integrations/service";
 import { defineTool, modelToolsOf, type Tool } from "@/server/modules/tools/service";
@@ -22,10 +22,10 @@ const READ_TIMEOUT_MS = 15_000;
 const WRITE_TIMEOUT_MS = 20_000;
 
 const repository = repositoryNameSchema;
-const ref = z.string().min(1).max(250);
+const ref = z.string().check(z.minLength(1), z.maxLength(250));
 const branchName = z
   .string()
-  .regex(/^(?!\/)(?!.*\.\.)(?!.*\/$)[A-Za-z0-9._/-]{1,200}$/u, "Not a valid branch name.");
+  .check(z.regex(/^(?!\/)(?!.*\.\.)(?!.*\/$)[A-Za-z0-9._/-]{1,200}$/u, "Not a valid branch name."));
 const itemState = z.enum(["open", "closed"]);
 
 const issueSchema = z.object({
@@ -96,7 +96,11 @@ function readTools(depsFor: DepsFor): Tool[] {
       ...readBase,
       id: "github.list_entries",
       description: "List files and folders at a path of a chosen repository.",
-      input: z.object({ repository, path: z.string().max(500), ref: ref.optional() }),
+      input: z.object({
+        repository,
+        path: z.string().check(z.maxLength(500)),
+        ref: z.optional(ref),
+      }),
       output: z.array(
         z.object({ path: z.string(), kind: z.enum(["file", "dir"]), size: z.number() }),
       ),
@@ -106,7 +110,11 @@ function readTools(depsFor: DepsFor): Tool[] {
       ...readBase,
       id: "github.read_file",
       description: "Read one file of a chosen repository.",
-      input: z.object({ repository, path: z.string().min(1).max(500), ref: ref.optional() }),
+      input: z.object({
+        repository,
+        path: z.string().check(z.minLength(1), z.maxLength(500)),
+        ref: z.optional(ref),
+      }),
       output: z.object({
         path: z.string(),
         content: z.string(),
@@ -132,10 +140,10 @@ function readTools(depsFor: DepsFor): Tool[] {
         z.object({
           name: z.string(),
           status: z.enum(["queued", "in_progress", "completed"]),
-          conclusion: z
-            .enum(["success", "failure", "cancelled", "skipped", "timed_out"])
-            .nullable(),
-          completedAt: z.string().nullable(),
+          conclusion: z.nullable(
+            z.enum(["success", "failure", "cancelled", "skipped", "timed_out"]),
+          ),
+          completedAt: z.nullable(z.string()),
         }),
       ),
       execute: reader(depsFor, (api, input) => api.listCheckRuns(input)),
@@ -151,7 +159,7 @@ function pullRequestTools(depsFor: DepsFor): Tool[] {
       description: "List open or closed pull requests of a chosen repository.",
       input: z.object({ repository, state: itemState }),
       output: z.array(
-        issueSchema.extend({
+        z.extend(issueSchema, {
           head: z.string(),
           headSha: z.string(),
           base: z.string(),
@@ -166,14 +174,14 @@ function pullRequestTools(depsFor: DepsFor): Tool[] {
       id: "github.list_pull_request_files",
       description:
         "List the files a pull request of a chosen repository changes, with their diffs (patch is null when too large).",
-      input: z.object({ repository, number: z.number().int().positive() }),
+      input: z.object({ repository, number: z.int().check(z.positive()) }),
       output: z.array(
         z.object({
           path: z.string(),
           status: z.enum(["added", "modified", "removed", "renamed"]),
           additions: z.number(),
           deletions: z.number(),
-          patch: z.string().nullable(),
+          patch: z.nullable(z.string()),
         }),
       ),
       execute: reader(depsFor, (api, input) => api.listPullRequestFiles(input)),
@@ -182,8 +190,8 @@ function pullRequestTools(depsFor: DepsFor): Tool[] {
 }
 
 function writeTools(depsFor: DepsFor): Tool[] {
-  const title = z.string().trim().min(1).max(256);
-  const body = z.string().max(20_000);
+  const title = z.string().check(z.trim(), z.minLength(1), z.maxLength(256));
+  const body = z.string().check(z.maxLength(20_000));
   return [
     defineTool({
       ...writeBase,
@@ -220,8 +228,8 @@ function writeTools(depsFor: DepsFor): Tool[] {
       risk: "sensitive",
       input: z.object({
         repository,
-        number: z.number().int().positive(),
-        headSha: z.string().trim().min(1).max(64),
+        number: z.int().check(z.positive()),
+        headSha: z.string().check(z.trim(), z.minLength(1), z.maxLength(64)),
       }),
       output: z.object({ isMerged: z.literal(true) }),
       execute: writer(depsFor, (api, input) => api.mergePullRequest(input)),

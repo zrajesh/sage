@@ -2,7 +2,7 @@
  * Automation permissions shared by the API and the interface (AUT-2; design 04 section 15;
  * ADR-119): what each trigger and action needs, and their names in the owner's words.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import type { AutomationAction, AutomationTrigger } from "@/contracts/automations";
 
 /**
@@ -31,7 +31,7 @@ export const PERMISSION_LABELS: Record<AutomationPermission, string> = {
 
 export const automationPermissionsSchema = z
   .array(z.enum(AUTOMATION_PERMISSION_VALUES))
-  .max(AUTOMATION_PERMISSION_VALUES.length);
+  .check(z.maxLength(AUTOMATION_PERMISSION_VALUES.length));
 
 function triggerNeeds(trigger: AutomationTrigger): AutomationPermission[] {
   if (trigger.type !== "event") return [];

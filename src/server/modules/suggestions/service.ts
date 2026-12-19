@@ -8,7 +8,7 @@
  * type ScanDeps.
  */
 import { createHash } from "node:crypto";
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   SUGGESTION_ACTION_LABELS,
   suggestionSchema,

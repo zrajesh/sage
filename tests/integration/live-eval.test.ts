@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { evalCaseSchema } from "@/server/agent/eval-harness";
 import { runLiveEvaluation, smokeCases, SMOKE_CASE_LIMIT } from "@/server/agent/live-eval";
 import { runMigrations } from "@/server/platform/db/migrate";

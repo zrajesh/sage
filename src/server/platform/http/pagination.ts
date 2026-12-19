@@ -4,7 +4,7 @@
  * createdBefore(position) for lists ordered newest first by creation time and id.
  * A cursor is base64url JSON of a position the repository understands; it is validated on decode.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { errors } from "./api-error";
 
 export const DEFAULT_LIMIT = 25;
@@ -13,7 +13,7 @@ export const MAX_LIMIT = 100;
 const cursorSchema = z.record(z.string(), z.union([z.string(), z.number()]));
 export type CursorPosition = z.infer<typeof cursorSchema>;
 
-const limitSchema = z.coerce.number().int().min(1).max(MAX_LIMIT);
+const limitSchema = z.pipe(z.coerce.number(), z.int().check(z.gte(1), z.lte(MAX_LIMIT)));
 
 export type PageRequest = { limit: number; position: CursorPosition | undefined };
 export type Page<T> = { items: T[]; nextCursor: string | null };

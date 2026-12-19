@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { z } from "zod";
+import * as z from "zod/mini";
 
 const BASE = "http://localhost:3201";
 test.use({ baseURL: BASE });
@@ -9,9 +9,9 @@ const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 const taskSchema = z.object({
   task: z.object({
     title: z.string(),
-    projectId: z.string().nullable(),
-    scheduledOn: z.string().nullable(),
-    dueDate: z.string().nullable(),
+    projectId: z.nullable(z.string()),
+    scheduledOn: z.nullable(z.string()),
+    dueDate: z.nullable(z.string()),
   }),
 });
 

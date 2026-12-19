@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod/mini";
 import type { SimulatedStep } from "@/server/platform/llm/simulated-model";
 import { call, setup } from "./loop-fixture";
 import { NOT_RUN, revisionNote } from "./revision";

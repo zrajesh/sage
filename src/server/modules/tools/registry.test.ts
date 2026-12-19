@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 import { describe, expect, it } from "vitest";
 import { defineTool } from "./define-tool";
 import { createRegistry, modelToolsOf } from "./registry";
@@ -7,7 +7,7 @@ const tool = defineTool({
   id: "notes.find",
   version: 1,
   description: "Find a synthetic note.",
-  input: z.object({ q: z.string().min(1), limit: z.number().int().optional() }),
+  input: z.object({ q: z.string().check(z.minLength(1)), limit: z.optional(z.int()) }),
   output: z.object({ ids: z.array(z.string()) }),
   risk: "read",
   permission: "notes:read",

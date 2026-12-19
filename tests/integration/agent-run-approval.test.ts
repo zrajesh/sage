@@ -3,7 +3,7 @@
  * tool executor; the model is simulated and the one tool is synthetic.
  */
 import postgres from "postgres";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { decideApproval } from "@/server/modules/approvals/service";
 import { createPostgresExecutor, createRegistry, defineTool } from "@/server/modules/tools/service";

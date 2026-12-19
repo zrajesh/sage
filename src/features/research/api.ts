@@ -1,5 +1,5 @@
 /** Research API calls from the browser, with validated responses (design 04, section 13). */
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   researchEstimateSchema,
   researchViewSchema,

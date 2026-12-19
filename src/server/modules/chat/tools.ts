@@ -9,7 +9,7 @@
  * (CHAT-6); once approved, `runApproved` makes the call again with the stored input (ADR-101).
  * Public: chatTools(input), confirmationFor(result), rejectedText(title), projectsData(names).
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import type { ToolBlock } from "@/contracts/chat";
 import {
   asksForTask,
@@ -227,12 +227,13 @@ export function chatTools(input: {
       parameters: argumentsSchema.parse(
         z.toJSONSchema(
           z.object({
-            title: z.string().describe("A short task title in the owner's words"),
-            project: z
-              .string()
-              .optional()
-              .describe("One of the owner's project names, if they named it"),
-            timeframe: z.string().optional().describe("When, exactly as the owner said it"),
+            title: z.string().check(z.describe("A short task title in the owner's words")),
+            project: z.optional(
+              z.string().check(z.describe("One of the owner's project names, if they named it")),
+            ),
+            timeframe: z.optional(
+              z.string().check(z.describe("When, exactly as the owner said it")),
+            ),
           }),
         ),
       ),

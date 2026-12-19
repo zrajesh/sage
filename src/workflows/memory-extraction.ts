@@ -7,7 +7,7 @@
  * duplicates of known memories.
  * Public: extractMemories.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { briefingEventText } from "@/server/modules/briefings/service";
 import { ownerMessageText } from "@/server/modules/conversations/service";
 import { runExtraction } from "@/server/modules/memory/service";

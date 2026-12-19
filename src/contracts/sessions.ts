@@ -1,5 +1,5 @@
 /** Signed-in sessions for Settings (ACC-3; design 04 section 21, Sessions and security). */
-import { z } from "zod";
+import * as z from "zod/mini";
 
 export const sessionItemSchema = z.object({
   id: z.uuid(),
@@ -11,7 +11,7 @@ export const sessionItemSchema = z.object({
 });
 
 export const sessionListSchema = z.object({ items: z.array(sessionItemSchema) });
-export const revokedCountSchema = z.object({ revoked: z.number().int().min(0) });
+export const revokedCountSchema = z.object({ revoked: z.int().check(z.gte(0)) });
 
 export type SessionItem = z.infer<typeof sessionItemSchema>;
 export type SessionList = z.infer<typeof sessionListSchema>;

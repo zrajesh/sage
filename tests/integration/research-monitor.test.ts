@@ -6,7 +6,7 @@
  */
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { TEST_DATABASE_URL } from "../helpers/test-db";
 
 vi.stubEnv("DATABASE_URL", TEST_DATABASE_URL);

@@ -4,7 +4,7 @@
  * and line, or for an issue ranking the issue number; `unread` lists the relevant files and issues
  * Sage did not read. A documentation draft is the answer's summary, its statements the findings.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import { repositoryNameSchema } from "./github";
 
 export const ENGINEERING_KINDS = [
@@ -17,7 +17,7 @@ export const ENGINEERING_KINDS = [
 ] as const;
 export type EngineeringKind = (typeof ENGINEERING_KINDS)[number];
 
-const pullRequestNumber = z.number().int().positive().max(10_000_000);
+const pullRequestNumber = z.int().check(z.positive(), z.lte(10_000_000));
 
 export const engineeringInputSchema = z.discriminatedUnion("kind", [
   z.object({ repository: repositoryNameSchema, kind: z.enum(["analysis", "issues", "docs"]) }),
@@ -37,9 +37,9 @@ export const engineeringFindingSchema = z.union([
     text: z.string(),
     severity: severitySchema,
     path: z.string(),
-    line: z.number().int().positive(),
+    line: z.int().check(z.positive()),
   }),
-  z.object({ text: z.string(), severity: severitySchema, issue: z.number().int().positive() }),
+  z.object({ text: z.string(), severity: severitySchema, issue: z.int().check(z.positive()) }),
 ]);
 export type EngineeringFinding = z.infer<typeof engineeringFindingSchema>;
 
@@ -52,9 +52,9 @@ export const engineeringResultSchema = z.discriminatedUnion("status", [
     answer: z.object({
       summary: z.string(),
       findings: z.array(engineeringFindingSchema),
-      droppedFindings: z.number().int().nonnegative(),
+      droppedFindings: z.int().check(z.nonnegative()),
       /** Supported findings past the most an answer shows (MAX_SHOWN_FINDINGS). */
-      moreFindings: z.number().int().nonnegative(),
+      moreFindings: z.int().check(z.nonnegative()),
       unread: z.array(z.string()),
     }),
   }),

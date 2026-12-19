@@ -5,7 +5,7 @@
  * attempt; a provider failure throws so the dispatcher retries with backoff, and a run whose last
  * attempt fails is marked failed. Public: createResearchRunHandler(deps), runResearchWork, researchRunBuried.
  */
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   failUnfinishedResearch,
   runResearchSlice,
