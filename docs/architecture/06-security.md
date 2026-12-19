@@ -77,7 +77,7 @@ beyond what is switched on. Tests use two users to prove isolation.
 ## 8. Web protections
 
 Nonce-based content security policy with dynamic rendering, introduced in report-only mode and then
-enforced after a production-build check; HSTS; `frame-ancestors 'none'`; `nosniff`; strict referrer
+enforced after a production-build check (enforced since ADR-143); HSTS; `frame-ancestors 'none'`; `nosniff`; strict referrer
 policy; restrictive permissions policy.
 
 ## 9. Outbound requests and files

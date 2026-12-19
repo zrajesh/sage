@@ -7,7 +7,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { BASE, DEVICES, openSignedIn, STATIC_SCREENS } from "../helpers/screens";
 
-const POLICY_HEADER = "content-security-policy-report-only";
+const POLICY_HEADER = "content-security-policy";
 
 /** Collects the browser's console reports of policy violations (report-only and enforced). */
 function watchViolations(page: Page): () => string[] {
@@ -56,6 +56,8 @@ test("the sign-in page carries the policy for visitors", async ({ page }, testIn
   const violations = watchViolations(page);
   const response = await page.goto(`${BASE}/sign-in`, { waitUntil: "networkidle" });
   const policy = response?.headers()[POLICY_HEADER] ?? "";
+  // Enforced, not only reported (ADR-143).
+  expect(response?.headers()["content-security-policy-report-only"]).toBeUndefined();
   expect(nonceOf(policy)).toBeDefined();
   expect(policy).toContain("frame-ancestors 'none'");
   expect(response?.headers()["permissions-policy"]).toContain("camera=()");

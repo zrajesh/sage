@@ -3283,3 +3283,23 @@ an approval needs).
 **Revisit** when real keys exist: confirm the guard model's actual output format on Groq (a
 prompt-guard model may answer with a label or a score) and adjust `guardVerdict`; consider
 screening documents once at ingest and showing the flag on the document.
+
+## ADR-143: Content security policy enforced (task 9.3, ADR-140 revisit)
+
+**Context.** ADR-140 introduced the nonce policy in report-only mode, to be enforced after a clean
+production-build check. Since then the policy test has visited every screen, the sign-in page and a
+missing page on each run with no reported violation, and every served script carried the nonce.
+
+**Decision.** `CSP_HEADER` is now `Content-Security-Policy`: the browser blocks scripts without this
+request's nonce, inline styles without it, and loads from any other origin. The policy itself is
+unchanged. The enforced header was checked by the full end-to-end suite on a production build
+(desktop and Pixel 7), so every flow, not only page loads, runs under it; the policy test now also
+checks that no report-only header is left. The static header in `next.config.ts` stays: a page
+answer carries both policies and the browser applies each, which only adds restrictions.
+
+**Alternatives.** Keeping report-only until a real deployment sends reports (there is no report
+endpoint and no deployment in release 1, so nothing would ever be learned); adding a report
+endpoint (more surface for little gain at one owner).
+
+**Revisit** if a new library injects inline scripts or styles: give it the nonce rather than
+loosening the policy.

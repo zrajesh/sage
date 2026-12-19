@@ -6,8 +6,8 @@
  * a fresh nonce.
  */
 
-/** Report-only while the policy is introduced: browsers report violations but block nothing. */
-export const CSP_HEADER = "Content-Security-Policy-Report-Only";
+/** Enforced (ADR-143): report-only ran cleanly over every screen and the full end-to-end suite. */
+export const CSP_HEADER = "Content-Security-Policy";
 
 /** 128 random bits, base64. */
 export function newNonce(): string {
