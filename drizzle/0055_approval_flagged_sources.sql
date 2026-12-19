@@ -1,0 +1,2 @@
+ALTER TABLE "approval_requests" ADD COLUMN "flagged_sources" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "approval_requests" ADD CONSTRAINT "approval_requests_flagged_sources_check" CHECK (cardinality(flagged_sources) <= 20);

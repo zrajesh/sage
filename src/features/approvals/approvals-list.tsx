@@ -29,7 +29,7 @@ type RowProps = {
 
 /** One pending request as an approval card; compact on Home (design 04, section 3). */
 export function ApprovalRow({ item, onDecide, isCompact = false }: RowProps) {
-  const { id, action, requester, risk, input, expiresAt, untrustedSources } = item;
+  const { id, action, requester, risk, input, expiresAt, untrustedSources, flaggedSources } = item;
   const { label, href } = requester;
   return (
     <ApprovalCard
@@ -39,6 +39,7 @@ export function ApprovalRow({ item, onDecide, isCompact = false }: RowProps) {
       risk={risk}
       input={input}
       untrustedSources={untrustedSources}
+      flaggedSources={flaggedSources}
       expiresAt={new Date(expiresAt).toLocaleTimeString()}
       isExpired={false}
       onApprove={() => {

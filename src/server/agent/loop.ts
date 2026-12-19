@@ -18,6 +18,7 @@ import {
   type ToolCall,
 } from "@/server/platform/llm/types";
 import type { ToolOutcome } from "@/server/modules/tools/service";
+import { FLAGGED_NOTE, isFlaggedResult, outputBody, type ScreenPort } from "./screening";
 import { isFailedStatus, isOutOfRevisions, reviseAfterFailure, revisionNote } from "./revision";
 import {
   MAX_UNTRUSTED_READS,
@@ -52,7 +53,14 @@ export type AgentPorts = {
     explicitRequest: boolean;
     /** The tools whose untrusted output the run has read, for an approval request to show. */
     untrustedReads: readonly string[];
+    /** Of those, the tools whose output screening flagged as a likely injection (ADR-142). */
+    flaggedReads: readonly string[];
   }) => Promise<ToolOutcome | SubRunStarted | SubRunEnded>;
+  /**
+   * Screens one untrusted result on the guard tier (security 4 rule 7, ADR-142); a signal only.
+   * Without it, nothing is screened.
+   */
+  screen?: ScreenPort;
   checkpoint: (state: RunState) => Promise<void>;
   isCancelRequested: (runId: string) => Promise<boolean>;
   nowMs: () => number;
@@ -66,7 +74,6 @@ const MAX_TOOLS_OFFERED = 8;
 /** Waits for one call's rate limit before it counts as failed, so a stuck limit cannot park a run. */
 export const MAX_RATE_LIMIT_WAITS = 3;
 
-/** Wraps untrusted tool output as delimited data, never as instructions. */
 const UNKNOWN_OUTCOME_NOTE =
   "This action may or may not have happened. Do not try it again; ask the owner to check.";
 
@@ -80,12 +87,12 @@ function failureMessage(fields: Record<string, string>, context: FailureContext)
   return JSON.stringify({ ...fields, revise });
 }
 
+/** Wraps untrusted tool output as delimited data, never as instructions. */
 function toolMessage(toolName: string, outcome: ToolOutcome, context: FailureContext): string {
   const { status } = outcome;
   if (status === "ok") {
     const { output, trust } = outcome;
-    // JSON.stringify leaves "<" alone, so escape it: untrusted text cannot close the wrapper.
-    const body = JSON.stringify(output).replaceAll("<", "\\u003c");
+    const body = outputBody(output);
     return trust === "untrusted" ? `<untrusted_data>${body}</untrusted_data>` : body;
   }
   if (status === "outcome_unknown") {
@@ -111,13 +118,9 @@ function isUntrustedResult(outcome: ToolOutcome): boolean {
   return trust === "untrusted";
 }
 
-/** The run's untrusted reads after `toolId` answered with `outcome`: each tool once, capped. */
-function addedUntrustedRead(reads: string[], toolId: string, outcome: ToolOutcome): string[] {
-  if (
-    !isUntrustedResult(outcome) ||
-    reads.includes(toolId) ||
-    reads.length >= MAX_UNTRUSTED_READS
-  ) {
+/** `reads` with `toolId` added when `isRead`: each tool once, in the order first read, capped. */
+function addedRead(reads: string[], toolId: string, isRead: boolean): string[] {
+  if (!isRead || reads.includes(toolId) || reads.length >= MAX_UNTRUSTED_READS) {
     return reads;
   }
   return [...reads, toolId];
@@ -195,6 +198,7 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
   const { pending, toolCallCount, callCounts, messages, summaries, userId, runId, isTainted } =
     state;
   const { explicitRequest, requestedTools, dataClass: runDataClass, untrustedReads } = state;
+  const { flaggedReads } = state;
   const [call] = pending;
   if (call === undefined) {
     return { state, stop: undefined };
@@ -220,6 +224,7 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
     isTainted,
     explicitRequest: explicitRequest || requestedTools.includes(name),
     untrustedReads,
+    flaggedReads,
   });
   if (outcome.status === "needs_approval") {
     return { state, stop: { status: "awaiting_approval", toolId: name } };
@@ -236,17 +241,25 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
     }
   }
   const { iterations, toolCalls } = spentBySubRun(outcome);
+  const dataClass = raisedDataClass(runDataClass, outcome);
+  const isFlagged = await isFlaggedResult(ports.screen, { outcome, dataClass, priority });
+  const content = toolMessage(name, outcome, { state, limits });
   const next: RunState = {
     ...withoutHead(state),
     iteration: state.iteration + iterations,
     callCounts: { ...callCounts, [key]: repeats + 1 },
     toolCallCount: toolCallCount + 1 + toolCalls,
     isTainted: isTainted || isUntrustedResult(outcome),
-    untrustedReads: addedUntrustedRead(untrustedReads, name, outcome),
-    dataClass: raisedDataClass(runDataClass, outcome),
+    untrustedReads: addedRead(untrustedReads, name, isUntrustedResult(outcome)),
+    flaggedReads: addedRead(flaggedReads, name, isFlagged),
+    dataClass,
     messages: [
       ...messages,
-      { role: "tool", toolCallId: id, content: toolMessage(name, outcome, { state, limits }) },
+      {
+        role: "tool",
+        toolCallId: id,
+        content: isFlagged ? `${content}\n${FLAGGED_NOTE}` : content,
+      },
     ],
     summaries: [...summaries, { toolId: name, status: outcome.status }],
   };

@@ -26,6 +26,7 @@ export async function listApprovalsResponse(userId: string): Promise<Response> {
   const pending = await withOwner(getDb(), userId, (tx) => listPendingApprovals(tx, new Date()));
   const items = pending.map((approval) => {
     const { id, toolId, target, input, risk, expiresAt, requester, untrustedSources } = approval;
+    const { flaggedSources } = approval;
     return {
       id,
       toolId,
@@ -36,6 +37,7 @@ export async function listApprovalsResponse(userId: string): Promise<Response> {
       risk: riskLevel(risk),
       expiresAt: expiresAt.toISOString(),
       untrustedSources: untrustedSourceLabels(untrustedSources),
+      flaggedSources: untrustedSourceLabels(flaggedSources),
     };
   });
   return Response.json({ items });

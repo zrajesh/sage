@@ -53,6 +53,12 @@ export type RunState = {
    * request shows them (security 4). A sub-run starts with its parent's.
    */
   untrustedReads: string[];
+  /**
+   * Of those, the tools whose output the guard tier flagged as a likely injection (security 4
+   * rule 7, ADR-142): a signal for the approval card, never a barrier. A sub-run starts with its
+   * parent's.
+   */
+  flaggedReads: string[];
   /** True only when the owner explicitly asked for this run's drafts or actions (ACT-1, ACT-2). */
   explicitRequest: boolean;
   /**
@@ -128,6 +134,7 @@ export function newRunState(input: {
     toolCallCount: 0,
     isTainted: false,
     untrustedReads: [],
+    flaggedReads: [],
     pending: [],
     callCounts: {},
     summaries: [],

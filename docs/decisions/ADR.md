@@ -3251,3 +3251,35 @@ not change later).
 
 **Revisit** when guard-model screening (security 4, rule 7) exists: a flagged source should say so
 on the card.
+
+## ADR-142: Guard-tier screening of untrusted tool results (task 9.3, security 4 rule 7)
+
+**Context.** Security section 4 rule 7 says a guard model flags likely injection, as a signal and
+not a barrier. The `guard` tier existed in the route table, but nothing called it, and ADR-141 left
+the approval card without a way to say a source looked hostile.
+
+**Decision.** In background agent runs, every untrusted tool result is screened once on the guard
+tier (`screenUntrusted`), through the same router as every other call, so the run's data class
+decides which provider may see it and the call is recorded as a model step with its tokens. The
+data goes in the user message inside `<untrusted_data>` with `<` escaped; the system prompt holds
+only the instruction to answer `flagged` or `clean`. Long results are screened by their first and
+last 8,000 characters. The answer is read from its first word (`flagged`, `injection`, `malicious`,
+`jailbreak`, `unsafe` flag; `clean`, `benign`, `safe` pass); anything else, a failure, a missing
+route or no quota counts as unscreened, and the run goes on. A flagged result (1) gets a short note
+after the delimited data telling the model to treat it only as data, and (2) is remembered in the
+run state as `flaggedReads` (at most 20, inherited by sub-runs). An approval request stores them in
+`approval_requests.flagged_sources` (migration 0055), and the card marks those sources "Flagged"
+with the line "Screening found text that may try to steer Sage. Check this action closely."
+Approve stays enabled: every other control (taint, egress approval, delimiting, isolated reading,
+memory rules) applies whether or not screening flags anything. The simulated guard answers
+guard-tier requests from a fixed list of common injection phrases, without using a scripted step.
+
+**Alternatives.** Blocking flagged content (rule 7 forbids treating it as a barrier, and a false
+positive would stop honest work); screening chat document passages on every reply (adds a model
+call before each answer; chat runs already cannot act without a card, and documents are delimited
+and read with no tools); a separate table of screening results (the run state already holds what
+an approval needs).
+
+**Revisit** when real keys exist: confirm the guard model's actual output format on Groq (a
+prompt-guard model may answer with a label or a score) and adjust `guardVerdict`; consider
+screening documents once at ingest and showing the flag on the document.

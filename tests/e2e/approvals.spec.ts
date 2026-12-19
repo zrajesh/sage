@@ -60,6 +60,30 @@ test("an approval names the untrusted content the run read, in words (security 4
   expect(violations).toEqual([]);
 });
 
+test("an approval marks the untrusted content screening flagged (security 4 rule 7)", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/");
+  const target = `synthetic-flagged-${Date.now()}@example.test`;
+  await seedApproval({
+    target,
+    toolId: "gmail.send",
+    untrustedSources: ["gmail.read_thread", "browser.open_page"],
+    flaggedSources: ["browser.open_page"],
+  });
+  await page.getByRole("button", { name: "Approvals" }).first().click();
+  const card = page
+    .getByRole("dialog", { name: "Approvals" })
+    .getByRole("region", { name: "Approval needed" })
+    .filter({ hasText: target });
+  await expect(card.getByText("Screening found text that may try to steer Sage")).toBeVisible();
+  await expect(card.getByRole("listitem")).toHaveText(["Email", "Web pages Flagged"]);
+  await expect(card.getByRole("button", { name: "Approve" })).toBeEnabled();
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+});
+
 test("approvals need a signed-in owner", async ({ request }) => {
   const response = await request.get("/api/v1/approvals");
   expect(response.status()).toBe(401);

@@ -1,7 +1,9 @@
 /**
  * Shared set-up for the agent loop tests: a simulated model behind the real router, four tools
  * (trusted read, untrusted web fetch with egress, sensitive mail, failing write) and an outside
- * action offered only on request, behind the real executor, and checkpoints captured in memory. Every tool is offered unless a test narrows it.
+ * action offered only on request, behind the real executor, and checkpoints captured in memory.
+ * Every tool is offered unless a test narrows it. With `isScreening`, untrusted results are screened
+ * by the simulated guard through the same router (the web page reads as an injection, mail does not).
  */
 import { z } from "zod";
 import { defineTool } from "@/server/modules/tools/define-tool";
@@ -12,14 +14,15 @@ import { createModelRouter } from "@/server/platform/llm/router";
 import type { ModelRoute } from "@/server/platform/llm/routes";
 import { createSimulatedModel, type SimulatedStep } from "@/server/platform/llm/simulated-model";
 import type { ToolDefinition } from "@/server/platform/llm/types";
-import { createAgentLoop } from "./loop";
+import { createAgentLoop, type AgentPorts } from "./loop";
+import { screenUntrusted, type ScreenPort } from "./screening";
 import { CHAT_LIMITS, newRunState, type AgentLimits, type RunState } from "./types";
 
 export const route: ModelRoute = {
   key: "sim",
   providerId: "sim",
   model: "m",
-  tiers: ["standard"],
+  tiers: ["guard", "standard"],
   allowedClasses: ["public", "personal", "sensitive"],
   isToolCapable: true,
   maxInputTokens: 100_000,
@@ -135,6 +138,7 @@ export function setup(
     tools?: ToolDefinition[];
     /** Acting tools the owner's message asked for (RunState.requestedTools). */
     requestedTools?: string[];
+    isScreening?: boolean;
   } = {},
 ) {
   const {
@@ -144,6 +148,7 @@ export function setup(
     clock = () => 0,
     tools = modelToolsOf(ALL_TOOLS),
     requestedTools = [],
+    isScreening = false,
   } = options;
   const providers = new Map([["sim", createSimulatedModel({ id: "sim", script })]]);
   const router = createModelRouter({ routes: [route], providers, ledger: createMemoryLedger() });
@@ -156,8 +161,13 @@ export function setup(
     writes: memoryWriteLedger(),
   });
   const checkpoints: RunState[] = [];
+  const generate: AgentPorts["generate"] = (request, priority) =>
+    router.generate(request, priority);
+  const screen: ScreenPort = (input) => screenUntrusted(generate, input);
+  const screening = isScreening ? { screen } : {};
   const loop = createAgentLoop({
-    generate: (request, priority) => router.generate(request, priority),
+    ...screening,
+    generate,
     executeTool: (toolCall) => executor.execute(toolCall),
     checkpoint: (state) => {
       checkpoints.push(state);

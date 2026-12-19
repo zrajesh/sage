@@ -31,6 +31,8 @@ export type ApprovalRequestInput = {
   risk: string;
   /** Tools whose untrusted output the run had read before asking (security 4). */
   untrustedSources?: readonly string[];
+  /** Of those, the tools whose output screening flagged as a likely injection (ADR-142). */
+  flaggedSources?: readonly string[];
 };
 
 /** Who asked: the chat whose reply made the call, or a background run (TOOL-4). */
@@ -48,6 +50,8 @@ export type ApprovalView = {
   requester: Requester;
   /** Tool IDs; the owner sees them through untrustedSourceLabels. */
   untrustedSources: string[];
+  /** Of those, the ones screening flagged (ADR-142). */
+  flaggedSources: string[];
 };
 
 function requesterOf(row: repository.PendingRow): Requester {
@@ -61,17 +65,19 @@ export async function requestApproval(
   now: Date,
 ): Promise<string> {
   const expiresAt = new Date(now.getTime() + APPROVAL_TTL_MS);
-  const { untrustedSources = [] } = request;
-  return await repository.insertApproval(tx, { ...request, untrustedSources, expiresAt });
+  const { untrustedSources = [], flaggedSources = [] } = request;
+  const approval = { ...request, untrustedSources, flaggedSources, expiresAt };
+  return await repository.insertApproval(tx, approval);
 }
 
 export async function listPendingApprovals(tx: Tx, now: Date): Promise<ApprovalView[]> {
   const rows = await repository.listPending(tx, now);
   return rows.map((row) => {
     const { id, run_id: runId, tool_id: toolId, target, input, risk, expires_at: expiresAt } = row;
-    const { untrusted_sources: untrustedSources } = row;
+    const { untrusted_sources: untrustedSources, flagged_sources: flaggedSources } = row;
     const requester = requesterOf(row);
-    return { id, runId, toolId, target, input, risk, expiresAt, requester, untrustedSources };
+    const sources = { untrustedSources, flaggedSources };
+    return { id, runId, toolId, target, input, risk, expiresAt, requester, ...sources };
   });
 }
 

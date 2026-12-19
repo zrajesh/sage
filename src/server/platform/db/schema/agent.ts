@@ -195,6 +195,11 @@ export const approvalRequests = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    /** Of those, the tools whose output screening flagged as a likely injection (ADR-142). */
+    flaggedSources: text("flagged_sources")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     status: text("status").notNull().default("pending"),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
@@ -206,5 +211,6 @@ export const approvalRequests = pgTable(
     index("approval_requests_user_status").on(userId, status),
     check("approval_requests_status_check", oneOf("status", APPROVAL_STATUSES)),
     check("approval_requests_untrusted_sources_check", sql`cardinality(untrusted_sources) <= 20`),
+    check("approval_requests_flagged_sources_check", sql`cardinality(flagged_sources) <= 20`),
   ],
 );

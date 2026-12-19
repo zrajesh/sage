@@ -20,6 +20,8 @@ export const approvalItemSchema = z.object({
   expiresAt: z.iso.datetime(),
   /** The untrusted content the run had read before it asked, in words (security 4). */
   untrustedSources: z.array(z.string()).max(20),
+  /** Of those, the ones screening flagged as a likely injection (ADR-142); a signal only. */
+  flaggedSources: z.array(z.string()).max(20),
 });
 
 export const approvalListSchema = z.object({ items: z.array(approvalItemSchema) });

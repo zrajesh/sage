@@ -4,112 +4,35 @@
  * included), their content taints the run, the model cannot widen the list, and submitting a form
  * needs the owner's request and approval before anything is sent.
  */
-import postgres from "postgres";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   decideApproval,
   listPendingApprovals,
   untrustedSourceLabels,
 } from "@/server/modules/approvals/service";
 import { getAllowedHosts, setAllowedHosts } from "@/server/modules/sandbox/allowed-hosts";
-import { createBrowserTools } from "@/server/modules/sandbox/browser-tools";
-import { offeredSandboxTools, SANDBOX_TOOL_CATALOG } from "@/server/modules/sandbox/tool-catalog";
-import {
-  createPostgresExecutor,
-  createRegistry,
-  defaultMode,
-  setToolMode,
-} from "@/server/modules/tools/service";
-import { startBackgroundRun } from "@/server/modules/usage/service";
-import {
-  dispatchDue,
-  wakeWorkflow,
-  type WorkflowHandler,
-} from "@/server/modules/workflows/service";
+import { SANDBOX_TOOL_CATALOG } from "@/server/modules/sandbox/tool-catalog";
+import { defaultMode, setToolMode } from "@/server/modules/tools/service";
+import { wakeWorkflow } from "@/server/modules/workflows/service";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { runMigrations } from "@/server/platform/db/migrate";
-import type { Tx } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
 import type { ModelRequest, ToolCall } from "@/server/platform/llm/types";
 import type { RouteOutcome } from "@/server/platform/llm/router";
-import { createSimulatedBrowser } from "@/server/platform/sandbox/simulated-browser";
-import { createAgentRunHandler } from "@/workflows/agent-run";
+import {
+  answer,
+  as,
+  browser,
+  callTool,
+  dispatch,
+  executor,
+  openPage,
+  owner,
+  runOf,
+  sql,
+  start,
+} from "../helpers/browser-runs";
 import { TEST_DATABASE_URL } from "../helpers/test-db";
-
-vi.stubEnv("DATABASE_URL", TEST_DATABASE_URL);
-
-const sql = postgres(TEST_DATABASE_URL, { max: 8 });
-const owner = uuidv7();
-const as = <T>(work: Parameters<typeof withOwner<T>>[2]) => withOwner(sql, owner, work);
-const idle: WorkflowHandler = () => Promise.resolve();
-
-const browser = createSimulatedBrowser();
-const allowedHostsFor = (userId: string) => withOwner(sql, userId, getAllowedHosts);
-const tools = createBrowserTools({ browser, allowedHostsFor });
-const executor = createPostgresExecutor({ db: sql, registry: createRegistry(tools) });
-const offered = (tx: Tx) => offeredSandboxTools(tx, tools);
-
-const usage = { inputTokens: 10, outputTokens: 5 };
-const callTool = (call: ToolCall): RouteOutcome => ({
-  status: "ok",
-  routeKey: "sim:standard",
-  result: { text: "", toolCalls: [call], usage, finishReason: "tool_calls" },
-});
-const answer = (text: string): RouteOutcome => ({
-  status: "ok",
-  routeKey: "sim:standard",
-  result: { text, toolCalls: [], usage, finishReason: "stop" },
-});
-
-async function dispatch(outcomes: RouteOutcome[]): Promise<ModelRequest[]> {
-  const requests: ModelRequest[] = [];
-  const agentRun = createAgentRunHandler({
-    db: sql,
-    tools: offered,
-    generate: (request) => {
-      requests.push(request);
-      const next = outcomes[requests.length - 1];
-      return next === undefined
-        ? Promise.reject(new Error("script exhausted"))
-        : Promise.resolve(next);
-    },
-    executeTool: (call) => executor.execute(call),
-  });
-  await dispatchDue(sql, {
-    handlers: {
-      memory_extraction: idle,
-      document_indexing: idle,
-      automation_run: idle,
-      notification_delivery: idle,
-      agent_run: agentRun,
-      research_run: idle,
-      briefing: idle,
-      shopping_run: idle,
-      price_check: idle,
-      suggestion_scan: idle,
-      evaluation_run: idle,
-      conversation_summary: idle,
-    },
-  });
-  return requests;
-}
-
-const start = (explicitRequest = false) =>
-  as((tx) =>
-    startBackgroundRun(tx, {
-      userId: owner,
-      explicitRequest,
-      messages: [{ role: "user", content: "Send the docs team my feedback on the handbook." }],
-    }),
-  );
-
-const runOf = async (runId: string) =>
-  (
-    await as(
-      (tx) => tx<{ status: string; is_tainted: boolean }[]>`
-      select status, is_tainted from agent_runs where id = ${runId}`,
-    )
-  )[0];
 
 const toolOutcomes = async (runId: string) =>
   (
@@ -122,11 +45,6 @@ const toolOutcomes = async (runId: string) =>
 const toolText = (requests: ModelRequest[]) =>
   requests[1]?.messages.find(({ role }) => role === "tool")?.content ?? "";
 
-const openPage = (url: string): ToolCall => ({
-  id: "c1",
-  name: "browser.open_page",
-  arguments: { url },
-});
 const feedback = {
   url: "https://docs.example/feedback",
   formIndex: 0,

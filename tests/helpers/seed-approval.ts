@@ -12,8 +12,10 @@ export async function seedApproval(input: {
   toolId?: string;
   /** Tools whose untrusted output the run had read before asking. */
   untrustedSources?: string[];
+  /** Of those, the tools whose output screening flagged. */
+  flaggedSources?: string[];
 }): Promise<string> {
-  const { target, toolId = "email.send", untrustedSources = [] } = input;
+  const { target, toolId = "email.send", untrustedSources = [], flaggedSources = [] } = input;
   const pool = new pg.Pool({ connectionString: TEST_DATABASE_URL });
   try {
     const client = await pool.connect();
@@ -34,9 +36,9 @@ export async function seedApproval(input: {
       );
       const runId = z.object({ id: z.string() }).parse(run.rows[0]).id;
       await client.query(
-        `insert into approval_requests (id, user_id, run_id, tool_id, target, input, action_hash, risk, untrusted_sources, expires_at)
-         values (gen_random_uuid(), $1, $2, $3, $4, '{"subject":"Synthetic"}', '\\x01', 'high', $5, now() + interval '10 minutes')`,
-        [userId, runId, toolId, target, untrustedSources],
+        `insert into approval_requests (id, user_id, run_id, tool_id, target, input, action_hash, risk, untrusted_sources, flagged_sources, expires_at)
+         values (gen_random_uuid(), $1, $2, $3, $4, '{"subject":"Synthetic"}', '\\x01', 'high', $5, $6, now() + interval '10 minutes')`,
+        [userId, runId, toolId, target, untrustedSources, flaggedSources],
       );
       return runId;
     });

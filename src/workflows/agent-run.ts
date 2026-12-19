@@ -23,6 +23,7 @@ import {
   requestApproval,
 } from "@/server/modules/approvals/service";
 import { planFrom } from "@/server/agent/plan";
+import { screenUntrusted } from "@/server/agent/screening";
 import { appendBackgroundAnswer } from "@/server/modules/conversations/service";
 import { githubDepsFor } from "@/server/modules/github/deps";
 import { createGithubReadTools, offeredGithubReads } from "@/server/modules/github/tools";
@@ -86,6 +87,11 @@ export type AgentRunDeps = {
    * run's capability profile narrows them further.
    */
   tools: ToolDefinition[] | ((tx: Tx) => Promise<ToolDefinition[]>);
+  /**
+   * Screens each untrusted result on the guard tier, through `generate` (security 4 rule 7,
+   * ADR-142). A signal only; on in production.
+   */
+  isScreening?: boolean;
   /** Overrides the limits of the run's profile (tests). */
   limits?: AgentLimits;
   sliceMs?: number;
@@ -121,7 +127,7 @@ async function askWhenNeeded(
   if (outcome.status !== "needs_approval") {
     return outcome;
   }
-  const { userId, runId, toolId, untrustedReads: untrustedSources } = call;
+  const { userId, runId, toolId, untrustedReads: untrustedSources, flaggedReads } = call;
   const { actionHash, risk, input } = outcome;
   const now = new Date();
   const state = await inOwner((tx) => actionApprovalState(tx, { runId, actionHash, now }));
@@ -130,13 +136,14 @@ async function askWhenNeeded(
   }
   if (state === "none") {
     const request = { userId, runId, toolId, target: toolId, input, actionHash, risk };
-    await inOwner((tx) => requestApproval(tx, { ...request, untrustedSources }, now));
+    const sources = { untrustedSources, flaggedSources: flaggedReads };
+    await inOwner((tx) => requestApproval(tx, { ...request, ...sources }, now));
   }
   return outcome;
 }
 
 function slicePorts(deps: AgentRunDeps, slice: Slice): AgentPorts {
-  const { db, generate, executeTool, nowMs = Date.now } = deps;
+  const { db, generate, executeTool, nowMs = Date.now, isScreening = false } = deps;
   const { userId, runId, seq, job, limits } = slice;
   const inOwner: InOwner = (work) => withOwner(db, userId, work);
   const record = async (
@@ -146,24 +153,30 @@ function slicePorts(deps: AgentRunDeps, slice: Slice): AgentPorts {
       throw new LeaseLostError();
     }
   };
+  // Every model call, screening included, is recorded as a step with its route and tokens.
+  const recordedGenerate: AgentPorts["generate"] = async (request, priority) => {
+    const started = nowMs();
+    const outcome = await generate(request, priority);
+    if (outcome.status === "ok") {
+      const { routeKey, result } = outcome;
+      const { inputTokens: input, outputTokens: output } = result.usage;
+      const { tier } = request;
+      await record({
+        kind: "model",
+        status: "ok",
+        latencyMs: nowMs() - started,
+        route: { routeKey, tier },
+        tokens: { input, output },
+      });
+    }
+    return outcome;
+  };
+  const screening: Pick<AgentPorts, "screen"> = isScreening
+    ? { screen: (input) => screenUntrusted(recordedGenerate, input) }
+    : {};
   return {
-    generate: async (request, priority) => {
-      const started = nowMs();
-      const outcome = await generate(request, priority);
-      if (outcome.status === "ok") {
-        const { routeKey, result } = outcome;
-        const { inputTokens: input, outputTokens: output } = result.usage;
-        const { tier } = request;
-        await record({
-          kind: "model",
-          status: "ok",
-          latencyMs: nowMs() - started,
-          route: { routeKey, tier },
-          tokens: { input, output },
-        });
-      }
-      return outcome;
-    },
+    ...screening,
+    generate: recordedGenerate,
     executeTool: async (call) => {
       const started = nowMs();
       const outcome = await askWhenNeeded(
@@ -331,6 +344,7 @@ export const runAgentWork: WorkflowHandler = async (job) => {
     shared = createAgentRunHandler({
       db,
       generate: (request, priority) => model.generate(request, priority),
+      isScreening: true,
       executeTool: (call) => executor.execute(call),
       tools: async (tx) => [
         ...(await offeredGithubReads(tx, githubReads)),

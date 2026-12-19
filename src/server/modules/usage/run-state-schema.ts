@@ -27,6 +27,8 @@ const stateSchema = z.object({
   isTainted: z.boolean(),
   // Checkpoints written before approvals named the untrusted content read had no list.
   untrustedReads: z.array(z.string().max(200)).max(MAX_UNTRUSTED_READS).default([]),
+  // Checkpoints written before screening (ADR-142) had no flagged reads.
+  flaggedReads: z.array(z.string().max(200)).max(MAX_UNTRUSTED_READS).default([]),
   explicitRequest: z.boolean(),
   // Checkpoints written before per-tool requests asked for no tool by name.
   requestedTools: z.array(z.string().max(100)).max(20).default([]),

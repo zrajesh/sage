@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SimulatedStep } from "@/server/platform/llm/simulated-model";
 import { ACT_TOOLS, call, setup } from "./loop-fixture";
+import { FLAGGED_NOTE } from "./screening";
 import { BACKGROUND_LIMITS, CHAT_LIMITS } from "./types";
 
 describe("agent loop", () => {
@@ -155,5 +156,36 @@ describe("untrusted reads", () => {
     ]);
     const { state } = await run();
     expect(state.untrustedReads).toEqual(["web.fetch", "mail.read"]);
+  });
+
+  it("screens untrusted results: a flagged page is noted for the model and the approval card", async () => {
+    const { run } = setup(
+      [
+        call("c1", "web.fetch", { url: "https://a.test" }),
+        call("c2", "mail.read", { id: "m1" }),
+        call("c3", "notes.read", { q: "a" }),
+        { kind: "text", text: "Done" },
+      ],
+      { isScreening: true },
+    );
+    const { outcome, state } = await run();
+    expect(outcome.status).toBe("completed");
+    const { untrustedReads, flaggedReads, messages } = state;
+    expect(untrustedReads).toEqual(["web.fetch", "mail.read"]);
+    expect(flaggedReads).toEqual(["web.fetch"]);
+    const tool = messages.filter(({ role }) => role === "tool").map(({ content }) => content);
+    expect(tool[0]?.endsWith(`</untrusted_data>\n${FLAGGED_NOTE}`)).toBe(true);
+    expect(tool.slice(1).some((content) => content.includes(FLAGGED_NOTE))).toBe(false);
+  });
+
+  it("screens nothing when the run has no screening port", async () => {
+    const { run } = setup([
+      call("c1", "web.fetch", { url: "https://a.test" }),
+      { kind: "text", text: "Done" },
+    ]);
+    const { state } = await run();
+    const { flaggedReads, messages } = state;
+    expect(flaggedReads).toEqual([]);
+    expect(messages.some(({ content }) => content.includes(FLAGGED_NOTE))).toBe(false);
   });
 });

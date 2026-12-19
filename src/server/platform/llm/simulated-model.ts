@@ -9,10 +9,12 @@
  * for a message that reads as a task gets one task call (simulated-tasks.ts), and the research
  * prompts get well-formed research answers (simulated-research.ts), the shopping prompts criteria
  * and quoted opinions (simulated-shopping.ts), and the engineering prompt a
- * checked-citation answer (simulated-engineering.ts).
+ * checked-citation answer (simulated-engineering.ts). Guard-tier screening requests are answered
+ * by simulated-guard.ts without using a scripted step.
  */
 import { ProviderError, ProviderTimeoutError, RateLimitError } from "../errors";
 import { simulatedEngineeringReply } from "./simulated-engineering";
+import { simulatedGuardReply } from "./simulated-guard";
 import { simulatedPlanBlock } from "./simulated-plan";
 import { simulatedSummaryReply } from "./simulated-summary";
 import { simulatedResearchReply } from "./simulated-research";
@@ -120,6 +122,11 @@ export function createSimulatedModel({
   function nextStep(request: ModelRequest): SimulatedStep {
     if (request.dataClass === "secret") {
       throw new ProviderError("secret_rejected", "Secret data is never sent to a model", false);
+    }
+    // Screening is never scripted: it answers at once, so scripted runs keep their order.
+    const guard = simulatedGuardReply(request);
+    if (guard !== undefined) {
+      return { kind: "text", text: guard };
     }
     const taskCall = simulatedTaskCall(request);
     const plan = simulatedPlanBlock(request);
