@@ -15,6 +15,7 @@ import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { parsePage } from "@/server/platform/http/pagination";
+import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import {
   createConversation,
   chatRunOf,
@@ -28,8 +29,21 @@ import { readJsonBody } from "@/server/platform/http/limited-form";
 
 const MAX_SEARCH_LENGTH = 100;
 
+/** Conversation writes an owner may make in ten minutes (security section 7, ADR-139). */
+export const CONVERSATION_WRITE_LIMIT = 600;
+
 async function jsonBody(request: Request): Promise<unknown> {
   return await readJsonBody(request);
+}
+
+/** Same-origin check plus a per-owner limit on creating, renaming, archiving and deleting chats. */
+async function guardWrite(request: Request, userId: string): Promise<void> {
+  assertSameOrigin(request, getConfig().appUrl);
+  await enforceRateLimit(getDb(), {
+    bucket: `conversations:write:${userId}`,
+    limit: CONVERSATION_WRITE_LIMIT,
+    windowSeconds: 600,
+  });
 }
 
 export async function listConversationsResponse(input: {
@@ -52,7 +66,7 @@ export async function createConversationResponse(input: {
   userId: string;
 }): Promise<Response> {
   const { request, userId } = input;
-  assertSameOrigin(request, getConfig().appUrl);
+  await guardWrite(request, userId);
   const { success, data } = createConversationBodySchema.safeParse((await jsonBody(request)) ?? {});
   if (!success) {
     throw errors.invalidInput("The request is not valid.");
@@ -88,7 +102,7 @@ export async function updateConversationResponse(input: {
   id: string;
 }): Promise<Response> {
   const { request, userId, id } = input;
-  assertSameOrigin(request, getConfig().appUrl);
+  await guardWrite(request, userId);
   const { success, data } = updateConversationBodySchema.safeParse(await jsonBody(request));
   if (!success) {
     throw errors.invalidInput("The request is not valid.");
@@ -106,7 +120,7 @@ export async function deleteConversationResponse(input: {
   id: string;
 }): Promise<Response> {
   const { request, userId, id } = input;
-  assertSameOrigin(request, getConfig().appUrl);
+  await guardWrite(request, userId);
   await withOwner(getDb(), userId, (tx) => removeConversation(tx, validId(id)));
   return Response.json({ status: "deleted" });
 }

@@ -3186,3 +3186,20 @@ using `readLimitedForm` with their own limits.
 
 **Alternatives.** A platform body limit only (not present for route handlers in local runs and
 tests); per-endpoint caps (about 30 numbers to keep right for bodies that are all small).
+
+## ADR-139: Write limits on conversations, approval decisions and account deletion (task 9.3, security review)
+
+**Context.** Security section 7 asks for per-owner limits on writes. The whole-code-base review found
+three write paths without one: creating, renaming, archiving and deleting conversations, recording an
+approval decision, and deleting the account.
+
+**Decision.** Each gets a fixed ten-minute bucket per owner on the shared `rate_limit_buckets` table:
+conversation writes 600 (the same as task writes), approval decisions 300, account deletion 5. The
+deletion bucket counts after the recent sign-in check but before the typed confirmation is read, so
+guessing at the confirmation is limited too. Past a limit the reply is the shared 429 with
+Retry-After. Sending messages already had its own limits and is unchanged.
+
+**Alternatives.** One shared write bucket for the whole app (a busy chat could then block approvals);
+lower limits (the owner can archive or decide many items in a row by hand).
+
+**Revisit** if bulk actions on chats or approvals are added: they should count once per request.

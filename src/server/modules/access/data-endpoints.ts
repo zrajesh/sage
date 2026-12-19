@@ -68,9 +68,17 @@ export async function deleteCategoryResponse(input: {
   return Response.json({ deleted });
 }
 
+/** Account deletion attempts an owner may make in ten minutes (security section 7, ADR-139). */
+export const ACCOUNT_DELETION_LIMIT = 5;
+
 export async function deleteAccountResponse(request: Request): Promise<Response> {
   const now = new Date();
   const { userId } = await recentSession(request, now);
+  await enforceRateLimit(getDb(), {
+    bucket: `data:delete-account:${userId}`,
+    limit: ACCOUNT_DELETION_LIMIT,
+    windowSeconds: 600,
+  });
   const body: unknown = await readJsonBody(request);
   if (!deleteAccountBodySchema.safeParse(body).success) {
     throw errors.invalidInput('Type "delete my account" to confirm.', { fields: ["confirm"] });

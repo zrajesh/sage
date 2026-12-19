@@ -11,12 +11,16 @@ import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { parsePage } from "@/server/platform/http/pagination";
+import { enforceRateLimit } from "@/server/platform/http/rate-limit";
 import { replyAfterDecision } from "@/server/modules/chat/service";
 import { wakeWorkflow } from "@/server/modules/workflows/service";
 import { kickDispatcher } from "@/workflows/dispatcher";
 import { decideApproval, listApprovalHistory, listPendingApprovals, riskLevel } from "./service";
 import { actionSentence, requesterItem } from "./wording";
 import { readJsonBody } from "@/server/platform/http/limited-form";
+
+/** Approval decisions an owner may record in ten minutes (security section 7, ADR-139). */
+export const APPROVAL_DECISION_LIMIT = 300;
 
 export async function listApprovalsResponse(userId: string): Promise<Response> {
   const pending = await withOwner(getDb(), userId, (tx) => listPendingApprovals(tx, new Date()));
@@ -64,6 +68,11 @@ export async function decideApprovalResponse(input: {
 }): Promise<Response> {
   const { request, userId, id } = input;
   assertSameOrigin(request, getConfig().appUrl);
+  await enforceRateLimit(getDb(), {
+    bucket: `approvals:decide:${userId}`,
+    limit: APPROVAL_DECISION_LIMIT,
+    windowSeconds: 600,
+  });
   if (!z.uuid().safeParse(id).success) {
     throw errors.notFound();
   }
