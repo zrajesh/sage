@@ -311,6 +311,7 @@ test.describe("in a browser whose time zone and language differ from the server'
     const project = `/projects/${id}`;
     const tabs = [`${project}?tab=milestones`, `${project}?tab=decisions`];
     for (const path of [
+      "/",
       "/projects",
       "/knowledge",
       "/tasks",

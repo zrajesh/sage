@@ -3407,3 +3407,22 @@ to follow the owner's profile time zone, which is a product change, not a perfor
 **Alternatives.** Rendering Activity on the server without day groups and adding them after
 hydration (a layout shift on every visit); formatting every date in a fixed locale on the server
 (differs from the owner's browser language).
+
+## ADR-148: Home loads every section's first data on the server (task 9.5)
+
+**Decision.** The Home page reads each section's first data on the server with the ADR-146 path
+(`initialData` with the endpoint function and the same API path its browser loader uses): the
+briefing of the requested kind, pending approvals, today's tasks, running work, suggestions,
+project health and the latest notifications, in parallel with the heading. Each section starts from
+its own answer through `useInitialLoad`; a section whose server read fails gets nothing and loads in
+the browser with its own loading and error states, so one failing source still never blanks the
+others. Browser-dependent wording on Home appears after hydration: run start times, approval expiry
+times, project "Last activity", the briefing's "Made at" time (before that "Made today", or the date
+as written) and the empty card's arrival promise ("arrives soon" until the browser's clock is known).
+Measured with the throttled Pixel 7 profile on a database with a briefing, 40 tasks due and 8
+projects: LCP 4.8 s to 1.6 s, CLS 0.22 to 0.000; the first paint makes no section requests. The
+per-section failure test now fails a later browser read (approvals reload when the sheet closes).
+
+**Alternatives.** Loading only the cards above the fold on the server (the rest would still shift
+the page on phones, where the cards are stacked); reserving fixed heights for loading cards (the
+heights depend on the owner's data, so the shift only moves).

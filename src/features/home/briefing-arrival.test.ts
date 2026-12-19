@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrivalText } from "./briefing-arrival";
+import { arrivalText, pendingArrivalText } from "./briefing-arrival";
 
 const at = (iso: string) => new Date(iso);
 const base = { locale: "en-GB", timeZone: "Europe/Berlin" } as const;
@@ -17,5 +17,12 @@ describe("arrivalText", () => {
     expect(arrivalText({ ...base, kind: "weekly", now, next: at("2026-12-08T23:30:00Z") })).toBe(
       "Your first weekly review arrives on Wednesday at 00:30.",
     );
+  });
+});
+
+describe("pendingArrivalText", () => {
+  it("names the briefing kind without a time", () => {
+    expect(pendingArrivalText("daily")).toBe("Your first briefing arrives soon.");
+    expect(pendingArrivalText("weekly")).toBe("Your first weekly review arrives soon.");
   });
 });

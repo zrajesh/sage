@@ -89,6 +89,10 @@ for (const colorScheme of ["light", "dark"] as const) {
     await post(page, "/api/v1/tasks", { title: taskTitle, status: "planned", dueDate: today });
     const target = `home-${unique()}@example.test`;
     await seedApprovalAndRun(target);
+    // The sections' first data is in the server's HTML, before any script runs (ADR-148).
+    const html = await (await page.request.get("/")).text();
+    expect(html).toContain(taskTitle);
+    expect(html).toContain(name);
 
     await page.goto("/");
     await expect(
@@ -131,13 +135,18 @@ test("Add task on Home creates a task due today", async ({ page }) => {
   await expect(tasks.getByText(title)).toBeVisible();
 });
 
-test("one failing section shows its own error and Retry while the others load", async ({
+// Every section's first data arrives with the page (ADR-148); a section's later browser read can
+// still fail, and only that section says so.
+test("one failing section shows its own warning and Retry while the others keep their data", async ({
   page,
 }) => {
   await signIn(page);
+  await page.goto("/");
+  const approvals = page.getByRole("region", { name: "Needs your approval" });
+  await expect(approvals.getByRole("button", { name: "View all" })).toBeVisible();
   let isFailing = true;
-  await page.route(/\/api\/v1\/projects\/overview/, async (route) => {
-    if (!isFailing) {
+  await page.route(/\/api\/v1\/approvals$/, async (route) => {
+    if (!isFailing || route.request().method() !== "GET") {
       await route.fallback();
       return;
     }
@@ -149,16 +158,24 @@ test("one failing section shows its own error and Retry while the others load", 
       }),
     });
   });
-  await page.goto("/");
-  const health = page.getByRole("region", { name: "Project health" });
-  await expect(health.getByText("Could not load projects.")).toBeVisible();
-  await expect(health.getByText("req_e2e_home")).toBeVisible();
+  // Closing the approvals sheet reloads Home's approvals.
+  await approvals.getByRole("button", { name: "View all" }).click();
+  const sheet = page.getByRole("dialog", { name: "Approvals" });
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  const warning = approvals.getByRole("alert").filter({ hasText: "may be out of date" });
+  await expect(warning).toBeVisible();
+  await expect(warning.getByText("req_e2e_home")).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Today's tasks" }).getByRole("button", { name: "Add task" }),
   ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Project health" }).getByRole("alert")).toHaveCount(
+    0,
+  );
   isFailing = false;
-  await health.getByRole("button", { name: "Retry" }).click();
-  await expect(health.getByText("Could not load projects.")).toHaveCount(0);
+  await warning.getByRole("button", { name: "Retry" }).click();
+  await expect(warning).toHaveCount(0);
 });
 
 test("View all opens the approvals sheet", async ({ page }) => {

@@ -21,6 +21,7 @@ import type { Decision } from "@/features/approvals/api";
 import { formatAgo } from "@/features/projects/format";
 import { HealthPill } from "@/features/projects/health-pill";
 import { LoadView as LoadViewBlock } from "@/features/shell/load-view";
+import { useHydrated } from "@/features/shell/use-hydrated";
 import type { LoadView } from "@/features/shell/use-load";
 import { CardLink, HomeCard } from "./home-card";
 
@@ -90,6 +91,8 @@ const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
 function RunRow({ run }: { run: RunItem }) {
   const { conversationId, status, createdAt, stepCount } = run;
   const steps = `${String(stepCount)} ${stepCount === 1 ? "step" : "steps"} so far`;
+  // Times follow the browser's time zone and locale, so they appear once the page is interactive.
+  const isHydrated = useHydrated();
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2 last:border-b-0">
       <div className="min-w-0">
@@ -106,7 +109,7 @@ function RunRow({ run }: { run: RunItem }) {
           )}
         </p>
         <p className="text-sm text-muted">
-          Started {timeFormat.format(new Date(createdAt))} · {steps}
+          {isHydrated ? `Started ${timeFormat.format(new Date(createdAt))}` : "Started"} · {steps}
         </p>
       </div>
       <StatusPill status={runPill(status)} />
@@ -147,6 +150,7 @@ export function RunningSection(props: { view: LoadView<RunPage>; onRetry: () => 
 
 function ProjectRows({ overview }: { overview: ProjectOverviewList }) {
   const { items, total } = overview;
+  const isHydrated = useHydrated();
   if (items.length === 0) {
     return (
       <CardEmpty>
@@ -172,7 +176,9 @@ function ProjectRows({ overview }: { overview: ProjectOverviewList }) {
               <span className="sr-only">Next: </span>
               {nextAction.text}
             </p>
-            <p className="text-xs text-muted">Last activity {formatAgo(lastActivityAt)}</p>
+            <p className="text-xs text-muted">
+              {isHydrated ? `Last activity ${formatAgo(lastActivityAt)}` : "Last activity"}
+            </p>
           </li>
         ))}
       </ul>

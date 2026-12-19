@@ -9,6 +9,7 @@ import type { ApprovalItem } from "@/contracts/approvals";
 import { ApprovalCard } from "@/components/ui/approval-card";
 import { Banner, EmptyState, Skeleton } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
+import { useHydrated } from "@/features/shell/use-hydrated";
 import { fetchPendingApprovals, sendDecision, type Decision } from "./api";
 
 type LoadState =
@@ -31,6 +32,8 @@ type RowProps = {
 export function ApprovalRow({ item, onDecide, isCompact = false }: RowProps) {
   const { id, action, requester, risk, input, expiresAt, untrustedSources, flaggedSources } = item;
   const { label, href } = requester;
+  // The time follows the browser's time zone and locale, so it appears once the page is interactive.
+  const isHydrated = useHydrated();
   return (
     <ApprovalCard
       isCompact={isCompact}
@@ -40,7 +43,7 @@ export function ApprovalRow({ item, onDecide, isCompact = false }: RowProps) {
       input={input}
       untrustedSources={untrustedSources}
       flaggedSources={flaggedSources}
-      expiresAt={new Date(expiresAt).toLocaleTimeString()}
+      expiresAt={isHydrated ? new Date(expiresAt).toLocaleTimeString() : "soon"}
       isExpired={false}
       onApprove={() => {
         onDecide(id, "approved");

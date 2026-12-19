@@ -4,32 +4,51 @@
  * own, so one failing source never blanks the others; refresh them all on pull to refresh, and the
  * approvals when the approvals sheet closes. Two columns on wide screens with the briefing across
  * both, one column in a fixed order on phones (design 06). The briefing card shows today's briefing
- * or, when the link asked for it (a "weekly review ready" notification), the weekly review.
- * Public: HomeScreen.
+ * or, when the link asked for it (a "weekly review ready" notification), the weekly review. Each
+ * section starts from the page's server-loaded data when it has some (ADR-148), so the first paint
+ * shows the owner's day instead of seven loading cards.
+ * Public: HomeScreen, type HomeInitial.
  */
 import { useCallback, useEffect, useRef } from "react";
 import { useToast } from "@/components/ui/toast";
+import type { ApprovalItem } from "@/contracts/approvals";
 import type { BriefingKind } from "@/contracts/briefings";
-import { fetchRunningWork } from "@/features/activity/api";
+import type { NotificationList } from "@/contracts/notifications";
+import type { ProjectOverviewList } from "@/contracts/projects";
+import type { SuggestionList } from "@/contracts/suggestions";
+import { fetchRunningWork, type RunPage } from "@/features/activity/api";
 import { fetchPendingApprovals, sendDecision, type Decision } from "@/features/approvals/api";
 import { fetchProjectOverview } from "@/features/projects/api";
 import { useOverlays } from "@/features/shell/overlay-context";
-import { useLoad } from "@/features/shell/use-load";
+import { useInitialLoad } from "@/features/shell/use-load";
 import { fetchOpenSuggestions } from "@/features/suggestions/api";
 import { PullIndicator, usePullToRefresh } from "@/features/shell/use-pull-to-refresh";
+import type { TaskList } from "@/features/tasks/api";
 import { useTasks } from "@/features/tasks/use-tasks";
 import { BriefingSection } from "./briefing-section";
 import { fetchLatestNotifications, NotificationsSection } from "./notifications-section";
 import { ApprovalsSection, ProjectHealthSection, RunningSection } from "./sections";
 import { SuggestionsSection } from "./suggestions-section";
 import { TodayTasksSection } from "./tasks-section";
+import type { LatestBriefing } from "./briefing-api";
 import { useBriefing } from "./use-briefing";
 
 const TODAY = { view: "today" } as const;
 
-function useApprovals() {
+/** What the page loaded on the server; a section without it loads in the browser. */
+export type HomeInitial = {
+  briefing?: LatestBriefing | undefined;
+  approvals?: ApprovalItem[] | undefined;
+  tasks?: TaskList | undefined;
+  running?: RunPage | undefined;
+  suggestions?: SuggestionList | undefined;
+  projects?: ProjectOverviewList | undefined;
+  notifications?: NotificationList | undefined;
+};
+
+function useApprovals(initial: ApprovalItem[] | undefined) {
   const toast = useToast();
-  const { view, reload } = useLoad(fetchPendingApprovals);
+  const { view, reload } = useInitialLoad(fetchPendingApprovals, initial);
   const decide = useCallback(
     async (id: string, decision: Decision) => {
       const isDone = await sendDecision(id, decision);
@@ -55,16 +74,34 @@ function useApprovals() {
   return { view, reload, decide, viewAll: show("approvals") };
 }
 
+/** Running work, project health, notifications and suggestions, from the page's data when given. */
+function useOtherSections(initial: HomeInitial) {
+  const { running, projects, notifications, suggestions } = initial;
+  return {
+    running: useInitialLoad(fetchRunningWork, running),
+    projects: useInitialLoad(fetchProjectOverview, projects),
+    notifications: useInitialLoad(fetchLatestNotifications, notifications),
+    suggestions: useInitialLoad(fetchOpenSuggestions, suggestions),
+  };
+}
+
 /** `today` is the owner's local date, computed by the page in their time zone. */
-export function HomeScreen(props: { today: string; briefingKind: BriefingKind }) {
-  const { today, briefingKind } = props;
-  const { view: approvalsView, reload: reloadApprovals, decide, viewAll } = useApprovals();
-  const { view: tasksView, actions: taskActions } = useTasks(TODAY);
-  const running = useLoad(fetchRunningWork);
-  const projects = useLoad(fetchProjectOverview);
-  const notifications = useLoad(fetchLatestNotifications);
-  const suggestions = useLoad(fetchOpenSuggestions);
-  const briefing = useBriefing(briefingKind);
+export function HomeScreen(props: {
+  today: string;
+  briefingKind: BriefingKind;
+  initial: HomeInitial;
+}) {
+  const { today, briefingKind, initial } = props;
+  const { approvals: firstApprovals, tasks: firstTasks, briefing: firstBriefing } = initial;
+  const {
+    view: approvalsView,
+    reload: reloadApprovals,
+    decide,
+    viewAll,
+  } = useApprovals(firstApprovals);
+  const { view: tasksView, actions: taskActions } = useTasks({ ...TODAY, initial: firstTasks });
+  const { running, projects, notifications, suggestions } = useOtherSections(initial);
+  const briefing = useBriefing(briefingKind, firstBriefing);
   const { reload: reloadBriefing, view: briefingView, kind, setKind } = briefing;
   const { reload: reloadTasks } = taskActions;
   const { reload: reloadNotifications } = notifications;

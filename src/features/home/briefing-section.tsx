@@ -16,9 +16,10 @@ import { SourceChip, type SourceKind } from "@/components/ui/source-chip";
 import { useToast } from "@/components/ui/toast";
 import type { Briefing, BriefingKind } from "@/contracts/briefings";
 import { LoadView as LoadViewBlock } from "@/features/shell/load-view";
+import { useHydrated } from "@/features/shell/use-hydrated";
 import { loadedValue, type LoadView } from "@/features/shell/use-load";
 import { generateBriefing, type LatestBriefing } from "./briefing-api";
-import { arrivalText } from "./briefing-arrival";
+import { arrivalText, pendingArrivalText } from "./briefing-arrival";
 import { CardLink, HomeCard } from "./home-card";
 import { CardEmpty } from "./sections";
 
@@ -117,11 +118,15 @@ function BriefingBody(props: { briefing: Briefing; today: string; isFull: boolea
     note: focus.length === 0 ? quietFocus : null,
   };
   const made = new Date(generatedAt);
+  // Times follow the browser's time zone and locale, so they appear once the page is interactive.
+  const isHydrated = useHydrated();
   // A briefing covers one day and a review ends on the day it was made, so both end today when current.
   const when =
     to === today
-      ? `Made at ${timeFormat.format(made)}`
-      : `From ${dateFormat.format(made)}. ${stale}`;
+      ? isHydrated
+        ? `Made at ${timeFormat.format(made)}`
+        : "Made today"
+      : `From ${isHydrated ? dateFormat.format(made) : to}. ${stale}`;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
@@ -179,10 +184,14 @@ function EmptyBriefing(props: {
   onGenerate: () => void;
 }) {
   const { kind, nextScheduledAt, isBusy, onGenerate } = props;
+  // The arrival time follows the browser's clock and time zone, so it appears once interactive.
+  const isHydrated = useHydrated();
   const text =
     nextScheduledAt === null
       ? KIND_TEXT[kind].empty
-      : arrivalText({ kind, next: new Date(nextScheduledAt), now: new Date() });
+      : isHydrated
+        ? arrivalText({ kind, next: new Date(nextScheduledAt), now: new Date() })
+        : pendingArrivalText(kind);
   return (
     <div className="flex flex-col items-start gap-3">
       <CardEmpty>{text}</CardEmpty>

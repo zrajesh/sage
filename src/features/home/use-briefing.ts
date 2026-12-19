@@ -7,7 +7,7 @@
  */
 import { useCallback, useState } from "react";
 import type { BriefingKind } from "@/contracts/briefings";
-import { useLoad, type LoadView } from "@/features/shell/use-load";
+import { useInitialLoad, type LoadView } from "@/features/shell/use-load";
 import { fetchLatestBriefing, type LatestBriefing } from "./briefing-api";
 
 type KindBriefing = LatestBriefing & { forKind: BriefingKind };
@@ -23,7 +23,8 @@ export function viewForKind(
   return failure === null ? { kind: "loading" } : { kind: "failed", failure };
 }
 
-export function useBriefing(initialKind: BriefingKind) {
+/** `initial` is the page's server-loaded briefing of `initialKind`, when it has one. */
+export function useBriefing(initialKind: BriefingKind, initial?: LatestBriefing) {
   const [kind, setKind] = useState(initialKind);
   const load = useCallback(async () => {
     const result = await fetchLatestBriefing(kind);
@@ -31,6 +32,7 @@ export function useBriefing(initialKind: BriefingKind) {
     const { value } = result;
     return { ...result, value: { ...value, forKind: kind } };
   }, [kind]);
-  const { view, ...rest } = useLoad(load);
+  const served = initial === undefined ? undefined : { ...initial, forKind: initialKind };
+  const { view, ...rest } = useInitialLoad(load, served);
   return { kind, setKind, view: viewForKind(view, kind), ...rest };
 }

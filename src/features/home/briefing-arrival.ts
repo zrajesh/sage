@@ -1,6 +1,6 @@
 /**
  * The empty briefing card's promise (design 04 section 3): "Your first briefing arrives tomorrow at
- * 07:30". Pure, so the day words are unit tested. Public: arrivalText.
+ * 07:30". Pure, so the day words are unit tested. Public: arrivalText, pendingArrivalText.
  */
 import type { BriefingKind } from "@/contracts/briefings";
 
@@ -20,6 +20,11 @@ function dayNumber(instant: Date, timeZone: string | undefined): number {
     day: "2-digit",
   }).format(instant);
   return Math.round(Date.parse(`${parts}T00:00:00Z`) / DAY_MS);
+}
+
+/** The same promise without a time, for the server's HTML, where the viewer's clock is unknown. */
+export function pendingArrivalText(kind: BriefingKind): string {
+  return `${WHAT[kind]} arrives soon.`;
 }
 
 /**
