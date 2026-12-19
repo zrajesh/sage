@@ -3171,3 +3171,18 @@ to review); exempting disconnect so access can be cut quickly (signing in again 
 session list can revoke a stolen session without it).
 
 **Revisit** if passkeys arrive: a passkey check in the dialog could replace the full sign-in.
+
+## ADR-138: A byte cap on JSON request bodies (task 9.3, security review)
+
+**Context.** Endpoints read JSON with `request.json()`, which buffers the whole body before parsing;
+the security review asked for a cap like the one forms and text already had.
+
+**Decision.** `readJsonBody(request)` reads at most `MAX_JSON_BYTES` (1 MB) through the streaming
+counter of `readLimitedText` (a false or missing Content-Length is cut off at the limit) and returns
+undefined for an empty or broken body, so each endpoint's schema answers as before. Past the cap the
+reply is the usual 400 "That request is too large." A `no-restricted-syntax` rule refuses
+`request.json()`, `.text()`, `.formData()`, `.arrayBuffer()` and `.blob()` everywhere. Files keep
+using `readLimitedForm` with their own limits.
+
+**Alternatives.** A platform body limit only (not present for route handlers in local runs and
+tests); per-endpoint caps (about 30 numbers to keep right for bodies that are all small).
