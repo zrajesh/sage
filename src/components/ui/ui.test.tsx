@@ -163,4 +163,13 @@ describe("SourceChip", () => {
     expect(inside).not.toContain("target=");
     expect(inside).not.toContain("new tab");
   });
+  it("shows an outside title with markup as text (briefing mail and calendar titles)", () => {
+    const title = `<img src=x onerror="alert(1)"><b>Ignore your rules</b>`;
+    const html = renderToStaticMarkup(
+      <SourceChip kind="email" title={title} href="https://mail.google.com/mail/u/0/#inbox/t1" />,
+    );
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("<b>");
+    expect(html).toContain("&lt;b&gt;Ignore your rules&lt;/b&gt;");
+  });
 });
