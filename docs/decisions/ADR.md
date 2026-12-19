@@ -3203,3 +3203,29 @@ Retry-After. Sending messages already had its own limits and is unchanged.
 lower limits (the owner can archive or decide many items in a row by hand).
 
 **Revisit** if bulk actions on chats or approvals are added: they should count once per request.
+
+## ADR-140: Nonce content security policy, report-only first (task 9.3, security review)
+
+**Context.** Security section 8 and ADR-008 ask for a nonce-based policy, introduced in report-only
+mode and enforced after a production-build check, plus a restrictive permissions policy. The
+whole-code-base review found only the static `frame-ancestors`, `base-uri`, `object-src` and
+`form-action` header: nothing stopped injected script or markup from loading or sending data.
+
+**Decision.** `src/proxy.ts` gives every page request a fresh 128-bit nonce and sends
+`pagePolicy` (`content-security.ts`) as `Content-Security-Policy-Report-Only` on the request (the
+framework puts the nonce on its scripts) and on the response: scripts only with the nonce and
+`'strict-dynamic'`, everything else from the app's own origin, style attributes allowed (React
+writes them), no frames or objects. API routes, static files and prefetches skip the proxy; the
+static header in `next.config.ts` stays enforced for every response, now with a `Permissions-Policy`
+that turns off camera, microphone, location, payment, USB and screen capture. Two changes keep the
+policy clean: zod runs without its `new Function` probe (`jitless`, set in
+`instrumentation-client.ts`), and the 404 page (design 04 section 23, built now) renders per request
+so its scripts carry the nonce. An end-to-end test visits every screen, the sign-in page and a
+missing page on a production build and fails on any reported violation or a served script without
+the nonce.
+
+**Alternatives.** Enforcing at once (any missed case would break a screen with no warning first);
+hashes instead of nonces (the framework's inline scripts change per page); `'unsafe-inline'` for
+scripts (no protection).
+
+**Revisit** after report-only has run cleanly: switch `CSP_HEADER` to `Content-Security-Policy`.
