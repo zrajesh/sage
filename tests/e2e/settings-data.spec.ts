@@ -119,3 +119,57 @@ test("the server refuses deletion without the phrase, from another origin, or fo
   expect(unknown.status()).toBe(404);
   expect((await page.request.get("/api/v1/auth/session")).status()).toBe(200);
 });
+
+test("Download backup saves the newest sealed backup, or says none exists yet", async ({
+  page,
+}) => {
+  await signIn(page);
+  let hasBackup = false;
+  // The test server takes no backups (no backup key); the replies are stubbed to show the card.
+  await page.route("**/api/v1/data/backup", (route) =>
+    hasBackup
+      ? route.fulfill({
+          status: 200,
+          contentType: "application/octet-stream",
+          headers: { "content-disposition": 'attachment; filename="sage-backup-2026-12-20.bin"' },
+          body: "SAGEBK01 synthetic sealed bytes",
+        })
+      : route.fulfill({
+          status: 409,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: {
+              code: "backup_missing",
+              message: "No backup yet.",
+              requestId: "r",
+              details: {},
+            },
+          }),
+        }),
+  );
+  await page.goto("/settings#data");
+  await expect(page.getByText("keeps the last 7 days and 4 weeks")).toBeVisible();
+  await page.getByRole("button", { name: "Download backup" }).click();
+  await expect(page.getByText("No backup yet. Sage takes one every day.")).toBeVisible();
+  hasBackup = true;
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download backup" }).click();
+  expect((await download).suggestedFilename()).toBe("sage-backup-2026-12-20.bin");
+  await expect(page.getByText("Backup downloaded")).toBeVisible();
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+});
+
+test("backup download refuses another origin and answers a real request without leaking", async ({
+  page,
+}) => {
+  await signIn(page);
+  const foreign = await page.request.post("/api/v1/data/backup", {
+    headers: { origin: "https://evil.example.test" },
+  });
+  expect(foreign.status()).toBe(403);
+  // The e2e database holds many owners and no backup: refused either way, never a file.
+  const own = await page.request.post("/api/v1/data/backup", { headers: { origin: BASE } });
+  expect(own.status()).toBe(409);
+  expect(own.headers()["content-type"]).toContain("application/json");
+});

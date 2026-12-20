@@ -1,12 +1,13 @@
 /**
  * Data endpoints for Settings (ACC-5, ACC-6; ADR-097). Each needs the same origin, a sign-in no
  * older than RECENT_SIGN_IN_MS (assertRecentSignIn), and a per-owner rate limit.
- * Public: exportDataResponse, deleteCategoryResponse, deleteAccountResponse.
+ * Public: exportDataResponse, downloadBackupResponse, deleteCategoryResponse, deleteAccountResponse.
  */
 import { DATA_CATEGORY_VALUES, deleteAccountBodySchema, type DataCategory } from "@/contracts/data";
 import { errors } from "@/server/platform/http/api-error";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
+import { listOwnerIds } from "@/server/platform/db/owners";
 import { log } from "@/server/platform/http/logger";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
@@ -40,6 +41,39 @@ export async function exportDataResponse(request: Request): Promise<Response> {
     headers: {
       "content-type": "application/zip",
       "content-disposition": `attachment; filename="${fileName}"`,
+      "cache-control": "no-store",
+    },
+  });
+}
+
+/**
+ * The newest daily backup, as stored: sealed with the backup key, so it is useless without it. The
+ * archive holds the whole database, so it is served only while one owner exists (ADR-151).
+ */
+export async function downloadBackupResponse(request: Request): Promise<Response> {
+  const now = new Date();
+  const { userId } = await recentSession(request, now);
+  await enforceRateLimit(getDb(), {
+    bucket: `data:backup:${userId}`,
+    limit: 5,
+    windowSeconds: 600,
+  });
+  const db = getDb();
+  if ((await listOwnerIds(db)).length !== 1) {
+    throw errors.conflict("backup_shared", "Backups hold more than one account's data.");
+  }
+  const [latest] = await db<{ day: string; file_key: string }[]>`
+    select day, file_key from backups order by day desc limit 1`;
+  const missing = errors.conflict("backup_missing", "No backup yet. Sage takes one every day.");
+  if (latest === undefined) throw missing;
+  const { day, file_key: fileKey } = latest;
+  const bytes = await createProviders(getConfig()).files.get(fileKey);
+  if (bytes === undefined) throw missing;
+  log("info", "backup.downloaded", { bytes: bytes.length });
+  return new Response(new Blob([new Uint8Array(bytes)], { type: "application/octet-stream" }), {
+    headers: {
+      "content-type": "application/octet-stream",
+      "content-disposition": `attachment; filename="sage-backup-${day}.bin"`,
       "cache-control": "no-store",
     },
   });

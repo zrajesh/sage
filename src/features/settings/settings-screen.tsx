@@ -13,7 +13,7 @@ import { useToast } from "@/components/ui/toast";
 import type { AutonomyLevel, Suggestion } from "@/contracts/suggestions";
 import { LoadView } from "@/features/shell/load-view";
 import { BrowserSitesCard } from "./browser-sites-card";
-import { DataCard } from "./data-card";
+import { BackupCard, DataCard } from "./data-card";
 import { DeleteAccountCard, DeleteCategoriesCard } from "./data-delete-cards";
 import { NotificationsSection } from "./notifications-section";
 import { ProfileCard } from "./profile-card";
@@ -186,6 +186,7 @@ export function SettingsScreen() {
         Data
       </h2>
       <DataCard />
+      <BackupCard />
       <DeleteCategoriesCard />
       <DeleteAccountCard />
     </div>

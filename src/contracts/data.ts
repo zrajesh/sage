@@ -2,6 +2,8 @@
 import * as z from "zod/mini";
 
 export const EXPORT_URL = "/api/v1/data/export";
+/** Downloads the newest daily backup, still sealed with the backup key (ADR-151). */
+export const BACKUP_DOWNLOAD_URL = "/api/v1/data/backup";
 
 /** Categories the owner can delete one at a time (ACC-6). Deleting one never touches the others. */
 export const DATA_CATEGORIES = [
