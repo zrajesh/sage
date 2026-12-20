@@ -94,7 +94,7 @@ export async function runReply(input: {
   handlers: ReplyHandlers;
 }): Promise<void> {
   const { id, body, signal, handlers } = input;
-  const { onPhase, onUser, onReply, onReload } = handlers;
+  const { onPhase, onUser, onReply } = handlers;
   onPhase({ kind: "streaming", text: "" });
   const response = await postMessage({ id, body, signal });
   if (response === undefined) {
@@ -103,6 +103,7 @@ export async function runReply(input: {
     return;
   }
   let text = "";
+  let isFinished = false;
   try {
     for await (const event of readChatEvents(response)) {
       const { text: nextText, phase, reply } = applyEvent(event, text);
@@ -111,22 +112,36 @@ export async function runReply(input: {
         const { id: savedId } = event;
         onUser(savedId);
       }
+      // done, stopped, quota and error end the reply; anything else means more is coming.
+      isFinished = phase.kind !== "streaming";
       onPhase(phase);
       if (reply !== undefined) onReply(reply);
     }
   } catch {
-    if (!signal.aborted) {
-      onPhase({ kind: "reconnecting" });
-      const isBack = await reconnect(onReload, RELOAD_DELAY_MS);
-      onPhase(
-        isBack
-          ? { kind: "idle" }
-          : { kind: "failed", message: "The connection dropped. Try again." },
-      );
-      return;
-    }
-    if (text !== "")
-      onReply({ id: undefined, text, citations: [], tools: [], plan: null, usage: null });
-    onPhase({ kind: "stopped" });
+    await endDropped({ text, signal, handlers });
+    return;
   }
+  // A stream that closed before saying how the reply ended was cut off, not finished.
+  if (!isFinished) await endDropped({ text, signal, handlers });
+}
+
+/** A dropped stream: a stop keeps the partial text; otherwise reload what the server saved. */
+async function endDropped(input: {
+  text: string;
+  signal: AbortSignal;
+  handlers: ReplyHandlers;
+}): Promise<void> {
+  const { text, signal, handlers } = input;
+  const { onPhase, onReply, onReload } = handlers;
+  if (!signal.aborted) {
+    onPhase({ kind: "reconnecting" });
+    const isBack = await reconnect(onReload, RELOAD_DELAY_MS);
+    onPhase(
+      isBack ? { kind: "idle" } : { kind: "failed", message: "The connection dropped. Try again." },
+    );
+    return;
+  }
+  if (text !== "")
+    onReply({ id: undefined, text, citations: [], tools: [], plan: null, usage: null });
+  onPhase({ kind: "stopped" });
 }

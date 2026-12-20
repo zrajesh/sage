@@ -1,5 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { postMessage } from "./api";
 import { applyEvent, reconnect, runReply, type Phase } from "./run-reply";
+
+vi.mock("./api", () => ({ postMessage: vi.fn() }));
+
+/** A response whose event stream sends these frames and then closes. */
+function streamOf(events: object[]): Response {
+  const body = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("");
+  return new Response(body, { headers: { "content-type": "text/event-stream" } });
+}
 
 describe("applyEvent", () => {
   it("accumulates streamed text", () => {
@@ -105,5 +114,54 @@ describe("runReply", () => {
       },
     });
     expect(phases.at(-1)).toEqual({ kind: "stopped" });
+  });
+
+  it("treats a stream that closes without an ending as dropped and reloads the history", async () => {
+    vi.mocked(postMessage).mockResolvedValueOnce(streamOf([{ type: "delta", text: "Half a" }]));
+    const phases: Phase[] = [];
+    let reloads = 0;
+    const ignore = () => undefined;
+    await runReply({
+      id: "0190a000-0000-7000-8000-000000000001",
+      body: { content: "Hello" },
+      signal: new AbortController().signal,
+      handlers: {
+        onPhase: (phase) => phases.push(phase),
+        onUser: ignore,
+        onReply: ignore,
+        onReload: async () => {
+          reloads += 1;
+          return await Promise.resolve(true);
+        },
+      },
+    });
+    expect(phases).toContainEqual({ kind: "reconnecting" });
+    expect(phases.at(-1)).toEqual({ kind: "idle" });
+    expect(reloads).toBe(1);
+  });
+
+  it("does not reload after a stream that ended properly", async () => {
+    vi.mocked(postMessage).mockResolvedValueOnce(
+      streamOf([{ type: "error", message: "Sage could not answer." }]),
+    );
+    const phases: Phase[] = [];
+    let reloads = 0;
+    const ignore = () => undefined;
+    await runReply({
+      id: "0190a000-0000-7000-8000-000000000001",
+      body: { content: "Hello" },
+      signal: new AbortController().signal,
+      handlers: {
+        onPhase: (phase) => phases.push(phase),
+        onUser: ignore,
+        onReply: ignore,
+        onReload: async () => {
+          reloads += 1;
+          return await Promise.resolve(true);
+        },
+      },
+    });
+    expect(phases.at(-1)).toEqual({ kind: "failed", message: "Sage could not answer." });
+    expect(reloads).toBe(0);
   });
 });

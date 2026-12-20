@@ -157,3 +157,24 @@ test("edit and resend replaces the message and its reply", async ({ page }) => {
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations).toEqual([]);
 });
+
+test("a reply stream that closes before it ends reloads the saved reply instead of hanging", async ({
+  page,
+}) => {
+  const tag = `cutoff-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  await startChat(page);
+  // The server answers in full; the browser only sees the stream up to its ending frame.
+  await page.route(/\/api\/v1\/conversations\/[0-9a-f-]{36}\/messages$/u, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const response = await route.fetch();
+    const frames = (await response.text()).split("\n\n");
+    const cut = frames.filter((frame) => !/"type":"(done|stopped|quota|error)"/u.test(frame));
+    return route.fulfill({ response, body: `${cut.join("\n\n")}\n\n` });
+  });
+  await send(page, tag);
+  const messages = page.getByRole("list", { name: "Messages" });
+  await expect(messages.getByText(`Simulated reply to: ${tag}`)).toBeVisible();
+  await expect(messages.getByText("Working…")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+});
