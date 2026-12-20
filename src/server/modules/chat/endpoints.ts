@@ -34,16 +34,14 @@ import {
   startPlanHandoff,
 } from "./handoff";
 import { replyEvents, toEventStream, type ReplyPorts } from "./reply";
+import { createReplyGuard } from "./reply-guard";
 import { chatTools } from "./tools";
 import { createProviders } from "@/server/platform/providers";
 import { getChatModel } from "@/server/platform/llm/chat-model";
 import { MAX_JSON_BYTES, readJsonBody, readLimitedText } from "@/server/platform/http/limited-form";
 
-/**
- * One reply at a time per conversation, so two tabs cannot interleave messages. Held in this
- * process (the app runs as one server process, ADR-016); it is released when the stream ends.
- */
-const activeReplies = new Set<string>();
+/** One reply at a time per conversation (ADR-016), released when the stream ends. */
+const activeReplies = createReplyGuard();
 const PAUSE_MS = 15;
 
 /**
@@ -126,16 +124,19 @@ function portsFor(input: { userId: string; conversationId: string }): {
         const { messages: history } = await chatHistory(tx, conversation);
         ({ content: ownerText = "", id: ownerMessageId } =
           messages.findLast(({ role }) => role === "user") ?? {});
-        const memories = await retrievedContext(tx, { userId, query: ownerText, embeddings });
-        const memory = [await profileContext(tx), memories]
-          .filter((part) => part !== "")
-          .join("\n\n");
+        const profile = await profileContext(tx);
         const projects = await openProjectNames(tx);
-        return { id, history, memory, documentId, projects, isSensitive };
+        return { id, history, profile, documentId, projects, isSensitive };
       });
-      const { documentId, ...rest } = prepared;
+      // Memory search calls the embedding provider, so it runs after the transaction that locks
+      // the conversation has committed, never while holding that lock (audit B6).
+      const memories = await withOwner(db, userId, (tx) =>
+        retrievedContext(tx, { userId, query: ownerText, embeddings }),
+      );
+      const { documentId, profile, ...rest } = prepared;
+      const memory = [profile, memories].filter((part) => part !== "").join("\n\n");
       const sources = await findSources(ownerText, documentId);
-      return { ...rest, sources, isDocumentChat: documentId !== null };
+      return { ...rest, memory, sources, isDocumentChat: documentId !== null };
     },
     tools: () =>
       chatTools({
@@ -188,18 +189,18 @@ export async function sendMessageResponse(input: {
   }
   // Checked here for a plain 409, and again where the message is written (`prepare`).
   await withOwner(getDb(), userId, (tx) => assertNoBackgroundAnswer(tx, conversationId));
-  if (activeReplies.has(conversationId)) {
+  if (activeReplies.isActive(conversationId)) {
     throw errors.conflict(
       "reply_in_progress",
       "A reply is already being written. Wait or stop it.",
     );
   }
-  activeReplies.add(conversationId);
-  const { ports, stop } = portsFor({ userId, conversationId });
   const { content, editMessageId } =
     "content" in data ? data : { content: undefined, editMessageId: undefined };
-  const body = toEventStream(replyEvents(content, ports, editMessageId), stop, () => {
-    activeReplies.delete(conversationId);
+  // A throw while building the ports releases the conversation (audit B4).
+  const body = activeReplies.claim(conversationId, (release) => {
+    const { ports, stop } = portsFor({ userId, conversationId });
+    return toEventStream(replyEvents(content, ports, editMessageId), stop, release);
   });
   return new Response(body, {
     headers: {
@@ -231,7 +232,7 @@ export async function backgroundReplyResponse(input: {
   const conversationId = validId(id);
   const db = getDb();
   await enforceRateLimit(db, { bucket: `chat-background:${userId}`, limit: 20, windowSeconds: 60 });
-  if (activeReplies.has(conversationId)) {
+  if (activeReplies.isActive(conversationId)) {
     throw errors.conflict(
       "reply_in_progress",
       "A reply is already being written. Wait or stop it.",

@@ -90,9 +90,13 @@ function chunked(input: { table: string; owner: string | null; rows: Row[] }): B
   return chunks;
 }
 
+const BACKUP_STATEMENT_TIMEOUT_MS = 120_000;
+
 async function readAll(
   tx: Tx,
 ): Promise<{ migration: BackupHeader["migration"]; chunks: BackupChunk[] }> {
+  // Whole-table reads may take longer than the pool's 5 s statement limit (db/client.ts).
+  await tx`select set_config('statement_timeout', ${String(BACKUP_STATEMENT_TIMEOUT_MS)}, true)`;
   await tx`select set_config('app.reconciler', 'on', true)`;
   const owners = (await tx<{ id: string }[]>`select id from users order by id`).map(({ id }) => id);
   await tx`select set_config('app.reconciler', '', true)`;
