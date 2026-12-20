@@ -3758,3 +3758,25 @@ and buys nothing while the server stores nothing on a refused send); an always-e
 
 **Revisit** if chat replies are ever screened (ADR-142 revisit: screening documents at ingest); then
 carry the flags to the chat card.
+
+## ADR-167: Stored theme set before paint by a nonce script; paged chat list (task 9.8, F12 and F13)
+
+**Context.** The final frontend audit found that the stored light or dark choice was applied by the
+shell after hydration, so signed-in pages flashed the system theme and the sign-in, onboarding and
+error pages never used it (F12), and that the chat list asked for 50 chats with no way to see more
+and replaced the list with an error when a later load failed (F13).
+
+**Decision.** F12: the root layout writes one small static inline script in the head that reads the
+`sage-theme` key and sets `data-theme` before the body renders. It carries this request's nonce from
+the page policy (`policyNonce`, ADR-140 and ADR-143), so the enforced policy stays unchanged, and
+`suppressHydrationWarning` on `html` covers only that attribute. The shell's hook still owns
+changes. F13: the chat list uses the shared paged loader (`usePagedLoad`, now with a debounce for
+search) and `LoadView`: Load more with its own error and Retry, and a failed search, tab change or
+refresh keeps the rows under the out-of-date warning (design 05). A refresh after a reply loads the
+first page again, which holds the newest chats.
+
+**Alternatives.** A theme cookie read on the server (a server read on every page and a second store
+of a browser-only preference); `'unsafe-inline'` or a script hash in the policy (weakens or
+complicates ADR-143); infinite scroll for chats (design 05 uses Load more elsewhere).
+
+**Revisit** if the theme becomes a synced profile setting; then render it on the server.

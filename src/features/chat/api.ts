@@ -6,9 +6,8 @@ import {
   conversationDetailSchema,
   conversationListSchema,
   type ConversationDetail,
-  type ConversationSummary,
 } from "@/contracts/chat";
-import * as z from "zod/mini";
+import type * as z from "zod/mini";
 import { apiFetch } from "@/features/shell/api-fetch";
 import { loadJson, resultValue, type LoadResult } from "@/features/shell/load-result";
 export { createConversation, forgetChatDraft, keepChatDraft, peekChatDraft } from "./start";
@@ -18,28 +17,20 @@ const JSON_HEADERS = { "content-type": "application/json" };
 /** The first page of the list the screen shows: the active chats, newest first. */
 export const FIRST_LIST_PATH = "/api/v1/conversations?limit=50&archived=false&search=";
 
-/** The conversation list as the screen uses it; also validates the page's server-loaded list. */
-export const conversationItems = z.pipe(
-  conversationListSchema,
-  z.transform(({ items }: z.output<typeof conversationListSchema>) => items),
-);
+/** One page of the conversation list; also validates the page's server-loaded first page. */
+export type ConversationPage = z.output<typeof conversationListSchema>;
+export const conversationPage = conversationListSchema;
 
-export async function fetchConversations(input: {
+/** A page of chats, newest first; `cursor` continues after the previous page. */
+export async function fetchConversationPage(input: {
   search: string;
   isArchived: boolean;
-}): Promise<ConversationSummary[] | undefined> {
-  const { search, isArchived } = input;
+  cursor: string | null;
+}): Promise<LoadResult<ConversationPage>> {
+  const { search, isArchived, cursor } = input;
   const params = new URLSearchParams({ limit: "50", archived: String(isArchived), search });
-  const response = await apiFetch(`/api/v1/conversations?${params}`, { cache: "no-store" }).catch(
-    () => undefined,
-  );
-  if (response?.ok !== true) {
-    return undefined;
-  }
-  const { success, data } = conversationListSchema.safeParse(
-    await response.json().catch(() => undefined),
-  );
-  return success ? data.items : undefined;
+  if (cursor !== null) params.set("cursor", cursor);
+  return await loadJson(`/api/v1/conversations?${params}`, conversationListSchema);
 }
 
 /** The conversation, or why it could not be read (a 404 means it does not exist for this owner). */

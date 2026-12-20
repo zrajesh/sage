@@ -19,13 +19,17 @@ type MoreState = {
   isLoading: boolean;
 };
 
-/** `initial` is the first page the server loaded for this loader (ADR-146), if any. */
+/**
+ * `initial` is the first page the server loaded for this loader (ADR-146), if any; `delayMs`
+ * debounces the first page after the loader changes (typing in a search).
+ */
 export function usePagedLoad<Item, P extends Page<Item>>(
   loadPage: (cursor: string | null) => Promise<LoadResult<P>>,
   initial?: P,
+  delayMs = 0,
 ) {
   const first = useCallback(async () => await loadPage(null), [loadPage]);
-  const { view, reload: reloadFirst, update } = useInitialLoad<P>(first, initial);
+  const { view, reload: reloadFirst, update } = useInitialLoad<P>(first, initial, { delayMs });
   const idle: MoreState = { loader: loadPage, failure: null, isLoading: false };
   const [state, setState] = useState<MoreState>(idle);
   const shown = state.loader === loadPage ? state : idle;

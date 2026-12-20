@@ -1,14 +1,17 @@
 "use client";
-/** Conversation list (design 04, section 4): search, Active or Archived, new chat, rows. */
+/** Conversation list (design 04, section 4): search, Active or Archived, new chat, paged rows. */
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConversationSummary } from "@/contracts/chat";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/controls";
 import { TextInput } from "@/components/ui/field";
-import { EmptyState, Skeleton } from "@/components/ui/surface";
+import { EmptyState, ErrorBlock } from "@/components/ui/surface";
+import type { LoadResult } from "@/features/shell/load-result";
+import { LoadView } from "@/features/shell/load-view";
+import { usePagedLoad } from "@/features/shell/use-paged-load";
 import { useHydrated } from "@/features/shell/use-hydrated";
-import { fetchConversations } from "./api";
+import { fetchConversationPage, type ConversationPage } from "./api";
 import { plainText } from "./markdown";
 
 const SEARCH_DELAY_MS = 250;
@@ -40,42 +43,82 @@ function Row({ item, isActive }: { item: ConversationSummary; isActive: boolean 
   );
 }
 
-/** `initial` is the active list the page loaded on the server, when that read worked (ADR-146). */
+/** `initial` is the first page of active chats the page loaded on the server (ADR-146). */
 type Props = {
   activeId: string | undefined;
   refreshKey: number;
   onNew: () => void;
-  initial: ConversationSummary[] | undefined;
+  initial: ConversationPage | undefined;
 };
+
+type ListProps = {
+  loadPage: (cursor: string | null) => Promise<LoadResult<ConversationPage>>;
+  delayMs: number;
+  initial: ConversationPage | undefined;
+  refreshKey: number;
+  activeId: string | undefined;
+  isSearching: boolean;
+};
+
+/** The rows with Load more; a failed refresh keeps the rows under a warning (design 05). */
+function Rows({ loadPage, delayMs, initial, refreshKey, activeId, isSearching }: ListProps) {
+  const { view, reload, more, moreFailure, isLoadingMore } = usePagedLoad<
+    ConversationSummary,
+    ConversationPage
+  >(loadPage, initial, delayMs);
+  // A reply, rename or new chat asks for a fresh first page; the first key is already shown.
+  const shownKey = useRef(refreshKey);
+  useEffect(() => {
+    if (shownKey.current === refreshKey) return;
+    shownKey.current = refreshKey;
+    void reload();
+  }, [refreshKey, reload]);
+  return (
+    <LoadView view={view} what="chats" onRetry={() => void reload()}>
+      {({ items, nextCursor }) =>
+        items.length === 0 ? (
+          <EmptyState
+            title={isSearching ? "No matches" : "No conversations yet"}
+            description={isSearching ? "Try a different search." : "Start a chat to see it here."}
+          />
+        ) : (
+          <>
+            <ul className="flex flex-col gap-1">
+              {items.map((item) => (
+                <Row key={item.id} item={item} isActive={item.id === activeId} />
+              ))}
+            </ul>
+            {moreFailure !== null && nextCursor !== null ? (
+              <ErrorBlock
+                message="Could not load more chats."
+                requestId={moreFailure.requestId}
+                onRetry={() => void more(nextCursor)}
+              />
+            ) : null}
+            {nextCursor === null ? null : (
+              <Button
+                variant="secondary"
+                loading={isLoadingMore}
+                onClick={() => void more(nextCursor)}
+              >
+                Load more
+              </Button>
+            )}
+          </>
+        )
+      }
+    </LoadView>
+  );
+}
 
 export function ConversationList({ activeId, refreshKey, onNew, initial }: Props) {
   const [search, setSearch] = useState("");
   const [view, setView] = useState<"active" | "archived">("active");
-  const [items, setItems] = useState<ConversationSummary[] | undefined | "loading">(
-    initial ?? "loading",
+  const isArchived = view === "archived";
+  const loadPage = useCallback(
+    async (cursor: string | null) => await fetchConversationPage({ search, isArchived, cursor }),
+    [search, isArchived],
   );
-  // The server's list answers the first load; later searches, tabs and refreshes fetch.
-  const isServed = useRef(initial !== undefined);
-
-  useEffect(() => {
-    if (isServed.current) {
-      isServed.current = false;
-      return;
-    }
-    let isCurrent = true;
-    const timer = setTimeout(
-      () => {
-        void fetchConversations({ search, isArchived: view === "archived" }).then((result) => {
-          if (isCurrent) setItems(result);
-        });
-      },
-      search === "" ? 0 : SEARCH_DELAY_MS,
-    );
-    return () => {
-      isCurrent = false;
-      clearTimeout(timer);
-    };
-  }, [search, view, refreshKey]);
 
   return (
     <section aria-label="Conversations" className="flex flex-col gap-3">
@@ -104,24 +147,14 @@ export function ConversationList({ activeId, refreshKey, onNew, initial }: Props
           { value: "archived", label: "Archived" },
         ]}
       />
-      {items === "loading" ? (
-        <Skeleton className="h-16 w-full" />
-      ) : items === undefined ? (
-        <p role="alert" className="text-sm text-danger">
-          Could not load chats.
-        </p>
-      ) : items.length === 0 ? (
-        <EmptyState
-          title={search === "" ? "No conversations yet" : "No matches"}
-          description={search === "" ? "Start a chat to see it here." : "Try a different search."}
-        />
-      ) : (
-        <ul className="flex flex-col gap-1">
-          {items.map((item) => (
-            <Row key={item.id} item={item} isActive={item.id === activeId} />
-          ))}
-        </ul>
-      )}
+      <Rows
+        loadPage={loadPage}
+        delayMs={search === "" ? 0 : SEARCH_DELAY_MS}
+        initial={initial}
+        refreshKey={refreshKey}
+        activeId={activeId}
+        isSearching={search !== ""}
+      />
     </section>
   );
 }

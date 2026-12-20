@@ -4,15 +4,14 @@ import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { EmptyState } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
-import type { ConversationSummary } from "@/contracts/chat";
-import { createConversation } from "./api";
+import { createConversation, type ConversationPage } from "./api";
 import { ConversationList } from "./conversation-list";
 import { ConversationView } from "./conversation-view";
 
-/** `initialList` is the active conversation list the page loaded on the server (ADR-146). */
+/** `initialList` is the first page of active chats the page loaded on the server (ADR-146). */
 export function ChatWorkspace(props: {
   activeId: string | undefined;
-  initialList: ConversationSummary[] | undefined;
+  initialList: ConversationPage | undefined;
 }) {
   const { activeId, initialList } = props;
   const router = useRouter();
