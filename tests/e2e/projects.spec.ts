@@ -317,6 +317,7 @@ test.describe("in a browser whose time zone and language differ from the server'
       "/tasks",
       "/memory",
       "/chat",
+      "/activity",
       project,
       ...tabs,
     ]) {

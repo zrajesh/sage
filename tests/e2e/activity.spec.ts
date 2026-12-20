@@ -37,6 +37,43 @@ test("a chat reply shows up as a completed run in the activity list", async ({ p
   await expect(rows.getByText("Completed")).toHaveCount(0);
 });
 
+test.describe("in a browser whose time zone and language differ from the owner's profile", () => {
+  test.use({ timezoneId: "Pacific/Kiritimati", locale: "de-DE" });
+
+  test("runs are on the server's first paint, grouped by the profile's day (UTC)", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    await signIn(page);
+    await page.goto("/chat");
+    await page.getByRole("button", { name: "New chat" }).first().click();
+    await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
+    await page.getByLabel("Message", { exact: true }).fill("zone probe");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(
+      page.getByRole("list", { name: "Messages" }).getByText("Simulated reply to: zone probe"),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
+
+    // The test owner's profile zone is UTC; the browser's (UTC+14) is often a day ahead.
+    const day = new Date().toISOString().slice(0, 10);
+    const html = await (await page.request.get("/activity")).text();
+    expect(html).toContain("Chat reply");
+    expect(html).toContain(day);
+    await page.goto("/activity");
+    const wording = new Intl.DateTimeFormat("de-DE", { dateStyle: "full", timeZone: "UTC" });
+    await expect(
+      page.getByRole("heading", { level: 2, name: wording.format(new Date(`${day}T00:00:00Z`)) }),
+    ).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(errors).toEqual([]);
+  });
+});
+
 test("activity needs a signed-in owner", async ({ request }) => {
   expect((await request.get("/api/v1/activity")).status()).toBe(401);
 });
@@ -145,8 +182,14 @@ test("a Load more page that answers after the filters changed is dropped", async
     });
   });
   await page.goto("/activity");
+  // The first page arrives with the server's HTML; a filter makes the browser read the pages.
+  const filters = page.getByRole("group", { name: "Filters" });
+  await expect(async () => {
+    await filters.getByLabel("Source").selectOption("chat");
+    await expect(page.getByRole("button", { name: "Load more" })).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await page.getByRole("button", { name: "Load more" }).click();
-  await page.getByRole("group", { name: "Filters" }).getByLabel("Status").selectOption("failed");
+  await filters.getByLabel("Status").selectOption("failed");
   await expect(page.getByText("No matching runs")).toBeVisible();
   releaseOldPage();
   // Give the late page time to land if it were going to.

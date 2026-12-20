@@ -3426,3 +3426,22 @@ per-section failure test now fails a later browser read (approvals reload when t
 **Alternatives.** Loading only the cards above the fold on the server (the rest would still shift
 the page on phones, where the cards are stacked); reserving fixed heights for loading cards (the
 heights depend on the owner's data, so the shift only moves).
+
+## ADR-149: Activity groups runs by the owner's profile time zone and loads on the server (task 9.5)
+
+**Decision.** Activity's day groups, row times and date filters follow the owner's profile time
+zone (the one Home, briefings and daily automations already use), not the browser's. That makes
+the groups the same on the server and in the browser, so the All tab's first page without filters
+is read on the server with the ADR-146 path (`listRunsResponse` with the browser's own first path)
+and rendered with the page. Before hydration days and times are written plainly (2027-03-12, 14:05)
+and token counts without separators; after hydration they use the browser's language, still in the
+profile zone. A From or To day starts at midnight in the profile zone. Any change of tab or filter
+drops the server's page and loads in the browser. When the profile zone cannot be read or is
+unknown to the runtime, the screen falls back to the browser's zone and loads in the browser.
+`usePagedLoad` takes the optional server page like `useInitialLoad`.
+
+**Alternatives.** Keeping the browser's zone and grouping only after hydration (a layout shift on
+every visit, ADR-147); sending the browser's zone in a cookie (wrong on the first visit and after
+travel, and two sources of the owner's day).
+
+**Revisit.** If the owner travels often and wants Activity in the zone they are in, offer a choice.
