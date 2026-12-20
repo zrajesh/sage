@@ -3566,3 +3566,8 @@ Edit stay available.
 dropping the clamp on Home (design 04 section 3 asks for compact cards).
 
 **Revisit.** Not expected.
+
+**Addendum (bundle).** The measurement and "Show full input" control add 1.2 KB gzip across the
+client chunks that carry the card, taking the total to 417.1 KB. The total budget moves from 416 to
+418 KB for this safety fix (the per-route ceiling is unchanged at 208 KB). Further audit fixes should
+pay for their client code or record their own raise.
