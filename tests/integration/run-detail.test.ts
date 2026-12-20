@@ -280,3 +280,28 @@ describe("activity filters and approval history", () => {
     expect(foreign.items).toEqual([]);
   });
 });
+
+describe("activity tabs", () => {
+  it("keeps chat replies on the Agent runs tab and background runs on the Workflows tab", async () => {
+    const { listRuns } = await import("@/server/modules/usage/run-list");
+    const reply = uuidv7();
+    const background = uuidv7();
+    await withOwner(sql, owner, async (tx) => {
+      await tx`insert into agent_runs (id, user_id, status, driver)
+        values (${reply}, ${owner}, 'completed', 'stream'),
+          (${background}, ${owner}, 'failed', 'workflow')`;
+    });
+    const tab = async (filter: "agent" | "workflows") =>
+      (
+        await withOwner(sql, owner, (tx) =>
+          listRuns(tx, { limit: 100, position: undefined, filter, narrow: {} }),
+        )
+      ).items.map(({ id }) => id);
+    const agentTab = await tab("agent");
+    const workflowsTab = await tab("workflows");
+    expect(agentTab).toContain(reply);
+    expect(agentTab).not.toContain(background);
+    expect(workflowsTab).toContain(background);
+    expect(workflowsTab).not.toContain(reply);
+  });
+});
