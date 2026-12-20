@@ -9,21 +9,19 @@ steps are in `docs/delivery/deployment-guide.md`.
 | Result                 | Requirement rows | Non-functional areas |
 | ---------------------- | ---------------- | -------------------- |
 | Passed live            | 96               | 8                    |
-| Passed with mocks only | 59               | 3                    |
+| Passed with mocks only | 60               | 3                    |
 | Needs deployment       | 1                | 4                    |
-| Failed                 | 2                | 1                    |
+| Failed                 | 1                | 1                    |
 
 **Failed:**
 
 - **ACC-1**: the optional passkey is not built (sign-in itself passes with the simulated GitHub).
   Either a run builds passkeys, or the owner defers them to a later release.
-- **AGT-2**: the reply context has profile, preferences, memories, a conversation summary, open
-  project names and the permitted tools, but not project decisions. Fix task 9.9b.
 - **Web performance**: first-load JavaScript is above the 170 KB per-route target (heaviest route
   207.3 KB). Owner decision, see Blockers in `PROGRESS.md`.
 
 **Design gaps found while settling the open Phase 1 tasks** (no requirement ID of their own, but
-design 02 to 04 specify them; fix tasks 9.9c to 9.9f in `PROGRESS.md`):
+design 02 to 04 specify them; fix tasks 9.9c to 9.9e in `PROGRESS.md`):
 
 - App shell (design 03): pinned and recent conversations in the sidebar, count badges, quota ring
   with popover, activity line, right panel, avatar menu, breadcrumb.
@@ -92,16 +90,16 @@ the requirements written as prose (INT, GML, CAL, MCP, ENG).
 
 ### AGT: Agent
 
-| ID    | Result | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ----- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AGT-1 | live   | Fixed in 9.1g (ADR-102): rule-based classifier for the eight intents, no model call; intent stored on the run and shown in run detail (`src/server/agent/intent.test.ts`, `activity.spec.ts`)                                                                                                                                                                                                                                                              |
-| AGT-2 | failed | Context now holds profile, preferences and other memories, the conversation summary within a 1,500-token budget for summary and recent turns (9.1d), project names and permitted tools. Still missing: project decisions. No reply or background run reads `project_decisions`, and the context has only the open project names (`openProjectNames`, `projectsData` in `src/server/modules/chat/tools.ts`), not the details of the project being discussed |
-| AGT-3 | mocks  | Fixed in 9.1g (ADR-103, ADR-104): simple requests answered directly; complex ones get a plan card with steps, dependencies and completion criteria (`chat-plan.spec.ts`, `src/server/agent/plan.test.ts`). The plan text comes from the simulated model                                                                                                                                                                                                    |
-| AGT-4 | mocks  | Executor unit tests: unknown, unregistered, switched-off and not-offered tools refused                                                                                                                                                                                                                                                                                                                                                                     |
-| AGT-5 | mocks  | `loop.test.ts`, `loop-guards.test.ts`: iteration, tool-call, time, revision and repeated-call limits                                                                                                                                                                                                                                                                                                                                                       |
-| AGT-6 | mocks  | Loop reports verified results, failures and unfinished work from recorded facts (`loop.test.ts`, ADR-090)                                                                                                                                                                                                                                                                                                                                                  |
-| AGT-7 | mocks  | Failed tool reported from facts, never as success (`loop.test.ts`, eval cases at 100 %)                                                                                                                                                                                                                                                                                                                                                                    |
-| AGT-8 | live   | `activity.spec.ts`, `activity-sub-runs.spec.ts`, `activity-run-steps.spec.ts`: every reply and run listed with its steps                                                                                                                                                                                                                                                                                                                                   |
+| ID    | Result | Evidence                                                                                                                                                                                                                                                |
+| ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AGT-1 | live   | Fixed in 9.1g (ADR-102): rule-based classifier for the eight intents, no model call; intent stored on the run and shown in run detail (`src/server/agent/intent.test.ts`, `activity.spec.ts`)                                                           |
+| AGT-2 | mocks  | Profile, preferences and memories, the conversation summary within its budget (9.1d), project names, the 10 newest decisions of open projects (9.9b, ADR-172; `project-decisions-context.test.ts`) and the permitted tools; simulated model             |
+| AGT-3 | mocks  | Fixed in 9.1g (ADR-103, ADR-104): simple requests answered directly; complex ones get a plan card with steps, dependencies and completion criteria (`chat-plan.spec.ts`, `src/server/agent/plan.test.ts`). The plan text comes from the simulated model |
+| AGT-4 | mocks  | Executor unit tests: unknown, unregistered, switched-off and not-offered tools refused                                                                                                                                                                  |
+| AGT-5 | mocks  | `loop.test.ts`, `loop-guards.test.ts`: iteration, tool-call, time, revision and repeated-call limits                                                                                                                                                    |
+| AGT-6 | mocks  | Loop reports verified results, failures and unfinished work from recorded facts (`loop.test.ts`, ADR-090)                                                                                                                                               |
+| AGT-7 | mocks  | Failed tool reported from facts, never as success (`loop.test.ts`, eval cases at 100 %)                                                                                                                                                                 |
+| AGT-8 | live   | `activity.spec.ts`, `activity-sub-runs.spec.ts`, `activity-run-steps.spec.ts`: every reply and run listed with its steps                                                                                                                                |
 
 ### MEM: Memory
 
@@ -375,11 +373,11 @@ Requirement rows (128 numbered IDs plus 30 parts of INT, GML, CAL, MCP and ENG; 
 | Result | Rows |
 | ------ | ---- |
 | live   | 96   |
-| mocks  | 59   |
+| mocks  | 60   |
 | deploy | 1    |
-| failed | 2    |
+| failed | 1    |
 
-Failed: ACC-1 (passkey option not built), AGT-2 (project decisions not in the context).
+Failed: ACC-1 (passkey option not built). AGT-2 was failed here and fixed in 9.9b.
 
 Non-functional areas (16):
 
