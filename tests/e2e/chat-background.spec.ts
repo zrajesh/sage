@@ -30,7 +30,7 @@ test("a chat at today's limit moves to the background and its answer arrives in 
   await expect(stream.getByText(question)).toBeVisible();
   const composer = page.getByRole("textbox", { name: /message/i });
   await composer.fill("Please answer.");
-  await composer.press("Enter");
+  await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("All models for this task are at today's limit.")).toBeVisible();
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations).toEqual([]);

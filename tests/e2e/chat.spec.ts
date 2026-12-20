@@ -237,3 +237,25 @@ test("a chat that fails to load says so with its reference and loads on Retry", 
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(messages.getByText(`Simulated reply to: ${tag}`)).toBeVisible();
 });
+
+test("Enter sends on a desktop and adds a line on a touch screen (design 06 section 4)", async ({
+  page,
+  isMobile,
+}) => {
+  const tag = `enter-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  await startChat(page);
+  const composer = page.getByLabel("Message", { exact: true });
+  await composer.fill(tag);
+  await composer.press("Enter");
+  const messages = page.getByRole("list", { name: "Messages" });
+  if (isMobile) {
+    await expect(composer).toHaveValue(`${tag}\n`);
+    await expect(messages.getByText(tag)).toHaveCount(0);
+    await composer.pressSequentially("second line");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(messages.getByText(`Simulated reply to: ${tag}`)).toBeVisible();
+  } else {
+    await expect(messages.getByText(`Simulated reply to: ${tag}`)).toBeVisible();
+    await expect(composer).toHaveValue("");
+  }
+});

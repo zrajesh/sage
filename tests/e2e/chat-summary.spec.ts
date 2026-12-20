@@ -19,7 +19,7 @@ test("a long chat gets a summary of its older messages and keeps answering", asy
   await expect(messages.getByText(`You: ${tag} request 1`, { exact: true })).toBeAttached();
   const composer = page.getByLabel("Message", { exact: true });
   await composer.fill(`${tag} next step`);
-  await composer.press("Enter");
+  await page.getByRole("button", { name: "Send" }).click();
   await expect(messages.getByText(`Simulated reply to: ${tag} next step`)).toBeVisible();
 
   // 26 messages now: the newest 12 stay word for word, the 14 before them are summarized.
@@ -32,7 +32,7 @@ test("a long chat gets a summary of its older messages and keeps answering", asy
   expect(content).not.toContain(`${tag} request 8`);
 
   await composer.fill(`${tag} after the summary`);
-  await composer.press("Enter");
+  await page.getByRole("button", { name: "Send" }).click();
   await expect(messages.getByText(`Simulated reply to: ${tag} after the summary`)).toBeVisible();
   // The summary is for the model only: the owner still sees every message.
   await expect(messages.getByText(`You: ${tag} request 1`, { exact: true })).toBeAttached();

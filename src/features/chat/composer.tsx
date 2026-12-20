@@ -1,5 +1,8 @@
 "use client";
-/** Composer pinned under the stream: Enter sends, Shift+Enter adds a line, Stop while streaming. */
+/**
+ * Composer pinned under the stream: Enter sends and Shift+Enter adds a line, except on a touch
+ * screen, where Enter adds a line and Send is the button (design 06, section 4). Stop while streaming.
+ */
 import { useState, useSyncExternalStore, type SyntheticEvent, type KeyboardEvent } from "react";
 import { MAX_MESSAGE_LENGTH } from "@/contracts/chat";
 import { Button } from "@/components/ui/button";
@@ -49,7 +52,8 @@ function ComposerForm(props: ComposerProps & { initial: string }) {
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     const { key, shiftKey, nativeEvent } = event;
-    if (key === "Enter" && !shiftKey && !nativeEvent.isComposing) {
+    if (key !== "Enter" || shiftKey || nativeEvent.isComposing) return;
+    if (!window.matchMedia("(pointer: coarse)").matches) {
       event.preventDefault();
       submit();
     }
@@ -65,6 +69,7 @@ function ComposerForm(props: ComposerProps & { initial: string }) {
         aria-label="Message"
         placeholder="Message Sage"
         rows={2}
+        enterKeyHint="enter"
         maxLength={MAX_MESSAGE_LENGTH}
         value={value}
         disabled={isDisabled}

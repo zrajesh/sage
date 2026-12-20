@@ -16,7 +16,7 @@ test("a complex request gets a plan card with steps, dependencies and completion
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
   const composer = page.getByLabel("Message", { exact: true });
   await composer.fill("Plan the move: first book movers, then change the address everywhere");
-  await composer.press("Enter");
+  await page.getByRole("button", { name: "Send" }).click();
 
   const messages = page.getByRole("list", { name: "Messages" });
   const card = messages.getByRole("region", { name: "Plan, 3 steps" });
@@ -56,7 +56,7 @@ test("a complex request gets a plan card with steps, dependencies and completion
 
   // A simple question is answered directly, without a plan.
   await composer.fill("What is the capital of Portugal?");
-  await composer.press("Enter");
+  await page.getByRole("button", { name: "Send" }).click();
   await expect(
     messages.getByText("Simulated reply to: What is the capital of Portugal?"),
   ).toBeVisible();
