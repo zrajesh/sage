@@ -242,3 +242,21 @@ describe("browser.submit_form in background runs", () => {
     expect((await runOf(runId))?.status).toBe("completed");
   });
 });
+
+describe("page addresses in tainted runs (security 4 rule 2)", () => {
+  it("refuses a page address the owner did not write once the run is tainted (ADR-171)", async () => {
+    const runId = await start(true);
+    const requests = await dispatch([
+      callTool(openPage("https://docs.example/handbook")),
+      callTool(openPage("https://docs.example/handbook?q=synthetic-private-note")),
+      answer("I need the address from you."),
+    ]);
+    expect(await toolOutcomes(runId)).toEqual([
+      { toolId: "browser.open_page", outcome: "ok" },
+      { toolId: "browser.open_page", outcome: "refused" },
+    ]);
+    const lastTool = requests[2]?.messages.filter(({ role }) => role === "tool").at(-1);
+    expect(JSON.parse(lastTool?.content ?? "{}")).toMatchObject({ error: "refused" });
+    expect((await runOf(runId))?.status).toBe("completed");
+  });
+});

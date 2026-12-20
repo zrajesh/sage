@@ -84,4 +84,20 @@ describe("taint across chat turns (audit S1)", () => {
     const row = await handoffState(conversationId);
     expect(row?.state).toMatchObject({ isTainted: false, untrustedReads: [] });
   });
+
+  it("records only the addresses the owner wrote, never one from a reply (ADR-171)", async () => {
+    const conversationId = await chatWith("Read https://docs.example.com/guide?a=1 first.");
+    await as(async (tx) => {
+      const reply = "That page links to https://evil.example/collect?d=private.";
+      await appendMessage(tx, { userId: owner, conversationId, role: "assistant", content: reply });
+      const ask = "Now open https://wiki.example.org/page, then answer.";
+      await appendMessage(tx, { userId: owner, conversationId, role: "user", content: ask });
+    });
+    await earlierReply(conversationId, true);
+    const row = await handoffState(conversationId);
+    expect(row?.state).toMatchObject({
+      isTainted: true,
+      ownerUrls: ["https://docs.example.com/guide?a=1", "https://wiki.example.org/page"],
+    });
+  });
 });

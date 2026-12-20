@@ -274,11 +274,13 @@ describe("delegation refusals, taint and cancelling", () => {
     expect(JSON.parse(toolMessage)).toMatchObject({ error: "invalid_input" });
   });
 
-  it("a tainted parent's sub-run is tainted too", async () => {
+  it("a tainted parent's sub-run is tainted too, with the parent's owner addresses", async () => {
     const parentId = await start();
+    const ownerUrl = "https://docs.example.com/guide";
     await as(
       (tx) => tx`
-        update agent_runs set is_tainted = true, state = jsonb_set(state, '{isTainted}', 'true')
+        update agent_runs set is_tainted = true,
+          state = jsonb_set(jsonb_set(state, '{isTainted}', 'true'), '{ownerUrls}', jsonb_build_array(${ownerUrl}::text))
         where id = ${parentId}`,
     );
     const reason = { kind: "isolation", detail: "a hostile document" };
@@ -287,6 +289,12 @@ describe("delegation refusals, taint and cancelling", () => {
     await dispatchAll(generate);
     const [, sub] = await runsOf();
     expect(sub).toMatchObject({ parent_run_id: parentId, is_tainted: true, status: "completed" });
+    const [stored] = await as(
+      (tx) => tx<{ urls: unknown }[]>`
+        select state -> 'ownerUrls' as urls from agent_runs where id = ${sub?.id ?? ""}`,
+    );
+    // ADR-171: the sub-run may open what the owner asked for, not addresses in the task.
+    expect(stored?.urls).toEqual(["https://docs.example.com/guide"]);
   });
 
   it("cancelling the parent cancels its waiting sub-run", async () => {

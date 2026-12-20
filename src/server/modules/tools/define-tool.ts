@@ -73,6 +73,11 @@ export type ToolDefinition<Input, Output> = {
    * "sensitive", architecture 04 section 1); every later model call of the run is routed by it.
    */
   outputDataClass?: DataClass | undefined;
+  /**
+   * The input field holding a web address the tool opens. In a tainted run it must be an address
+   * the owner wrote, verbatim; any other is refused (architecture 06 section 4 rule 2, ADR-171).
+   */
+  ownerUrlField?: string | undefined;
   execute: (input: Input, context: ToolContext) => Promise<Output>;
 };
 
@@ -92,6 +97,7 @@ export type Tool = {
   effect: Effect;
   source: string | undefined;
   outputDataClass: DataClass | undefined;
+  ownerUrlField: string | undefined;
   /** invalidFields is empty exactly when the input is valid. */
   parseInput: (raw: unknown) => { input: unknown; invalidFields: string[] };
   run: (input: unknown, context: ToolContext) => Promise<unknown>;
@@ -141,7 +147,7 @@ export function declarationProblem(tool: Declarations): string | undefined {
 export function defineTool<Input, Output>(definition: ToolDefinition<Input, Output>): Tool {
   const { id, version, description, risk, timeoutMs, outputTrust, hasEgress } = definition;
   const { effect, source, outputDataClass, permission, retry, idempotency, audit } = definition;
-  const { input: inputSchema, output: outputSchema, execute } = definition;
+  const { input: inputSchema, output: outputSchema, execute, ownerUrlField } = definition;
   const problem = declarationProblem(definition);
   if (problem !== undefined) {
     throw new Error(`Tool ${id}: ${problem}`);
@@ -161,6 +167,7 @@ export function defineTool<Input, Output>(definition: ToolDefinition<Input, Outp
     effect,
     source,
     outputDataClass,
+    ownerUrlField,
     parseInput: (raw) => {
       try {
         return { input: inputSchema.parse(raw), invalidFields: [] };

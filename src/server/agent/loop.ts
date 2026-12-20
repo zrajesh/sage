@@ -55,6 +55,8 @@ export type AgentPorts = {
     untrustedReads: readonly string[];
     /** Of those, the tools whose output screening flagged as a likely injection (ADR-142). */
     flaggedReads: readonly string[];
+    /** Web addresses the owner wrote; a tainted run opens only these (ADR-171). */
+    ownerUrls: readonly string[];
   }) => Promise<ToolOutcome | SubRunStarted | SubRunEnded>;
   /**
    * Screens one untrusted result on the guard tier (security 4 rule 7, ADR-142); a signal only.
@@ -76,6 +78,9 @@ export const MAX_RATE_LIMIT_WAITS = 3;
 
 const UNKNOWN_OUTCOME_NOTE =
   "This action may or may not have happened. Do not try it again; ask the owner to check.";
+
+const OWNER_URL_NOTE =
+  "After reading untrusted content, only addresses the owner wrote can be opened, exactly as written. Ask the owner for the address.";
 
 /** The run as it stands when a call fails, and its limits. */
 type FailureContext = { state: RunState; limits: AgentLimits };
@@ -105,6 +110,9 @@ function toolMessage(toolName: string, outcome: ToolOutcome, context: FailureCon
     const minutes = String(Math.max(1, Math.ceil(retryAfterSeconds / 60)));
     const note = `The service is limiting requests; nothing was done. Tell the owner they can try again in ${minutes} minute(s).`;
     return failureMessage({ error: status, tool: toolName, note }, context);
+  }
+  if (status === "refused" && outcome.reason === "url_not_from_owner") {
+    return failureMessage({ error: status, tool: toolName, note: OWNER_URL_NOTE }, context);
   }
   return failureMessage({ error: status, tool: toolName }, context);
 }
@@ -198,7 +206,7 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
   const { pending, toolCallCount, callCounts, messages, summaries, userId, runId, isTainted } =
     state;
   const { explicitRequest, requestedTools, dataClass: runDataClass, untrustedReads } = state;
-  const { flaggedReads } = state;
+  const { flaggedReads, ownerUrls } = state;
   const [call] = pending;
   if (call === undefined) {
     return { state, stop: undefined };
@@ -225,6 +233,7 @@ async function stepTool(ports: AgentPorts, input: AgentRunInput): Promise<Step> 
     explicitRequest: explicitRequest || requestedTools.includes(name),
     untrustedReads,
     flaggedReads,
+    ownerUrls,
   });
   if (outcome.status === "needs_approval") {
     return { state, stop: { status: "awaiting_approval", toolId: name } };

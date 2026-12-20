@@ -41,6 +41,8 @@ export type FittedHistory = {
   messages: ChatMessage[];
   /** Messages neither summarized nor sent, recorded so a step can say what was left out. */
   leftOut: number;
+  /** The owner's own messages among them, without the summary Sage wrote (ADR-171). */
+  ownerTexts: string[];
 };
 
 function tokensOf(text: string): number {
@@ -106,6 +108,7 @@ function fitWindow(window: HistoryWindow, budgetTokens: number): FittedHistory {
   return {
     messages: [...head, ...recent.map(({ role, content }) => ({ role, content }))],
     leftOut: uncovered - recent.length,
+    ownerTexts: recent.filter(({ role }) => role === "user").map(({ content }) => content),
   };
 }
 
@@ -227,7 +230,7 @@ export async function chatHistory(tx: Tx, conversationId: string): Promise<Fitte
     maxChars: null,
   });
   return window === undefined
-    ? { messages: [], leftOut: 0 }
+    ? { messages: [], leftOut: 0, ownerTexts: [] }
     : fitWindow(window, HISTORY_TOKEN_BUDGET);
 }
 

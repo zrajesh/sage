@@ -3,7 +3,8 @@
  * `browser.submit_form` fills and submits a form there. The allowed list is the owner's own
  * (allowed-hosts.ts), read on every call, never chosen by the model; every redirect is checked
  * against it. Pages are untrusted, and both tools count as egress (an address can carry what the
- * run read), so a tainted run asks first. Submitting a form changes something outside Sage, so it
+ * run read), so a tainted run asks first, and opens only an address the owner wrote, verbatim
+ * (ADR-171). Submitting a form changes something outside Sage, so it
  * always needs the owner's request and approval (ACT-1 to ACT-3); the request restates the form's
  * action, method and fixed values, so the approval shows everything that would be sent and its
  * hash covers it, and the browser refuses when the page's form no longer matches. Public: createBrowserTools(deps),
@@ -92,6 +93,8 @@ export function createBrowserTools(deps: BrowserToolDeps): Tool[] {
       outputTrust: "untrusted",
       hasEgress: true,
       effect: "none",
+      // A tainted run opens only addresses the owner wrote (ADR-171).
+      ownerUrlField: "url",
       execute: async (input, { userId, signal }) => {
         const allowedHosts = await allowedHostsFor(userId);
         return await browser.open({ url: input.url, allowedHosts, signal });

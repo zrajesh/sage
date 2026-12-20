@@ -54,7 +54,7 @@ export async function startSubRun(
 ): Promise<string> {
   const { parent, delegationKey, profile, limits, task } = input;
   const { runId: parentRunId, userId, dataClass, isTainted, untrustedReads, depth } = parent;
-  const { flaggedReads } = parent;
+  const { flaggedReads, ownerUrls } = parent;
   const runId = uuidv7();
   const fresh = newRunState({
     runId,
@@ -72,7 +72,8 @@ export async function startSubRun(
     limits,
   });
   // A tainted parent's sub-run is tainted too (architecture 06 section 4).
-  const state = { ...fresh, isTainted, untrustedReads, flaggedReads };
+  // It may open what the owner asked the parent for, never an address in the model-written task.
+  const state = { ...fresh, isTainted, untrustedReads, flaggedReads, ownerUrls };
   await insertWorkflowRun(tx, {
     state,
     conversationId: null,

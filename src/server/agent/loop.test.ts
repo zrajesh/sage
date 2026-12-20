@@ -71,7 +71,7 @@ describe("agent loop", () => {
       call("c2", "web.fetch", { url: "https://b.test" }),
       { kind: "text", text: "ok" },
     ];
-    const paused = setup(script);
+    const paused = setup(script, { ownerUrls: ["https://b.test/"] });
     const { outcome: firstOutcome, state: firstState } = await paused.run();
     expect(firstOutcome).toEqual({ status: "awaiting_approval", toolId: "web.fetch" });
     expect(firstState.pending).toHaveLength(1);
@@ -87,6 +87,26 @@ describe("agent loop", () => {
     ]);
     const { state } = await run();
     expect(state.summaries).toEqual([{ toolId: "tasks.create", status: "failed" }]);
+  });
+});
+
+describe("agent loop page addresses", () => {
+  it("refuses a page address the owner did not write once the run is tainted (ADR-171)", async () => {
+    const { run } = setup(
+      [
+        call("c1", "web.fetch", { url: "https://a.test" }),
+        call("c2", "web.fetch", { url: "https://a.test/?q=private" }),
+        { kind: "text", text: "done" },
+      ],
+      { approveAll: true, ownerUrls: ["https://a.test/"] },
+    );
+    const { state } = await run();
+    const { summaries, messages } = state;
+    expect(summaries).toEqual([
+      { toolId: "web.fetch", status: "ok" },
+      { toolId: "web.fetch", status: "refused" },
+    ]);
+    expect(messages.at(-2)?.content).toContain("only addresses the owner wrote");
   });
 });
 

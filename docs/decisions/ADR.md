@@ -3689,7 +3689,7 @@ text is still in the history).
 
 **Not covered.** `browser.open_page` accepting model-built addresses on allowed hosts stays open. It
 is latent: there is no browser or sandbox in production yet (8.2), and it is recorded for the final
-report.
+report. Closed by ADR-171.
 
 ## ADR-163: Toasts with an action stay until closed; others pause while pointed at (task 9.8, F9)
 
@@ -3845,3 +3845,29 @@ for every resume); a privileged role for audit deletion (another credential to k
 
 **Revisit** if research or shopping run states (their working sets) grow large enough to need the
 same treatment.
+
+## ADR-171: A tainted run opens only page addresses the owner wrote (task 9.8, security 4 rule 2)
+
+**Context.** Architecture 06 section 4 rule 2 limits page fetches in a tainted run to addresses
+that came verbatim from the owner or the search provider; model-built or changed addresses are
+blocked. `browser.open_page` only asked for approval in a tainted run (tainted egress), so a run
+misled by a page could still propose an allowed-host address carrying private data in its query,
+and an owner approving quickly would send it (left open in ADR-162).
+
+**Decision.** A tool names the input field that holds the address it opens (`ownerUrlField`;
+`browser.open_page` uses `url`). A run's state records `ownerUrls`: the http(s) addresses in the
+owner's own chat messages when the run starts (at most 20, the newest kept), never from Sage's
+replies, the chat summary Sage wrote, the model or anything the run read. A sub-run starts with its
+parent's, not with addresses in the model-written task. In a tainted run the executor refuses
+(`url_not_from_owner`) any address that is not, after URL parsing, exactly one of them, before
+approval is asked or anything is fetched, and the model is told to ask the owner for the address.
+An allowed address still needs approval as before. Checkpoints written before this hold no
+addresses, so a resumed tainted run opens no page. No agent tool returns search-provider results
+yet (research and shopping fetch search results in their own pipelines), so only owner addresses
+are recorded; a future search tool adds its result addresses the same way.
+
+**Alternatives.** Approval alone (relies on the owner spotting a changed query); allowing links
+from opened pages (they come from untrusted content); matching by host only (a query can carry data).
+
+**Revisit** when an agent search tool exists, or if owners need to follow links from pages in a
+tainted run (an approval that shows the link's source page).

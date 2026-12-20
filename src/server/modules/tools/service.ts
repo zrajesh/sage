@@ -19,6 +19,7 @@ import {
   type WriteKey,
   type WriteLedger,
 } from "./outside-writes";
+import { isOwnerUrl } from "./owner-urls";
 import { postgresPorts } from "./postgres-ports";
 import { execute, okOutcome, runWithTimeout } from "./run-call";
 import type { ToolRegistry } from "./registry";
@@ -26,6 +27,7 @@ import type { ToolRegistry } from "./registry";
 export { accessFor, defineTool, type Risk, type Tool } from "./define-tool";
 export { createRegistry, modelToolsOf, type ToolRegistry } from "./registry";
 export { defaultMode } from "./postgres-ports";
+export { isOwnerUrl, MAX_OWNER_URL_CHARS, MAX_OWNER_URLS, ownerUrlsOf } from "./owner-urls";
 export { memoryWriteLedger, type WriteLedger } from "./outside-writes";
 export {
   canAllow,
@@ -55,12 +57,17 @@ export type ToolCall = {
    * Automations, suggestions and anything read from outside never set it (ACT-1, ACT-2).
    */
   explicitRequest: boolean;
+  /**
+   * Web addresses the owner wrote, taken from their own words when the run started (ADR-171). A
+   * tainted run's tool with an `ownerUrlField` may open only these. Absent means none.
+   */
+  ownerUrls?: readonly string[];
 };
 
 export type ApprovalReason =
   "permission_ask" | "sensitive" | "external_write" | "tainted_egress" | "acting";
 
-export type RefusalReason = "not_requested" | "source_off" | "tool_off";
+export type RefusalReason = "not_requested" | "source_off" | "tool_off" | "url_not_from_owner";
 
 export type ToolOutcome =
   | {
@@ -226,9 +233,10 @@ async function executeWrite(write: WriteRun): Promise<ToolOutcome> {
 async function refusal(
   sources: ExecutorPorts["sources"],
   tool: Tool,
-  call: ToolCall,
+  checked: { call: ToolCall; input: unknown },
 ): Promise<RefusalReason | undefined> {
   const { effect, source, risk } = tool;
+  const { call, input } = checked;
   const { explicitRequest, userId, isTainted } = call;
   if (effect !== "none" && !explicitRequest) {
     return "not_requested";
@@ -239,7 +247,23 @@ async function refusal(
   if (source !== undefined && !(await sources.isEnabled(userId, source))) {
     return "source_off";
   }
+  if (isTainted && !isOwnerAddress(tool, { call, input })) {
+    return "url_not_from_owner";
+  }
   return undefined;
+}
+
+/** Security 4 rule 2: the address a tool opens came verbatim from the owner (ADR-171). */
+function isOwnerAddress(tool: Tool, checked: { call: ToolCall; input: unknown }): boolean {
+  const { ownerUrlField } = tool;
+  if (ownerUrlField === undefined) {
+    return true;
+  }
+  const { call, input } = checked;
+  const { ownerUrls = [] } = call;
+  const fields: Record<string, unknown> =
+    typeof input === "object" && input !== null ? { ...input } : {};
+  return isOwnerUrl(fields[ownerUrlField], ownerUrls);
 }
 
 export function createToolExecutor(ports: ExecutorPorts) {
@@ -276,7 +300,7 @@ export function createToolExecutor(ports: ExecutorPorts) {
     if (mode === "off") {
       return { outcome: { status: "denied" } };
     }
-    const refusedFor = await refusal(sources, tool, call);
+    const refusedFor = await refusal(sources, tool, { call, input });
     if (refusedFor !== undefined) {
       return { outcome: { status: "refused", reason: refusedFor } };
     }

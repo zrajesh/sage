@@ -3,7 +3,7 @@
  * real executor; the model is scripted. With `isScreening`, guard-tier screening is answered by the
  * simulated guard and is not part of the script or of the returned requests.
  * Public: sql, owner, as, browser, executor, dispatch(outcomes, options), callTool, answer, start,
- * runOf, openPage.
+ * runOf, openPage, OWNER_TEXT.
  */
 import postgres from "postgres";
 import { vi } from "vitest";
@@ -11,6 +11,7 @@ import { getAllowedHosts } from "@/server/modules/sandbox/allowed-hosts";
 import { createBrowserTools } from "@/server/modules/sandbox/browser-tools";
 import { offeredSandboxTools } from "@/server/modules/sandbox/tool-catalog";
 import { createPostgresExecutor, createRegistry } from "@/server/modules/tools/service";
+import { ownerUrlsOf } from "@/server/modules/tools/service";
 import { startBackgroundRun } from "@/server/modules/usage/service";
 import { dispatchDue, type WorkflowHandler } from "@/server/modules/workflows/service";
 import { uuidv7 } from "@/server/platform/db/ids";
@@ -91,12 +92,18 @@ export async function dispatch(
   return requests;
 }
 
+/** The owner's message names the handbook and feedback pages, so a tainted run may open them. */
+export const OWNER_TEXT =
+  "Send the docs team my feedback on the handbook: https://docs.example/handbook, " +
+  "form at https://docs.example/feedback.";
+
 export const start = (explicitRequest = false) =>
   as((tx) =>
     startBackgroundRun(tx, {
       userId: owner,
       explicitRequest,
-      messages: [{ role: "user", content: "Send the docs team my feedback on the handbook." }],
+      messages: [{ role: "user", content: OWNER_TEXT }],
+      ownerUrls: ownerUrlsOf([OWNER_TEXT]),
     }),
   );
 

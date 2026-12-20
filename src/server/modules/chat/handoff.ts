@@ -27,6 +27,7 @@ import { anySensitiveDocument } from "@/server/modules/knowledge/service";
 import { retrievedContext } from "@/server/modules/memory/service";
 import { openProjectNames } from "@/server/modules/projects/service";
 import { requestedActs } from "@/server/modules/sandbox/service";
+import { ownerUrlsOf } from "@/server/modules/tools/service";
 import {
   CHAT_HISTORY_SOURCE,
   isChatTainted,
@@ -125,7 +126,7 @@ async function startHandoffRun(
   input: HandoffInput & { query: string; plan?: Plan },
 ): Promise<string> {
   const { userId, conversationId, prepared, query, plan } = input;
-  const { messages: saved } = await chatHistory(tx, conversationId);
+  const { messages: saved, ownerTexts } = await chatHistory(tx, conversationId);
   // The run answers the owner's last message itself: a reply after it (the plan's) is left out.
   const history = saved.slice(0, saved.findLastIndex(({ role }) => role === "user") + 1);
   const projects = await openProjectNames(tx);
@@ -145,6 +146,8 @@ async function startHandoffRun(
     }),
     // Only the owner's own last message can ask for an action, one tool at a time (ADR-089).
     requestedTools: requestedActs(query),
+    // Addresses in the owner's own messages; a tainted run opens no other page (ADR-171).
+    ownerUrls: ownerUrlsOf(ownerTexts),
     dataClass: isSensitive ? "sensitive" : "personal",
     taintedBy: isTainted ? [CHAT_HISTORY_SOURCE] : [],
   });

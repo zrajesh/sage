@@ -11,6 +11,7 @@ import {
   type RunState,
 } from "@/server/agent/types";
 import { DATA_CLASSES, toolCallSchema } from "@/server/platform/llm/types";
+import { MAX_OWNER_URL_CHARS, MAX_OWNER_URLS } from "@/server/modules/tools/service";
 
 const messageSchema = z.union([
   z.object({ role: z.enum(["system", "user", "assistant"]), content: z.string() }),
@@ -39,6 +40,11 @@ const stateSchema = z.object({
   // Checkpoints written before per-tool requests asked for no tool by name.
   requestedTools: z._default(
     z.array(z.string().check(z.maxLength(100))).check(z.maxLength(20)),
+    [],
+  ),
+  // Checkpoints written before ADR-171 hold no owner addresses: a tainted run opens no page.
+  ownerUrls: z._default(
+    z.array(z.string().check(z.maxLength(MAX_OWNER_URL_CHARS))).check(z.maxLength(MAX_OWNER_URLS)),
     [],
   ),
   pending: z.array(toolCallSchema),

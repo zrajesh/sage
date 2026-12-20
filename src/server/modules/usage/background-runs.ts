@@ -31,6 +31,8 @@ export async function startBackgroundRun(
     explicitRequest?: boolean;
     /** Acting tools the owner's own message asks for (ADR-089). */
     requestedTools?: string[];
+    /** Web addresses in the owner's own messages (ADR-171). */
+    ownerUrls?: string[];
     dataClass?: DataClass;
     profile?: ProfileId;
     /** Untrusted sources already in `messages` (an earlier tainted reply of the chat). */
@@ -40,6 +42,7 @@ export async function startBackgroundRun(
   const { userId, messages, conversationId, explicitRequest = false } = input;
   const {
     requestedTools = [],
+    ownerUrls = [],
     dataClass = "personal",
     profile = "general",
     taintedBy = [],
@@ -51,6 +54,7 @@ export async function startBackgroundRun(
     messages,
     explicitRequest,
     requestedTools,
+    ownerUrls,
     dataClass,
     profile,
     taintedBy,

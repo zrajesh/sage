@@ -66,6 +66,11 @@ export type RunState = {
    * tool only (ACT-1, ACT-2). Derived from the owner's words when the run starts, never from the model.
    */
   requestedTools: string[];
+  /**
+   * Web addresses the owner wrote, taken from their own messages when the run starts, never from
+   * the model; once tainted, the run may open only these (ADR-171). A sub-run starts with its parent's.
+   */
+  ownerUrls: string[];
   /** Calls the model requested that have not run yet. The head may be waiting for approval. */
   pending: ToolCall[];
   /** Counts of identical calls, keyed by tool and canonical arguments. */
@@ -116,6 +121,7 @@ export function newRunState(input: {
   messages: ChatMessage[];
   explicitRequest?: boolean;
   requestedTools?: string[];
+  ownerUrls?: string[];
   dataClass?: DataClass;
   profile?: ProfileId;
   depth?: number;
@@ -124,11 +130,12 @@ export function newRunState(input: {
   taintedBy?: string[];
 }): RunState {
   const { explicitRequest = false, dataClass = "personal", profile = "general", depth = 0 } = input;
-  const { requestedTools = [], taintedBy = [], ...rest } = input;
+  const { requestedTools = [], ownerUrls = [], taintedBy = [], ...rest } = input;
   return {
     ...rest,
     explicitRequest,
     requestedTools,
+    ownerUrls,
     dataClass,
     profile,
     depth,
