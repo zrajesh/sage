@@ -2,7 +2,7 @@
 /** One conversation (design 04, section 5): header, message stream, composer. */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorBlock, Skeleton } from "@/components/ui/surface";
 import { useOverlays } from "@/features/shell/overlay-context";
@@ -16,6 +16,7 @@ import { MessageStream, ReplyAnnouncer } from "./message-stream";
 import { LinkConfirmProvider } from "./reply-link";
 import type { LoadState } from "./conversation-state";
 import { useConversation } from "./use-conversation";
+import { useChatScroll } from "./chat-scroll";
 
 type Scope = ConversationDetail["document"];
 
@@ -60,14 +61,6 @@ function EmptyChat({ scope }: { scope: Scope }) {
   );
 }
 
-function useBottomScroll(dependency: unknown) {
-  const endRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [dependency]);
-  return endRef;
-}
-
 function Missing() {
   return (
     <EmptyState
@@ -110,8 +103,8 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
   const conversation = useConversation(id);
   const { load, phase, isWaiting, send, edit, retry, stop, rename, setArchived } = conversation;
   const { moveToBackground, retryLoad } = conversation;
-  const endRef = useBottomScroll(phase);
   const { kind } = load;
+  useChatScroll(load, phase);
   const { kind: phaseKind } = phase;
   useEffect(() => {
     // A finished reply changes the list preview and order.
@@ -175,7 +168,6 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
               onEdit={(messageId, content) => void edit(messageId, content)}
             />
           )}
-          <div ref={endRef} />
         </div>
       </LinkConfirmProvider>
       <Composer
