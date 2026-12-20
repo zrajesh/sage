@@ -18,6 +18,7 @@ describe("createProviders", () => {
       DATABASE_URL: "postgres://db.invalid/sage",
       AUTH_SECRET: "x".repeat(40),
       ENCRYPTION_KEY: "y".repeat(40),
+      BACKUP_KEY: "w".repeat(40),
       ALLOWED_GITHUB_ID: "1",
       CRON_SECRET: "z".repeat(40),
     });

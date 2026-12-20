@@ -18,6 +18,15 @@ or cut file is refused.
 **Keep `BACKUP_KEY` outside the hosting account** (a password manager). It is at least 32
 characters. Without it no backup can be restored; with it alone nobody can read the database.
 
+### Daily backups
+
+Sage takes one backup a day by itself (ADR-151): the daily job seals the whole database with
+`BACKUP_KEY` and stores the file in the private file store. It keeps the newest 7 days and one
+backup from each of the 4 newest weeks, and removes older files. When a backup fails, Sage sends a
+"Backup failed" notification (in-app, push and email) and tries again within the hour. If it keeps
+failing, check the deployment logs for `backup.failed` (the log names the error type only) and take
+a backup by hand as below. The deployment refuses to start without `BACKUP_KEY`.
+
 ### Take a backup from your computer
 
 ```sh

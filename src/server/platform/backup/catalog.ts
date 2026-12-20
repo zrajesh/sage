@@ -5,8 +5,15 @@
  */
 import type { Tx } from "@/server/platform/db/tx";
 
-/** Short-lived records with no value after a restore (they only stop repeats and bursts). */
-export const SKIPPED_TABLES: readonly string[] = ["idempotency_keys", "rate_limit_buckets"];
+/**
+ * Short-lived records with no value after a restore (they only stop repeats and bursts), and the
+ * list of stored backups, whose files belong to the old file store (ADR-151).
+ */
+export const SKIPPED_TABLES: readonly string[] = [
+  "idempotency_keys",
+  "rate_limit_buckets",
+  "backups",
+];
 
 export type BackupTable = {
   name: string;

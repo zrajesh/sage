@@ -24,7 +24,9 @@ import {
   type DispatchLane,
   type WorkflowHandlers,
 } from "@/server/modules/workflows/service";
+import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
+import { createProviders } from "@/server/platform/providers";
 import { log } from "@/server/platform/http/logger";
 import { pruneEvalRuns } from "@/server/platform/llm/eval-store";
 import { agentRunBuried, runAgentWork } from "./agent-run";
@@ -35,6 +37,7 @@ import { evaluationRunBuried, runEvaluationWork } from "./evaluation-run";
 import { handedOffBuried } from "./handed-off";
 import { runPriceCheckWork } from "./price-check";
 import { indexDocumentVersion } from "./document-indexing";
+import { runDailyBackup } from "./daily-backup";
 import { extractMemories } from "./memory-extraction";
 import { deliverNotificationWork } from "./notification-delivery";
 import { researchRunBuried, runResearchWork } from "./research-run";
@@ -164,6 +167,17 @@ export async function reconcileAndDispatch(): Promise<{ owners: number; planned:
   // Evaluation runs are kept 30 days, except each route's latest measurement (ADR-133).
   await pruneEvalRuns(getDb(), new Date()).catch((error: unknown) => {
     log("error", "evaluation.prune_failed", {
+      causeName: error instanceof Error ? error.name : typeof error,
+    });
+  });
+  // Today's encrypted backup (architecture 07 section 7); a failure notifies and never stops planning.
+  await runDailyBackup({
+    db: getDb(),
+    files: createProviders(getConfig()).files,
+    key: getConfig().backupKey,
+    now: new Date(),
+  }).catch((error: unknown) => {
+    log("error", "backup.run_failed", {
       causeName: error instanceof Error ? error.name : typeof error,
     });
   });

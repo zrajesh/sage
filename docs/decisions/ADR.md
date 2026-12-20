@@ -3470,3 +3470,24 @@ the restore (needs a role with BYPASSRLS, which the application must never have)
 
 **Revisit.** If the database grows near its quota, stream the backup instead of building it in
 memory.
+
+## ADR-151: The daily backup runs from the daily reconciler and keeps one file a UTC day (task 9.6)
+
+**Decision.** The daily reconciler (platform cron, and hourly nudges when the cron is missed) takes
+the day's backup (ADR-150) when no backup exists for the current UTC day: it seals the whole
+database, stores the archive in the private file store under a random key, and lists it in a new
+`backups` table (day, file key, size, row count; unique per day, so two processes store one and the
+loser removes its file). Retention then keeps the newest 7 days plus the newest backup of each of the
+4 newest weeks that have one (Monday to Sunday, UTC), removing the rows first and the files after, so
+no listed backup points at a removed file. `backups` is system data like the quota ledger (no owner,
+no row content) and is left out of backups, since its file keys belong to the old store. A failure
+logs its cause name only and notifies every owner with the new `backup_failed` type (high priority,
+in-app, push and email by default, once a day per day that failed); the next nudge within the hour
+tries again. `BACKUP_KEY` is required in production like the other core secrets; without it in
+development and tests no backup is taken.
+
+**Alternatives.** A workflow record per backup (the reconciler already runs daily with a missed-cron
+fallback, and a backup needs no steps to resume); per-owner archives (Sage has one allowlisted owner,
+and system tables such as the quota ledger belong to no owner).
+
+**Revisit.** If Sage ever allows more than one owner, take one archive per owner for downloads.

@@ -8,6 +8,7 @@ const production = {
   DATABASE_URL: "postgres://db.invalid/sage",
   AUTH_SECRET: SECRET,
   ENCRYPTION_KEY: SECRET,
+  BACKUP_KEY: SECRET,
   ALLOWED_GITHUB_ID: "1",
   CRON_SECRET: SECRET,
 };
@@ -43,6 +44,12 @@ describe("loadConfig", () => {
     expect(() =>
       loadConfig({ NODE_ENV: "production", APP_URL: "https://sage.example.test" }),
     ).toThrow(/AUTH_SECRET/);
+  });
+
+  it("requires a backup key of full length in production (ADR-151)", () => {
+    expect(() => loadConfig({ ...production, BACKUP_KEY: undefined })).toThrow(/BACKUP_KEY/);
+    expect(() => loadConfig({ ...production, BACKUP_KEY: "short" })).toThrow(/shorter/);
+    expect(loadConfig(production).backupKey).toBe(SECRET);
   });
 
   it("refuses short secrets in production", () => {

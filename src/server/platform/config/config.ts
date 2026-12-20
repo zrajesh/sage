@@ -19,6 +19,7 @@ const envSchema = z.object({
   DATABASE_URL: optionalText,
   AUTH_SECRET: optionalText,
   ENCRYPTION_KEY: optionalText,
+  BACKUP_KEY: optionalText,
   ALLOWED_GITHUB_ID: optionalText,
   CRON_SECRET: optionalText,
   ENABLE_TEST_SIGN_IN: z._default(z.enum(["true", "false"]), "false"),
@@ -67,6 +68,8 @@ export type Config = {
   databaseUrl: string | undefined;
   authSecret: string | undefined;
   encryptionKey: string | undefined;
+  /** Seals the daily backups (ADR-150, ADR-151); without it outside production no backup is taken. */
+  backupKey: string | undefined;
   allowedGithubId: string | undefined;
   /** Bearer secret the platform cron sends to `/api/v1/cron/daily`; the route refuses all without it. */
   cronSecret: string | undefined;
@@ -136,11 +139,19 @@ const MIN_SECRET_LENGTH = 32;
 
 function missingProductionSecrets(env: Env): string[] {
   const { DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY, ALLOWED_GITHUB_ID, CRON_SECRET } = env;
-  const required = { DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY, ALLOWED_GITHUB_ID, CRON_SECRET };
+  const { BACKUP_KEY } = env;
+  const required = {
+    DATABASE_URL,
+    AUTH_SECRET,
+    ENCRYPTION_KEY,
+    BACKUP_KEY,
+    ALLOWED_GITHUB_ID,
+    CRON_SECRET,
+  };
   const missing = Object.entries(required)
     .filter(([, value]) => value === undefined)
     .map(([name]) => name);
-  const weak = [AUTH_SECRET, ENCRYPTION_KEY, CRON_SECRET].some(
+  const weak = [AUTH_SECRET, ENCRYPTION_KEY, BACKUP_KEY, CRON_SECRET].some(
     (secret) => secret !== undefined && secret.length < MIN_SECRET_LENGTH,
   );
   return weak ? [...missing, `secrets shorter than ${MIN_SECRET_LENGTH} characters`] : missing;
@@ -164,7 +175,7 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
   const { NODE_ENV, APP_URL, DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY } = env;
   const { ALLOWED_GITHUB_ID, ENABLE_TEST_SIGN_IN } = env;
   const { GITHUB_OAUTH_CLIENT_ID, GITHUB_OAUTH_CLIENT_SECRET, FILE_STORE_DIR } = env;
-  const { CRON_SECRET, GITHUB_WEBHOOK_SECRET, VERCEL } = env;
+  const { CRON_SECRET, GITHUB_WEBHOOK_SECRET, VERCEL, BACKUP_KEY } = env;
   const isProduction = NODE_ENV === "production";
   if (isProduction) {
     if (!APP_URL.startsWith("https://")) {
@@ -181,6 +192,7 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
     databaseUrl: DATABASE_URL,
     authSecret: AUTH_SECRET,
     encryptionKey: ENCRYPTION_KEY,
+    backupKey: BACKUP_KEY,
     allowedGithubId: ALLOWED_GITHUB_ID,
     cronSecret: CRON_SECRET,
     githubClientId: GITHUB_OAUTH_CLIENT_SECRET === undefined ? undefined : GITHUB_OAUTH_CLIENT_ID,

@@ -18,6 +18,7 @@ export const NOTIFICATION_TYPE_VALUES = [
   "briefing_ready",
   "shopping_done",
   "price_drop",
+  "backup_failed",
   "test",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPE_VALUES)[number];
@@ -117,6 +118,19 @@ export const NOTIFICATION_TYPES: Record<NotificationType, TypeInfo> = {
       email: false,
       minPriority: "normal",
       cooldownMinutes: 1,
+      isMuted: false,
+    },
+  },
+  backup_failed: {
+    label: "Backup failed",
+    description: "Sage could not take today's encrypted backup of your data.",
+    publicTitle: "A Sage backup failed",
+    defaults: {
+      inApp: true,
+      push: true,
+      email: true,
+      minPriority: "normal",
+      cooldownMinutes: 1440,
       isMuted: false,
     },
   },

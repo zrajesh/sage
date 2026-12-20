@@ -151,3 +151,24 @@ export const evalResults = pgTable(
     check("eval_results_tokens", sql`${tokens} >= 0`),
   ],
 );
+
+/**
+ * One daily backup archive in the private file store (architecture 07 section 7, ADR-151). System
+ * data like the quota ledger: it names a sealed file, holds no row content, and is not itself backed
+ * up (a restored database would point at files of the old store). `day` is the UTC day it covers.
+ */
+export const backups = pgTable(
+  "backups",
+  {
+    id: primaryKey(),
+    day: text("day").notNull(),
+    fileKey: text("file_key").notNull(),
+    bytes: integer("bytes").notNull(),
+    rows: integer("rows").notNull(),
+    createdAt: createdAt(),
+  },
+  ({ day }) => [
+    unique("backups_day").on(day),
+    check("backups_day_check", sql`day ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`),
+  ],
+);
