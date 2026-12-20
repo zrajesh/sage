@@ -9,6 +9,7 @@ import { signInWithGithub } from "@/server/modules/access/service";
 import { ingestUpload, type KnowledgeDeps } from "@/server/modules/knowledge/ingest";
 import { searchKnowledge } from "@/server/modules/knowledge/library";
 import { addMemory } from "@/server/modules/memory/service";
+import { takeDailyBackup } from "@/server/platform/backup/daily";
 import { runMigrations } from "@/server/platform/db/migrate";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { createSimulatedEmbeddings } from "@/server/platform/embeddings/simulated-embeddings";
@@ -60,7 +61,7 @@ let ownerId = "";
 beforeAll(async () => {
   await runMigrations(TEST_DATABASE_URL);
   await sql`truncate users cascade`;
-  for (const id of ["9801", "9802", "9803"]) {
+  for (const id of ["9801", "9802", "9803", "9804"]) {
     await sql`insert into allowed_identities (id, provider, external_id)
       values (gen_random_uuid(), 'github', ${id}) on conflict do nothing`;
   }
@@ -69,7 +70,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await sql`truncate users cascade`;
-  await sql`delete from allowed_identities where external_id in ('9801', '9802', '9803')`;
+  await sql`delete from allowed_identities where external_id in ('9801', '9802', '9803', '9804')`;
   await sql.end();
   await rm(directory, { recursive: true, force: true });
 });
@@ -130,5 +131,18 @@ describe("deleting the account", () => {
     }
     expect(await count(strangerId, "memories")).toBe(1);
     expect(await count(strangerId, "documents")).toBe(1);
+  });
+
+  it("removes every stored backup with the account, since each holds the deleted data (ADR-154)", async () => {
+    const ownerId = await seed("9804", "plover");
+    const key = "synthetic-backup-key-for-delete-tests-0123";
+    await takeDailyBackup({ db: sql, files, key, now: new Date("2026-12-11T03:00:00Z") });
+    await takeDailyBackup({ db: sql, files, key, now });
+    const backups = () => sql<{ file_key: string }[]>`select file_key from backups`;
+    const keys = (await backups()).map(({ file_key: fileKey }) => fileKey);
+    expect(keys).toHaveLength(2);
+    await deleteAccount({ db: sql, files }, ownerId);
+    expect(await backups()).toHaveLength(0);
+    for (const fileKey of keys) expect(await files.get(fileKey)).toBeUndefined();
   });
 });

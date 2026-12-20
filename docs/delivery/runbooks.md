@@ -33,6 +33,10 @@ records each download and, 30 days after the last one (or after the account star
 none), sends a "Backup download reminder" notification, then another every 30 days until you
 download again (ADR-152). Store the file away from the hosting account, apart from `BACKUP_KEY`.
 
+**Deletion and backups.** Deleting a data category in Settings leaves it in the stored backups until
+they age out (at most 5 weeks). Deleting the account removes every stored backup at once (ADR-154);
+copies you downloaded are yours to destroy.
+
 ### Take a backup from your computer
 
 ```sh

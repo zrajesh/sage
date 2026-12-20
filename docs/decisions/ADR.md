@@ -3527,3 +3527,17 @@ fewer live keys is safer); re-sealing lazily on use (a credential unused for mon
 key alive indefinitely).
 
 **Revisit.** If a key provider with envelope encryption becomes free to use.
+
+## ADR-154: Deleting the account removes every stored backup (task 9.7)
+
+**Decision.** Each daily backup holds the whole database, so after "Delete account" the archives in
+the file store would keep the deleted data for up to five weeks (ADR-151 retention). Account deletion
+now deletes every `backups` row in the same transaction as the user and then removes the files (best
+effort, like stored originals). A remaining owner gets a fresh backup from the next daily run.
+Deleting one category leaves the backups: they age out within five weeks, and the runbook says so.
+
+**Alternatives.** Rewriting archives without the owner (an archive is sealed whole and restores
+whole); keeping backups after account deletion (contradicts ACC-6's permanent deletion).
+
+**Revisit.** If Sage ever allows more than one owner, take per-owner archives (ADR-151) and remove
+only the deleted owner's.

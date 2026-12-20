@@ -1,7 +1,8 @@
 /**
  * Permanent deletion (ACC-6; ADR-098): one data category, or the whole account. Hard deletes
  * (data model rule): rows cascade to their children, embeddings and passages, so deleted data
- * leaves search and answers at once; stored originals are removed after the rows are gone.
+ * leaves search and answers at once; stored originals are removed after the rows are gone. Deleting
+ * the account also removes every stored backup, since each holds the whole database (ADR-154).
  * Public: deleteCategory, deleteAccount, CATEGORY_TABLES.
  */
 import type { DataCategory } from "@/contracts/data";
@@ -59,13 +60,18 @@ export async function deleteCategory(
   return deleted;
 }
 
-/** Deletes the account and everything in it; every owner table cascades from `users`. */
+/**
+ * Deletes the account and everything in it; every owner table cascades from `users`. The backups
+ * go too, in the same transaction: each one holds the deleted data and would outlive it by up to
+ * five weeks. A remaining owner gets a fresh backup from the next daily run.
+ */
 export async function deleteAccount(deps: Deps, userId: string): Promise<void> {
   const { db, files } = deps;
   const keys = await withOwner(db, userId, async (tx) => {
     const found = await storedKeys(tx, userId);
     await tx`delete from users where id = ${userId}`;
-    return found;
+    const backups = await tx<{ file_key: string }[]>`delete from backups returning file_key`;
+    return [...found, ...backups.map(({ file_key: key }) => key)];
   });
   await removeFiles(files, keys);
 }
