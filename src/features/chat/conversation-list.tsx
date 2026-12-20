@@ -13,11 +13,12 @@ import { usePagedLoad } from "@/features/shell/use-paged-load";
 import { useHydrated } from "@/features/shell/use-hydrated";
 import { fetchConversationPage, type ConversationPage } from "./api";
 import { plainText } from "./markdown";
+import { PinIcon } from "./pin-icon";
 
 const SEARCH_DELAY_MS = 250;
 
 function Row({ item, isActive }: { item: ConversationSummary; isActive: boolean }) {
-  const { id, title, preview, updatedAt } = item;
+  const { id, title, preview, updatedAt, isPinned } = item;
   // The short date follows the browser's language and time zone, so it appears once interactive.
   const isHydrated = useHydrated();
   return (
@@ -28,7 +29,11 @@ function Row({ item, isActive }: { item: ConversationSummary; isActive: boolean 
         className={`flex flex-col gap-0.5 rounded-md px-3 py-2 hover:bg-surface-2 ${isActive ? "bg-surface-2" : ""}`}
       >
         <span className="flex items-baseline justify-between gap-2">
-          <span className="truncate font-medium">{title}</span>
+          <span className="flex min-w-0 items-center gap-1">
+            {isPinned ? <PinIcon /> : null}
+            <span className="truncate font-medium">{title}</span>
+            {isPinned ? <span className="sr-only">, pinned</span> : null}
+          </span>
           <time dateTime={updatedAt} className="shrink-0 text-xs text-muted">
             {isHydrated
               ? new Date(updatedAt).toLocaleDateString([], { month: "short", day: "numeric" })
@@ -75,15 +80,35 @@ function Rows({ loadPage, delayMs, initial, refreshKey, activeId, isSearching }:
   }, [refreshKey, reload]);
   return (
     <LoadView view={view} what="chats" onRetry={() => void reload()}>
-      {({ items, nextCursor }) =>
-        items.length === 0 ? (
+      {({ items, nextCursor, pinned }) =>
+        items.length === 0 && pinned.length === 0 ? (
           <EmptyState
             title={isSearching ? "No matches" : "No conversations yet"}
             description={isSearching ? "Try a different search." : "Start a chat to see it here."}
           />
         ) : (
           <>
-            <ul className="flex flex-col gap-1">
+            {pinned.length === 0 ? null : (
+              <>
+                <h2 id="pinned-chats" className="px-3 text-xs font-medium text-muted">
+                  Pinned
+                </h2>
+                <ul aria-labelledby="pinned-chats" className="flex flex-col gap-1">
+                  {pinned.map((item) => (
+                    <Row key={item.id} item={item} isActive={item.id === activeId} />
+                  ))}
+                </ul>
+                {items.length === 0 ? null : (
+                  <h2 id="recent-chats" className="px-3 text-xs font-medium text-muted">
+                    Recent
+                  </h2>
+                )}
+              </>
+            )}
+            <ul
+              aria-labelledby={pinned.length === 0 ? undefined : "recent-chats"}
+              className="flex flex-col gap-1"
+            >
               {items.map((item) => (
                 <Row key={item.id} item={item} isActive={item.id === activeId} />
               ))}

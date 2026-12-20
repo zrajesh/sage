@@ -6,12 +6,15 @@ export const conversationSummarySchema = z.object({
   title: z.string(),
   preview: z.string(),
   isArchived: z.boolean(),
+  isPinned: z.boolean(),
   updatedAt: z.iso.datetime(),
 });
 
 export const conversationListSchema = z.object({
   items: z.array(conversationSummarySchema),
   nextCursor: z.nullable(z.string()),
+  /** Active chats without a search, first page only: the pinned chats, which `items` leaves out. */
+  pinned: z.array(conversationSummarySchema),
 });
 
 /** One knowledge passage a reply cites; `number` matches the `[n]` marker in the reply text (KB-6). */
@@ -109,6 +112,7 @@ export const conversationDetailSchema = z.object({
   id: z.uuid(),
   title: z.string(),
   isArchived: z.boolean(),
+  isPinned: z.boolean(),
   /** Set for "Ask about this": answers search only this document. */
   document: z.nullable(z.object({ id: z.uuid(), title: z.string() })),
   messages: z.array(messageSchema),
@@ -127,8 +131,14 @@ export const updateConversationBodySchema = z
   .object({
     title: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(MAX_TITLE_LENGTH))),
     isArchived: z.optional(z.boolean()),
+    isPinned: z.optional(z.boolean()),
   })
-  .check(z.refine(({ title, isArchived }) => title !== undefined || isArchived !== undefined));
+  .check(
+    z.refine(
+      ({ title, isArchived, isPinned }) =>
+        title !== undefined || isArchived !== undefined || isPinned !== undefined,
+    ),
+  );
 
 /** Either a new owner message (optionally replacing an earlier one), or a request to answer the last owner message again (Retry). */
 export const sendMessageBodySchema = z.union([

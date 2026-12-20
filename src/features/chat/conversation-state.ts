@@ -20,7 +20,8 @@ export type LoadAction =
   | { type: "truncate"; fromId: string }
   | { type: "renamed"; fromId: string; toId: string }
   | { type: "title"; title: string }
-  | { type: "archived"; isArchived: boolean };
+  | { type: "archived"; isArchived: boolean }
+  | { type: "pinned"; isPinned: boolean };
 
 /** The first owner message names an untitled chat, matching what the server stores. */
 function titleAfter(detail: ConversationDetail, message: ChatMessageView): string {
@@ -78,8 +79,14 @@ export function loadReducer(state: LoadState, action: LoadAction): LoadState {
       return { kind: "ready", detail: { ...detail, title } };
     }
     case "archived": {
+      // Archiving unpins, as the server does.
       const { isArchived } = action;
-      return { kind: "ready", detail: { ...detail, isArchived } };
+      const change = isArchived ? { isArchived, isPinned: false } : { isArchived };
+      return { kind: "ready", detail: { ...detail, ...change } };
+    }
+    case "pinned": {
+      const { isPinned } = action;
+      return { kind: "ready", detail: { ...detail, isPinned } };
     }
   }
 }

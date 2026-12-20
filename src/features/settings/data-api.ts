@@ -4,6 +4,7 @@
  * Downloads the newest sealed backup the same way (ADR-151).
  * Public: exportData, downloadBackup, needsReauth, deleteDataCategory, deleteWholeAccount.
  */
+import { saveBlob } from "@/features/shell/save-file";
 import {
   BACKUP_DOWNLOAD_URL,
   CATEGORIES_URL,
@@ -30,20 +31,6 @@ function fileNameOf(response: Response, fallback: string): string {
   const disposition = response.headers.get("content-disposition") ?? "";
   const match = /filename="([^"]+)"/u.exec(disposition);
   return match?.[1] ?? fallback;
-}
-
-function saveBlob(blob: Blob, fileName: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  // Give the browser a moment to start the download before the URL is released.
-  window.setTimeout(() => {
-    URL.revokeObjectURL(url);
-  }, 10_000);
 }
 
 async function download(input: { url: string; fallback: string }): Promise<Response | "saved"> {

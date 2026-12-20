@@ -12,6 +12,7 @@ export type ConversationRow = {
   id: string;
   title: string;
   archived_at: Date | null;
+  pinned_at: Date | null;
   updated_at: Date;
   preview: string;
 };
@@ -33,6 +34,8 @@ export type MessageRow = {
 
 export type ListQuery = {
   isArchived: boolean;
+  /** "only" lists the pinned chats, "exclude" leaves them out (they are shown above), "any" both. */
+  pinned: "only" | "exclude" | "any";
   search: string | undefined;
   limit: number;
   before: { updatedAt: string; id: string } | undefined;
@@ -58,13 +61,14 @@ function likePattern(text: string): string {
 }
 
 export async function listConversations(tx: Tx, query: ListQuery): Promise<ConversationRow[]> {
-  const { isArchived, search, limit, before } = query;
+  const { isArchived, pinned, search, limit, before } = query;
   const pattern = search === undefined ? null : likePattern(search);
   const { updatedAt = null, id: beforeId = null } = before ?? {};
   return await tx<ConversationRow[]>`
-    select c.id, c.title, c.archived_at, c.updated_at, ${tx.unsafe(PREVIEW)} as preview
+    select c.id, c.title, c.archived_at, c.pinned_at, c.updated_at, ${tx.unsafe(PREVIEW)} as preview
     from conversations c
     where (c.archived_at is not null) = ${isArchived}
+      and (${pinned} = 'any' or (c.pinned_at is not null) = (${pinned} = 'only'))
       and (${pattern}::text is null
         or c.title ilike ${pattern}
         or exists (select 1 from conversation_messages m
@@ -75,9 +79,20 @@ export async function listConversations(tx: Tx, query: ListQuery): Promise<Conve
     limit ${limit + 1}`;
 }
 
+/** The pinned active chats, in the order they were pinned. */
+export async function listPinnedConversations(tx: Tx, limit: number): Promise<ConversationRow[]> {
+  return await tx<ConversationRow[]>`
+    select c.id, c.title, c.archived_at, c.pinned_at, c.updated_at, ${tx.unsafe(PREVIEW)} as preview
+    from conversations c
+    where c.pinned_at is not null and c.archived_at is null
+    order by c.pinned_at, c.id
+    limit ${limit}`;
+}
+
 export async function findConversation(tx: Tx, id: string) {
   const rows = await tx<(Omit<ConversationRow, "preview"> & { document_id: string | null })[]>`
-    select id, title, archived_at, updated_at, document_id from conversations where id = ${id}`;
+    select id, title, archived_at, pinned_at, updated_at, document_id
+    from conversations where id = ${id}`;
   return rows[0];
 }
 
@@ -143,18 +158,37 @@ export async function deleteFromMessage(
   return deleted.length > 0;
 }
 
-export async function updateConversation(
-  tx: Tx,
-  input: { id: string; title: string | undefined; isArchived: boolean | undefined; now: Date },
-): Promise<boolean> {
-  const { id, title, isArchived, now } = input;
+export type ConversationChange = {
+  id: string;
+  title?: string | undefined;
+  isArchived?: boolean | undefined;
+  isPinned?: boolean | undefined;
+  now: Date;
+};
+
+/** Archiving also unpins: an archived chat is out of the way, never pinned (design 03). */
+export async function updateConversation(tx: Tx, input: ConversationChange): Promise<boolean> {
+  const { id, title, isArchived, isPinned, now } = input;
+  const archive = isArchived ?? null;
+  const pin = isPinned ?? null;
   const rows = await tx`
     update conversations set
       title = coalesce(${title ?? null}, title),
-      archived_at = case when ${isArchived ?? null}::boolean is null then archived_at
-        when ${isArchived ?? null}::boolean then coalesce(archived_at, ${now}) else null end
+      archived_at = case when ${archive}::boolean is null then archived_at
+        when ${archive}::boolean then coalesce(archived_at, ${now}) else null end,
+      pinned_at = case when ${archive}::boolean then null
+        when ${pin}::boolean is null then pinned_at
+        when ${pin}::boolean then coalesce(pinned_at, ${now}) else null end
     where id = ${id} returning id`;
   return rows.length === 1;
+}
+
+/** How many chats the owner has pinned; holds the owner's pin lock so two pins count one at a time. */
+export async function countPinnedLocked(tx: Tx, userId: string): Promise<number> {
+  await tx`select pg_advisory_xact_lock(hashtextextended(${`conversation_pins:${userId}`}, 0))`;
+  const [row] = await tx<{ count: number }[]>`
+    select count(*)::int as count from conversations where pinned_at is not null`;
+  return row?.count ?? 0;
 }
 
 export async function deleteConversation(tx: Tx, id: string): Promise<boolean> {

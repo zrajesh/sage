@@ -7,7 +7,7 @@ import {
   conversationListSchema,
   type ConversationDetail,
 } from "@/contracts/chat";
-import type * as z from "zod/mini";
+import * as z from "zod/mini";
 import { apiFetch } from "@/features/shell/api-fetch";
 import { loadJson, resultValue, type LoadResult } from "@/features/shell/load-result";
 export { createConversation, forgetChatDraft, keepChatDraft, peekChatDraft } from "./start";
@@ -52,6 +52,31 @@ export async function patchConversation(
     body: JSON.stringify(change),
   }).catch(() => undefined);
   return response?.ok === true;
+}
+
+const errorCodeSchema = z.object({ error: z.object({ code: z.string() }) });
+
+/** What a refused pin says (design 04 section 5); other failures read "Could not update the chat". */
+const PIN_REFUSALS: Record<string, string> = {
+  pin_limit: "You can pin up to 5 chats. Unpin one first.",
+  archived: "Restore this chat before pinning it.",
+};
+
+const PIN_FAILED = "Could not update the chat";
+
+/** Pins or unpins; undefined when done, otherwise what the danger toast says. */
+export async function pinConversation(id: string, isPinned: boolean): Promise<string | undefined> {
+  const response = await apiFetch(`/api/v1/conversations/${id}`, {
+    method: "PATCH",
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ isPinned }),
+  }).catch(() => undefined);
+  if (response === undefined) return PIN_FAILED;
+  const { ok, status } = response;
+  if (ok) return undefined;
+  if (status !== 409) return PIN_FAILED;
+  const { success, data } = errorCodeSchema.safeParse(await response.json().catch(() => null));
+  return (success ? PIN_REFUSALS[data.error.code] : undefined) ?? PIN_FAILED;
 }
 
 export async function deleteConversation(id: string): Promise<boolean> {

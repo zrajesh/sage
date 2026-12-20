@@ -1,17 +1,14 @@
 "use client";
 /** One conversation (design 04, section 5): header, message stream, composer. */
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorBlock, Skeleton } from "@/components/ui/surface";
 import { useOverlays } from "@/features/shell/overlay-context";
-import { useToast } from "@/components/ui/toast";
 import type { ConversationDetail } from "@/contracts/chat";
-import { deleteConversation, patchConversation } from "./api";
 import { Composer } from "./composer";
 import { SourceChip } from "@/components/ui/source-chip";
-import { ConversationHeader } from "./conversation-header";
+import { ChatHeader } from "./chat-header";
 import { MessageStream, ReplyAnnouncer } from "./message-stream";
 import { LinkConfirmProvider } from "./reply-link";
 import type { LoadState } from "./conversation-state";
@@ -98,11 +95,9 @@ function NotReady({
 }
 
 export function ConversationView({ id, onChanged }: { id: string; onChanged: () => void }) {
-  const router = useRouter();
-  const toast = useToast();
   const conversation = useConversation(id);
   const { load, phase, isWaiting, send, edit, retry, stop, rename, setArchived } = conversation;
-  const { moveToBackground, retryLoad } = conversation;
+  const { moveToBackground, retryLoad, setPinned } = conversation;
   const { kind } = load;
   useChatScroll(load, phase);
   const { kind: phaseKind } = phase;
@@ -112,44 +107,18 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
   }, [phaseKind, onChanged]);
 
   if (kind !== "ready") return <NotReady load={load} onRetry={retryLoad} />;
-  const { title, isArchived, messages, document: scope, backgroundRun } = load.detail;
-
-  const fail = (message: string) => {
-    toast({ tone: "danger", title: message });
-  };
-  const onRename = async (next: string) => {
-    if (await patchConversation(id, { title: next })) {
-      rename(next);
-      onChanged();
-    } else {
-      fail("Could not rename the chat");
-    }
-  };
-  const onToggleArchive = async () => {
-    if (await patchConversation(id, { isArchived: !isArchived })) {
-      setArchived(!isArchived);
-      onChanged();
-    } else {
-      fail("Could not update the chat");
-    }
-  };
-  const onDelete = async () => {
-    if (await deleteConversation(id)) {
-      onChanged();
-      router.push("/chat");
-    } else {
-      fail("Could not delete the chat");
-    }
-  };
+  const { detail } = load;
+  const { isArchived, messages, document: scope, backgroundRun } = detail;
 
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-4">
-      <ConversationHeader
-        title={title}
-        isArchived={isArchived}
-        onRename={(next) => void onRename(next)}
-        onToggleArchive={() => void onToggleArchive()}
-        onDelete={() => void onDelete()}
+      <ChatHeader
+        id={id}
+        detail={detail}
+        onChanged={onChanged}
+        rename={rename}
+        setArchived={setArchived}
+        setPinned={setPinned}
       />
       <ScopeLine scope={scope} />
       <LinkConfirmProvider>

@@ -19,6 +19,7 @@ test("the chat list pages with Load more and keeps its rows when a load fails", 
     title: `Synthetic paged chat ${n}`,
     preview: "synthetic",
     isArchived: false,
+    isPinned: false,
     updatedAt: new Date(Date.UTC(2026, 0, 10 - n)).toISOString(),
   });
   let failing: "none" | "more" | "all" = "none";
@@ -35,8 +36,8 @@ test("the chat list pages with Load more and keeps its rows when a load fails", 
     }
     const body =
       cursor === null
-        ? { items: [row(1), row(2)], nextCursor: "synthetic-next" }
-        : { items: [row(3)], nextCursor: null };
+        ? { items: [row(1), row(2)], nextCursor: "synthetic-next", pinned: [] }
+        : { items: [row(3)], nextCursor: null, pinned: [] };
     return route.fulfill({ status: 200, json: body });
   });
   await signIn(page);

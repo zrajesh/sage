@@ -24,6 +24,8 @@ export const conversations = pgTable(
     /** "Ask about this": the chat searches only this document. Cleared when the document is deleted. */
     documentId: uuid("document_id").references(() => documents.id, { onDelete: "set null" }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
+    /** Set while the chat is pinned (design 03 Pinned, design 04 section 4); archiving clears it. */
+    pinnedAt: timestamp("pinned_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

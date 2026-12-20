@@ -191,5 +191,8 @@ export function useConversation(id: string) {
     setArchived: (isArchived: boolean) => {
       dispatch({ type: "archived", isArchived });
     },
+    setPinned: (isPinned: boolean) => {
+      dispatch({ type: "pinned", isPinned });
+    },
   };
 }

@@ -107,9 +107,16 @@ export async function updateConversationResponse(input: {
   if (!success) {
     throw errors.invalidInput("The request is not valid.");
   }
-  const { title, isArchived } = data;
+  const { title, isArchived, isPinned } = data;
   await withOwner(getDb(), userId, (tx) =>
-    updateConversation(tx, { id: validId(id), title, isArchived, now: new Date() }),
+    updateConversation(tx, {
+      userId,
+      id: validId(id),
+      title,
+      isArchived,
+      isPinned,
+      now: new Date(),
+    }),
   );
   return Response.json({ status: "updated" });
 }

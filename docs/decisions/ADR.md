@@ -3889,3 +3889,26 @@ Decisions are written only by the owner through the project screen, so they do n
 reply); decisions retrieved by similarity like memories (needs embeddings for decisions).
 
 **Revisit** when a conversation has a project (9.9e): then take that project's decisions first.
+
+## ADR-173: Pinned chats and Export as Markdown (task 9.9e)
+
+**Context.** Design 04 sections 4 and 5 list Pin and Export as Markdown in the chat menus, and design
+03 shows up to 5 pinned items in the sidebar. The chat list pages by a cursor over `updated_at`.
+
+**Decision.** `conversations.pinned_at` (migration 0060) marks a pinned chat. At most 5 chats are
+pinned; the sixth pin is refused with 409 `pin_limit`, counted under a per-owner advisory lock so two
+pins at once cannot pass the limit. An archived chat cannot be pinned (409 `archived`), and archiving
+unpins. The first page of Active chats without a search carries the pinned chats in `pinned` (oldest
+pin first) and every page leaves them out, so the cursor stays on `updated_at`; a search or the
+Archived view lists every match with `isPinned` set. The conversation header's actions moved into
+one "Chat actions" menu (Rename, Pin or Unpin, Export as Markdown, Archive or Restore, Delete).
+Export builds the file in the browser from the loaded chat (title, turns under "You" and "Sage",
+cited sources), with a file name of letters, digits and dashes. The total bundle budget rises from
+422 to 424 KB for the menu, the Pinned group and the export (423.1 KB measured; a lazily loaded
+export added 0.4 KB of chunk overhead, so it is bundled).
+
+**Alternatives.** Pinned first in one ordered list (the cursor would need the pin state); a server
+export endpoint (the page already holds every message); no pin limit (the sidebar shows 5).
+
+**Revisit** when the sidebar's pinned section (9.9c) takes pinned projects too: the limit of 5 is
+then shared.

@@ -59,19 +59,25 @@ test("search finds a chat by its text, and rename, archive and delete work", asy
     page.getByRole("list", { name: "Messages" }).getByText(`Simulated reply to: ${tag}`),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: /Rename conversation/ }).click();
+  await page.getByRole("button", { name: "Chat actions" }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await expect(page.getByLabel("Conversation title")).toBeFocused();
   await page.getByLabel("Conversation title").fill(`Renamed ${tag}`);
   await page.getByLabel("Conversation title").press("Enter");
   await expect(
     page.getByRole("button", { name: `Rename conversation: Renamed ${tag}` }),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "Archive" }).click();
-  await expect(page.getByRole("button", { name: "Restore" })).toBeVisible();
+  const actions = page.getByRole("button", { name: "Chat actions" });
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Archive" }).click();
   await expect(page.getByLabel("Message", { exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "Restore" }).click();
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Restore" }).click();
+  await expect(page.getByLabel("Message", { exact: true })).toBeEnabled();
 
-  await page.getByRole("button", { name: "Delete" }).click();
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("button", { name: "Delete chat" }).click();
   await expect(page).toHaveURL(/\/chat$/);
   await page.getByLabel("Search chats").fill(tag);

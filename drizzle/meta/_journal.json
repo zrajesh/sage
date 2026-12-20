@@ -421,6 +421,13 @@
       "when": 1797790513022,
       "tag": "0059_audit_log_expiry",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797808505232,
+      "tag": "0060_conversation_pins",
+      "breakpoints": true
     }
   ]
 }

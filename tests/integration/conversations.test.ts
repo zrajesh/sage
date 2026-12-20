@@ -47,6 +47,8 @@ const list = (
   { isArchived = false, search }: { isArchived?: boolean; search?: string } = {},
 ) => as(userId, (tx) => listConversationPage(tx, { page, isArchived, search }));
 
+const change = (userId: string, id: string) => ({ userId, id, now: new Date() });
+
 describe("conversations", () => {
   it("names an untitled chat from the first message and lists a preview", async () => {
     const id = await as(owner, (tx) => createConversation(tx, { userId: owner, title: undefined }));
@@ -93,14 +95,12 @@ describe("conversations", () => {
   it("renames, archives and restores", async () => {
     const id = await as(owner, (tx) => createConversation(tx, { userId: owner, title: "Old" }));
     await as(owner, (tx) =>
-      updateConversation(tx, { id, title: "New", isArchived: true, now: new Date() }),
+      updateConversation(tx, { ...change(owner, id), title: "New", isArchived: true }),
     );
     expect((await list(owner)).items.find((item) => item.id === id)).toBeUndefined();
     const archived = (await list(owner, { isArchived: true })).items;
     expect(archived.find((item) => item.id === id)?.title).toBe("New");
-    await as(owner, (tx) =>
-      updateConversation(tx, { id, title: undefined, isArchived: false, now: new Date() }),
-    );
+    await as(owner, (tx) => updateConversation(tx, { ...change(owner, id), isArchived: false }));
     expect((await list(owner)).items.some((item) => item.id === id)).toBe(true);
   });
 
@@ -187,7 +187,7 @@ describe("conversation ownership", () => {
     });
     await expect(
       as(stranger, (tx) =>
-        updateConversation(tx, { id, title: "x", isArchived: undefined, now: new Date() }),
+        updateConversation(tx, { ...change(stranger, id), title: "x", isPinned: true }),
       ),
     ).rejects.toMatchObject({ status: 404 });
     await expect(as(stranger, (tx) => removeConversation(tx, id))).rejects.toMatchObject({
