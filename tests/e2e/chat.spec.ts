@@ -158,6 +158,36 @@ test("edit and resend replaces the message and its reply", async ({ page }) => {
   expect(violations).toEqual([]);
 });
 
+test("one live region, there before the first reply, says when Sage replies and when it is done", async ({
+  page,
+}) => {
+  const tag = `announce-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  await startChat(page);
+  const region = page.getByTestId("reply-announcer");
+  await expect(region).toHaveAttribute("aria-live", "polite");
+  await expect(region).toHaveText("");
+  await region.evaluate((node) => {
+    const said: string[] = [];
+    new MutationObserver(() => {
+      said.push(node.textContent);
+      document.body.dataset.replyAnnouncements = JSON.stringify(said);
+    }).observe(node, { childList: true, characterData: true, subtree: true });
+  });
+  await send(page, tag);
+  const messages = page.getByRole("list", { name: "Messages" });
+  await expect(messages.getByText(`Simulated reply to: ${tag}`)).toBeVisible();
+  await expect(region).toHaveText("Reply complete");
+  const said: unknown = JSON.parse(
+    (await page.locator("body").getAttribute("data-reply-announcements")) ?? "[]",
+  );
+  expect(Array.isArray(said) ? said.filter((text) => text !== "") : said).toEqual([
+    "Sage is replying",
+    "Reply complete",
+  ]);
+  // The streamed words themselves are never a live region.
+  await expect(messages.locator("[aria-live]")).toHaveCount(0);
+});
+
 test("a reply stream that closes before it ends reloads the saved reply instead of hanging", async ({
   page,
 }) => {

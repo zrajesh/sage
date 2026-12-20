@@ -19,6 +19,7 @@ import { PlanCard } from "./plan-card";
 import { ToolBlocks } from "./tool-block";
 import { replyUsageText } from "./reply-usage";
 import type { Phase } from "./run-reply";
+import { replyAnnouncement } from "./reply-announcement";
 
 function CopyButton({ text }: { text: string }) {
   const toast = useToast();
@@ -196,7 +197,7 @@ function PhaseNotice(props: {
   if (kind === "streaming") {
     const { text } = phase;
     return (
-      <li className="flex justify-start" aria-live="polite">
+      <li className="flex justify-start">
         <div className="max-w-[85%] whitespace-pre-wrap break-words px-3 py-2">
           {text === "" ? (
             <span className="text-muted">Working…</span>
@@ -211,11 +212,7 @@ function PhaseNotice(props: {
     return <li className="px-3 text-sm text-muted">Stopped</li>;
   }
   if (kind === "reconnecting") {
-    return (
-      <li className="px-3 text-sm text-muted" aria-live="polite">
-        Reconnecting…
-      </li>
-    );
+    return <li className="px-3 text-sm text-muted">Reconnecting…</li>;
   }
   if (kind === "failed") {
     const { message } = phase;
@@ -241,6 +238,27 @@ function PhaseNotice(props: {
     );
   }
   return null;
+}
+
+/**
+ * The chat's one polite live region, mounted before any reply starts so screen readers hear
+ * "Sage is replying" and "Reply complete" instead of every streamed word (design 05, section 7).
+ */
+export function ReplyAnnouncer({ phase }: { phase: Phase }) {
+  const { kind } = phase;
+  const [previous, setPrevious] = useState(kind);
+  const [text, setText] = useState("");
+  if (previous !== kind) {
+    // Derived from the phase change during render, so the region never lags a frame behind.
+    setPrevious(kind);
+    const next = replyAnnouncement(previous, kind);
+    if (next !== null) setText(next);
+  }
+  return (
+    <p role="status" aria-live="polite" className="sr-only" data-testid="reply-announcer">
+      {text}
+    </p>
+  );
 }
 
 export function MessageStream(props: {

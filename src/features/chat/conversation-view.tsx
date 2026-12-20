@@ -12,7 +12,7 @@ import { deleteConversation, patchConversation } from "./api";
 import { Composer } from "./composer";
 import { SourceChip } from "@/components/ui/source-chip";
 import { ConversationHeader } from "./conversation-header";
-import { MessageStream } from "./message-stream";
+import { MessageStream, ReplyAnnouncer } from "./message-stream";
 import { LinkConfirmProvider } from "./reply-link";
 import type { LoadState } from "./conversation-state";
 import { useConversation } from "./use-conversation";
@@ -161,6 +161,7 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
       <ScopeLine scope={scope} />
       <LinkConfirmProvider>
         <div className="flex-1">
+          <ReplyAnnouncer phase={phase} />
           {messages.length === 0 && phase.kind === "idle" ? (
             <EmptyChat scope={scope} />
           ) : (
