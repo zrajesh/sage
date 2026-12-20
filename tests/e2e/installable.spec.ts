@@ -3,7 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 import * as z from "zod/mini";
 
 const BASE = "http://localhost:3201";
-test.use({ baseURL: BASE });
+// This spec checks the service worker itself, which the config blocks for every other spec.
+test.use({ baseURL: BASE, serviceWorkers: "allow" });
 
 async function signIn(page: Page) {
   const response = await page.request.post("/api/v1/auth/test-sign-in", {

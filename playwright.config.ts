@@ -13,7 +13,10 @@ export default defineConfig({
   fullyParallel: true,
   retries: 0,
   reporter: [["list"]],
-  use: { baseURL: `http://localhost:${PORT}`, trace: "off" },
+  // The service worker is blocked by default: once it controls a page, the requests it passes on no
+  // longer reach `page.route`, so routed failures would race its activation. The installable spec
+  // allows it again.
+  use: { baseURL: `http://localhost:${PORT}`, trace: "off", serviceWorkers: "block" },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"], launchOptions } },
     // A phone profile that still runs on Chromium.
