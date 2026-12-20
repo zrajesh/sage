@@ -27,7 +27,9 @@
     "test:workflows": "vitest run --config vitest.workflow.config.ts",
     "eval": "tsx evals/run.ts",
     "load-test": "tsx scripts/load-test.ts",
-    "perf-mobile": "tsx scripts/perf-mobile.ts"
+    "perf-mobile": "tsx scripts/perf-mobile.ts",
+    "backup:create": "tsx scripts/backup.ts create",
+    "backup:restore": "tsx scripts/backup.ts restore"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",

@@ -47,8 +47,9 @@ jobs:
       # Tests run as an ordinary role: a superuser would bypass row-level security.
       - name: Create the test role and database
         run: |
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -c "create role sage login createdb" -c "create database sage_test owner sage"
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -c "create role sage login createdb" -c "create database sage_test owner sage" -c "create database sage_restore_test owner sage"
           psql -h localhost -U postgres -d sage_test -v ON_ERROR_STOP=1 -c "create extension vector"
+          psql -h localhost -U postgres -d sage_restore_test -v ON_ERROR_STOP=1 -c "create extension vector"
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck

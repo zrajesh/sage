@@ -3445,3 +3445,28 @@ every visit, ADR-147); sending the browser's zone in a cookie (wrong on the firs
 travel, and two sources of the owner's day).
 
 **Revisit.** If the owner travels often and wants Activity in the zone they are in, offer a choice.
+
+## ADR-150: Backups are a full logical copy sealed with the backup key, restored as the app role (task 9.6)
+
+**Decision.** A backup reads every table and column from the live catalog (so new tables need no
+code change) in one repeatable-read snapshot, each owner's rows with that owner set for row-level
+security, and writes JSON lines in restore order: a header (format, version, time, last migration,
+row counts), then chunks of up to 200 rows of one table and one owner. Values are written by
+Postgres (`to_jsonb`) and read back with `jsonb_populate_recordset`, so bytes, vectors, arrays and
+times round-trip exactly; generated columns are left out and rebuilt. Tables are ordered by their
+foreign keys; rows of a table that refers to itself (task parents, superseded memories, sub-runs)
+are ordered parent first. The body is gzip-compressed and sealed with AES-256-GCM under an HKDF key
+from `BACKUP_KEY` with a fresh salt and nonce. A restore runs in one transaction as the ordinary
+application role: it refuses a target with users in it or without the backup's last migration,
+writes only the columns the backup holds (later columns keep defaults), and compares each table's
+count before committing. Left out: idempotency keys and rate-limit buckets (short-lived), and the
+uploaded files (they stay in the file store; the data export holds them). The whole backup is built
+in memory, which suits the free database's 1 GB.
+
+**Alternatives.** `pg_dump` (not available in a hosted function, and a dump restores as a
+superuser that bypasses row-level security); reusing the data export (it omits secrets and
+embeddings by design, ADR-097, so it is not a restorable copy); one database-wide owner switch for
+the restore (needs a role with BYPASSRLS, which the application must never have).
+
+**Revisit.** If the database grows near its quota, stream the backup instead of building it in
+memory.

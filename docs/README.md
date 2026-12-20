@@ -42,10 +42,11 @@ owner what needs attention.
 
 ## Decisions and delivery
 
-| Document                             | Contents                                    |
-| ------------------------------------ | ------------------------------------------- |
-| [Decision records](decisions/ADR.md) | What was chosen, why, and what was rejected |
-| [Build plan](delivery/build-plan.md) | Phases, tasks, testing, unattended build    |
+| Document                             | Contents                                         |
+| ------------------------------------ | ------------------------------------------------ |
+| [Decision records](decisions/ADR.md) | What was chosen, why, and what was rejected      |
+| [Build plan](delivery/build-plan.md) | Phases, tasks, testing, unattended build         |
+| [Runbooks](delivery/runbooks.md)     | Backup, restore and recovery steps for the owner |
 
 The original specification, `docs/intro.md`, is kept out of the repository until decision 4 below is
 carried out. Where these documents differ from it, the decision records say why.
