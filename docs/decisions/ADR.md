@@ -3717,3 +3717,23 @@ rejected the candidate behind it, and "G then E" opened the editor as well as go
 **Decision.** The review keys do nothing while any `dialog` is open (dialogs and sheets own the
 keyboard, as the task screens' `C` key already did) and for the key right after G, the shell's
 go-to prefix. Content-editable targets count as typing.
+
+## ADR-165: Error boundaries inside the shell and at the root; project dialogs load on first open (task 9.8, F4)
+
+**Context.** A screen that threw while rendering in the browser left a blank page: there was no
+`error.tsx`. Each boundary costs about 0.8 KB on every route's first load (the bundler copies the
+fallback into each entry), and the heaviest route (`projects/[id]`, 207.8 KB) had only 0.2 KB left
+under its 208 KB ceiling, which is never raised. A custom `global-error.tsx` measured 0.8 KB per
+route plus 4.8 KB of total client code (a second copy of router internals).
+
+**Decision.** One fallback component (design 04 section 23 wording; the server's `digest` as
+Reference, never the thrown message; focus moves to its heading; Try again calls the framework's
+`retry`; Go home is a plain anchor) used by `src/app/(app)/error.tsx`, which keeps the shell, and
+by `src/app/error.tsx` for sign-in and onboarding. No custom `global-error.tsx`: the root layout
+only writes the document, so the framework's built-in page covers it. To make room, the project
+detail's Edit details dialog and Status report sheet load on first open and stay mounted after
+(heaviest route 207.8 KB with the boundaries; was 209.3 KB). The total client budget goes from 418
+to 422 KB (421.0 KB measured): the lazy chunks and the boundaries add to the total, not to first
+loads. A test-only `/dev/error-probe` page (404 unless test sign-in) fails on request for the e2e.
+
+**Revisit** if a root layout failure is ever seen in logs; then add `global-error.tsx`.

@@ -3,6 +3,7 @@
  * Project detail (design 04, section 8): header and the Overview, Milestones, Decisions, Risks,
  * Documents, Memory and Activity tabs over one loaded project. The open tab is kept in the address.
  */
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -20,10 +21,15 @@ import { MilestonesTab } from "./milestones-tab";
 import { OverviewTab } from "./overview-tab";
 import { ProjectHeader } from "./project-header";
 import { RisksTab } from "./risks-tab";
-import { StatusReportSheet } from "./status-report-sheet";
 import { TabSection } from "./item-list";
 import { useProject, type ProjectActions } from "./use-project";
 import { BackLink } from "@/components/ui/back-link";
+
+// Loaded on first open so its code stays out of the route's first load (ADR-068).
+const StatusReportSheet = dynamic(
+  () => import("./status-report-sheet").then((module) => module.StatusReportSheet),
+  { ssr: false },
+);
 
 type Tab =
   "overview" | "milestones" | "tasks" | "decisions" | "risks" | "documents" | "memory" | "activity";
@@ -108,6 +114,8 @@ export function ProjectScreen(props: { projectId: string; initial: ProjectDetail
     router.replace(`/projects/${projectId}?tab=${next}`, { scroll: false });
   };
   const [isReporting, setReporting] = useState(false);
+  // The sheet mounts on first open and then stays, so closing it keeps its exit behaviour.
+  const [hasReported, setHasReported] = useState(false);
   const [documentsKey, setDocumentsKey] = useState(0);
   // Following a source chip changes the tab; the report then gives way to the record.
   const [shownTab, setShownTab] = useState(tab);
@@ -134,6 +142,7 @@ export function ProjectScreen(props: { projectId: string; initial: ProjectDetail
                   variant="secondary"
                   onClick={() => {
                     setReporting(true);
+                    setHasReported(true);
                   }}
                 >
                   Status report
@@ -147,16 +156,18 @@ export function ProjectScreen(props: { projectId: string; initial: ProjectDetail
           </>
         )}
       </LoadView>
-      <StatusReportSheet
-        projectId={projectId}
-        open={isReporting}
-        onClose={() => {
-          setReporting(false);
-        }}
-        onSaved={() => {
-          setDocumentsKey((key) => key + 1);
-        }}
-      />
+      {hasReported ? (
+        <StatusReportSheet
+          projectId={projectId}
+          open={isReporting}
+          onClose={() => {
+            setReporting(false);
+          }}
+          onSaved={() => {
+            setDocumentsKey((key) => key + 1);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
