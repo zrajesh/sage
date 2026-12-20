@@ -3626,3 +3626,25 @@ changes, and an approval still runs out and still executes at most once.
 consuming the approval at decision time (the run, not the decision, must check the exact action).
 
 **Revisit** if background runs can wait longer than the window between waking and using an approval.
+
+## ADR-160: A dead-letter retry reopens the run its work ended (task 9.8, B2)
+
+**Context.** When the last attempt of an agent, research or shopping run's work fails (or its worker
+stops), the run itself is marked failed so nothing waits on it. Retrying the dead-letter item then
+queued the work again, the work found its run ended, did nothing and succeeded, so the item left the
+list and the run stayed failed.
+
+**Decision.** Retrying runs a per-kind `onRetry` hook (`WORKFLOW_RETRY_HANDLERS`) in the same
+transaction as the requeue. For these three kinds it reopens the run as queued, from its last
+checkpoint, but only when the run failed because its work gave up (`retries_exhausted`, or
+`lease_expired` for agent runs). An agent sub-run is never reopened, because its parent has already
+gone on without it. A chat's run is not reopened once a newer background run was started from that
+chat. When a run cannot be reopened, the retry is a 409 `not_retryable`, the item stays in the list,
+and Activity says "This can no longer run again". Other kinds start their work again from their
+input, as before.
+
+**Alternatives.** Hiding Retry for these kinds (the architecture asks for a retry); creating a new
+run from the old one's request (that loses the checkpoint and the steps already paid for).
+
+**Revisit** if the evaluation run or handed-off kinds need the same treatment (today a retried
+evaluation finds its run closed and ends without scoring).

@@ -80,9 +80,15 @@ export async function fetchDeadLetters(): Promise<LoadResult<DeadLetterList>> {
   return await loadJson("/api/v1/workflows/dead-letters", deadLetterListSchema);
 }
 
-/** Queues a dead-letter item again; false when it is gone or could not be reached. */
-export async function retryDeadLetter(id: string): Promise<boolean> {
+/** How a dead-letter retry went: queued, refused because its run ended another way, or failed. */
+export type RetryResult = "queued" | "ended" | "failed";
+
+/** Queues a dead-letter item again. */
+export async function retryDeadLetter(id: string): Promise<RetryResult> {
   const path = `/api/v1/workflows/dead-letters/${encodeURIComponent(id)}/retry`;
   const response = await apiFetch(path, { method: "POST" }).catch(() => undefined);
-  return response?.ok === true;
+  if (response === undefined) return "failed";
+  const { ok, status } = response;
+  if (ok) return "queued";
+  return status === 409 ? "ended" : "failed";
 }

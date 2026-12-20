@@ -170,11 +170,11 @@ describe("background work queue", () => {
     expect(await as(other, (tx) => listDeadLetters(tx))).toEqual([]);
 
     const id = dead[0]?.id ?? "";
-    await expect(as(other, (tx) => retryDeadLetter(tx, id))).rejects.toMatchObject({
+    await expect(as(other, (tx) => retryDeadLetter(tx, { id }))).rejects.toMatchObject({
       status: 404,
     });
-    await as(owner, (tx) => retryDeadLetter(tx, id));
-    await expect(as(owner, (tx) => retryDeadLetter(tx, id))).rejects.toMatchObject({
+    await as(owner, (tx) => retryDeadLetter(tx, { id }));
+    await expect(as(owner, (tx) => retryDeadLetter(tx, { id }))).rejects.toMatchObject({
       status: 404,
     });
     expect((await run(() => Promise.resolve())).succeeded).toBe(1);

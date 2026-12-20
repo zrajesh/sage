@@ -12,8 +12,10 @@ import type { SaveReport } from "@/server/modules/research/service";
 import type { ShoppingDeps } from "@/server/modules/shopping/pipeline";
 import {
   cancelShopping,
+  failUnfinishedShopping,
   getShopping,
   listShopping,
+  reopenFailedShopping,
   runShoppingSlice,
   startShopping,
 } from "@/server/modules/shopping/service";
@@ -208,6 +210,16 @@ describe("shopping runs that stop early", () => {
 });
 
 describe("ending and isolating shopping runs", () => {
+  it("reopens a run its work gave up on, so a dead-letter retry finishes it (B2)", async () => {
+    const id = await start();
+    await as(owner, (tx) => failUnfinishedShopping(tx, id));
+    expect(await slice(id)).toBe("not_running");
+    expect(await as(owner, (tx) => reopenFailedShopping(tx, id))).toBe(true);
+    expect((await as(owner, (tx) => getShopping(tx, id))).status).toBe("queued");
+    expect(await slice(id)).toBe("done");
+    expect(await as(owner, (tx) => reopenFailedShopping(tx, id))).toBe(false);
+  });
+
   it("cancels a waiting run at once and refuses cancelling it twice", async () => {
     const id = await start();
     await as(owner, (tx) => cancelShopping(tx, id));

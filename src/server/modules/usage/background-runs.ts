@@ -5,7 +5,7 @@
  * a sequence number, so a worker that lost its lease cannot overwrite a newer checkpoint; the run's
  * status follows the loop's outcome (awaiting quota keeps the time it resumes).
  * Public: startBackgroundRun, insertWorkflowRun, loadBackgroundRun, beginRunSlice, saveRunCheckpoint, endRunSlice,
- * isRunCancelRequested, recordRunStep, latestChatRun, failUnfinishedRun, endAbandonedRun.
+ * isRunCancelRequested, recordRunStep, latestChatRun, failUnfinishedRun, endAbandonedRun, reopenFailedRun.
  */
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import { uuidv7 } from "@/server/platform/db/ids";
@@ -300,6 +300,29 @@ export async function endAbandonedRun(tx: Tx, runId: string): Promise<boolean> {
       resume_at = null, updated_at = now()
     where id = ${runId} and status in ('queued', 'running', 'awaiting_quota', 'awaiting_approval')
     returning id`;
+  return rows.length === 1;
+}
+
+/** Codes a run is failed with when its background work, not the run itself, gave up. */
+const WORK_FAILURE_CODES = ["retries_exhausted", "lease_expired"];
+
+/**
+ * Reopens a run whose background work gave up, for a dead-letter retry: queued again from its last
+ * checkpoint. Only a top-level run failed by its work, and only while no newer background run was
+ * started from its chat (two runs would answer one chat). A sub-run is not reopened: its parent has
+ * already gone on without it. Returns whether it reopened.
+ */
+export async function reopenFailedRun(tx: Tx, runId: string): Promise<boolean> {
+  const rows = await tx`
+    update agent_runs r set status = 'queued', error_code = null, resume_at = null,
+      version = version + 1, updated_at = now()
+    where r.id = ${runId} and r.driver = 'workflow' and r.status = 'failed'
+      and r.error_code = any(${WORK_FAILURE_CODES}::text[]) and r.parent_run_id is null
+      and not exists (
+        select 1 from agent_runs newer
+        where newer.conversation_id = r.conversation_id and newer.driver = 'workflow'
+          and (newer.created_at, newer.id) > (r.created_at, r.id))
+    returning r.id`;
   return rows.length === 1;
 }
 

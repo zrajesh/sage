@@ -1,6 +1,6 @@
 /**
  * End-to-end seeding: puts one synthetic dead-letter record (memory extraction for a message that no
- * longer exists) in front of the test owner (GitHub id 1001). `attempts` tells parallel runs apart.
+ * longer exists, or an agent run whose run is gone) in front of the test owner (GitHub id 1001). `attempts` tells parallel runs apart.
  * Returns the record's id; `deadLetterStatus` reads its status back.
  */
 import pg from "pg";
@@ -28,17 +28,24 @@ export async function withTestOwner<T>(work: (client: pg.PoolClient) => Promise<
   }
 }
 
-export async function seedDeadLetter(attempts: number): Promise<string> {
+/** Kinds seeded: memory extraction retries from its input; an agent run needs its run reopened. */
+type SeededKind = "memory_extraction" | "agent_run";
+
+export async function seedDeadLetter(
+  attempts: number,
+  kind: SeededKind = "memory_extraction",
+): Promise<string> {
   return await withTestOwner(async (client) => {
     const { rows } = await client.query(
       `insert into workflow_records (id, user_id, kind, subject_id, input, status, attempts,
          max_attempts, last_error_code, finished_at)
-       values (gen_random_uuid(), current_setting('app.user_id')::uuid, 'memory_extraction',
-         gen_random_uuid(),
-         jsonb_build_object('conversationId', gen_random_uuid(), 'messageId', gen_random_uuid()),
+       values (gen_random_uuid(), current_setting('app.user_id')::uuid, $2, gen_random_uuid(),
+         case when $2 = 'agent_run' then jsonb_build_object('runId', gen_random_uuid())
+           else jsonb_build_object('conversationId', gen_random_uuid(), 'messageId', gen_random_uuid())
+         end,
          'dead', $1, $1, 'retries_exhausted', now())
        returning id`,
-      [attempts],
+      [attempts, kind],
     );
     return z.object({ id: z.string() }).parse(rows[0]).id;
   });

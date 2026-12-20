@@ -8,7 +8,7 @@
  * The daily reconciler also runs on a nudge at most once an hour per process, so automation runs are
  * planned even when the platform cron is missed (ADR-043). Agent runs have a lane of their own
  * (ADR-055), shared with research and shopping runs and evaluations, so a long run never delays other work.
- * Public: WORKFLOW_HANDLERS, WORKFLOW_BURIED_HANDLERS, kickDispatcher, nudgeDispatcher,
+ * Public: WORKFLOW_HANDLERS, WORKFLOW_BURIED_HANDLERS, WORKFLOW_RETRY_HANDLERS, kickDispatcher, nudgeDispatcher,
  * reconcileAndDispatch.
  */
 import { readMailArrivals } from "@/server/modules/automations/mail-reader";
@@ -22,6 +22,7 @@ import {
   dispatchDue,
   type BuriedHandlers,
   type DispatchLane,
+  type RetryHandlers,
   type WorkflowHandlers,
 } from "@/server/modules/workflows/service";
 import { getConfig } from "@/server/platform/config/config";
@@ -43,6 +44,7 @@ import { resealCredentials } from "./reseal-credentials";
 import { extractMemories } from "./memory-extraction";
 import { deliverNotificationWork } from "./notification-delivery";
 import { researchRunBuried, runResearchWork } from "./research-run";
+import { agentRunRetried, researchRunRetried, shoppingRunRetried } from "./retried";
 import { runShoppingWork, shoppingRunBuried } from "./shopping-run";
 import { runSuggestionScan } from "./suggestion-scan";
 
@@ -69,6 +71,16 @@ export const WORKFLOW_BURIED_HANDLERS: BuriedHandlers = {
   briefing: handedOffBuried,
   price_check: handedOffBuried,
   evaluation_run: evaluationRunBuried,
+};
+
+/**
+ * Kinds whose failed subject a dead-letter retry must reopen; without it the retried work would find
+ * its run ended and do nothing. Other kinds start their work again from their input.
+ */
+export const WORKFLOW_RETRY_HANDLERS: RetryHandlers = {
+  agent_run: agentRunRetried,
+  research_run: researchRunRetried,
+  shopping_run: shoppingRunRetried,
 };
 
 const NUDGE_INTERVAL_MS = 60_000;

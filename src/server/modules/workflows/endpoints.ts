@@ -3,7 +3,7 @@
  * again and starts the dispatcher. Public: listDeadLettersResponse, retryDeadLetterResponse.
  */
 import * as z from "zod/mini";
-import { kickDispatcher } from "@/workflows/dispatcher";
+import { kickDispatcher, WORKFLOW_RETRY_HANDLERS } from "@/workflows/dispatcher";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -34,7 +34,9 @@ export async function retryDeadLetterResponse(input: {
   if (!z.uuid().safeParse(id).success) {
     throw errors.notFound();
   }
-  await withOwner(getDb(), userId, (tx) => retryDeadLetter(tx, id));
+  await withOwner(getDb(), userId, (tx) =>
+    retryDeadLetter(tx, { id, onRetry: WORKFLOW_RETRY_HANDLERS }),
+  );
   kickDispatcher();
   return new Response(null, { status: 202 });
 }

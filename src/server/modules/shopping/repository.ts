@@ -4,7 +4,7 @@
  * write only while the row still holds it, so a worker that lost its lease writes nothing; cancelling
  * also takes a new number, so a slice that is still working stops at its next step.
  * Public: insertRun, beginSlice, saveCheckpoint, endSlice, findRun, listRuns, requestCancel,
- * failUnfinished, lastPricedCheck, insertPriceCheck, holdsFence, isCancelled, type RunRow,
+ * failUnfinished, reopenFailed, lastPricedCheck, insertPriceCheck, holdsFence, isCancelled, type RunRow,
  * type SliceEnd.
  */
 import { uuidv7 } from "@/server/platform/db/ids";
@@ -202,6 +202,20 @@ export async function insertPriceCheck(
       ${amount === null ? "no_price" : "priced"}, ${amount === null ? null : amount.toFixed(2)},
       ${currency}, ${url}, ${pagesRead}, ${pagesBlocked}, ${checkedAt})
     on conflict (run_id) do nothing
+    returning id`;
+  return rows.length === 1;
+}
+
+/**
+ * Queues a run its work gave up on again, for a dead-letter retry: it continues from its last
+ * checkpoint, and the fence moves so no older attempt can write. Returns whether it reopened.
+ */
+export async function reopenFailed(tx: Tx, id: string): Promise<boolean> {
+  const rows = await tx`
+    update shopping_runs
+    set status = 'queued', failure_code = null, finished_at = null, resume_at = null,
+      updated_at = now(), checkpoint_seq = checkpoint_seq + 1
+    where id = ${id} and status = 'failed' and failure_code = 'retries_exhausted'
     returning id`;
   return rows.length === 1;
 }

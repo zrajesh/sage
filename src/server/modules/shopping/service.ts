@@ -2,7 +2,7 @@
  * Shopping module's surface (SHOP-1 to SHOP-8, ADR-076). Responsibility: start a shopping run (row
  * plus queued work in one transaction), show runs and their comparison, cancel, and run one slice of
  * a run for the workflow. Public: estimateShopping, startShopping, listShopping, getShopping,
- * cancelShopping, failUnfinishedShopping, runShoppingSlice, type ShoppingSliceDeps, readWatchedPrice,
+ * cancelShopping, failUnfinishedShopping, reopenFailedShopping, runShoppingSlice, type ShoppingSliceDeps, readWatchedPrice,
  * recordPriceCheck, watchProductPrice.
  * Every function runs in an owner transaction; nothing here reads another owner's rows.
  */
@@ -159,4 +159,9 @@ export async function cancelShopping(tx: Tx, id: string): Promise<void> {
 /** Marks a run failed when no attempt will continue it; a run that already ended is left as it is. */
 export async function failUnfinishedShopping(tx: Tx, id: string): Promise<void> {
   await repository.failUnfinished(tx, id, "retries_exhausted");
+}
+
+/** Queues a run its work gave up on again (dead-letter retry). Returns whether it reopened. */
+export async function reopenFailedShopping(tx: Tx, id: string): Promise<boolean> {
+  return await repository.reopenFailed(tx, id);
 }

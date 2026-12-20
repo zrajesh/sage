@@ -11,8 +11,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { removeResearchReport, saveResearchReport } from "@/server/modules/knowledge/service";
 import {
   cancelResearch,
+  failUnfinishedResearch,
   getResearch,
   listResearch,
+  reopenFailedResearch,
   runResearchSlice,
   startResearch,
   type SaveReport,
@@ -287,5 +289,24 @@ describe("research list", () => {
     await expect(
       as(owner, (tx) => listResearch(tx, { limit: 2, position: { at: "soon", id: "x" } })),
     ).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe("retrying research runs", () => {
+  it("reopens a run its work gave up on, which then resumes at its step (B2)", async () => {
+    const id = await start();
+    const [plan, ...rest] = RESEARCH_SCRIPT;
+    const quota: RouteOutcome = { status: "quota_exhausted", resetAt: new Date() };
+    expect(await slice([...(plan === undefined ? [] : [plan]), quota], id)).toBe("waiting");
+    await as(owner, (tx) => failUnfinishedResearch(tx, id));
+    expect(await as(owner, (tx) => reopenFailedResearch(tx, id))).toBe(true);
+    const { status, finishedAt } = await as(owner, (tx) => getResearch(tx, id));
+    expect({ status, finishedAt }).toEqual({
+      status: "queued",
+      finishedAt: null,
+    });
+    expect(await slice([...rest], id)).toBe("done");
+    // A run that finished, or ended any other way, is not reopened.
+    expect(await as(owner, (tx) => reopenFailedResearch(tx, id))).toBe(false);
   });
 });

@@ -34,6 +34,24 @@ test("stopped background work shows under Errors and Retry queues it again", asy
   await expect.poll(async () => await deadLetterStatus(id)).toBe("succeeded");
 });
 
+test("a retry whose run cannot continue says so and keeps the item", async ({ page }, testInfo) => {
+  const response = await page.request.post("/api/v1/auth/test-sign-in", {
+    headers: { origin: BASE },
+  });
+  expect(response.status()).toBe(200);
+  const attempts = testInfo.project.name === "mobile" ? 6 : 5;
+  const id = await seedDeadLetter(attempts, "agent_run");
+
+  await page.goto("/activity");
+  await page.getByRole("tab", { name: "Errors" }).click();
+  const list = page.getByRole("list", { name: "Stopped background work" });
+  const row = list.getByRole("listitem").filter({ hasText: `${attempts} attempts` });
+  await row.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByText("This can no longer run again")).toBeVisible();
+  await expect(row).toHaveCount(1);
+  expect(await deadLetterStatus(id)).toBe("dead");
+});
+
 test("the dead-letter list needs a signed-in owner and retry checks the origin", async ({
   request,
 }) => {

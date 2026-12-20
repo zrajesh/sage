@@ -165,15 +165,18 @@ export async function renewLease(
   return rows.length === 1;
 }
 
-/** Puts a dead record back in the queue with fresh attempts. Returns whether it was dead. */
-export async function requeueDead(tx: Tx, id: string): Promise<boolean> {
-  const rows = await tx`
+/** Puts a dead record back in the queue with fresh attempts. Returns what it was, or null when not dead. */
+export async function requeueDead(
+  tx: Tx,
+  id: string,
+): Promise<{ user_id: string; kind: WorkflowKind; input: unknown } | null> {
+  const rows = await tx<{ user_id: string; kind: WorkflowKind; input: unknown }[]>`
     update workflow_records
     set status = 'queued', attempts = 0, next_attempt_at = now(), finished_at = null,
         last_error_code = null, updated_at = now()
     where id = ${id} and status = 'dead'
-    returning id`;
-  return rows.length === 1;
+    returning user_id, kind, input`;
+  return rows[0] ?? null;
 }
 
 export type RecordRow = {

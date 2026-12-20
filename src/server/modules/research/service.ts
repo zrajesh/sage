@@ -2,7 +2,7 @@
  * Research module's surface (RSH-1 to RSH-6, ADR-065). Responsibility: start a research run (row
  * plus queued work in one transaction), show runs and reports, cancel, and run one slice of a run
  * for the workflow. Public: estimateFor, startResearch, listResearch, getResearch, cancelResearch,
- * failUnfinishedResearch, topicChanges, runResearchSlice, type ResearchSliceDeps, type SaveReport,
+ * failUnfinishedResearch, reopenFailedResearch, topicChanges, runResearchSlice, type ResearchSliceDeps, type SaveReport,
  * type RemoveReport, type TopicChange.
  * Every function runs in an owner transaction; nothing here reads another owner's rows.
  */
@@ -161,4 +161,9 @@ export async function cancelResearch(tx: Tx, id: string): Promise<void> {
 /** Marks a run failed when no attempt will continue it; a run that already ended is left as it is. */
 export async function failUnfinishedResearch(tx: Tx, id: string): Promise<void> {
   await repository.failUnfinished(tx, id, "retries_exhausted");
+}
+
+/** Queues a run its work gave up on again (dead-letter retry). Returns whether it reopened. */
+export async function reopenFailedResearch(tx: Tx, id: string): Promise<boolean> {
+  return await repository.reopenFailed(tx, id);
 }

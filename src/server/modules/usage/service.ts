@@ -29,6 +29,7 @@ export {
   latestChatRun,
   loadBackgroundRun,
   recordRunStep,
+  reopenFailedRun,
   saveRunCheckpoint,
   startBackgroundRun,
   streamRunConversation,

@@ -4,7 +4,7 @@
  * and may write only while the row still holds it, so a worker that lost its lease writes nothing.
  * Cancelling also takes a new fence number, so a slice that is still working stops at its next step.
  * Public: insertReport, beginSlice, saveCheckpoint, endSlice, findReport, listReports, requestCancel,
- * failUnfinished, holdsFence, isCancelled, latestFinishedPairs.
+ * failUnfinished, reopenFailed, holdsFence, isCancelled, latestFinishedPairs.
  */
 import type { Tx } from "@/server/platform/db/tx";
 import type { ResearchState } from "./state";
@@ -165,6 +165,20 @@ export async function failUnfinished(tx: Tx, id: string, failureCode: string): P
     set status = 'failed', failure_code = ${failureCode}, resume_at = null, finished_at = now(),
       updated_at = now(), checkpoint_seq = checkpoint_seq + 1
     where id = ${id} and status in ('queued', 'running', 'awaiting_quota')
+    returning id`;
+  return rows.length === 1;
+}
+
+/**
+ * Queues a run its work gave up on again, for a dead-letter retry: it continues from its last
+ * checkpoint, and the fence moves so no older attempt can write. Returns whether it reopened.
+ */
+export async function reopenFailed(tx: Tx, id: string): Promise<boolean> {
+  const rows = await tx`
+    update research_reports
+    set status = 'queued', failure_code = null, finished_at = null, resume_at = null,
+      updated_at = now(), checkpoint_seq = checkpoint_seq + 1
+    where id = ${id} and status = 'failed' and failure_code = 'retries_exhausted'
     returning id`;
   return rows.length === 1;
 }

@@ -29,11 +29,17 @@ function DeadLetterRow(props: { item: DeadLetter; onRetried: (id: string) => voi
   const reason = REASONS[errorCode ?? ""] ?? "Failed";
   const retry = async () => {
     setIsRetrying(true);
-    const isQueued = await retryDeadLetter(id);
+    const result = await retryDeadLetter(id);
     setIsRetrying(false);
-    if (isQueued) {
+    if (result === "queued") {
       toast({ title: "Queued again", tone: "success" });
       onRetried(id);
+    } else if (result === "ended") {
+      toast({
+        title: "This can no longer run again",
+        description: "Its run ended another way or a newer run took its place.",
+        tone: "danger",
+      });
     } else {
       toast({ title: "Could not retry. Try again.", tone: "danger" });
     }

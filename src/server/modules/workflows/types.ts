@@ -37,6 +37,16 @@ export type BuriedHandler = (tx: Tx, job: { userId: string; input: unknown }) =>
 
 export type BuriedHandlers = Partial<Record<WorkflowKind, BuriedHandler>>;
 
+/**
+ * Called in the transaction that retries a dead-letter item, for work whose subject was ended when
+ * the work gave up: reopens the subject so the retried work continues it. Returns false when the
+ * subject cannot continue (it ended another way, or newer work took its place); the retry is then
+ * refused and the item stays in the list.
+ */
+export type RetryHandler = (tx: Tx, job: { userId: string; input: unknown }) => Promise<boolean>;
+
+export type RetryHandlers = Partial<Record<WorkflowKind, RetryHandler>>;
+
 /** Thrown by a handler when trying again cannot help (bad input, the subject is gone for good). */
 export class PermanentWorkflowError extends Error {
   readonly code: string;

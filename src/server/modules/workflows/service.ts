@@ -20,6 +20,7 @@ import * as repository from "./repository";
 import {
   PermanentWorkflowError,
   type BuriedHandlers,
+  type RetryHandlers,
   type WorkflowHandler,
   type WorkflowHandlers,
   type WorkflowKind,
@@ -29,6 +30,8 @@ import {
 export { PermanentWorkflowError } from "./types";
 export type {
   BuriedHandlers,
+  RetryHandler,
+  RetryHandlers,
   WorkflowHandler,
   WorkflowHandlers,
   WorkflowJob,
@@ -276,9 +279,23 @@ export async function listDeadLetters(tx: Tx): Promise<DeadLetter[]> {
   }));
 }
 
-/** Queues a dead-letter item again with fresh attempts. Not found unless it is the owner's and dead. */
-export async function retryDeadLetter(tx: Tx, id: string): Promise<void> {
-  if (!(await repository.requeueDead(tx, id))) {
+/**
+ * Queues a dead-letter item again with fresh attempts, and reopens its subject when its kind ended
+ * it (`onRetry`), in the caller's transaction. Not found unless it is the owner's and dead; a
+ * conflict when the subject cannot continue, so the caller's transaction leaves the item as it was.
+ */
+export async function retryDeadLetter(
+  tx: Tx,
+  item: { id: string; onRetry?: RetryHandlers },
+): Promise<void> {
+  const { id, onRetry = {} } = item;
+  const requeued = await repository.requeueDead(tx, id);
+  if (requeued === null) {
     throw errors.notFound();
+  }
+  const { user_id: userId, kind, input } = requeued;
+  const reopen = onRetry[kind];
+  if (reopen !== undefined && !(await reopen(tx, { userId, input }))) {
+    throw errors.conflict("not_retryable", "This work has ended another way and cannot run again.");
   }
 }
