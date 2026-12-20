@@ -17,7 +17,6 @@ import type { ApprovalItem } from "@/contracts/approvals";
 import type { ProjectOverviewList } from "@/contracts/projects";
 import { runPill } from "@/features/activity/run-status";
 import { ApprovalRow } from "@/features/approvals/approvals-list";
-import type { Decision } from "@/features/approvals/api";
 import { formatAgo } from "@/features/projects/format";
 import { HealthPill } from "@/features/projects/health-pill";
 import { LoadView as LoadViewBlock } from "@/features/shell/load-view";
@@ -44,10 +43,10 @@ function Rows({ count }: { count: number }) {
 export function ApprovalsSection(props: {
   view: LoadView<ApprovalItem[]>;
   onRetry: () => void;
-  onDecide: (id: string, decision: Decision) => void;
+  onAnswered: () => Promise<void>;
   onViewAll: () => void;
 }) {
-  const { view, onRetry, onDecide, onViewAll } = props;
+  const { view, onRetry, onAnswered, onViewAll } = props;
   return (
     <HomeCard
       id="approvals"
@@ -75,7 +74,7 @@ export function ApprovalsSection(props: {
             >
               {items.slice(0, APPROVALS_SHOWN).map((item) => (
                 <li key={item.id} className="w-[85%] shrink-0 snap-start lg:w-auto">
-                  <ApprovalRow item={item} onDecide={onDecide} isCompact />
+                  <ApprovalRow item={item} onAnswered={onAnswered} isCompact />
                 </li>
               ))}
             </ul>

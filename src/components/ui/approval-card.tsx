@@ -4,7 +4,9 @@
  * the owner approve, edit or reject. Approve is never autofocused. Expired approvals are inert.
  * Untrusted sources the run read are listed; any that screening flagged carry a "Flagged" badge and
  * a warning line (security 4 rule 7, ADR-142). A compact card that cuts the input short keeps
- * Approve off until the owner has shown the full input (ADR-156).
+ * Approve off until the owner has shown the full input (ADR-156). While a decision is being sent the
+ * pressed button is busy and the others wait. On narrow screens the actions stack full width with
+ * Approve at the bottom (design 06, section 5).
  * Public: ApprovalCard.
  */
 import Link from "next/link";
@@ -30,6 +32,8 @@ export type ApprovalCardProps = {
   isCompact?: boolean;
   /** The card's heading level where it sits (default 3; 2 directly under a page heading). */
   headingLevel?: 2 | 3;
+  /** The decision being sent, if any: its button is busy and every action waits. */
+  pending?: "approved" | "rejected" | undefined;
 };
 
 const RISK_TONE = { low: "info", medium: "warning", high: "danger" } as const;
@@ -126,6 +130,8 @@ export function ApprovalCard(props: ApprovalCardProps) {
   const { untrustedSources = [], flaggedSources = [], isExpired, risk } = props;
   const { actionSentence, input, expiresAt } = props;
   const { onApprove, onReject, onEdit, isCompact = false, headingLevel = 3, requester } = props;
+  const { pending } = props;
+  const isWaiting = isExpired || pending !== undefined;
   const { label: requesterLabel, href: requesterHref } = requester;
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const [isShowingAll, setIsShowingAll] = useState(false);
@@ -175,16 +181,21 @@ export function ApprovalCard(props: ApprovalCardProps) {
         <p className="text-sm text-muted">
           {isExpired ? "This approval has expired." : `Expires ${expiresAt}`}
         </p>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button disabled={isExpired} onClick={onReject}>
+        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+          <Button disabled={isWaiting} loading={pending === "rejected"} onClick={onReject}>
             Reject
           </Button>
           {onEdit === undefined ? null : (
-            <Button disabled={isExpired} onClick={onEdit}>
+            <Button disabled={isWaiting} onClick={onEdit}>
               Edit
             </Button>
           )}
-          <Button variant="primary" disabled={isExpired || isHidden} onClick={onApprove}>
+          <Button
+            variant="primary"
+            disabled={isWaiting || isHidden}
+            loading={pending === "approved"}
+            onClick={onApprove}
+          >
             Approve
           </Button>
         </div>

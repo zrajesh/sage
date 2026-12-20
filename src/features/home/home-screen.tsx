@@ -10,14 +10,13 @@
  * Public: HomeScreen, type HomeInitial.
  */
 import { useCallback, useEffect, useRef } from "react";
-import { useToast } from "@/components/ui/toast";
 import type { ApprovalItem } from "@/contracts/approvals";
 import type { BriefingKind } from "@/contracts/briefings";
 import type { NotificationList } from "@/contracts/notifications";
 import type { ProjectOverviewList } from "@/contracts/projects";
 import type { SuggestionList } from "@/contracts/suggestions";
 import { fetchRunningWork, type RunPage } from "@/features/activity/api";
-import { fetchPendingApprovals, sendDecision, type Decision } from "@/features/approvals/api";
+import { fetchPendingApprovals } from "@/features/approvals/api";
 import { fetchProjectOverview } from "@/features/projects/api";
 import { useOverlays } from "@/features/shell/overlay-context";
 import { useInitialLoad } from "@/features/shell/use-load";
@@ -47,20 +46,7 @@ export type HomeInitial = {
 };
 
 function useApprovals(initial: ApprovalItem[] | undefined) {
-  const toast = useToast();
   const { view, reload } = useInitialLoad(fetchPendingApprovals, initial);
-  const decide = useCallback(
-    async (id: string, decision: Decision) => {
-      const isDone = await sendDecision(id, decision);
-      toast(
-        isDone
-          ? { tone: "success", title: decision === "approved" ? "Approved" : "Rejected" }
-          : { tone: "danger", title: "That request is no longer available" },
-      );
-      await reload();
-    },
-    [reload, toast],
-  );
   // Decisions made in the approvals sheet show here once it closes.
   const { open, show } = useOverlays();
   const wasOpen = useRef(false);
@@ -71,7 +57,7 @@ function useApprovals(initial: ApprovalItem[] | undefined) {
       void reload();
     }
   }, [open, reload]);
-  return { view, reload, decide, viewAll: show("approvals") };
+  return { view, reload, viewAll: show("approvals") };
 }
 
 /** Running work, project health, notifications and suggestions, from the page's data when given. */
@@ -93,12 +79,7 @@ export function HomeScreen(props: {
 }) {
   const { today, briefingKind, initial } = props;
   const { approvals: firstApprovals, tasks: firstTasks, briefing: firstBriefing } = initial;
-  const {
-    view: approvalsView,
-    reload: reloadApprovals,
-    decide,
-    viewAll,
-  } = useApprovals(firstApprovals);
+  const { view: approvalsView, reload: reloadApprovals, viewAll } = useApprovals(firstApprovals);
   const { view: tasksView, actions: taskActions } = useTasks({ ...TODAY, initial: firstTasks });
   const { running, projects, notifications, suggestions } = useOtherSections(initial);
   const briefing = useBriefing(briefingKind, firstBriefing);
@@ -141,7 +122,7 @@ export function HomeScreen(props: {
         <ApprovalsSection
           view={approvalsView}
           onRetry={() => void reloadApprovals()}
-          onDecide={(id, decision) => void decide(id, decision)}
+          onAnswered={reloadApprovals}
           onViewAll={viewAll}
         />
         <TodayTasksSection view={tasksView} actions={taskActions} today={today} />

@@ -104,6 +104,14 @@ describe("ApprovalCard", () => {
     expect(html).toContain("Expired");
     expect(html.match(/disabled/g)?.length).toBe(2);
   });
+  it("marks the pressed decision busy and holds every action while it is sent", () => {
+    const html = renderToStaticMarkup(
+      <ApprovalCard {...base} isExpired={false} pending="approved" onEdit={noop} />,
+    );
+    expect(html.match(/aria-busy="true"/g)?.length).toBe(1);
+    expect(html.match(/disabled=""/g)?.length).toBe(3);
+    expect(html.indexOf(">Approve<")).toBeGreaterThan(html.indexOf(">Reject<"));
+  });
   it("lists untrusted sources and never autofocuses", () => {
     const html = renderToStaticMarkup(
       <ApprovalCard {...base} isExpired={false} untrustedSources={["Email"]} />,

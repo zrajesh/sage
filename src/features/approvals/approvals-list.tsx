@@ -2,15 +2,16 @@
 /**
  * Approvals list for the approvals sheet: loads pending requests, shows each as an approval card
  * and records the decision. The server only lists unexpired requests; a decision on one that has
- * expired meanwhile is refused and the list reloads. Public: ApprovalsList, ApprovalRow.
+ * expired meanwhile is refused and the list reloads. A decision that could not be sent leaves the
+ * card as it was, so the owner can try again. Public: ApprovalsList, ApprovalRow.
  */
 import { useCallback, useEffect, useState } from "react";
 import type { ApprovalItem } from "@/contracts/approvals";
 import { ApprovalCard } from "@/components/ui/approval-card";
 import { Banner, EmptyState, Skeleton } from "@/components/ui/surface";
-import { useToast } from "@/components/ui/toast";
 import { useHydrated } from "@/features/shell/use-hydrated";
-import { fetchPendingApprovals, sendDecision, type Decision } from "./api";
+import { fetchPendingApprovals } from "./api";
+import { useDecision } from "./use-decision";
 
 type LoadState =
   { kind: "loading" } | { kind: "failed" } | { kind: "ready"; items: ApprovalItem[] };
@@ -24,16 +25,18 @@ async function fetchApprovals(): Promise<LoadState> {
 
 type RowProps = {
   item: ApprovalItem;
-  onDecide: (id: string, decision: Decision) => void;
+  /** Runs once a decision is recorded or the request is gone (reload the list); the pressed button stays busy until it settles. */
+  onAnswered: () => Promise<void>;
   isCompact?: boolean;
 };
 
 /** One pending request as an approval card; compact on Home (design 04, section 3). */
-export function ApprovalRow({ item, onDecide, isCompact = false }: RowProps) {
+export function ApprovalRow({ item, onAnswered, isCompact = false }: RowProps) {
   const { id, action, requester, risk, input, expiresAt, untrustedSources, flaggedSources } = item;
   const { label, href } = requester;
   // The time follows the browser's time zone and locale, so it appears once the page is interactive.
   const isHydrated = useHydrated();
+  const { pending, decide } = useDecision(id, onAnswered);
   return (
     <ApprovalCard
       isCompact={isCompact}
@@ -45,11 +48,12 @@ export function ApprovalRow({ item, onDecide, isCompact = false }: RowProps) {
       flaggedSources={flaggedSources}
       expiresAt={isHydrated ? new Date(expiresAt).toLocaleTimeString() : "soon"}
       isExpired={false}
+      pending={pending}
       onApprove={() => {
-        onDecide(id, "approved");
+        decide("approved");
       }}
       onReject={() => {
-        onDecide(id, "rejected");
+        decide("rejected");
       }}
     />
   );
@@ -57,7 +61,6 @@ export function ApprovalRow({ item, onDecide, isCompact = false }: RowProps) {
 
 export function ApprovalsList() {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
-  const toast = useToast();
 
   const reload = useCallback(async () => {
     setState(await fetchApprovals());
@@ -72,16 +75,6 @@ export function ApprovalsList() {
       isCurrent = false;
     };
   }, []);
-
-  const decide = async (id: string, decision: Decision) => {
-    const isDone = await sendDecision(id, decision);
-    if (isDone) {
-      toast({ tone: "success", title: decision === "approved" ? "Approved" : "Rejected" });
-    } else {
-      toast({ tone: "danger", title: "That request is no longer available" });
-    }
-    await reload();
-  };
 
   if (state.kind === "loading") {
     return <Skeleton className="h-40 w-full" />;
@@ -101,11 +94,7 @@ export function ApprovalsList() {
   return (
     <div className="flex flex-col gap-4">
       {items.map((item) => (
-        <ApprovalRow
-          key={item.id}
-          item={item}
-          onDecide={(id, decision) => void decide(id, decision)}
-        />
+        <ApprovalRow key={item.id} item={item} onAnswered={reload} />
       ))}
     </div>
   );

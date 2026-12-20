@@ -88,3 +88,47 @@ test("approvals need a signed-in owner", async ({ request }) => {
   const response = await request.get("/api/v1/approvals");
   expect(response.status()).toBe(401);
 });
+
+test("a decision being sent is busy, and one that never arrives keeps the card to try again", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/");
+  const target = `synthetic-unsent-${Date.now()}@example.test`;
+  await seedApproval({ target, toolId: "gmail.send" });
+  await page.getByRole("button", { name: "Approvals" }).first().click();
+  const card = page
+    .getByRole("dialog", { name: "Approvals" })
+    .getByRole("region", { name: "Approval needed" })
+    .filter({ hasText: target });
+  await expect(card).toBeVisible();
+  const decision = "**/api/v1/approvals/*/decision";
+  let release: (() => void) | undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(decision, async (route) => {
+    await held;
+    await route.abort("connectionfailed");
+  });
+  const approve = card.getByRole("button", { name: "Approve" });
+  const reject = card.getByRole("button", { name: "Reject" });
+  await approve.click();
+  // F5: the pressed button is busy and nothing else can be pressed while the answer is on its way.
+  await expect(approve).toHaveAttribute("aria-busy", "true");
+  await expect(approve).toBeDisabled();
+  await expect(reject).toBeDisabled();
+  release?.();
+  await expect(page.getByText("Sage could not record your decision.")).toBeVisible();
+  await expect(page.getByText("That request is no longer available")).toHaveCount(0);
+  await expect(card).toBeVisible();
+  await expect(approve).toBeEnabled();
+  await expect(approve).not.toHaveAttribute("aria-busy", "true");
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+  // The toast stays and may cover the card's buttons, so it offers Try again itself.
+  await page.unroute(decision);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Approved", { exact: true })).toBeVisible();
+  await expect(card).toHaveCount(0);
+});
