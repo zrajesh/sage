@@ -311,3 +311,24 @@ export async function openProjectsNamed(
     where lower(name) = lower(${name}) and status <> 'archived'
     limit ${limit}`;
 }
+
+export type ContextDecisionRow = {
+  project: string;
+  decided_on: string;
+  decision: string;
+  reason: string;
+};
+
+/** The newest decisions of projects that are not archived, cut to `maxChars` in SQL (AGT-2). */
+export async function recentOpenDecisions(
+  tx: Tx,
+  input: { limit: number; maxChars: number },
+): Promise<ContextDecisionRow[]> {
+  const { limit, maxChars } = input;
+  return await tx<ContextDecisionRow[]>`
+    select p.name as project, d.decided_on::text as decided_on,
+      left(d.decision, ${maxChars}) as decision, left(d.reason, ${maxChars}) as reason
+    from project_decisions d join projects p on p.id = d.project_id
+    where p.status <> 'archived'
+    order by d.decided_on desc, d.created_at desc, d.id desc limit ${limit}`;
+}

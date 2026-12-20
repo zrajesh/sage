@@ -3871,3 +3871,21 @@ from opened pages (they come from untrusted content); matching by host only (a q
 
 **Revisit** when an agent search tool exists, or if owners need to follow links from pages in a
 tainted run (an approval that shows the link's source page).
+
+## ADR-172: Project decisions in the model's context (task 9.9b, AGT-2)
+
+**Context.** AGT-2 builds the context from profile, preferences, project, decisions, summary,
+memories and permitted tools. The final report found decisions missing: replies and background runs
+saw only open project names. Conversations are not tied to a project yet (task 9.9e), so there is no
+single current project to take decisions from.
+
+**Decision.** Replies and chat handoff runs get the owner's 10 newest decisions across projects that
+are not archived (by decided day, then creation), each decision and reason cut to 300 characters in
+SQL, as a `<decisions>` block beside the profile in the system prompt: owner-written facts, tags
+neutralized, never instructions. The bound keeps the block near 1,500 tokens in the worst case.
+Decisions are written only by the owner through the project screen, so they do not taint a run.
+
+**Alternatives.** All decisions (unbounded); a model call to pick relevant ones (cost on every
+reply); decisions retrieved by similarity like memories (needs embeddings for decisions).
+
+**Revisit** when a conversation has a project (9.9e): then take that project's decisions first.

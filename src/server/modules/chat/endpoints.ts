@@ -19,13 +19,13 @@ import { kickDispatcher } from "@/workflows/dispatcher";
 import { knowledgeSources, type KnowledgeSource } from "@/server/modules/knowledge/service";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
-import type { Db } from "@/server/platform/db/tx";
+import type { Db, Tx } from "@/server/platform/db/tx";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
 import { log } from "@/server/platform/http/logger";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
-import { openProjectNames } from "@/server/modules/projects/service";
+import { decisionsContext, openProjectNames } from "@/server/modules/projects/service";
 import { uuidv7 } from "@/server/platform/db/ids";
 import {
   assertNoBackgroundAnswer,
@@ -95,6 +95,13 @@ function sourceFinder(input: {
     });
 }
 
+/** What the owner set themselves for the prompt: profile and project decisions (AGT-2). */
+async function ownerContext(tx: Tx): Promise<{ owned: string; projects: string[] }> {
+  const parts = [await profileContext(tx), await decisionsContext(tx)];
+  const owned = parts.filter((part) => part !== "").join("\n\n");
+  return { owned, projects: await openProjectNames(tx) };
+}
+
 function portsFor(input: { userId: string; conversationId: string }): {
   ports: ReplyPorts;
   stop: () => void;
@@ -123,18 +130,17 @@ function portsFor(input: { userId: string; conversationId: string }): {
         const isSensitive = await readsSensitiveDocument(tx, { id: conversationId, documentId });
         const { messages: history } = await chatHistory(tx, conversationId);
         ({ content: ownerText = "", id: ownerMessageId } = lastOwnerMessage ?? {});
-        const profile = await profileContext(tx);
-        const projects = await openProjectNames(tx);
+        const { owned, projects } = await ownerContext(tx);
         const isHistoryTainted = await isChatTainted(tx, conversationId);
-        return { id, history, profile, documentId, projects, isSensitive, isHistoryTainted };
+        return { id, history, owned, documentId, projects, isSensitive, isHistoryTainted };
       });
       // Memory search calls the embedding provider, so it runs after the transaction that locks
       // the conversation has committed, never while holding that lock (audit B6).
       const memories = await withOwner(db, userId, (tx) =>
         retrievedContext(tx, { userId, query: ownerText, embeddings }),
       );
-      const { documentId, profile, ...rest } = prepared;
-      const memory = [profile, memories].filter((part) => part !== "").join("\n\n");
+      const { documentId, owned, ...rest } = prepared;
+      const memory = [owned, memories].filter((part) => part !== "").join("\n\n");
       const sources = await findSources(ownerText, documentId);
       return { ...rest, memory, sources, isDocumentChat: documentId !== null };
     },

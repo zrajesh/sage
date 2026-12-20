@@ -25,7 +25,7 @@ import {
 } from "@/server/modules/conversations/service";
 import { anySensitiveDocument } from "@/server/modules/knowledge/service";
 import { retrievedContext } from "@/server/modules/memory/service";
-import { openProjectNames } from "@/server/modules/projects/service";
+import { decisionsContext, openProjectNames } from "@/server/modules/projects/service";
 import { requestedActs } from "@/server/modules/sandbox/service";
 import { ownerUrlsOf } from "@/server/modules/tools/service";
 import {
@@ -130,6 +130,7 @@ async function startHandoffRun(
   // The run answers the owner's last message itself: a reply after it (the plan's) is left out.
   const history = saved.slice(0, saved.findLastIndex(({ role }) => role === "user") + 1);
   const projects = await openProjectNames(tx);
+  const decisions = await decisionsContext(tx);
   const { documentId } = await getChatContext(tx, conversationId);
   const isSensitive = await readsSensitiveDocument(tx, { id: conversationId, documentId });
   // Words from untrusted content in an earlier reply are in the history this run starts from.
@@ -138,7 +139,7 @@ async function startHandoffRun(
     userId,
     conversationId,
     messages: modelMessages({
-      memory: prepared.memory,
+      memory: [decisions, prepared.memory].filter((part) => part !== "").join("\n\n"),
       sources: [],
       history,
       projects,
