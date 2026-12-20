@@ -18,7 +18,8 @@ export type Inline =
 export type Block =
   | { kind: "paragraph"; inline: Inline[] }
   | { kind: "heading"; inline: Inline[] }
-  | { kind: "code"; text: string }
+  /** `language` is the fence's first word when it looks like one (```ts), shown as a label. */
+  | { kind: "code"; text: string; language?: string }
   | { kind: "list"; isOrdered: boolean; items: Inline[][] };
 
 /** Only web links are allowed; anything else (javascript:, data:) is shown as plain text. */
@@ -77,14 +78,20 @@ type Step = { block: Block | undefined; next: number };
 
 const isFence = (line: string): boolean => line.trimStart().startsWith("```");
 
+const LANGUAGE = /^```\s*([A-Za-z0-9][\w+#.-]{0,19})\s*$/;
+
 function parseFence(lines: string[], start: number): Step {
+  const language = LANGUAGE.exec((lines[start] ?? "").trim())?.[1];
   const code: string[] = [];
   let index = start + 1;
   while (index < lines.length && !isFence(lines[index] ?? "")) {
     code.push(lines[index] ?? "");
     index += 1;
   }
-  return { block: { kind: "code", text: code.join("\n") }, next: index + 1 };
+  const text = code.join("\n");
+  const block: Block =
+    language === undefined ? { kind: "code", text } : { kind: "code", text, language };
+  return { block, next: index + 1 };
 }
 
 function parseList(lines: string[], start: number, pattern: RegExp): Step {

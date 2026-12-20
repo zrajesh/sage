@@ -1,6 +1,7 @@
 /** Renders the safe Markdown tree as React elements; no raw HTML is ever inserted. */
 import type { ReactNode } from "react";
 import { parseMarkdown, type Block, type Inline } from "./markdown";
+import { CopyButton } from "./copy-button";
 import { ReplyLink } from "./reply-link";
 
 /** Where citation n points, or undefined when the reply does not cite it (then [n] stays text). */
@@ -62,11 +63,21 @@ function ListView({ isOrdered, items, cite }: Of<"list"> & { cite: CiteHref }) {
   );
 }
 
-function CodeView({ text }: Of<"code">) {
+/** Design 02: mono, surface 2, medium radius, language label and Copy at the top right. */
+function CodeView({ text, language }: Of<"code">) {
   return (
-    <pre className="overflow-x-auto rounded-md bg-surface-2 p-3 font-mono text-sm">
-      <code>{text}</code>
-    </pre>
+    <div className="rounded-md bg-surface-2">
+      <div className="flex items-center justify-between gap-2 pl-3">
+        <span className="font-mono text-xs text-muted">{language ?? "Code"}</span>
+        <CopyButton
+          text={text}
+          label={language === undefined ? "Copy code" : `Copy ${language} code`}
+        />
+      </div>
+      <pre className="overflow-x-auto px-3 pb-3 font-mono text-sm">
+        <code>{text}</code>
+      </pre>
+    </div>
   );
 }
 

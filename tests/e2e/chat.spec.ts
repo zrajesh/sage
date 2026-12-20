@@ -114,6 +114,22 @@ test("replies render safe Markdown and never raw HTML or script links", async ({
   );
 });
 
+test("a code block in a reply shows its language and copies its code", async ({ page }) => {
+  await startChat(page);
+  await send(page, "Here:\n```ts\nconst answer = 42;\n```");
+  const messages = page.getByRole("list", { name: "Messages" });
+  await expect(messages.locator("pre code")).toHaveText("const answer = 42;");
+  await expect(messages.getByText("ts", { exact: true })).toBeVisible();
+  await page
+    .context()
+    .grantPermissions(["clipboard-read", "clipboard-write"])
+    .catch(() => undefined);
+  await messages.getByRole("button", { name: "Copy ts code" }).click();
+  await expect(page.getByText("Copied")).toBeVisible();
+  const results = await new AxeBuilder({ page }).include("main").analyze();
+  expect(results.violations).toEqual([]);
+});
+
 test("a link in a reply shows its host and asks before leaving with the full address", async ({
   page,
 }) => {

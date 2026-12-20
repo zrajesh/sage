@@ -10,9 +10,9 @@ import {
 import { SourceChip } from "@/components/ui/source-chip";
 import { Banner } from "@/components/ui/surface";
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/components/ui/toast";
 import { Textarea } from "@/components/ui/field";
 import { BackgroundRunNotice, isBackgroundActive, QuotaNotice } from "./background-notice";
+import { CopyButton } from "./copy-button";
 import { MarkdownView } from "./markdown-view";
 import { ChatApprovals } from "./chat-approval";
 import { PlanCard } from "./plan-card";
@@ -20,25 +20,6 @@ import { ToolBlocks } from "./tool-block";
 import { replyUsageText } from "./reply-usage";
 import type { Phase } from "./run-reply";
 import { replyAnnouncement } from "./reply-announcement";
-
-function CopyButton({ text }: { text: string }) {
-  const toast = useToast();
-  const copy = () => {
-    navigator.clipboard.writeText(text).then(
-      () => {
-        toast({ title: "Copied", tone: "success" });
-      },
-      () => {
-        toast({ title: "Could not copy", tone: "danger" });
-      },
-    );
-  };
-  return (
-    <Button variant="ghost" size="sm" onClick={copy} aria-label="Copy reply">
-      Copy
-    </Button>
-  );
-}
 
 function EditForm(props: {
   id: string;
@@ -174,7 +155,7 @@ function Bubble(props: {
         ) : null
       ) : (
         <div className="flex max-w-[85%] flex-wrap items-center gap-x-2">
-          <CopyButton text={content} />
+          <CopyButton text={content} label="Copy reply" />
           {usage === null ? null : (
             <p className="px-3 text-xs text-muted" data-testid="reply-usage">
               <span className="sr-only">Answered by </span>

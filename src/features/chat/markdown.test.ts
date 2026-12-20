@@ -61,6 +61,17 @@ describe("safe markdown", () => {
     ).toBe('Added the task: "Pay [the bill](https://x.example)". one two');
   });
 
+  it("reads a fence's language only when it is one short word", () => {
+    expect(parseMarkdown("```ts\nlet a\n```")).toEqual([
+      { kind: "code", text: "let a", language: "ts" },
+    ]);
+    expect(parseMarkdown("``` c++ \nx\n```")).toEqual([
+      { kind: "code", text: "x", language: "c++" },
+    ]);
+    expect(parseMarkdown("```ts title=a\nx\n```")).toEqual([{ kind: "code", text: "x" }]);
+    expect(parseMarkdown("```javascript:alert(1)\nx\n```")).toEqual([{ kind: "code", text: "x" }]);
+  });
+
   it("renders an unfinished code fence as code while streaming", () => {
     expect(parseMarkdown("```\nlet a")).toEqual([{ kind: "code", text: "let a" }]);
   });
