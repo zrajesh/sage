@@ -300,7 +300,7 @@ export function createToolExecutor(ports: ExecutorPorts) {
     if (writeKey !== undefined) {
       return { outcome: await executeWrite({ tool, input, call, key: writeKey, ports }) };
     }
-    const { outcome, attempts } = await execute(tool, input, call);
+    const { outcome, attempts } = await execute(tool, { input, call });
     return attempts > 1 ? { outcome, attempts } : { outcome };
   }
 

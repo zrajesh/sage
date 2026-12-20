@@ -4,7 +4,7 @@
  * to the tool's retry policy (TOOL-1, ADR-120). Outside writes do not come here a second time: they
  * run once through outside-writes.ts. A provider rate limit is not tried again at once: it would be
  * refused again, so the outcome says when the limit resets (PRD INT, ADR-122).
- * Public: runWithTimeout, okOutcome, execute.
+ * Public: runWithTimeout, okOutcome, execute, retryDelayMs.
  */
 import { rateLimitSecondsOf } from "@/server/platform/http/api-error";
 import type { Tool } from "./define-tool";
@@ -61,16 +61,37 @@ const isRetryable = (outcome: ToolOutcome) => {
   return category !== "invalid_output";
 };
 
-/** Tries a call up to the tool's retry policy; invalid output is not retried (it would repeat). */
+/** First retry waits up to this long; each later one up to twice the previous (architecture 02). */
+const RETRY_BASE_MS = 200;
+const RETRY_MAX_MS = 2_000;
+
+/** Exponential backoff with full jitter before retry number `retry` (1 for the first retry). */
+export function retryDelayMs(retry: number, random: () => number = Math.random): number {
+  const ceiling = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (retry - 1));
+  return Math.floor(random() * ceiling);
+}
+
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+/**
+ * Tries a call up to the tool's retry policy, waiting with backoff and jitter between attempts;
+ * invalid output is not retried (it would repeat). `wait` is replaceable for tests.
+ */
 export async function execute(
   tool: Tool,
-  input: unknown,
-  call: ToolCall,
+  request: { input: unknown; call: ToolCall; wait?: (ms: number) => Promise<void> },
 ): Promise<{ outcome: ToolOutcome; attempts: number }> {
+  const { input, call, wait = sleep } = request;
   const { attempts: allowed } = tool.retry;
   let attempts = 0;
   let outcome: ToolOutcome;
   do {
+    if (attempts > 0) {
+      await wait(retryDelayMs(attempts));
+    }
     attempts += 1;
     outcome = await executeOnce(tool, input, call);
   } while (attempts < allowed && isRetryable(outcome));
