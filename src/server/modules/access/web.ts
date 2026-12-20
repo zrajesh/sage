@@ -204,16 +204,24 @@ export async function requireSession(input: {
   return session;
 }
 
+/**
+ * Ends this browser's session. Signing out is idempotent: without a live session (it expired, was
+ * revoked, or the account was just deleted) there is nothing to revoke, and the cookie is still cleared.
+ */
 export async function signOut(input: {
   sql: Db;
   config: WebConfig;
   request: Request;
   now: Date;
 }): Promise<{ cookies: string[] }> {
-  const { sql, config, now } = input;
-  const { userId, sessionId } = await requireSession(input);
-  await revokeSession(sql, { userId, sessionId, now });
+  const { sql, config, request, now } = input;
   const secure = isSecure(config);
+  const token = readCookie(request, cookieName(SESSION_COOKIE, secure));
+  const session = token === undefined ? undefined : await resolveSession(sql, { token, now });
+  if (session !== undefined) {
+    const { userId, sessionId } = session;
+    await revokeSession(sql, { userId, sessionId, now });
+  }
   return { cookies: [clearCookie(cookieName(SESSION_COOKIE, secure), secure)] };
 }
 

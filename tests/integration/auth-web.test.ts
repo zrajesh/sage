@@ -94,6 +94,16 @@ describe("web sign-in flow", () => {
     await expect(requireSession({ sql, config, request: authed, now })).rejects.toMatchObject({
       status: 401,
     });
+    // Signing out again (or after the account is gone) still clears the cookie instead of a 401.
+    const again = await signOut({ sql, config, request: authed, now });
+    expect(again.cookies[0]).toContain("sage_session=;");
+    const bare = await signOut({
+      sql,
+      config,
+      request: new Request("http://localhost:3000/"),
+      now,
+    });
+    expect(bare.cookies).toHaveLength(1);
   });
 
   it("refuses a missing, mismatched or foreign state before touching GitHub", async () => {
