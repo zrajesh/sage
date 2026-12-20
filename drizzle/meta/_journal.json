@@ -414,6 +414,13 @@
       "when": 1797788133324,
       "tag": "0058_usage_daily_totals",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797790513022,
+      "tag": "0059_audit_log_expiry",
+      "breakpoints": true
     }
   ]
 }

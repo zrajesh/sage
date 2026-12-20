@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { runMigrations } from "@/server/platform/db/migrate";
 import { pruneOperationalData } from "@/server/platform/db/retention";
+import { parseRunState } from "@/server/modules/usage/run-state-schema";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { TEST_DATABASE_URL } from "../helpers/test-db";
 
@@ -162,5 +163,125 @@ describe("retention clean-up", () => {
     // Daily totals are never folded again.
     expect((await pruneOperationalData(sql, now)).usageRecords).toBe(0);
     expect(await rowsOf(owner)).toHaveLength(4);
+  });
+});
+
+/** A synthetic finished-run checkpoint with messages, a pending call and metadata. */
+const runState = (runId: string, user: string) => ({
+  runId,
+  userId: user,
+  messages: [
+    { role: "user", content: "synthetic question" },
+    { role: "assistant", content: "synthetic answer" },
+  ],
+  iteration: 2,
+  toolCallCount: 1,
+  isTainted: false,
+  explicitRequest: false,
+  pending: [{ id: "call-1", name: "sim.tool", arguments: {} }],
+  callCounts: { "sim.tool": 1 },
+  summaries: [{ toolId: "sim.tool", status: "ok" }],
+  revisions: [{ iteration: 1, toolId: "sim.tool", status: "error", notRun: [] }],
+  elapsedMs: 1200,
+  profile: "research",
+});
+type Run = { status: string; age: number; parent?: string; record?: [string, number] };
+const insertRun = (user: string, run: Run) =>
+  as(user, async (tx) => {
+    const id = uuidv7();
+    const { status, age, parent, record } = run;
+    await tx`
+      insert into agent_runs (id, user_id, parent_run_id, delegation_key, status, driver, state,
+        created_at, updated_at)
+      values (${id}, ${user}, ${parent ?? null}, ${parent === undefined ? null : id}, ${status},
+        'workflow', ${tx.json(runState(id, user))}, now() - ${days(age + 1)}::interval,
+        now() - ${days(age)}::interval)`;
+    if (record !== undefined) {
+      const [recordStatus, finishedAge] = record;
+      await tx`
+        insert into workflow_records (id, user_id, kind, subject_id, status, finished_at)
+        values (${uuidv7()}, ${user}, 'agent_run', ${id}, ${recordStatus},
+          now() - ${days(finishedAge)}::interval)`;
+    }
+    return id;
+  });
+
+describe("run state retention", () => {
+  it("clears finished runs' messages after 30 days, sparing runs that can still go on", async () => {
+    const done = await insertRun(owner, { status: "completed", age: 40 });
+    const recent = await insertRun(owner, { status: "completed", age: 20 });
+    const running = await insertRun(owner, { status: "running", age: 40 });
+    const retryable = await insertRun(owner, { status: "failed", age: 40, record: ["dead", 40] });
+    const finishedWork = await insertRun(owner, {
+      status: "completed",
+      age: 40,
+      record: ["succeeded", 10],
+    });
+    const childOfRetryable = await insertRun(owner, {
+      status: "completed",
+      age: 40,
+      parent: retryable,
+    });
+    const childOfDone = await insertRun(owner, { status: "completed", age: 40, parent: done });
+    const othersRun = await insertRun(other, { status: "cancelled", age: 40 });
+    type Stored = { id: string; state: unknown; updated_at: Date };
+    const read = (user: string) =>
+      as(user, (tx) => tx<Stored[]>`select id, state, updated_at from agent_runs`);
+    const before = new Map((await read(owner)).map(({ id, updated_at }) => [id, updated_at]));
+
+    expect((await pruneOperationalData(sql, new Date())).runStates).toBe(4);
+
+    const after = new Map((await read(owner)).map((row) => [row.id, row]));
+    const trimmed = [done, finishedWork, childOfDone];
+    const kept = [recent, running, retryable, childOfRetryable];
+    for (const id of trimmed) {
+      const parsed = parseRunState(after.get(id)?.state);
+      expect(parsed).toMatchObject({
+        messages: [],
+        pending: [],
+        profile: "research",
+        iteration: 2,
+      });
+      expect(parsed?.revisions).toHaveLength(1);
+    }
+    for (const id of kept) {
+      expect(parseRunState(after.get(id)?.state)?.messages).toHaveLength(2);
+    }
+    // Run duration is worked out from updated_at, so trimming leaves it.
+    for (const [id, updatedAt] of before) {
+      expect(after.get(id)?.updated_at).toEqual(updatedAt);
+    }
+    const [{ id: theirs, state: theirState } = { id: "", state: null }] = await read(other);
+    expect(theirs).toBe(othersRun);
+    expect(parseRunState(theirState)?.messages).toEqual([]);
+
+    expect((await pruneOperationalData(sql, new Date())).runStates).toBe(0);
+  });
+});
+
+describe("audit log retention", () => {
+  it("removes audit logs after a year, and the table refuses any newer delete", async () => {
+    const audit = (user: string, name: string, age: number) =>
+      as(
+        user,
+        (tx) => tx`
+          insert into audit_logs (id, user_id, actor, action, target, created_at)
+          values (${uuidv7()}, ${user}, 'owner', 'sim.action', ${name},
+            now() - ${days(age)}::interval)`,
+      );
+    await audit(owner, "old", 400);
+    await audit(owner, "kept", 300);
+    await audit(other, "theirs-old", 400);
+    const targets = (user: string) =>
+      as(user, (tx) => tx<{ target: string }[]>`select target from audit_logs order by target`);
+
+    expect((await pruneOperationalData(sql, new Date())).auditLogs).toBe(2);
+    expect(await targets(owner)).toEqual([{ target: "kept" }]);
+    expect(await targets(other)).toEqual([]);
+
+    // Append-only within the year, even for the owner's own rows.
+    const removed = await as(owner, (tx) => tx`delete from audit_logs returning id`);
+    expect(removed).toHaveLength(0);
+    expect(await targets(owner)).toEqual([{ target: "kept" }]);
   });
 });

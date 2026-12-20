@@ -3822,3 +3822,26 @@ as the retention table allows.
 old records outright (loses the long-term totals the table promises).
 
 **Revisit** if the usage screen ever needs per-call detail older than 90 days.
+
+## ADR-170: Finished runs keep metadata only after 30 days; audit logs after a year (task 9.8, B3, part 2)
+
+**Context.** Architecture 03 section 5 keeps step payloads and tool results for 30 days, then
+metadata only, and audit logs for a year (ADR-161 "Not yet"). A run's stored state
+(`agent_runs.state`) held every message and tool result for ever, and `audit_logs` had no delete
+policy, so nothing could remove a row.
+
+**Decision.** The daily clean-up clears `messages` and `pending` in the state of a finished run
+(completed, failed or cancelled) last changed 30 days ago, and keeps the rest (profile, revisions,
+counters, data class), which run lists, run detail and a parent's reading of a sub-run use. A run
+is spared while its workflow record is not finished, because a dead-letter item (kept 90 days) can
+reopen it from its checkpoint (ADR-160); a sub-run is spared while its parent is, because a resumed
+parent reads its sub-runs' answers. `updated_at` is not touched, so run duration stays right. Audit
+logs older than 365 days are deleted owner by owner, through a new delete policy (migration 0059)
+that allows only the owner's own rows older than 365 days: the table stays append-only for a year
+in the database, not only in code, and no row can ever be updated.
+
+**Alternatives.** Moving payloads to a separate table removed whole (a migration and a second read
+for every resume); a privileged role for audit deletion (another credential to keep).
+
+**Revisit** if research or shopping run states (their working sets) grow large enough to need the
+same treatment.

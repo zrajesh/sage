@@ -2,8 +2,10 @@
  * Retention of operational rows (architecture 03 section 5, ADR-161). Responsibility: the daily
  * clean-up of rows that only serve the moment they were written, so the free database does not grow
  * without bound: rate-limit windows a day after they closed, idempotency keys once expired, finished
- * background work after 30 days (dead-letter items after 90), and per-call usage records folded into
- * daily totals after 90 days. Owner rows are cleaned owner by owner under row-level
+ * background work after 30 days (dead-letter items after 90), finished agent runs' stored messages
+ * and pending calls after 30 days unless the run can still be retried (ADR-170), per-call usage
+ * records folded into daily totals after 90 days, and audit logs after a year. Owner rows are
+ * cleaned owner by owner under row-level
  * security; rate-limit windows hold no owner. Each part is independent: one failing never stops the
  * others. Public: pruneOperationalData, RETENTION.
  */
@@ -21,6 +23,9 @@ export const RETENTION = {
   finishedWork: 30,
   deadWork: 90,
   usageDetail: 90,
+  runPayloads: 30,
+  /** Matches the delete policy on `audit_logs` (migration 0059), which refuses anything newer. */
+  auditLogs: 365,
 } as const;
 
 export type PruneSummary = {
@@ -29,7 +34,18 @@ export type PruneSummary = {
   workflowRecords: number;
   /** Per-call usage records folded into daily totals. */
   usageRecords: number;
+  /** Finished runs whose stored messages and pending calls were cleared. */
+  runStates: number;
+  auditLogs: number;
 };
+
+const OWNER_PARTS = [
+  "idempotencyKeys",
+  "workflowRecords",
+  "usageRecords",
+  "runStates",
+  "auditLogs",
+] as const;
 
 const daysBefore = (now: Date, days: number) => new Date(now.getTime() - days * DAY_MS);
 
@@ -81,6 +97,33 @@ async function rollUpUsage(tx: Tx, owner: { userId: string; now: Date }): Promis
   return totals.reduce((sum, { calls }) => sum + calls, 0);
 }
 
+/**
+ * Clears the stored messages and pending calls of the owner's finished runs last changed before
+ * `before`, keeping the metadata that run detail and lists read (profile, revisions, counters). A
+ * run that can still go on is spared: unfinished, or its workflow record is not finished (a
+ * dead-letter item the owner may retry reopens the run from its checkpoint, ADR-160). So is a
+ * sub-run whose parent can still go on, because a resumed parent reads its sub-runs' answers.
+ * `updated_at` is left, as run duration uses it.
+ */
+async function trimRunStates(tx: Tx, before: Date): Promise<number> {
+  const isSettled = (run: "r" | "p") => tx`
+    ${tx(run)}.status in ('completed', 'failed', 'cancelled')
+    and ${tx(run)}.updated_at < ${before}
+    and not exists (select 1 from workflow_records w
+      where w.kind = 'agent_run' and w.subject_id = ${tx(run)}.id
+        and w.status not in ('succeeded', 'cancelled'))`;
+  const rows = await tx`
+    update agent_runs r
+    set state = r.state || '{"messages": [], "pending": []}'::jsonb
+    where r.state is not null
+      and (r.state->'messages' <> '[]'::jsonb or r.state->'pending' <> '[]'::jsonb)
+      and ${isSettled("r")}
+      and (r.parent_run_id is null or exists (
+        select 1 from agent_runs p where p.id = r.parent_run_id and ${isSettled("p")}))
+    returning r.id`;
+  return rows.length;
+}
+
 async function pruneOwner(
   tx: Tx,
   owner: { userId: string; now: Date },
@@ -97,7 +140,18 @@ async function pruneOwner(
        or (status = 'dead' and finished_at < ${deadBefore})
     returning id`;
   const usageRecords = await rollUpUsage(tx, owner);
-  return { idempotencyKeys: keys.length, workflowRecords: records.length, usageRecords };
+  const { runPayloads, auditLogs } = RETENTION;
+  const runStates = await trimRunStates(tx, daysBefore(now, runPayloads));
+  // The delete policy (migration 0059) also refuses any row newer than a year.
+  const audits = await tx`
+    delete from audit_logs where created_at < ${daysBefore(now, auditLogs)} returning id`;
+  return {
+    idempotencyKeys: keys.length,
+    workflowRecords: records.length,
+    usageRecords,
+    runStates,
+    auditLogs: audits.length,
+  };
 }
 
 function warn(event: string, error: unknown, fields: Record<string, string> = {}): void {
@@ -114,6 +168,8 @@ export async function pruneOperationalData(db: Db, now: Date): Promise<PruneSumm
     idempotencyKeys: 0,
     workflowRecords: 0,
     usageRecords: 0,
+    runStates: 0,
+    auditLogs: 0,
   };
   const { rateLimitWindows } = RETENTION;
   const windowsBefore = daysBefore(now, rateLimitWindows);
@@ -126,12 +182,10 @@ export async function pruneOperationalData(db: Db, now: Date): Promise<PruneSumm
   }
   for (const userId of await listOwnerIds(db)) {
     try {
-      const { idempotencyKeys, workflowRecords, usageRecords } = await withOwner(db, userId, (tx) =>
-        pruneOwner(tx, { userId, now }),
-      );
-      summary.idempotencyKeys += idempotencyKeys;
-      summary.workflowRecords += workflowRecords;
-      summary.usageRecords += usageRecords;
+      const counts = await withOwner(db, userId, (tx) => pruneOwner(tx, { userId, now }));
+      for (const key of OWNER_PARTS) {
+        summary[key] += counts[key];
+      }
     } catch (error: unknown) {
       warn("retention.owner_failed", error, { userId });
     }
