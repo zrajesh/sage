@@ -5,8 +5,10 @@
  * once per owner. Everything else is acknowledged and dropped. Titles are untrusted provider text
  * and are stored as data only, cut to 300 characters; they never reach automations, which learn only
  * that something arrived. A replay of a signed body under a fresh delivery ID is dropped by the
- * body's hash, and deliveries are rate limited before the signature is checked, so a flood of forged
- * requests costs one counter update each (ADR-131). Events are kept 7 days (architecture 03).
+ * body's hash. Each calling address is rate limited before the signature is checked, so a flood of
+ * forged requests costs one counter update each and cannot spend the limit of GitHub's own addresses;
+ * signed deliveries share one ceiling after the check (ADR-131, ADR-157). Events are kept 7 days
+ * (architecture 03).
  * Public: receiveGithubWebhook, pruneWebhookEventsForOwners.
  */
 import { createHash } from "node:crypto";
@@ -27,8 +29,10 @@ import {
 } from "./repository";
 
 const TITLE_LIMIT = 300;
-/** Deliveries accepted per minute across all callers, counted before the signature check. */
-const DELIVERIES_PER_MINUTE = 300;
+/** Deliveries accepted per minute from one calling address, counted before the signature check. */
+const DELIVERIES_PER_CLIENT_PER_MINUTE = 300;
+/** Signed deliveries accepted per minute across all callers, counted after the signature check. */
+const SIGNED_DELIVERIES_PER_MINUTE = 300;
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const FAILED_CONCLUSIONS = new Set(["failure", "timed_out"]);
 
@@ -122,18 +126,26 @@ export async function receiveGithubWebhook(input: {
   signature: string | null;
   event: string | null;
   deliveryId: string | null;
+  /** The caller's address from `clientAddress`; it only picks the pre-signature bucket. */
+  client: string;
   now: Date;
 }): Promise<WebhookResult> {
-  const { db, secret = "", body, signature, event, deliveryId, now } = input;
+  const { db, secret = "", body, signature, event, deliveryId, client, now } = input;
   await enforceRateLimit(db, {
-    bucket: "webhook:github",
-    limit: DELIVERIES_PER_MINUTE,
+    bucket: `webhook:github:client:${client}`,
+    limit: DELIVERIES_PER_CLIENT_PER_MINUTE,
     windowSeconds: 60,
     now,
   });
   if (!isValidWebhookSignature({ secret, body, signature })) {
     throw errors.unauthenticated();
   }
+  await enforceRateLimit(db, {
+    bucket: "webhook:github:signed",
+    limit: SIGNED_DELIVERIES_PER_MINUTE,
+    windowSeconds: 60,
+    now,
+  });
   if (deliveryId === null || deliveryId.length === 0 || deliveryId.length > 100) {
     throw errors.invalidInput("Missing delivery ID.");
   }

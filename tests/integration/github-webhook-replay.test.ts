@@ -24,6 +24,9 @@ const stranger = uuidv7();
 const notes = "sim-owner/notes-app";
 const secret = "synthetic-webhook-secret";
 const receivedAt = new Date("2026-03-10T08:00:00Z");
+/** Documentation-range addresses (RFC 5737): GitHub's delivery address and an attacker's. */
+const github = "192.0.2.10";
+const attacker = "203.0.113.66";
 
 function deps(userId = owner): GithubDeps {
   return {
@@ -45,8 +48,9 @@ async function deliver(input: {
   id: string;
   signWith?: string;
   now?: Date;
+  client?: string;
 }) {
-  const { event, payload, id, signWith = secret, now = receivedAt } = input;
+  const { event, payload, id, signWith = secret, now = receivedAt, client = github } = input;
   const body = JSON.stringify(payload);
   return await receiveGithubWebhook({
     db: sql,
@@ -55,6 +59,7 @@ async function deliver(input: {
     signature: signWebhookBody(signWith, body),
     event,
     deliveryId: id,
+    client,
     now,
   });
 }
@@ -90,7 +95,7 @@ beforeEach(async () => {
       await tx`delete from webhook_events`;
     });
   }
-  await sql`delete from rate_limit_buckets where bucket = 'webhook:github'`;
+  await sql`delete from rate_limit_buckets where bucket like 'webhook:github:%'`;
 });
 afterAll(async () => {
   for (const userId of [owner, stranger]) {
@@ -99,7 +104,7 @@ afterAll(async () => {
   await sql.end();
 });
 
-describe("webhook replays and floods (ADR-131)", () => {
+describe("webhook replays and floods (ADR-131, ADR-157)", () => {
   it("drops a signed body replayed under a fresh delivery ID", async () => {
     await setRepositoryAccess(deps(), { fullName: notes, access: "read" });
     const payload = opened("Add search");
@@ -109,27 +114,61 @@ describe("webhook replays and floods (ADR-131)", () => {
     expect(await eventsOf(owner)).toHaveLength(1);
   });
 
-  it("counts forged deliveries against the limit before checking the signature", async () => {
+  it("a forged flood from one address never spends the limit of GitHub's address", async () => {
     await setRepositoryAccess(deps(), { fullName: notes, access: "read" });
     const flood = new Date("2026-03-10T09:00:00Z");
     for (let index = 0; index < 300; index += 1) {
       await expect(
-        deliver({ event: "ping", payload: {}, id: `f-${index}`, signWith: "forged", now: flood }),
+        deliver({
+          event: "ping",
+          payload: {},
+          id: `f-${index}`,
+          signWith: "forged",
+          now: flood,
+          client: attacker,
+        }),
       ).rejects.toMatchObject({ status: 401 });
     }
-    // A properly signed delivery in the same minute is refused too, without being recorded.
+    // The flooding address is now refused before its signature is even checked...
     await expect(
-      deliver({ event: "pull_request", payload: opened("Late"), id: "d-22", now: flood }),
+      deliver({
+        event: "ping",
+        payload: {},
+        id: "f-300",
+        signWith: "forged",
+        now: flood,
+        client: attacker,
+      }),
     ).rejects.toMatchObject({ status: 429 });
-    expect(await eventsOf(owner)).toEqual([]);
-    const nextMinute = new Date("2026-03-10T09:01:00Z");
-    const later = await deliver({
+    // ...while a signed delivery from GitHub's address in the same minute is recorded.
+    const signed = await deliver({
       event: "pull_request",
       payload: opened("Late"),
       id: "d-22",
-      now: nextMinute,
+      now: flood,
     });
-    expect(later.status).toBe("recorded");
+    expect(signed.status).toBe("recorded");
+  });
+
+  it("caps signed deliveries across all addresses after the signature check", async () => {
+    const minute = new Date("2026-03-10T10:00:00Z");
+    for (let index = 0; index < 300; index += 1) {
+      const client = `198.51.100.${String(index % 250)}`;
+      const result = await deliver({
+        event: "ping",
+        payload: {},
+        id: `s-${index}`,
+        now: minute,
+        client,
+      });
+      expect(result.status).toBe("ignored");
+    }
+    await expect(
+      deliver({ event: "ping", payload: {}, id: "s-300", now: minute, client: "203.0.113.9" }),
+    ).rejects.toMatchObject({ status: 429 });
+    const nextMinute = new Date("2026-03-10T10:01:00Z");
+    const later = await deliver({ event: "ping", payload: {}, id: "s-301", now: nextMinute });
+    expect(later.status).toBe("ignored");
   });
 });
 

@@ -54,7 +54,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   api = createSimulatedGithubApi();
   await sql`truncate github_repositories, webhook_events`;
-  await sql`delete from rate_limit_buckets where bucket = 'webhook:github'`;
+  await sql`delete from rate_limit_buckets where bucket like 'webhook:github:%'`;
 });
 afterAll(async () => {
   await sql`truncate users cascade`;
@@ -163,6 +163,7 @@ describe("finding owners before sign-in (webhooks)", () => {
 
 const secret = "synthetic-webhook-secret";
 const receivedAt = new Date("2026-03-10T08:00:00Z");
+const client = "192.0.2.10";
 
 async function deliver(input: { event: string; payload: unknown; id: string; signWith?: string }) {
   const { event, payload, id, signWith = secret } = input;
@@ -174,6 +175,7 @@ async function deliver(input: { event: string; payload: unknown; id: string; sig
     signature: signWebhookBody(signWith, body),
     event,
     deliveryId: id,
+    client,
     now: receivedAt,
   });
 }
@@ -202,6 +204,7 @@ describe("webhooks (GH-3)", () => {
         signature: signWebhookBody("", "{}"),
         event: "ping",
         deliveryId: "d-0",
+        client,
         now: receivedAt,
       }),
     ).rejects.toMatchObject({ status: 401 });
@@ -269,13 +272,14 @@ describe("webhook input", () => {
   it("refuses a body that is not JSON and a missing delivery ID", async () => {
     const body = "not json";
     const signature = signWebhookBody(secret, body);
-    const base = { db: sql, secret, body, signature, event: "issues", now: receivedAt };
-    await expect(receiveGithubWebhook({ ...base, deliveryId: "d-10" })).rejects.toMatchObject({
-      status: 400,
-    });
-    await expect(receiveGithubWebhook({ ...base, deliveryId: null })).rejects.toMatchObject({
-      status: 400,
-    });
+    const base = { db: sql, secret, body, signature, event: "issues", client, now: receivedAt };
+    const invalid = { status: 400 };
+    await expect(receiveGithubWebhook({ ...base, deliveryId: "d-10" })).rejects.toMatchObject(
+      invalid,
+    );
+    await expect(receiveGithubWebhook({ ...base, deliveryId: null })).rejects.toMatchObject(
+      invalid,
+    );
   });
 });
 

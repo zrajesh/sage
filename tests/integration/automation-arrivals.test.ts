@@ -55,7 +55,7 @@ async function deliver(input: { id: string; at: string; title?: string }) {
   });
   return await receiveGithubWebhook({
     ...{ db: sql, secret: SECRET, body, signature: signWebhookBody(SECRET, body) },
-    ...{ event: "pull_request", deliveryId: id, now: new Date(at) },
+    ...{ event: "pull_request", deliveryId: id, client: "192.0.2.10", now: new Date(at) },
   });
 }
 
@@ -98,7 +98,7 @@ beforeEach(async () => {
       await tx`delete from webhook_events`;
     });
   }
-  await sql`delete from rate_limit_buckets where bucket = 'webhook:github'`;
+  await sql`delete from rate_limit_buckets where bucket like 'webhook:github:%'`;
 });
 afterAll(async () => {
   for (const user of [owner, other]) {

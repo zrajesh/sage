@@ -3571,3 +3571,21 @@ dropping the clamp on Home (design 04 section 3 asks for compact cards).
 client chunks that carry the card, taking the total to 417.1 KB. The total budget moves from 416 to
 418 KB for this safety fix (the per-route ceiling is unchanged at 208 KB). Further audit fixes should
 pay for their client code or record their own raise.
+
+## ADR-157: GitHub webhook limits per calling address before the signature check (task 9.8, S2)
+
+**Context.** ADR-131 counted every delivery against one global bucket (300 a minute) before the
+signature check. The final security review showed that anyone could fill that bucket with forged
+requests and so keep GitHub's real deliveries out for as long as the script ran, the same lockout
+ADR-136 removed from sign-in.
+
+**Decision.** Before the signature check each calling address (`clientAddress`, ADR-136) gets its own
+bucket, `webhook:github:client:<address>`, 300 a minute. After the check, signed deliveries share one
+ceiling, `webhook:github:signed`, 300 a minute, so a replay flood of a captured body still stops early
+(replays are also dropped by body hash). A forged flood now only limits its own address.
+
+**Alternatives.** Checking the signature first with no limit (one HMAC per forged request with no
+ceiling); allowing only GitHub's published hook address ranges (they change, and need a fetched list).
+
+**Revisit** together with ADR-136 if the deployment moves behind a proxy that does not overwrite
+`x-forwarded-for`.

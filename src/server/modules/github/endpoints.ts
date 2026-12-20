@@ -9,6 +9,7 @@ import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { errors } from "@/server/platform/http/api-error";
+import { clientAddress } from "@/server/platform/http/client-address";
 import { readLimitedText, readJsonBody } from "@/server/platform/http/limited-form";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
@@ -64,6 +65,7 @@ export async function githubWebhookResponse(request: Request): Promise<Response>
     signature: headers.get("x-hub-signature-256"),
     event: headers.get("x-github-event"),
     deliveryId: headers.get("x-github-delivery"),
+    client: clientAddress(request),
     now: new Date(),
   });
   // A new event may have queued automation runs (ADR-116); start them now, not at the next visit.
