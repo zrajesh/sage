@@ -3737,3 +3737,24 @@ to 422 KB (421.0 KB measured): the lazy chunks and the boundaries add to the tot
 loads. A test-only `/dev/error-probe` page (404 unless test sign-in) fails on request for the e2e.
 
 **Revisit** if a root layout failure is ever seen in logs; then add `global-error.tsx`.
+
+## ADR-166: Unsent chat messages and flagged sources on chat cards (task 9.8, F2 and F3)
+
+**Context.** The final frontend audit found that a send that never reached the server said "Your
+message is saved" and Retry then asked for a new answer to the previous message (F3), and that chat
+approval cards have no `flaggedSources` field while the approvals sheet has one (F2).
+
+**Decision.** F3: the server stores the owner's message inside the reply stream, so when the send
+request fails or is refused before the stream starts nothing was stored. The chat then says "Sage
+could not send your message. Try again." and Retry removes the local copy and sends the same message
+(and edit) again; Retry after any other failure still answers again. F2: no field is added. Chat
+replies are never screened (ADR-142: documents are delimited and read without tools, and chat tools
+only change Sage itself), so a chat card has no flagged source to show; screening and its "Flagged"
+badge stay with background runs, whose cards are in the approvals sheet and on Home.
+
+**Alternatives.** A client-made message id the server stores idempotently (needs a contract change
+and buys nothing while the server stores nothing on a refused send); an always-empty
+`flaggedSources` on chat cards (dead data in the browser bundle).
+
+**Revisit** if chat replies are ever screened (ADR-142 revisit: screening documents at ingest); then
+carry the flags to the chat card.

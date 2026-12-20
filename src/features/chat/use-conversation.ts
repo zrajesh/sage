@@ -1,7 +1,7 @@
 "use client";
 /**
  * Conversation state for the chat screen: loads the history, sends a message, streams the reply,
- * stops it and answers again. Mounted once per conversation (the screen is keyed by id).
+ * stops it and answers again (or sends again a message the server never took). Mounted once per conversation (the screen is keyed by id).
  * Public: useConversation(id).
  */
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
@@ -66,24 +66,24 @@ function useReload(id: string, load: LoadState, dispatch: (action: LoadAction) =
   return { reload, isWaiting };
 }
 
-export function useConversation(id: string) {
-  const [load, dispatch] = useReducer(loadReducer, { kind: "loading" });
-  const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+/** Local copy of the owner's message, the reply as it streams, and the unsent send Retry repeats. */
+function useSend(input: {
+  id: string;
+  dispatch: (action: LoadAction) => void;
+  setPhase: (phase: Phase) => void;
+  reload: () => Promise<boolean>;
+}) {
+  const { id, dispatch, setPhase, reload } = input;
   const abortRef = useRef<AbortController | undefined>(undefined);
-
-  useEffect(() => {
-    let isCurrent = true;
-    void fetchConversation(id).then((detail) => {
-      if (isCurrent) dispatch({ type: "loaded", detail });
-    });
-    return () => {
-      isCurrent = false;
+  // Leaving the conversation ends its reply.
+  useEffect(
+    () => () => {
       abortRef.current?.abort();
-    };
-  }, [id]);
-
-  const { reload, isWaiting } = useReload(id, load, dispatch);
-
+    },
+    [id],
+  );
+  /** The latest send the server never took, with the id of its local copy; Retry sends it again. */
+  const unsentRef = useRef<{ body: SendBody; localId: string } | undefined>(undefined);
   const run = useCallback(
     async (body: SendBody) => {
       const controller = new AbortController();
@@ -98,7 +98,8 @@ export function useConversation(id: string) {
         localId = message.id;
         dispatch({ type: "message", message });
       }
-      await runReply({
+      unsentRef.current = undefined;
+      const { isSent } = await runReply({
         id,
         body,
         signal: controller.signal,
@@ -123,9 +124,42 @@ export function useConversation(id: string) {
           },
         },
       });
+      if (!isSent && !controller.signal.aborted && localId !== undefined) {
+        unsentRef.current = { body, localId };
+      }
     },
-    [id, reload],
+    [id, reload, dispatch, setPhase],
   );
+  /** Sends an unsent message again (its local copy is replaced), otherwise answers again. */
+  const retry = useCallback(() => {
+    const unsent = unsentRef.current;
+    if (unsent === undefined) return run({ regenerate: true });
+    const { body, localId } = unsent;
+    dispatch({ type: "truncate", fromId: localId });
+    return run(body);
+  }, [run, dispatch]);
+  const stop = useCallback(() => {
+    abortRef.current?.abort();
+  }, []);
+  return { run, retry, stop };
+}
+
+export function useConversation(id: string) {
+  const [load, dispatch] = useReducer(loadReducer, { kind: "loading" });
+  const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+
+  useEffect(() => {
+    let isCurrent = true;
+    void fetchConversation(id).then((detail) => {
+      if (isCurrent) dispatch({ type: "loaded", detail });
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [id]);
+
+  const { reload, isWaiting } = useReload(id, load, dispatch);
+  const { run, retry, stop } = useSend({ id, dispatch, setPhase, reload });
 
   return {
     load,
@@ -138,10 +172,8 @@ export function useConversation(id: string) {
     },
     send: (content: string) => run({ content }),
     edit: (messageId: string, content: string) => run({ content, editMessageId: messageId }),
-    retry: () => run({ regenerate: true }),
-    stop: () => {
-      abortRef.current?.abort();
-    },
+    retry,
+    stop,
     rename: (title: string) => {
       dispatch({ type: "title", title });
     },

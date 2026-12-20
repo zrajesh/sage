@@ -165,3 +165,31 @@ describe("runReply", () => {
     expect(reloads).toBe(0);
   });
 });
+
+describe("runReply before the stream starts", () => {
+  it("says a send the server never took was not sent, and reports it unsent", async () => {
+    vi.mocked(postMessage).mockResolvedValueOnce(undefined);
+    const phases: Phase[] = [];
+    const ignore = () => undefined;
+    const handlers = {
+      onPhase: (phase: Phase) => phases.push(phase),
+      onUser: ignore,
+      onReply: ignore,
+      onReload: async () => await Promise.resolve(true),
+    };
+    const signal = new AbortController().signal;
+    const id = "0190a000-0000-7000-8000-000000000001";
+    const sent = await runReply({ id, body: { content: "Hello" }, signal, handlers });
+    expect(sent).toEqual({ isSent: false });
+    expect(phases.at(-1)).toEqual({
+      kind: "failed",
+      message: "Sage could not send your message. Try again.",
+    });
+    vi.mocked(postMessage).mockResolvedValueOnce(undefined);
+    await runReply({ id, body: { regenerate: true }, signal, handlers });
+    expect(phases.at(-1)).toEqual({
+      kind: "failed",
+      message: "Sage could not get a reply. Your message is saved.",
+    });
+  });
+});

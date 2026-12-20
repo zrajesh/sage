@@ -178,3 +178,32 @@ test("a reply stream that closes before it ends reloads the saved reply instead 
   await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
 });
+
+test("a message that never reached the server says so, and Retry sends it once", async ({
+  page,
+}) => {
+  const tag = `unsent-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  await startChat(page);
+  await send(page, `${tag}-first`);
+  const messages = page.getByRole("list", { name: "Messages" });
+  await expect(messages.getByText(`Simulated reply to: ${tag}-first`)).toBeVisible();
+  let isDown = true;
+  await page.route(/\/api\/v1\/conversations\/[0-9a-f-]{36}\/messages$/u, async (route) => {
+    if (!isDown || route.request().method() !== "POST") return route.fallback();
+    return route.abort("internetdisconnected");
+  });
+  await send(page, `${tag}-second`);
+  await expect(page.getByText("Sage could not send your message. Try again.")).toBeVisible();
+  await expect(page.getByText("Your message is saved")).toHaveCount(0);
+  isDown = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(messages.getByText(`Simulated reply to: ${tag}-second`)).toBeVisible();
+  // Sent once, not answered twice: two messages and two replies, the first reply kept.
+  await expect(messages.locator(":scope > li")).toHaveCount(4);
+  await expect(messages.getByText(`Simulated reply to: ${tag}-first`)).toHaveCount(1);
+  await page.reload();
+  await expect(messages.getByText(`Simulated reply to: ${tag}-second`)).toBeVisible();
+  await expect(messages.locator(":scope > li")).toHaveCount(4);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+});

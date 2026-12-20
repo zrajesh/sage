@@ -1,7 +1,8 @@
 /**
  * Runs one reply: posts the request, reads the event stream and reports progress through
- * callbacks. A stop (abort) keeps the partial text; a failure keeps the owner's message.
- * Public: runReply(input).
+ * callbacks. A stop (abort) keeps the partial text; a failure after the server took the message
+ * keeps it. A send the server never took says so and reports it unsent, so Retry sends it again
+ * instead of answering the previous message. Public: runReply(input).
  */
 import type { ChatStreamEvent, Citation, Plan, ReplyUsage, ToolBlock } from "@/contracts/chat";
 import { postMessage, type SendBody } from "./api";
@@ -51,6 +52,7 @@ export async function reconnect(
 }
 
 const NO_REPLY = "Sage could not get a reply. Your message is saved.";
+const NOT_SENT = "Sage could not send your message. Try again.";
 
 type Applied = { phase: Phase; text: string; reply?: Reply };
 
@@ -92,15 +94,17 @@ export async function runReply(input: {
   body: SendBody;
   signal: AbortSignal;
   handlers: ReplyHandlers;
-}): Promise<void> {
+}): Promise<{ isSent: boolean }> {
   const { id, body, signal, handlers } = input;
   const { onPhase, onUser, onReply } = handlers;
   onPhase({ kind: "streaming", text: "" });
   const response = await postMessage({ id, body, signal });
   if (response === undefined) {
-    // Stopped before the reply began: still say so, as for a stop mid-reply.
-    onPhase(signal.aborted ? { kind: "stopped" } : { kind: "failed", message: NO_REPLY });
-    return;
+    // Stopped before the reply began: still say so, as for a stop mid-reply. Otherwise the server
+    // stored nothing (it saves the owner's message inside the stream).
+    const message = "content" in body ? NOT_SENT : NO_REPLY;
+    onPhase(signal.aborted ? { kind: "stopped" } : { kind: "failed", message });
+    return { isSent: false };
   }
   let text = "";
   let isFinished = false;
@@ -119,10 +123,11 @@ export async function runReply(input: {
     }
   } catch {
     await endDropped({ text, signal, handlers });
-    return;
+    return { isSent: true };
   }
   // A stream that closed before saying how the reply ended was cut off, not finished.
   if (!isFinished) await endDropped({ text, signal, handlers });
+  return { isSent: true };
 }
 
 /** A dropped stream: a stop keeps the partial text; otherwise reload what the server saved. */
