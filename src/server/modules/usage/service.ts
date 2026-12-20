@@ -22,9 +22,11 @@ export {
 } from "./run-stats";
 export {
   beginRunSlice,
+  CHAT_HISTORY_SOURCE,
   endAbandonedRun,
   endRunSlice,
   failUnfinishedRun,
+  isChatTainted,
   isRunCancelRequested,
   latestChatRun,
   loadBackgroundRun,

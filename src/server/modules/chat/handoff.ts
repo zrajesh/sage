@@ -25,7 +25,11 @@ import { anySensitiveDocument } from "@/server/modules/knowledge/service";
 import { retrievedContext } from "@/server/modules/memory/service";
 import { openProjectNames } from "@/server/modules/projects/service";
 import { requestedActs } from "@/server/modules/sandbox/service";
-import { startBackgroundRun } from "@/server/modules/usage/service";
+import {
+  CHAT_HISTORY_SOURCE,
+  isChatTainted,
+  startBackgroundRun,
+} from "@/server/modules/usage/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import type { EmbeddingProvider } from "@/server/platform/embeddings/types";
@@ -119,6 +123,8 @@ async function startHandoffRun(
   const history = saved.slice(0, saved.findLastIndex(({ role }) => role === "user") + 1);
   const projects = await openProjectNames(tx);
   const isSensitive = await readsSensitiveDocument(tx, conversation);
+  // Words from untrusted content in an earlier reply are in the history this run starts from.
+  const isTainted = await isChatTainted(tx, conversationId);
   return await startBackgroundRun(tx, {
     userId,
     conversationId,
@@ -132,6 +138,7 @@ async function startHandoffRun(
     // Only the owner's own last message can ask for an action, one tool at a time (ADR-089).
     requestedTools: requestedActs(query),
     dataClass: isSensitive ? "sensitive" : "personal",
+    taintedBy: isTainted ? [CHAT_HISTORY_SOURCE] : [],
   });
 }
 

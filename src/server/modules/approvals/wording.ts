@@ -56,6 +56,7 @@ const SOURCE_LABELS: Readonly<Record<string, string>> = {
   mcp: "Results from a connected MCP server",
   knowledge: "Your documents",
   agent: "A delegated run's report",
+  chat: "Earlier replies in this chat",
 };
 
 /** One label per kind of untrusted content read, in the order first read. */

@@ -66,6 +66,8 @@ export type ReplyPorts = {
     isSensitive?: boolean;
     /** True for "Ask about this": the chat answers from one document. */
     isDocumentChat?: boolean;
+    /** True when an earlier reply or run of the chat read untrusted content (audit S1). */
+    isHistoryTainted?: boolean;
   }>;
   /** The tools offered to the model, and how one call runs (prepared after `prepare`). */
   tools: () => {
@@ -207,7 +209,7 @@ export async function* replyEvents(
 ): AsyncGenerator<ChatEvent, void> {
   const prepared = await ports.prepare(content, editMessageId);
   const { id, history, memory, sources, projects } = prepared;
-  const { isSensitive = false, isDocumentChat = false } = prepared;
+  const { isSensitive = false, isDocumentChat = false, isHistoryTainted = false } = prepared;
   if (id !== undefined) {
     yield { type: "user", id };
   }
@@ -215,7 +217,8 @@ export async function* replyEvents(
   const messages = modelMessages({ memory, sources, history, projects, needsPlan: isComplex });
   // Document passages are untrusted: a reply that reads them is tainted, so tools that can send
   // data out would need approval (security 06, taint rules). Chat tools only change Sage itself.
-  const isTainted = sources.length > 0;
+  // A chat whose earlier replies read untrusted content stays tainted: those words are in history.
+  const isTainted = isHistoryTainted || sources.length > 0;
   const started = Date.now();
   const outcome = await ports.model.generate(
     {

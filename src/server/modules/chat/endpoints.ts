@@ -11,7 +11,7 @@ import {
   removeFromMessage,
 } from "@/server/modules/conversations/service";
 import { validId } from "@/server/modules/conversations/service";
-import { recordRunSummary } from "@/server/modules/usage/service";
+import { isChatTainted, recordRunSummary } from "@/server/modules/usage/service";
 import { retrievedContext } from "@/server/modules/memory/service";
 import { profileContext } from "@/server/modules/access/service";
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
@@ -127,7 +127,8 @@ function portsFor(input: { userId: string; conversationId: string }): {
           messages.findLast(({ role }) => role === "user") ?? {});
         const profile = await profileContext(tx);
         const projects = await openProjectNames(tx);
-        return { id, history, profile, documentId, projects, isSensitive };
+        const isHistoryTainted = await isChatTainted(tx, conversationId);
+        return { id, history, profile, documentId, projects, isSensitive, isHistoryTainted };
       });
       // Memory search calls the embedding provider, so it runs after the transaction that locks
       // the conversation has committed, never while holding that lock (audit B6).

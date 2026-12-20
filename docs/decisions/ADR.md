@@ -3669,3 +3669,24 @@ Trimming it, rolling usage records up to daily totals after 90 days, and removin
 year (that needs a delete policy on an append-only table) come in part 2.
 
 **Revisit** if a kind of work starts re-queuing the same subject after more than 30 days.
+
+## ADR-162: A chat stays tainted once a reply or run in it read untrusted content (task 9.8, S1)
+
+**Context.** Taint was worked out per reply: a turn was tainted only when it read document passages
+itself, and a handoff or plan run always started untainted. The words of an earlier tainted reply,
+for example a background answer that quoted a hostile email, stay in the chat history. So a later
+turn or handoff could act on injected text without the approval that the taint rules require
+(security 06).
+
+**Decision.** A chat is tainted once any of its runs is stored with `is_tainted` (`isChatTainted`,
+one indexed lookup per send). A tainted chat makes every later reply tainted. Its handoff and plan
+runs start tainted, with the untrusted source `chat.history`, which approval cards show as "Earlier
+replies in this chat". Taint never clears inside a chat; a new chat starts clean.
+
+**Alternatives.** Marking each message as tainted, and leaving tainted messages out of the history
+(a migration, and it changes what the model sees); clearing taint after some turns (the injected
+text is still in the history).
+
+**Not covered.** `browser.open_page` accepting model-built addresses on allowed hosts stays open. It
+is latent: there is no browser or sandbox in production yet (8.2), and it is recorded for the final
+report.

@@ -5,7 +5,8 @@
  * a sequence number, so a worker that lost its lease cannot overwrite a newer checkpoint; the run's
  * status follows the loop's outcome (awaiting quota keeps the time it resumes).
  * Public: startBackgroundRun, insertWorkflowRun, loadBackgroundRun, beginRunSlice, saveRunCheckpoint, endRunSlice,
- * isRunCancelRequested, recordRunStep, latestChatRun, failUnfinishedRun, endAbandonedRun, reopenFailedRun.
+ * isRunCancelRequested, recordRunStep, latestChatRun, failUnfinishedRun, endAbandonedRun, reopenFailedRun,
+ * isChatTainted, CHAT_HISTORY_SOURCE.
  */
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import { uuidv7 } from "@/server/platform/db/ids";
@@ -32,10 +33,17 @@ export async function startBackgroundRun(
     requestedTools?: string[];
     dataClass?: DataClass;
     profile?: ProfileId;
+    /** Untrusted sources already in `messages` (an earlier tainted reply of the chat). */
+    taintedBy?: string[];
   },
 ): Promise<string> {
   const { userId, messages, conversationId, explicitRequest = false } = input;
-  const { requestedTools = [], dataClass = "personal", profile = "general" } = input;
+  const {
+    requestedTools = [],
+    dataClass = "personal",
+    profile = "general",
+    taintedBy = [],
+  } = input;
   const runId = uuidv7();
   const state = newRunState({
     runId,
@@ -45,6 +53,7 @@ export async function startBackgroundRun(
     requestedTools,
     dataClass,
     profile,
+    taintedBy,
   });
   await insertWorkflowRun(tx, { state, conversationId: conversationId ?? null });
   return runId;
@@ -249,6 +258,19 @@ export type ChatRun = {
   resumeAt: Date | null;
   createdAt: Date;
 };
+
+/** Marks content of a chat's earlier replies as an untrusted source (security 06, taint rules). */
+export const CHAT_HISTORY_SOURCE = "chat.history";
+
+/**
+ * True when a reply or run of this chat read untrusted content: its words are in the chat's history
+ * now, so every later turn and handoff of the chat is tainted too (audit S1).
+ */
+export async function isChatTainted(tx: Tx, conversationId: string): Promise<boolean> {
+  const rows = await tx`
+    select 1 from agent_runs where conversation_id = ${conversationId} and is_tainted limit 1`;
+  return rows.length === 1;
+}
 
 /** The newest background run handed off from this chat, if any. */
 export async function latestChatRun(tx: Tx, conversationId: string): Promise<ChatRun | undefined> {

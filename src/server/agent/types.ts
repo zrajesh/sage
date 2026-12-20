@@ -120,11 +120,13 @@ export function newRunState(input: {
   profile?: ProfileId;
   depth?: number;
   limits?: AgentLimits;
+  /** Untrusted sources the run starts from (a chat that already read some): it starts tainted. */
+  taintedBy?: string[];
 }): RunState {
   const { explicitRequest = false, dataClass = "personal", profile = "general", depth = 0 } = input;
-  const { requestedTools = [] } = input;
+  const { requestedTools = [], taintedBy = [], ...rest } = input;
   return {
-    ...input,
+    ...rest,
     explicitRequest,
     requestedTools,
     dataClass,
@@ -132,8 +134,8 @@ export function newRunState(input: {
     depth,
     iteration: 0,
     toolCallCount: 0,
-    isTainted: false,
-    untrustedReads: [],
+    isTainted: taintedBy.length > 0,
+    untrustedReads: [...new Set(taintedBy)],
     flaggedReads: [],
     pending: [],
     callCounts: {},
