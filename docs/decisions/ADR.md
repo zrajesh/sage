@@ -3541,3 +3541,15 @@ whole); keeping backups after account deletion (contradicts ACC-6's permanent de
 
 **Revisit.** If Sage ever allows more than one owner, take per-owner archives (ADR-151) and remove
 only the deleted owner's.
+
+## ADR-155: Signing out is idempotent (task 9.7)
+
+**Decision.** `POST /api/v1/auth/logout` without a live session (expired, revoked, or the account was
+just deleted) answers 200 and still clears the session cookie, instead of a 401. The browser's
+sign-out clean-up after "Delete account" called it with the session already gone, which logged a 401
+in the console. The same-origin check still applies, and a live session is revoked as before.
+
+**Alternatives.** Skipping the server call after account deletion (every other caller of sign-out
+would still see 401s for expired sessions).
+
+**Revisit.** Not expected.
