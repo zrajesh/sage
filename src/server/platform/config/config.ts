@@ -19,6 +19,10 @@ const envSchema = z.object({
   DATABASE_URL: optionalText,
   AUTH_SECRET: optionalText,
   ENCRYPTION_KEY: optionalText,
+  /** Version of ENCRYPTION_KEY; raise it by one when rotating (runbook section 2, ADR-153). */
+  ENCRYPTION_KEY_VERSION: z._default(z.string().check(z.regex(/^[1-9][0-9]{0,3}$/)), "1"),
+  /** The key of the version before the current one, kept until every credential is re-sealed. */
+  ENCRYPTION_KEY_PREVIOUS: optionalText,
   BACKUP_KEY: optionalText,
   ALLOWED_GITHUB_ID: optionalText,
   CRON_SECRET: optionalText,
@@ -67,7 +71,12 @@ export type Config = {
   appUrl: string;
   databaseUrl: string | undefined;
   authSecret: string | undefined;
-  encryptionKey: string | undefined;
+  /** Keyring input for sealed credentials (ADR-056, ADR-153): pass it to createKeyring. */
+  encryption: {
+    secret: string | undefined;
+    currentVersion: number;
+    previous: Readonly<Record<number, string>>;
+  };
   /** Seals the daily backups (ADR-150, ADR-151); without it outside production no backup is taken. */
   backupKey: string | undefined;
   allowedGithubId: string | undefined;
@@ -151,10 +160,28 @@ function missingProductionSecrets(env: Env): string[] {
   const missing = Object.entries(required)
     .filter(([, value]) => value === undefined)
     .map(([name]) => name);
-  const weak = [AUTH_SECRET, ENCRYPTION_KEY, BACKUP_KEY, CRON_SECRET].some(
-    (secret) => secret !== undefined && secret.length < MIN_SECRET_LENGTH,
-  );
+  const { ENCRYPTION_KEY_PREVIOUS } = env;
+  const secrets = [AUTH_SECRET, ENCRYPTION_KEY, ENCRYPTION_KEY_PREVIOUS, BACKUP_KEY, CRON_SECRET];
+  const weak = secrets.some((secret) => secret !== undefined && secret.length < MIN_SECRET_LENGTH);
   return weak ? [...missing, `secrets shorter than ${MIN_SECRET_LENGTH} characters`] : missing;
+}
+
+function encryptionOf(env: Env): Config["encryption"] {
+  const { ENCRYPTION_KEY, ENCRYPTION_KEY_VERSION, ENCRYPTION_KEY_PREVIOUS } = env;
+  const currentVersion = Number(ENCRYPTION_KEY_VERSION);
+  if (ENCRYPTION_KEY_PREVIOUS === undefined) {
+    return { secret: ENCRYPTION_KEY, currentVersion, previous: {} };
+  }
+  if (currentVersion === 1 || ENCRYPTION_KEY_PREVIOUS === ENCRYPTION_KEY) {
+    throw new ConfigError(
+      "ENCRYPTION_KEY_PREVIOUS needs ENCRYPTION_KEY_VERSION above 1 and a different ENCRYPTION_KEY",
+    );
+  }
+  return {
+    secret: ENCRYPTION_KEY,
+    currentVersion,
+    previous: { [currentVersion - 1]: ENCRYPTION_KEY_PREVIOUS },
+  };
 }
 
 function parseEnv(source: Record<string, string | undefined>): Env {
@@ -172,7 +199,7 @@ function parseEnv(source: Record<string, string | undefined>): Env {
 /** Parses an environment object. Throws ConfigError naming the variables, never their values. */
 export function loadConfig(source: Record<string, string | undefined>): Config {
   const env = parseEnv(source);
-  const { NODE_ENV, APP_URL, DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY } = env;
+  const { NODE_ENV, APP_URL, DATABASE_URL, AUTH_SECRET } = env;
   const { ALLOWED_GITHUB_ID, ENABLE_TEST_SIGN_IN } = env;
   const { GITHUB_OAUTH_CLIENT_ID, GITHUB_OAUTH_CLIENT_SECRET, FILE_STORE_DIR } = env;
   const { CRON_SECRET, GITHUB_WEBHOOK_SECRET, VERCEL, BACKUP_KEY } = env;
@@ -191,7 +218,7 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
     appUrl: APP_URL,
     databaseUrl: DATABASE_URL,
     authSecret: AUTH_SECRET,
-    encryptionKey: ENCRYPTION_KEY,
+    encryption: encryptionOf(env),
     backupKey: BACKUP_KEY,
     allowedGithubId: ALLOWED_GITHUB_ID,
     cronSecret: CRON_SECRET,

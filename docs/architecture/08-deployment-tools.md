@@ -47,14 +47,14 @@ Vercel (limits, cron, private Blob, production policy headers) is verified after
 
 Names only. Values go in environment settings.
 
-| Group              | Variables                                                                                                                               |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| App                | `APP_URL`, `AUTH_SECRET`, `ALLOWED_GITHUB_ID`, `ENCRYPTION_KEY`, `BACKUP_KEY`, `CRON_SECRET`                                            |
-| Data               | `DATABASE_URL`, `DATABASE_MIGRATION_URL`, `BLOB_READ_WRITE_TOKEN`                                                                       |
-| Sign-in and GitHub | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`              |
-| Google             | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                                                                                              |
-| Models             | `GROQ_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, `GEMINI_API_KEY`, `PAID_LLM_API_KEY`                                    |
-| Services           | `TAVILY_API_KEY`, `RESEND_API_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `SENTRY_DSN`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` |
+| Group              | Variables                                                                                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App                | `APP_URL`, `AUTH_SECRET`, `ALLOWED_GITHUB_ID`, `ENCRYPTION_KEY` (with `ENCRYPTION_KEY_VERSION` and `ENCRYPTION_KEY_PREVIOUS` while rotating), `BACKUP_KEY`, `CRON_SECRET` |
+| Data               | `DATABASE_URL`, `DATABASE_MIGRATION_URL`, `BLOB_READ_WRITE_TOKEN`                                                                                                         |
+| Sign-in and GitHub | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`                                                |
+| Google             | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                                                                                                                                |
+| Models             | `GROQ_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, `GEMINI_API_KEY`, `PAID_LLM_API_KEY`                                                                      |
+| Services           | `TAVILY_API_KEY`, `RESEND_API_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `SENTRY_DSN`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`                                   |
 
 Optional integrations are switched off when their variables are absent.
 

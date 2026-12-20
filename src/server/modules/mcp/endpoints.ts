@@ -43,7 +43,7 @@ function depsFor(userId: string): McpDeps {
     db: getDb(),
     userId,
     client: createProviders(config).mcp,
-    keyring: createKeyring({ secret: config.encryptionKey }),
+    keyring: createKeyring(config.encryption),
     now: () => new Date(),
   };
 }

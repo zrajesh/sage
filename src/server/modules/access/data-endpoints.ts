@@ -8,6 +8,8 @@ import { errors } from "@/server/platform/http/api-error";
 import { getConfig } from "@/server/platform/config/config";
 import { getDb } from "@/server/platform/db/client";
 import { listOwnerIds } from "@/server/platform/db/owners";
+import { withOwner } from "@/server/platform/db/with-owner";
+import { recordBackupDownload } from "@/server/platform/backup/downloads";
 import { log } from "@/server/platform/http/logger";
 import { assertSameOrigin } from "@/server/platform/http/origin";
 import { enforceRateLimit } from "@/server/platform/http/rate-limit";
@@ -69,6 +71,8 @@ export async function downloadBackupResponse(request: Request): Promise<Response
   const { day, file_key: fileKey } = latest;
   const bytes = await createProviders(getConfig()).files.get(fileKey);
   if (bytes === undefined) throw missing;
+  // Counts as the monthly download, so the reminder restarts from today (ADR-152).
+  await withOwner(db, userId, (tx) => recordBackupDownload(tx, { userId, now }));
   log("info", "backup.downloaded", { bytes: bytes.length });
   return new Response(new Blob([new Uint8Array(bytes)], { type: "application/octet-stream" }), {
     headers: {

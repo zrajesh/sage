@@ -87,3 +87,37 @@ describe("cron secret", () => {
     expect(loadConfig(production).cronSecret).toBe(SECRET);
   });
 });
+
+describe("encryption key rotation (ADR-153)", () => {
+  it("reads the encryption key version and the previous key for rotation (ADR-153)", () => {
+    expect(loadConfig(production).encryption).toEqual({
+      secret: SECRET,
+      currentVersion: 1,
+      previous: {},
+    });
+    const rotated = loadConfig({
+      ...production,
+      ENCRYPTION_KEY: "n".repeat(40),
+      ENCRYPTION_KEY_VERSION: "3",
+      ENCRYPTION_KEY_PREVIOUS: SECRET,
+    });
+    expect(rotated.encryption).toEqual({
+      secret: "n".repeat(40),
+      currentVersion: 3,
+      previous: { 2: SECRET },
+    });
+  });
+
+  it("refuses a malformed key version or a previous key that cannot be used", () => {
+    expect(() => loadConfig({ ENCRYPTION_KEY_VERSION: "0" })).toThrow(/ENCRYPTION_KEY_VERSION/);
+    expect(() => loadConfig({ ENCRYPTION_KEY_VERSION: "two" })).toThrow(/ENCRYPTION_KEY_VERSION/);
+    expect(() => loadConfig({ ...production, ENCRYPTION_KEY_PREVIOUS: "p".repeat(40) })).toThrow(
+      /VERSION above 1/,
+    );
+    const same = { ...production, ENCRYPTION_KEY_VERSION: "2", ENCRYPTION_KEY_PREVIOUS: SECRET };
+    expect(() => loadConfig(same)).toThrow(ConfigError);
+    const short = { ...production, ENCRYPTION_KEY_VERSION: "2", ENCRYPTION_KEY_PREVIOUS: "old" };
+    expect(() => loadConfig(short)).toThrow(/shorter/);
+    expect(() => loadConfig(short)).not.toThrow(/old/);
+  });
+});

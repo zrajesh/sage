@@ -19,7 +19,7 @@ export function githubDepsFor(userId: string): GithubDeps {
     db,
     userId,
     oauth: integrationOAuth(config, "github"),
-    keyring: createKeyring({ secret: config.encryptionKey }),
+    keyring: createKeyring(config.encryption),
     now: new Date(),
   };
   const { githubApi } = createProviders(config);

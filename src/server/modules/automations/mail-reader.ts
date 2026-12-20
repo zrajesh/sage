@@ -33,7 +33,7 @@ export const readMailArrivals: MailReader = async (userId) => {
     const { gmailApi: api } = createProviders(config);
     const { accessToken, onRevoked } = integrationAccess({
       ...{ db, userId, oauth: integrationOAuth(config, "google") },
-      ...{ keyring: createKeyring({ secret: config.encryptionKey }), now: now() },
+      ...{ keyring: createKeyring(config.encryption), now: now() },
     });
     const waiting = await withinTime(READ_TIMEOUT_MS, (signal) =>
       listNeedsReply({ db, userId, api, accessToken, onRevoked, now, signal }),

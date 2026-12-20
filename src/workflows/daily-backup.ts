@@ -1,8 +1,10 @@
 /**
  * Runs the daily backup from the daily reconciler (architecture 07 section 7, ADR-151) and tells
- * every owner when it fails (NTF-4). Logs counts only, never row content. Public: runDailyBackup.
+ * every owner when it fails (NTF-4), and reminds the owner once a month to download a copy (ADR-152).
+ * Logs counts only, never row content. Public: runDailyBackup.
  */
 import { notify } from "@/server/modules/notifications/service";
+import { downloadAge } from "@/server/platform/backup/downloads";
 import { takeDailyBackup, type DailyBackupResult } from "@/server/platform/backup/daily";
 import { listOwnerIds } from "@/server/platform/db/owners";
 import type { Db } from "@/server/platform/db/tx";
@@ -31,6 +33,36 @@ async function notifyFailure(input: { db: Db; day: string }): Promise<void> {
   }
 }
 
+/**
+ * A copy in the same provider does not survive losing the account (architecture 07 section 7), so
+ * after 30 days without a download the owner gets one reminder, and another every 30 days after.
+ * Downloads are served only while one owner exists, so only then is there anything to remind of.
+ */
+async function remindToDownload(input: { db: Db; now: Date }): Promise<void> {
+  const { db, now } = input;
+  const owners = await listOwnerIds(db);
+  const [userId] = owners;
+  if (owners.length !== 1 || userId === undefined) return;
+  await withOwner(db, userId, async (tx) => {
+    const age = await downloadAge(tx, { userId, now });
+    if (age === undefined) return;
+    const { since, periods } = age;
+    if (periods < 1) return;
+    await notify(tx, {
+      userId,
+      type: "backup_download_due",
+      priority: "normal",
+      title: "Download a copy of your backup",
+      reason:
+        "Sage keeps its backups with the same host as your data. Keep a copy elsewhere too: " +
+        "choose Download backup in Settings, Data, and store it with your backup key.",
+      link: "/settings",
+      dedupeKey: `backup_download_due:${since.toISOString()}:${periods}`,
+      now,
+    });
+  });
+}
+
 /** Takes today's backup unless one exists. Without a backup key (development only) it does nothing. */
 export async function runDailyBackup(deps: Deps): Promise<DailyBackupResult | undefined> {
   const { db, files, key, now } = deps;
@@ -41,6 +73,11 @@ export async function runDailyBackup(deps: Deps): Promise<DailyBackupResult | un
       const { bytes, rows, removed } = result;
       log("info", "backup.taken", { bytes, rows, removed });
     }
+    await remindToDownload({ db, now }).catch((error: unknown) => {
+      log("error", "backup.reminder_failed", {
+        causeName: error instanceof Error ? error.name : typeof error,
+      });
+    });
     return result;
   } catch (error) {
     log("error", "backup.failed", {

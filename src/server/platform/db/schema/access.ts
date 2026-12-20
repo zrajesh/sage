@@ -72,6 +72,8 @@ export const userSettings = pgTable(
     settings: jsonb("settings")
       .notNull()
       .default(sql`'{}'::jsonb`),
+    /** When the owner last downloaded a backup; the monthly reminder counts from it (ADR-152). */
+    backupDownloadedAt: timestamp("backup_downloaded_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

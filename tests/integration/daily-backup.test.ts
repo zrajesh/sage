@@ -5,6 +5,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { signInWithGithub } from "@/server/modules/access/service";
 import { openBackup } from "@/server/platform/backup/archive";
+import { recordBackupDownload } from "@/server/platform/backup/downloads";
 import { runMigrations } from "@/server/platform/db/migrate";
 import { withOwner } from "@/server/platform/db/with-owner";
 import { createSimulatedFileStore } from "@/server/platform/files/simulated-file-store";
@@ -124,5 +125,67 @@ describe("daily backup (architecture 07 section 7)", () => {
       undefined,
     );
     expect(await listed()).toHaveLength(0);
+  });
+});
+
+describe("monthly reminder to download a backup (architecture 07 section 7, ADR-152)", () => {
+  async function reminders(): Promise<{ title: string; link: string }[]> {
+    return await withOwner(db, ownerId, async (tx) => {
+      return await tx<{ title: string; link: string }[]>`
+        select title, link from notifications where type = 'backup_download_due'
+        order by created_at`;
+    });
+  }
+
+  async function startAccount(day: string): Promise<void> {
+    await withOwner(db, ownerId, async (tx) => {
+      await tx`update users set created_at = ${at(day)} where id = ${ownerId}`;
+      await tx`update user_settings set backup_downloaded_at = null where user_id = ${ownerId}`;
+      await tx`delete from notifications where type = 'backup_download_due'`;
+    });
+  }
+
+  it("reminds 30 days after the account started, once, then again 30 days later", async () => {
+    await startAccount("2026-10-01");
+    await runDailyBackup({ db, files, key, now: at("2026-10-30") });
+    expect(await reminders()).toHaveLength(0);
+    await runDailyBackup({ db, files, key, now: at("2026-10-31") });
+    await runDailyBackup({ db, files, key, now: at("2026-11-01") });
+    await runDailyBackup({ db, files, key, now: at("2026-11-29") });
+    expect(await reminders()).toEqual([
+      { title: "Download a copy of your backup", link: "/settings" },
+    ]);
+    await runDailyBackup({ db, files, key, now: at("2026-11-30") });
+    expect(await reminders()).toHaveLength(2);
+  });
+
+  it("counts from the last download instead of the account's start", async () => {
+    await startAccount("2026-09-01");
+    await withOwner(db, ownerId, (tx) =>
+      recordBackupDownload(tx, { userId: ownerId, now: at("2026-11-15") }),
+    );
+    await runDailyBackup({ db, files, key, now: at("2026-12-14") });
+    expect(await reminders()).toHaveLength(0);
+    await runDailyBackup({ db, files, key, now: at("2026-12-15") });
+    expect(await reminders()).toHaveLength(1);
+  });
+
+  it("does not remind while more than one owner exists, since downloads are refused then", async () => {
+    await startAccount("2026-09-01");
+    const second = { id: "9812", login: "sim-daily-backup-second" };
+    await db`insert into allowed_identities (id, provider, external_id)
+      values (gen_random_uuid(), 'github', ${second.id}) on conflict do nothing`;
+    const { userId } = await signInWithGithub(db, {
+      identity: second,
+      userAgent: null,
+      now: at("2026-12-01"),
+    });
+    try {
+      await runDailyBackup({ db, files, key, now: at("2026-12-20") });
+      expect(await reminders()).toHaveLength(0);
+    } finally {
+      await withOwner(db, userId, (tx) => tx`delete from users where id = ${userId}`);
+      await db`delete from allowed_identities where external_id = ${second.id}`;
+    }
   });
 });

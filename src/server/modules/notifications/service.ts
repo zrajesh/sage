@@ -22,6 +22,7 @@ import type { PushProvider } from "@/server/platform/push/types";
 import { isTimeZone } from "@/server/platform/time/schedule";
 import { localDayStart, quietUntil } from "./quiet-hours";
 import * as repository from "./repository";
+import { NOTIFICATION_TYPE_DELIVERY } from "./type-delivery";
 import { channelAllowed, notificationPreferences, ruleFor } from "./settings";
 
 export {
@@ -232,7 +233,7 @@ export async function deliverNotification(
   }
   const sendable = {
     channel,
-    title: NOTIFICATION_TYPES[type].publicTitle,
+    title: NOTIFICATION_TYPE_DELIVERY[type].publicTitle,
     path: link ?? "/notifications",
     providers,
   };

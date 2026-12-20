@@ -203,6 +203,7 @@ describe("settings", () => {
       "shopping_done",
       "price_drop",
       "backup_failed",
+      "backup_download_due",
       "test",
     ]);
     await setPreferences({ dailyLimit: 3 });

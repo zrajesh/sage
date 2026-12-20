@@ -1,7 +1,7 @@
 /**
  * Notification contracts shared by the API and the interface (NTF-1 to NTF-5; design 04 section 20;
- * ADR-047). Each type names who produces it and the short public title that push and email carry
- * instead of the in-app title, which can hold private content (NTF-5).
+ * ADR-047). Each type has a label and description for the interface; its public delivery title
+ * (NTF-5) and default rule live on the server (notifications/type-delivery).
  */
 import * as z from "zod/mini";
 import { wallTimeSchema } from "./wall-time";
@@ -19,6 +19,7 @@ export const NOTIFICATION_TYPE_VALUES = [
   "shopping_done",
   "price_drop",
   "backup_failed",
+  "backup_download_due",
   "test",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPE_VALUES)[number];
@@ -47,105 +48,42 @@ export type NotificationRule = {
   isMuted: boolean;
 };
 
-type TypeInfo = {
-  label: string;
-  description: string;
-  /** Sent by push and email instead of the in-app title (NTF-5). */
-  publicTitle: string;
-  defaults: Omit<NotificationRule, "type">;
-};
+type TypeInfo = { label: string; description: string };
 
+/** What the interface shows for each type; delivery titles and defaults stay on the server. */
 export const NOTIFICATION_TYPES: Record<NotificationType, TypeInfo> = {
   automation_paused: {
     label: "Automation paused",
     description: "An automation failed three times in a row and was paused.",
-    publicTitle: "Sage paused an automation",
-    defaults: {
-      inApp: true,
-      push: true,
-      email: true,
-      minPriority: "normal",
-      cooldownMinutes: 1440,
-      isMuted: false,
-    },
   },
   research_done: {
     label: "Research finished",
     description: "A research report you started is ready in Knowledge.",
-    publicTitle: "Your Sage research is ready",
-    defaults: {
-      inApp: true,
-      push: true,
-      email: false,
-      minPriority: "normal",
-      cooldownMinutes: 1,
-      isMuted: false,
-    },
   },
   briefing_ready: {
     label: "Briefing ready",
     description: "An automation prepared your daily briefing or weekly review.",
-    publicTitle: "Your Sage briefing is ready",
-    defaults: {
-      inApp: true,
-      push: true,
-      email: false,
-      minPriority: "normal",
-      cooldownMinutes: 60,
-      isMuted: false,
-    },
   },
   shopping_done: {
     label: "Shopping research",
     description: "A shopping comparison you started is ready, or needs one answer from you.",
-    publicTitle: "Your Sage shopping research has news",
-    defaults: {
-      inApp: true,
-      push: true,
-      email: false,
-      minPriority: "normal",
-      cooldownMinutes: 1,
-      isMuted: false,
-    },
   },
   price_drop: {
     label: "Price drops",
     description: "A product you watch costs less than when Sage last checked.",
-    publicTitle: "A price you watch dropped",
-    defaults: {
-      inApp: true,
-      push: true,
-      email: false,
-      minPriority: "normal",
-      cooldownMinutes: 1,
-      isMuted: false,
-    },
   },
   backup_failed: {
     label: "Backup failed",
     description: "Sage could not take today's encrypted backup of your data.",
-    publicTitle: "A Sage backup failed",
-    defaults: {
-      inApp: true,
-      push: true,
-      email: true,
-      minPriority: "normal",
-      cooldownMinutes: 1440,
-      isMuted: false,
-    },
+  },
+  backup_download_due: {
+    label: "Backup download reminder",
+    description:
+      "Once a month, a reminder to keep a copy of your backup outside the hosting account.",
   },
   test: {
     label: "Test notification",
     description: "Sent when you choose Send test notification.",
-    publicTitle: "Sage test notification",
-    defaults: {
-      inApp: true,
-      push: true,
-      email: true,
-      minPriority: "low",
-      cooldownMinutes: 1,
-      isMuted: false,
-    },
   },
 };
 

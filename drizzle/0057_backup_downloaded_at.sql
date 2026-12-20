@@ -1,0 +1,1 @@
+ALTER TABLE "user_settings" ADD COLUMN "backup_downloaded_at" timestamp with time zone;

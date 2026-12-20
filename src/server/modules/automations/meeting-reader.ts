@@ -35,7 +35,7 @@ export const readMeetingStarts: MeetingReader = async (userId, range) => {
     const { calendarApi: api } = createProviders(config);
     const { accessToken, onRevoked } = integrationAccess({
       ...{ db, userId, oauth: integrationOAuth(config, "google") },
-      ...{ keyring: createKeyring({ secret: config.encryptionKey }), now: now() },
+      ...{ keyring: createKeyring(config.encryption), now: now() },
     });
     const { from, to } = range;
     const events = await withinTime(READ_TIMEOUT_MS, (signal) =>

@@ -21,7 +21,7 @@ export function briefingDepsFor(userId: string): BriefingDeps {
   const { gmailApi, calendarApi } = createProviders(config);
   const { accessToken, onRevoked } = integrationAccess({
     ...{ db, userId, oauth: integrationOAuth(config, "google") },
-    ...{ keyring: createKeyring({ secret: config.encryptionKey }), now: now() },
+    ...{ keyring: createKeyring(config.encryption), now: now() },
   });
   const google = { db, userId, accessToken, onRevoked, now };
   return {

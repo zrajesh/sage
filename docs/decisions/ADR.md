@@ -3491,3 +3491,39 @@ fallback, and a backup needs no steps to resume); per-owner archives (Sage has o
 and system tables such as the quota ledger belong to no owner).
 
 **Revisit.** If Sage ever allows more than one owner, take one archive per owner for downloads.
+
+## ADR-152: The monthly backup download reminder counts from the owner's last download (task 9.6)
+
+**Decision.** Architecture 07 section 7 asks Sage to remind the owner monthly to download a backup.
+Each successful "Download backup" records the time in a new nullable `user_settings.backup_downloaded_at`
+column (owner data under row-level security, so a restore carries it). After the daily backup, the
+daily reconciler counts whole 30-day periods since the last download, or since the account was
+created when there was none; from the first period on it sends one `backup_download_due`
+notification per period (normal priority, in-app and push by default, email off; dedupe key holds the
+starting time and the period number). It reminds only while exactly one owner exists, since downloads
+are refused otherwise (ADR-151). A reminder failure is logged by cause name and never fails the
+backup.
+
+**Alternatives.** A calendar-month reminder on a fixed day (would nag right after a download made at
+the end of the month); a column on `backups` (retention removes the rows, losing the record).
+
+**Revisit.** If Sage ever allows more than one owner, remind each owner about their own archive.
+
+## ADR-153: ENCRYPTION_KEY rotates by version, with one previous key and a re-seal job (task 9.6)
+
+**Decision.** Architecture 06 section 5 asks for a key version so the credential key can rotate.
+Configuration now reads `ENCRYPTION_KEY_VERSION` (default 1) and an optional
+`ENCRYPTION_KEY_PREVIOUS`, the key of the version just before; the keyring every module builds comes
+from one `encryption` setting, so new credentials are sealed with the current version and older ones
+still open. The daily reconciler re-seals, owner by owner under row-level security, every
+connected-account token and MCP credential whose version is older (`pnpm secrets:reseal` does the same
+at once); a value no configured key opens is left untouched and counted, and its integration already
+asks for a reconnect. Only counts are logged. Configuration refuses a previous key with version 1, a
+previous key equal to the current one, or a short previous key in production. The runbook
+(docs/delivery/runbooks.md section 2) covers every secret.
+
+**Alternatives.** A list of all earlier keys (one previous key suffices once the re-seal has run, and
+fewer live keys is safer); re-sealing lazily on use (a credential unused for months would keep the old
+key alive indefinitely).
+
+**Revisit.** If a key provider with envelope encryption becomes free to use.

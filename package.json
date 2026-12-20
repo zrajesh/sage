@@ -29,7 +29,8 @@
     "load-test": "tsx scripts/load-test.ts",
     "perf-mobile": "tsx scripts/perf-mobile.ts",
     "backup:create": "tsx scripts/backup.ts create",
-    "backup:restore": "tsx scripts/backup.ts restore"
+    "backup:restore": "tsx scripts/backup.ts restore",
+    "secrets:reseal": "tsx scripts/reseal-credentials.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",

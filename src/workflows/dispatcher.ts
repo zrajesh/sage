@@ -38,6 +38,8 @@ import { handedOffBuried } from "./handed-off";
 import { runPriceCheckWork } from "./price-check";
 import { indexDocumentVersion } from "./document-indexing";
 import { runDailyBackup } from "./daily-backup";
+import { createKeyring } from "@/server/platform/crypto/secret-box";
+import { resealCredentials } from "./reseal-credentials";
 import { extractMemories } from "./memory-extraction";
 import { deliverNotificationWork } from "./notification-delivery";
 import { researchRunBuried, runResearchWork } from "./research-run";
@@ -181,6 +183,16 @@ export async function reconcileAndDispatch(): Promise<{ owners: number; planned:
       causeName: error instanceof Error ? error.name : typeof error,
     });
   });
+  // After an ENCRYPTION_KEY rotation, older sealed credentials move to the new key (ADR-153).
+  await resealCredentials({ db: getDb(), keyring: createKeyring(getConfig().encryption) })
+    .then(({ resealed, unreadable }) => {
+      if (resealed + unreadable > 0) log("info", "credentials.resealed", { resealed, unreadable });
+    })
+    .catch((error: unknown) => {
+      log("error", "credentials.reseal_failed", {
+        causeName: error instanceof Error ? error.name : typeof error,
+      });
+    });
   kickDispatcher();
   return summary;
 }

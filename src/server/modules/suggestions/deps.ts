@@ -19,7 +19,7 @@ export function scanDepsFor(userId: string): ScanDeps {
   const { gmailApi } = createProviders(config);
   const { accessToken, onRevoked } = integrationAccess({
     ...{ db, userId, oauth: integrationOAuth(config, "google") },
-    ...{ keyring: createKeyring({ secret: config.encryptionKey }), now: now() },
+    ...{ keyring: createKeyring(config.encryption), now: now() },
   });
   return {
     ...{ db, userId, now },

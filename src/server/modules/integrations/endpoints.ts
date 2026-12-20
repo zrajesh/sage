@@ -72,7 +72,7 @@ function depsFor(userId: string, provider: string): IntegrationDeps {
     db: getDb(),
     userId,
     oauth: integrationOAuth(config, parseProvider(provider)),
-    keyring: createKeyring({ secret: config.encryptionKey }),
+    keyring: createKeyring(config.encryption),
     now: new Date(),
   };
 }

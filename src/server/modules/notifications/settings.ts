@@ -1,6 +1,6 @@
 /**
  * Notification rules, preferences and push devices (NTF-2, NTF-3; design 04 sections 20 and 21;
- * ADR-047). A type without a stored rule uses the defaults in the contracts. Preferences live under
+ * ADR-047). A type without a stored rule uses its defaults from type-delivery. Preferences live under
  * the `notifications` key of the owner's settings; stored values that no longer parse fall back to
  * the defaults field by field rather than failing the owner's notifications.
  * Public: ruleFor, channelAllowed, notificationPreferences, getNotificationSettings,
@@ -10,7 +10,6 @@ import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   NOTIFICATION_PRIORITY_VALUES,
   NOTIFICATION_TYPE_VALUES,
-  NOTIFICATION_TYPES,
   notificationPreferencesSchema,
   priorityRank,
   type NotificationChannel,
@@ -27,13 +26,14 @@ import * as z from "zod/mini";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
 import * as repository from "./repository";
+import { NOTIFICATION_TYPE_DELIVERY } from "./type-delivery";
 
 const priorityOf = (value: string): NotificationPriority =>
   NOTIFICATION_PRIORITY_VALUES.find((priority) => priority === value) ?? "normal";
 
 function ruleOf(type: NotificationType, row: repository.RuleRow | undefined): NotificationRule {
   if (row === undefined) {
-    return { type, ...NOTIFICATION_TYPES[type].defaults };
+    return { type, ...NOTIFICATION_TYPE_DELIVERY[type].defaults };
   }
   const { in_app, push, email, min_priority, cooldown_minutes, is_muted } = row;
   return {
