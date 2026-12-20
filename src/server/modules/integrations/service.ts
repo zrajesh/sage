@@ -3,7 +3,8 @@
  * account through the provider's consent screen, list accounts with scopes and health, disconnect
  * (revoke at the provider, then delete the stored credentials) and tell the tool executor which
  * sources are usable (ACT-4). Credentials are sealed before they reach the database and are never
- * returned. Public: listIntegrations, beginConnect, connectAccount, disconnectIntegration,
+ * returned. Account deletion revokes every grant first (revokeAllAtProviders). Public:
+ * listIntegrations, beginConnect, connectAccount, disconnectIntegration, revokeAllAtProviders,
  * isSourceEnabled, hasGrantedScope, integrationHistory; getAccessToken and checkIntegrationHealth come from
  * access-token.ts.
  */
@@ -193,6 +194,34 @@ export async function disconnectIntegration(deps: IntegrationDeps): Promise<Disc
     });
   });
   return { provider, isRevokedAtProvider };
+}
+
+/**
+ * Before the account is deleted (architecture 06 section 5: revoke at the provider, then delete),
+ * revokes the grant of every connected integration, all at once and each within its deadline.
+ * Best effort, like disconnect: returns the providers that could not be revoked, so the deletion
+ * can go ahead and say where the owner should revoke by hand.
+ */
+export async function revokeAllAtProviders(
+  deps: Omit<IntegrationDeps, "oauth"> & {
+    oauthFor: (provider: IntegrationProviderId) => IntegrationOAuth;
+  },
+): Promise<IntegrationProviderId[]> {
+  const { db, userId, oauthFor } = deps;
+  const accounts = await withOwner(db, userId, (tx) => listAccounts(tx));
+  const results = await Promise.all(
+    accounts.map(async ({ id, provider }) => {
+      try {
+        return (await revokeAtProvider({ ...deps, oauth: oauthFor(provider) }, id))
+          ? []
+          : [provider];
+      } catch {
+        // A provider without an adapter here cannot be revoked; the deletion still goes ahead.
+        return [provider];
+      }
+    }),
+  );
+  return results.flat();
 }
 
 /** ACT-4: a source is readable only while its provider is connected, healthy and granted its scope. */

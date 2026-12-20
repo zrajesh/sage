@@ -19,6 +19,9 @@ import { assertRecentSignIn, type ResolvedSession } from "./service";
 import { clearSessionCookie, requireSession } from "./web";
 import { deleteAccount, deleteCategory } from "./data-delete";
 import { readJsonBody } from "@/server/platform/http/limited-form";
+import { revokeAllAtProviders } from "@/server/modules/integrations/service";
+import { createKeyring } from "@/server/platform/crypto/secret-box";
+import { integrationOAuth } from "@/server/platform/oauth/integration-oauth";
 
 async function recentSession(request: Request, now: Date): Promise<ResolvedSession> {
   const config = getConfig();
@@ -123,8 +126,17 @@ export async function deleteAccountResponse(request: Request): Promise<Response>
   }
   const config = getConfig();
   const { files } = createProviders(config);
-  await deleteAccount({ db: getDb(), files }, userId);
-  log("info", "account.deleted", {});
+  const db = getDb();
+  // Revoke at the provider, then delete (architecture 06 section 5); a failure never blocks it.
+  const notRevoked = await revokeAllAtProviders({
+    db,
+    userId,
+    keyring: createKeyring(config.encryption),
+    now,
+    oauthFor: (provider) => integrationOAuth(config, provider),
+  });
+  await deleteAccount({ db, files }, userId);
+  log("info", "account.deleted", { notRevokedAtProvider: notRevoked });
   const response = new Response(null, { status: 204 });
   response.headers.append("set-cookie", clearSessionCookie(config));
   return response;

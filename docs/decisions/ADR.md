@@ -3589,3 +3589,23 @@ ceiling); allowing only GitHub's published hook address ranges (they change, and
 
 **Revisit** together with ADR-136 if the deployment moves behind a proxy that does not overwrite
 `x-forwarded-for`.
+
+## ADR-158: Handoff memory search outside the chat lock; account deletion revokes grants (task 9.8, B6 and B1)
+
+**Context.** The backend review found that background handoff and plan runs searched memory, which
+calls the embedding provider, inside the transaction that locks the conversation (B6), and that
+deleting the account removed the stored Google and GitHub credentials without revoking them at the
+provider (B1), against architecture 06 section 5 ("revoke at the provider, then delete").
+
+**Decision.** `prepareHandoff` reads the owner message the run will answer and searches memory in its
+own transaction; the locked start compares that message with the one it sees and refuses with
+`chat_changed` (409) when the chat moved on, starting nothing. Account deletion first calls
+`revokeAllAtProviders`, which revokes every connected grant at once, each within the provider
+deadline; a provider that cannot be reached never blocks the deletion (as with disconnect), and the
+providers left unrevoked are logged by name only.
+
+**Alternatives.** Retrying the handoff on a changed chat (hides a real race from the owner); blocking
+account deletion until every provider answers (an outage would keep the owner's data).
+
+**Revisit** if account deletion gains a confirmation screen that can show the owner which providers
+still hold a grant.

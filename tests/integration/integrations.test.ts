@@ -9,6 +9,7 @@ import {
   isSourceEnabled,
   listIntegrations,
   markFailure,
+  revokeAllAtProviders,
   type IntegrationDeps,
 } from "@/server/modules/integrations/service";
 import { postgresPorts } from "@/server/modules/tools/postgres-ports";
@@ -296,5 +297,18 @@ describe("health and disconnect", () => {
     expect(
       await withOwner(sql, owner, (tx) => tx`select id from integration_credentials`),
     ).toHaveLength(0);
+  });
+
+  it("revokes every connected grant before account deletion, and lists those it could not", async () => {
+    await connect();
+    await connect({ oauth: google });
+    google.setOutage(true);
+    const oauthFor = (provider: string) => (provider === "github" ? github : google);
+    expect(await revokeAllAtProviders({ ...deps(), oauthFor })).toEqual(["google"]);
+    expect(github.revokedTokens).toEqual(["sim-github-refresh-1-1"]);
+    expect(google.revokedTokens).toEqual([]);
+    // Another owner's grants are not touched.
+    expect(await revokeAllAtProviders({ ...deps({ userId: stranger }), oauthFor })).toEqual([]);
+    expect(github.revokedTokens).toHaveLength(1);
   });
 });
