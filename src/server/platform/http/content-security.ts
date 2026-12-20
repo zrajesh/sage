@@ -1,6 +1,6 @@
 /**
  * Nonce content security policy for pages (architecture 06, section 8; ADR-008, ADR-140).
- * Public: newNonce(), pagePolicy({ nonce, isDev }), CSP_HEADER.
+ * Public: newNonce(), pagePolicy({ nonce, isDev }), policyNonce(policy), CSP_HEADER.
  * Scripts run only with this request's nonce ('strict-dynamic' lets them load the app's chunks);
  * everything else comes from the app's own origin. Pages render dynamically, so each one gets
  * a fresh nonce.
@@ -36,4 +36,9 @@ export function pagePolicy(input: { nonce: string; isDev: boolean }): string {
     "form-action 'self'",
     "frame-ancestors 'none'",
   ].join("; ");
+}
+
+/** This request's nonce from its policy, for the few inline scripts a layout writes itself. */
+export function policyNonce(policy: string | null): string | undefined {
+  return /'nonce-([A-Za-z0-9+/=]+)'/u.exec(policy ?? "")?.[1];
 }

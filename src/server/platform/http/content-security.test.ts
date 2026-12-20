@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newNonce, pagePolicy } from "./content-security";
+import { newNonce, pagePolicy, policyNonce } from "./content-security";
 
 describe("page content security policy", () => {
   it("allows scripts only with the nonce and no eval in production", () => {
@@ -20,5 +20,11 @@ describe("page content security policy", () => {
     const [first, second] = [newNonce(), newNonce()];
     expect(first).not.toBe(second);
     expect(atob(first)).toHaveLength(16);
+  });
+
+  it("reads the nonce back from a policy, and nothing from a missing one", () => {
+    const nonce = newNonce();
+    expect(policyNonce(pagePolicy({ nonce, isDev: false }))).toBe(nonce);
+    expect(policyNonce(null)).toBeUndefined();
   });
 });

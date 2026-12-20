@@ -94,6 +94,29 @@ test("the theme can be switched and is remembered", async ({ page, isMobile }) =
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
 
+for (const path of ["/", "/sign-in"]) {
+  test(`the stored theme is set before the first paint on ${path}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      window.localStorage.setItem("sage-theme", "dark");
+      // Record the theme the moment the body starts, before anything can paint or hydrate.
+      const observer = new MutationObserver(() => {
+        if (document.querySelector("body") === null) return;
+        document.documentElement.setAttribute(
+          "data-theme-at-body",
+          document.documentElement.dataset.theme ?? "none",
+        );
+        observer.disconnect();
+      });
+      observer.observe(document, { childList: true, subtree: true });
+    });
+    if (path === "/") await signIn(page);
+    await page.goto(path);
+    await expect(page.locator("html")).toHaveAttribute("data-theme-at-body", "dark");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  });
+}
+
 test("mobile More sheet lists the other destinations", async ({ page, isMobile }) => {
   test.skip(!isMobile, "bottom bar is a phone layout");
   await signIn(page);

@@ -1,9 +1,9 @@
 "use client";
 /** Theme preference: system by default, explicit light or dark kept in this browser only. */
 import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { THEME_KEY as KEY } from "./theme-script";
 
 export type ThemeChoice = "system" | "light" | "dark";
-const KEY = "sage-theme";
 const CHANGED = "sage-theme-changed";
 const ORDER: readonly ThemeChoice[] = ["system", "light", "dark"];
 
