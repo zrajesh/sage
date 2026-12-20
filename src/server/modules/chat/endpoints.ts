@@ -6,7 +6,7 @@ import { backgroundBodySchema, sendMessageBodySchema } from "@/contracts/chat";
 import {
   appendMessage,
   chatHistory,
-  getConversation,
+  getChatContext,
   isSummaryDue,
   removeFromMessage,
 } from "@/server/modules/conversations/service";
@@ -119,7 +119,7 @@ function portsFor(input: { userId: string; conversationId: string }): {
           content === undefined
             ? undefined
             : await appendMessage(tx, { userId, conversationId, role: "user", content });
-        const conversation = await getConversation(tx, conversationId);
+        const conversation = await getChatContext(tx, conversationId);
         const { messages, documentId } = conversation;
         const isSensitive = await readsSensitiveDocument(tx, conversation);
         const { messages: history } = await chatHistory(tx, conversation);

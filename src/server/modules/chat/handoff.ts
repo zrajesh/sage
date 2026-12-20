@@ -17,6 +17,7 @@
 import {
   chatHistory,
   chatRunOf,
+  latestChatRunOf,
   getConversation,
   lockConversation,
 } from "@/server/modules/conversations/service";
@@ -58,8 +59,7 @@ export function isBackgroundActive(run: { status: string } | null): boolean {
  */
 export async function assertNoBackgroundAnswer(tx: Tx, conversationId: string): Promise<void> {
   await lockConversation(tx, conversationId);
-  const conversation = await getConversation(tx, conversationId);
-  if (isBackgroundActive(await chatRunOf(tx, conversation))) {
+  if (isBackgroundActive(await latestChatRunOf(tx, conversationId))) {
     throw errors.conflict(
       "background_answer_pending",
       "Sage is answering this chat in the background. Wait for the answer or cancel the run.",

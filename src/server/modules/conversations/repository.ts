@@ -96,6 +96,17 @@ export async function listMessages(tx: Tx, conversationId: string): Promise<Mess
     order by m.created_at, m.id`;
 }
 
+/** The owner messages and replies with only what a new reply's context needs (no usage join). */
+export async function listTurns(
+  tx: Tx,
+  conversationId: string,
+): Promise<Pick<MessageRow, "id" | "role" | "content" | "citations">[]> {
+  return await tx<Pick<MessageRow, "id" | "role" | "content" | "citations">[]>`
+    select id, role, content, citations from conversation_messages
+    where conversation_id = ${conversationId} and role in ('user', 'assistant')
+    order by created_at, id`;
+}
+
 export type NewMessage = {
   userId: string;
   conversationId: string;
@@ -176,6 +187,18 @@ export async function findOwnerMessageText(
 export async function lockConversation(tx: Tx, id: string): Promise<boolean> {
   const rows = await tx`select id from conversations where id = ${id} for update`;
   return rows.length === 1;
+}
+
+/** The newest owner message or reply of a conversation: what decides whether a turn is open. */
+export async function findLastMessage(
+  tx: Tx,
+  conversationId: string,
+): Promise<{ role: string; plan: unknown; created_at: Date } | undefined> {
+  const rows = await tx<{ role: string; plan: unknown; created_at: Date }[]>`
+    select role, plan, created_at from conversation_messages
+    where conversation_id = ${conversationId} and role in ('user', 'assistant')
+    order by created_at desc, id desc limit 1`;
+  return rows[0];
 }
 
 /** The id of the owner's newest message in a conversation, if any. */

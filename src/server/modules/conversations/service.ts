@@ -1,7 +1,7 @@
 /**
  * Conversations service (CHAT: history, search, rename, archive, delete). Public:
- * createConversation, listConversationPage, getConversation, updateConversation,
- * removeConversation, removeFromMessage, appendMessage, appendBackgroundAnswer, chatRunOf, turnOfRun,
+ * createConversation, listConversationPage, getConversation, getChatContext, updateConversation,
+ * removeConversation, removeFromMessage, appendMessage, appendBackgroundAnswer, chatRunOf, latestChatRunOf, turnOfRun,
  * lockConversation, and the summary functions from ./summary (ADR-099). Functions take a transaction from withOwner().
  * A conversation may be scoped to one knowledge document; this module stores only its id, and the
  * endpoints ask the knowledge module for its title.
@@ -174,6 +174,39 @@ export async function getConversation(tx: Tx, id: string): Promise<ConversationR
   };
 }
 
+export type ChatContext = {
+  id: string;
+  documentId: string | null;
+  messages: {
+    id: string;
+    role: "user" | "assistant";
+    content: string;
+    citations: z.infer<typeof citationSchema>[];
+  }[];
+};
+
+/**
+ * What a new reply needs from its conversation: the turns' text and citations, without the usage
+ * and approval states the chat screen shows (audit B7: read once per send, not the whole view).
+ */
+export async function getChatContext(tx: Tx, id: string): Promise<ChatContext> {
+  const conversation = await repository.findConversation(tx, id);
+  if (conversation === undefined) {
+    throw errors.notFound();
+  }
+  const rows = await repository.listTurns(tx, id);
+  return {
+    id,
+    documentId: conversation.document_id,
+    messages: rows.map(({ id: messageId, role, content, citations }) => ({
+      id: messageId,
+      role: role === "assistant" ? "assistant" : "user",
+      content,
+      citations: storedCitations.parse(citations),
+    })),
+  };
+}
+
 export async function updateConversation(
   tx: Tx,
   input: { id: string; title: string | undefined; isArchived: boolean | undefined; now: Date },
@@ -232,7 +265,10 @@ export async function lockConversation(tx: Tx, id: string): Promise<void> {
  */
 export async function chatRunOf(
   tx: Tx,
-  conversation: Pick<ConversationRecord, "id" | "messages">,
+  conversation: {
+    id: string;
+    messages: readonly Pick<ChatMessageView, "role" | "plan" | "createdAt">[];
+  },
 ): Promise<ChatBackgroundRun | null> {
   const { id: conversationId, messages } = conversation;
   const run = await latestChatRun(tx, conversationId);
@@ -292,4 +328,26 @@ export async function turnOfRun(
   input: { conversationId: string; runId: string },
 ): Promise<{ id: string; content: string } | undefined> {
   return await repository.findTurnOfRun(tx, input);
+}
+
+/**
+ * `chatRunOf` from the conversation's newest message alone, for checks that run on every send
+ * and must not read the whole history (audit B7).
+ */
+export async function latestChatRunOf(
+  tx: Tx,
+  conversationId: string,
+): Promise<ChatBackgroundRun | null> {
+  const last = await repository.findLastMessage(tx, conversationId);
+  if (last === undefined) {
+    return null;
+  }
+  const { role, plan, created_at: createdAt } = last;
+  const isReply = role === "assistant";
+  const message = {
+    role: isReply ? ("assistant" as const) : ("user" as const),
+    plan: isReply ? storedPlan.parse(plan) : null,
+    createdAt: createdAt.toISOString(),
+  };
+  return await chatRunOf(tx, { id: conversationId, messages: [message] });
 }
