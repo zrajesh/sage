@@ -28,7 +28,7 @@ async function post(page: Page, url: string, data: unknown): Promise<string> {
 }
 
 /** A pending approval and an unfinished run for the test owner, written as that owner. */
-async function seedApprovalAndRun(target: string) {
+async function seedApprovalAndRun(target: string, input = '{"subject":"Synthetic"}') {
   const pool = new pg.Pool({ connectionString: TEST_DATABASE_URL });
   try {
     const client = await pool.connect();
@@ -52,8 +52,8 @@ async function seedApprovalAndRun(target: string) {
         // Created an hour ago so it lists first: Home shows the three oldest, and other tests running
         // at the same time add their own requests for the same owner.
         `insert into approval_requests (id, user_id, run_id, tool_id, target, input, action_hash, risk, expires_at, created_at)
-         values (gen_random_uuid(), $1, $2, 'gmail.send', $3, '{"subject":"Synthetic"}', '\\x01', 'medium', now() + interval '10 minutes', now() - interval '1 hour')`,
-        [userId, runId, target],
+         values (gen_random_uuid(), $1, $2, 'gmail.send', $3, $4, '\\x01', 'medium', now() + interval '10 minutes', now() - interval '1 hour')`,
+        [userId, runId, target, input],
       );
     });
   } finally {
@@ -176,6 +176,27 @@ test("one failing section shows its own warning and Retry while the others keep 
   isFailing = false;
   await warning.getByRole("button", { name: "Retry" }).click();
   await expect(warning).toHaveCount(0);
+});
+
+test("a compact approval with a long input asks to show it all before Approve", async ({
+  page,
+}) => {
+  await signIn(page);
+  const target = `Long input ${crypto.randomUUID()}`;
+  const lines = Object.fromEntries(
+    Array.from({ length: 8 }, (_, index) => [`line${index}`, `synthetic ${index}`]),
+  );
+  await seedApprovalAndRun(target, JSON.stringify({ ...lines, bcc: "hidden@example.com" }));
+  await page.goto("/");
+  const card = page
+    .getByRole("region", { name: "Needs your approval" })
+    .getByRole("region", { name: `Approval needed: Send mail: “${target}”` });
+  await expect(card.getByRole("button", { name: "Approve" })).toBeDisabled();
+  await card.getByRole("button", { name: "Show full input" }).click();
+  await expect(card.getByText("hidden@example.com")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Approve" })).toBeEnabled();
+  await card.getByRole("button", { name: "Reject" }).click();
+  await expect(card).toHaveCount(0);
 });
 
 test("View all opens the approvals sheet", async ({ page }) => {

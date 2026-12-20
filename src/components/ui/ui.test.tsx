@@ -110,6 +110,13 @@ describe("ApprovalCard", () => {
     expect(html).toContain("Read untrusted sources");
     expect(html).not.toContain("autofocus");
   });
+  it("keeps Approve off on a compact card until the input is known to be fully shown", () => {
+    const approve = (html: string) => /<button[^>]*>Approve<\/button>/u.exec(html)?.[0] ?? "";
+    const compact = renderToStaticMarkup(<ApprovalCard {...base} isExpired={false} isCompact />);
+    expect(approve(compact)).toContain("disabled");
+    const full = renderToStaticMarkup(<ApprovalCard {...base} isExpired={false} />);
+    expect(approve(full)).not.toContain("disabled");
+  });
   it("names who asked, linked to it", () => {
     const html = renderToStaticMarkup(<ApprovalCard {...base} isExpired={false} />);
     expect(html).toContain("Requested by");

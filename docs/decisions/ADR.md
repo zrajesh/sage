@@ -3553,3 +3553,16 @@ in the console. The same-origin check still applies, and a live session is revok
 would still see 401s for expired sessions).
 
 **Revisit.** Not expected.
+
+## ADR-156: A compact approval card that hides input keeps Approve off (task 9.8)
+
+**Decision.** Home's compact approval cards clamp the input to three lines. When the clamp hides part
+of it (measured, and rechecked on resize), the card shows "Show full input" and Approve stays disabled
+until the owner expands it, so nothing past the third line (an added recipient, a changed body) can
+be approved unseen. Server-rendered compact cards start with Approve off until measured. Reject and
+Edit stay available.
+
+**Alternatives.** Sending Approve on Home to the full sheet (an extra step for every short input);
+dropping the clamp on Home (design 04 section 3 asks for compact cards).
+
+**Revisit.** Not expected.

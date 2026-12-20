@@ -3,10 +3,12 @@
  * Approval card (design 02, section 7). Responsibility: show exactly what Sage wants to do and let
  * the owner approve, edit or reject. Approve is never autofocused. Expired approvals are inert.
  * Untrusted sources the run read are listed; any that screening flagged carry a "Flagged" badge and
- * a warning line (security 4 rule 7, ADR-142).
+ * a warning line (security 4 rule 7, ADR-142). A compact card that cuts the input short keeps
+ * Approve off until the owner has shown the full input (ADR-156).
  * Public: ApprovalCard.
  */
 import Link from "next/link";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { Badge } from "./badge";
 import { Button } from "./button";
 
@@ -64,12 +66,72 @@ function UntrustedSources(props: { sources: string[]; flagged: string[] }) {
   );
 }
 
+/** Whether the clamped input block hides part of the input; rechecked when its size changes. */
+function useIsClipped(isClamped: boolean) {
+  const ref = useRef<HTMLPreElement>(null);
+  const [isClipped, setIsClipped] = useState(isClamped);
+  useEffect(() => {
+    const element = ref.current;
+    if (!isClamped || element === null) {
+      setIsClipped(false);
+      return;
+    }
+    const measure = () => {
+      const { scrollHeight, clientHeight } = element;
+      setIsClipped(scrollHeight > clientHeight + 1);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, [isClamped]);
+  return { ref, isClipped };
+}
+
+/** The action's input; a clamped block that hides part of it offers to show it all. */
+function InputBlock(props: {
+  input: string;
+  inputRef: RefObject<HTMLPreElement | null>;
+  isClamped: boolean;
+  isHidden: boolean;
+  onShowAll: () => void;
+}) {
+  const { input, inputRef, isClamped, isHidden, onShowAll } = props;
+  return (
+    <>
+      <pre
+        ref={inputRef}
+        className={`overflow-x-auto rounded-md bg-surface-2 p-3 font-mono text-sm whitespace-pre-wrap ${
+          isClamped ? "line-clamp-3" : ""
+        }`}
+      >
+        {input}
+      </pre>
+      {isHidden ? (
+        <div className="flex flex-col items-start gap-1">
+          <Button size="sm" variant="ghost" onClick={onShowAll}>
+            Show full input
+          </Button>
+          <p className="text-sm text-muted">Show the full input before approving.</p>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 export function ApprovalCard(props: ApprovalCardProps) {
   const { untrustedSources = [], flaggedSources = [], isExpired, risk } = props;
   const { actionSentence, input, expiresAt } = props;
   const { onApprove, onReject, onEdit, isCompact = false, headingLevel = 3, requester } = props;
   const { label: requesterLabel, href: requesterHref } = requester;
   const Heading = headingLevel === 2 ? "h2" : "h3";
+  const [isShowingAll, setIsShowingAll] = useState(false);
+  const isClamped = isCompact && !isShowingAll;
+  const { ref: inputRef, isClipped } = useIsClipped(isClamped);
+  const isHidden = isClamped && isClipped;
   return (
     <section
       aria-label={`Approval needed: ${actionSentence}`}
@@ -100,13 +162,15 @@ export function ApprovalCard(props: ApprovalCardProps) {
             )}
           </p>
         </div>
-        <pre
-          className={`overflow-x-auto rounded-md bg-surface-2 p-3 font-mono text-sm whitespace-pre-wrap ${
-            isCompact ? "line-clamp-3" : ""
-          }`}
-        >
-          {input}
-        </pre>
+        <InputBlock
+          input={input}
+          inputRef={inputRef}
+          isClamped={isClamped}
+          isHidden={isHidden}
+          onShowAll={() => {
+            setIsShowingAll(true);
+          }}
+        />
         <UntrustedSources sources={untrustedSources} flagged={flaggedSources} />
         <p className="text-sm text-muted">
           {isExpired ? "This approval has expired." : `Expires ${expiresAt}`}
@@ -120,7 +184,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
               Edit
             </Button>
           )}
-          <Button variant="primary" disabled={isExpired} onClick={onApprove}>
+          <Button variant="primary" disabled={isExpired || isHidden} onClick={onApprove}>
             Approve
           </Button>
         </div>
