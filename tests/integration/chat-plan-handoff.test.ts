@@ -4,7 +4,11 @@
  */
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { assertNoBackgroundAnswer, startPlanHandoff } from "@/server/modules/chat/handoff";
+import {
+  assertNoBackgroundAnswer,
+  prepareHandoff,
+  startPlanHandoff,
+} from "@/server/modules/chat/handoff";
 import {
   appendMessage,
   chatRunOf,
@@ -86,8 +90,14 @@ async function chatWithPlan(text: string): Promise<{ conversationId: string; rep
   return { conversationId, replyId };
 }
 
-const runPlan = (user: string, conversationId: string, messageId: string) =>
-  as(user, (tx) => startPlanHandoff(tx, { userId: user, conversationId, embeddings, messageId }));
+const runPlan = async (user: string, conversationId: string, messageId: string) => {
+  const prepared = await as(user, (tx) =>
+    prepareHandoff(tx, { userId: user, conversationId, embeddings, forPlan: true }),
+  );
+  return await as(user, (tx) =>
+    startPlanHandoff(tx, { userId: user, conversationId, prepared, messageId }),
+  );
+};
 
 describe("plan card: run in background (ADR-104)", () => {
   it("carries out the latest plan in the background and saves the answer after it", async () => {

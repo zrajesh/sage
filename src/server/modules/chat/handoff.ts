@@ -9,8 +9,10 @@
  * (ADR-089). One handoff per unanswered message: asking again returns the run already started.
  * The plan card's "Run in background" starts the same kind of run for the latest reply's plan, with
  * the plan given as delimited data (ADR-104).
- * Public: startChatHandoff, startPlanHandoff, isBackgroundActive, assertNoBackgroundAnswer,
- * readsSensitiveDocument.
+ * Memory is searched by `prepareHandoff` before the transaction that locks the chat, because the
+ * search calls the embedding provider (audit B6); the locked start refuses when the chat changed.
+ * Public: prepareHandoff, startChatHandoff, startPlanHandoff, isBackgroundActive,
+ * assertNoBackgroundAnswer, readsSensitiveDocument.
  */
 import {
   chatHistory,
@@ -66,25 +68,67 @@ export async function assertNoBackgroundAnswer(tx: Tx, conversationId: string): 
 }
 
 type Handoff = { runId: string; isNew: boolean };
-type HandoffInput = { userId: string; conversationId: string; embeddings: EmbeddingProvider };
+/** The owner message a handoff answers and the memory found for it, read before the lock. */
+export type PreparedHandoff = { query: string; memory: string };
+type HandoffInput = { userId: string; conversationId: string; prepared: PreparedHandoff };
 type Conversation = Awaited<ReturnType<typeof getConversation>>;
+
+/** The owner message a chat handoff answers (the last), or a plan handoff (before the reply). */
+function handoffQuery(conversation: Conversation, forPlan: boolean): string | undefined {
+  const { role, content } = conversation.messages.at(forPlan ? -2 : -1) ?? {};
+  return role === "user" ? content : undefined;
+}
+
+/**
+ * Reads the message the handoff will answer and searches memory for it, without locking the chat.
+ * Call it in its own transaction before `startChatHandoff` or `startPlanHandoff`.
+ */
+export async function prepareHandoff(
+  tx: Tx,
+  input: {
+    userId: string;
+    conversationId: string;
+    embeddings: EmbeddingProvider;
+    forPlan: boolean;
+  },
+): Promise<PreparedHandoff> {
+  const { userId, conversationId, embeddings, forPlan } = input;
+  const query = handoffQuery(await getConversation(tx, conversationId), forPlan);
+  if (query === undefined) {
+    // Nothing to answer: the locked start refuses it, so no search is spent.
+    return { query: "", memory: "" };
+  }
+  return { query, memory: await retrievedContext(tx, { userId, query, embeddings }) };
+}
+
+/** Refuses when the chat gained or changed a message since `prepareHandoff` read it. */
+function assertUnchanged(prepared: PreparedHandoff, query: string): void {
+  if (prepared.query !== query) {
+    throw errors.conflict("chat_changed", "The chat changed meanwhile. Try again.");
+  }
+}
 
 /** Starts the run for the owner's last message `query`, optionally carrying out a reply's plan. */
 async function startHandoffRun(
   tx: Tx,
   input: HandoffInput & { conversation: Conversation; query: string; plan?: Plan },
 ): Promise<string> {
-  const { userId, conversationId, embeddings, conversation, query, plan } = input;
+  const { userId, conversationId, prepared, conversation, query, plan } = input;
   const { messages: saved } = await chatHistory(tx, conversation);
   // The run answers the owner's last message itself: a reply after it (the plan's) is left out.
   const history = saved.slice(0, saved.findLastIndex(({ role }) => role === "user") + 1);
-  const memory = await retrievedContext(tx, { userId, query, embeddings });
   const projects = await openProjectNames(tx);
   const isSensitive = await readsSensitiveDocument(tx, conversation);
   return await startBackgroundRun(tx, {
     userId,
     conversationId,
-    messages: modelMessages({ memory, sources: [], history, projects, planToRun: plan }),
+    messages: modelMessages({
+      memory: prepared.memory,
+      sources: [],
+      history,
+      projects,
+      planToRun: plan,
+    }),
     // Only the owner's own last message can ask for an action, one tool at a time (ADR-089).
     requestedTools: requestedActs(query),
     dataClass: isSensitive ? "sensitive" : "personal",
@@ -93,17 +137,18 @@ async function startHandoffRun(
 
 /** Starts (or returns) the background run answering the chat's last owner message. */
 export async function startChatHandoff(tx: Tx, input: HandoffInput): Promise<Handoff> {
-  const { conversationId } = input;
+  const { conversationId, prepared } = input;
   await lockConversation(tx, conversationId);
   const conversation = await getConversation(tx, conversationId);
-  const { role, content: query } = conversation.messages.at(-1) ?? {};
-  if (role !== "user" || query === undefined) {
+  const query = handoffQuery(conversation, false);
+  if (query === undefined) {
     throw errors.conflict("nothing_to_answer", "The last message already has a reply.");
   }
   const existing = await chatRunOf(tx, conversation);
   if (existing !== null && isBackgroundActive(existing)) {
     return { runId: existing.id, isNew: false };
   }
+  assertUnchanged(prepared, query);
   return { runId: await startHandoffRun(tx, { ...input, conversation, query }), isNew: true };
 }
 
@@ -116,13 +161,12 @@ export async function startPlanHandoff(
   tx: Tx,
   input: HandoffInput & { messageId: string },
 ): Promise<Handoff> {
-  const { conversationId, messageId } = input;
+  const { conversationId, messageId, prepared } = input;
   await lockConversation(tx, conversationId);
   const conversation = await getConversation(tx, conversationId);
-  const { messages } = conversation;
-  const { id, plan = null } = messages.at(-1) ?? {};
-  const { role, content: query } = messages.at(-2) ?? {};
-  if (id !== messageId || plan === null || role !== "user" || query === undefined) {
+  const { id, plan = null } = conversation.messages.at(-1) ?? {};
+  const query = handoffQuery(conversation, true);
+  if (id !== messageId || plan === null || query === undefined) {
     throw errors.conflict(
       "plan_not_latest",
       "Only the latest reply's plan can run in the background.",
@@ -133,5 +177,6 @@ export async function startPlanHandoff(
   if (existing !== null && isBackgroundActive(existing)) {
     return { runId: existing.id, isNew: false };
   }
+  assertUnchanged(prepared, query);
   return { runId: await startHandoffRun(tx, { ...input, conversation, query, plan }), isNew: true };
 }

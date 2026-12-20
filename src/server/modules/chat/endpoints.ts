@@ -30,6 +30,7 @@ import { uuidv7 } from "@/server/platform/db/ids";
 import {
   assertNoBackgroundAnswer,
   readsSensitiveDocument,
+  prepareHandoff,
   startChatHandoff,
   startPlanHandoff,
 } from "./handoff";
@@ -245,10 +246,15 @@ export async function backgroundReplyResponse(input: {
   }
   const { planMessageId } = data;
   const { embeddings } = createProviders(getConfig());
+  const forPlan = planMessageId !== undefined;
+  // Memory search calls the embedding provider, so it runs before the locking transaction (B6).
+  const prepared = await withOwner(db, userId, (tx) =>
+    prepareHandoff(tx, { userId, conversationId, embeddings, forPlan }),
+  );
   const { runId, isNew } = await withOwner(db, userId, (tx) =>
     planMessageId === undefined
-      ? startChatHandoff(tx, { userId, conversationId, embeddings })
-      : startPlanHandoff(tx, { userId, conversationId, embeddings, messageId: planMessageId }),
+      ? startChatHandoff(tx, { userId, conversationId, prepared })
+      : startPlanHandoff(tx, { userId, conversationId, prepared, messageId: planMessageId }),
   );
   if (isNew) {
     kickDispatcher();

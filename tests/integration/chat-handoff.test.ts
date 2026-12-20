@@ -5,12 +5,17 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentPorts } from "@/server/agent/loop";
-import { assertNoBackgroundAnswer, startChatHandoff } from "@/server/modules/chat/handoff";
+import {
+  assertNoBackgroundAnswer,
+  prepareHandoff,
+  startChatHandoff,
+} from "@/server/modules/chat/handoff";
 import {
   appendMessage,
   chatRunOf,
   createConversation,
   getConversation,
+  lockConversation,
   removeConversation,
 } from "@/server/modules/conversations/service";
 import { createSimulatedEmbeddings } from "@/server/platform/embeddings/simulated-embeddings";
@@ -40,8 +45,15 @@ async function chatWith(text: string, documentId?: string): Promise<string> {
   });
 }
 
-const handoff = (user: string, conversationId: string) =>
-  as(user, (tx) => startChatHandoff(tx, { userId: user, conversationId, embeddings }));
+const prepare = (user: string, conversationId: string) =>
+  as(user, (tx) =>
+    prepareHandoff(tx, { userId: user, conversationId, embeddings, forPlan: false }),
+  );
+
+const handoff = async (user: string, conversationId: string) => {
+  const prepared = await prepare(user, conversationId);
+  return await as(user, (tx) => startChatHandoff(tx, { userId: user, conversationId, prepared }));
+};
 
 const detail = (conversationId: string) =>
   as(owner, async (tx) => {
@@ -175,8 +187,9 @@ describe("chat handoff limits", () => {
       isStarted = resolve;
     });
     // Tab 1 starts the handoff and holds its transaction open; tab 2 writes a message meanwhile.
+    const prepared = await prepare(owner, conversationId);
     const tab1 = as(owner, async (tx) => {
-      await startChatHandoff(tx, { userId: owner, conversationId, embeddings });
+      await startChatHandoff(tx, { userId: owner, conversationId, prepared });
       isStarted();
       await isHeld;
     });
@@ -200,6 +213,43 @@ describe("chat handoff limits", () => {
     expect((await dispatch(generate)).succeeded).toBe(1);
     const rows = await as(owner, (tx) => tx`select status from agent_runs where id = ${runId}`);
     expect(rows[0]).toMatchObject({ status: "completed" });
+  });
+});
+
+describe("chat handoff memory search outside the chat lock (audit B6)", () => {
+  it("searches memory without waiting for the chat lock (audit B6)", async () => {
+    const conversationId = await chatWith("Answer this while another tab holds the chat.");
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let isLocked: () => void = () => undefined;
+    const locked = new Promise<void>((resolve) => {
+      isLocked = resolve;
+    });
+    const holder = as(owner, async (tx) => {
+      await lockConversation(tx, conversationId);
+      isLocked();
+      await held;
+    });
+    await locked;
+    // Finishes while the other transaction still holds the lock.
+    const prepared = await prepare(owner, conversationId);
+    release();
+    await holder;
+    expect(prepared.query).toBe("Answer this while another tab holds the chat.");
+  });
+
+  it("refuses to start when the chat changed after memory was searched, starting nothing", async () => {
+    const conversationId = await chatWith("First question.");
+    const prepared = await prepare(owner, conversationId);
+    await as(owner, (tx) =>
+      appendMessage(tx, { userId: owner, conversationId, role: "user", content: "Second." }),
+    );
+    await expect(
+      as(owner, (tx) => startChatHandoff(tx, { userId: owner, conversationId, prepared })),
+    ).rejects.toMatchObject({ code: "chat_changed" });
+    expect((await detail(conversationId)).backgroundRun).toBeNull();
   });
 });
 
