@@ -207,3 +207,33 @@ test("a message that never reached the server says so, and Retry sends it once",
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations).toEqual([]);
 });
+
+test("a chat that fails to load says so with its reference and loads on Retry", async ({
+  page,
+}) => {
+  const tag = `loadfail-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  await startChat(page);
+  await send(page, tag);
+  const messages = page.getByRole("list", { name: "Messages" });
+  await expect(messages.getByText(`Simulated reply to: ${tag}`)).toBeVisible();
+  let isDown = true;
+  await page.route(/\/api\/v1\/conversations\/[0-9a-f-]{36}$/u, async (route) => {
+    if (!isDown || route.request().method() !== "GET") return route.fallback();
+    return route.fulfill({
+      status: 503,
+      headers: { "content-type": "application/json", "x-request-id": "req_e2e_chat_load" },
+      body: JSON.stringify({
+        error: { code: "unavailable", message: "x", requestId: "req_e2e_chat_load", details: {} },
+      }),
+    });
+  });
+  await page.reload();
+  await expect(page.getByText("Could not load this chat.")).toBeVisible();
+  await expect(page.getByText("req_e2e_chat_load")).toBeVisible();
+  await expect(page.getByText("Conversation not found")).toHaveCount(0);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+  isDown = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(messages.getByText(`Simulated reply to: ${tag}`)).toBeVisible();
+});

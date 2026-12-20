@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadReducer, type LoadState } from "./conversation-state";
+import { firstLoadAction, loadReducer, type LoadState } from "./conversation-state";
 
 const detail = {
   id: "c",
@@ -55,5 +55,24 @@ describe("loadReducer", () => {
     );
     const cut = loadReducer(withTwo, { type: "truncate", fromId: "2" });
     expect("detail" in cut && cut.detail.messages.map(({ id }) => id)).toEqual(["1"]);
+  });
+});
+
+describe("firstLoadAction", () => {
+  it("reads 404 and 400 as not found, and anything else as a failure to retry", () => {
+    const loading: LoadState = { kind: "loading" };
+    const failure = (status: number | null) => ({
+      kind: "failed" as const,
+      requestId: "r",
+      status,
+    });
+    const after = (status: number | null) => loadReducer(loading, firstLoadAction(failure(status)));
+    expect(after(404)).toEqual({ kind: "missing" });
+    expect(after(400)).toEqual({ kind: "missing" });
+    expect(after(500)).toEqual({ kind: "failed", failure: failure(500) });
+    expect(after(null)).toEqual({ kind: "failed", failure: failure(null) });
+    const loaded = loadReducer(loading, firstLoadAction({ kind: "loaded", value: detail }));
+    expect(loaded).toEqual(ready);
+    expect(loadReducer(loaded, { type: "loading" })).toEqual(loading);
   });
 });

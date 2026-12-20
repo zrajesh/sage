@@ -7,9 +7,14 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { ChatMessageView, Citation, Plan, ReplyUsage, ToolBlock } from "@/contracts/chat";
 import { APPROVAL_DECIDED_EVENT } from "@/features/approvals/api";
-import { fetchConversation, startBackgroundReply, type SendBody } from "./api";
+import { fetchConversation, loadConversation, startBackgroundReply, type SendBody } from "./api";
 import { isBackgroundActive } from "./background-notice";
-import { loadReducer, type LoadAction, type LoadState } from "./conversation-state";
+import {
+  firstLoadAction,
+  loadReducer,
+  type LoadAction,
+  type LoadState,
+} from "./conversation-state";
 import { runReply, type Phase } from "./run-reply";
 
 function localMessage(input: {
@@ -147,16 +152,18 @@ function useSend(input: {
 export function useConversation(id: string) {
   const [load, dispatch] = useReducer(loadReducer, { kind: "loading" });
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  /** Bumped by Retry after a failed first read. */
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let isCurrent = true;
-    void fetchConversation(id).then((detail) => {
-      if (isCurrent) dispatch({ type: "loaded", detail });
+    void loadConversation(id).then((result) => {
+      if (isCurrent) dispatch(firstLoadAction(result));
     });
     return () => {
       isCurrent = false;
     };
-  }, [id]);
+  }, [id, attempt]);
 
   const { reload, isWaiting } = useReload(id, load, dispatch);
   const { run, retry, stop } = useSend({ id, dispatch, setPhase, reload });
@@ -165,6 +172,10 @@ export function useConversation(id: string) {
     load,
     phase,
     isWaiting,
+    retryLoad: () => {
+      dispatch({ type: "loading" });
+      setAttempt((value) => value + 1);
+    },
     moveToBackground: async (planMessageId?: string) => {
       if (!(await startBackgroundReply(id, planMessageId))) return false;
       setPhase({ kind: "idle" });

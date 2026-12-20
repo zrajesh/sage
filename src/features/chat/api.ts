@@ -10,6 +10,7 @@ import {
 } from "@/contracts/chat";
 import * as z from "zod/mini";
 import { apiFetch } from "@/features/shell/api-fetch";
+import { loadJson, resultValue, type LoadResult } from "@/features/shell/load-result";
 export { createConversation, forgetChatDraft, keepChatDraft, peekChatDraft } from "./start";
 
 const JSON_HEADERS = { "content-type": "application/json" };
@@ -41,17 +42,13 @@ export async function fetchConversations(input: {
   return success ? data.items : undefined;
 }
 
+/** The conversation, or why it could not be read (a 404 means it does not exist for this owner). */
+export async function loadConversation(id: string): Promise<LoadResult<ConversationDetail>> {
+  return await loadJson(`/api/v1/conversations/${id}`, conversationDetailSchema);
+}
+
 export async function fetchConversation(id: string): Promise<ConversationDetail | undefined> {
-  const response = await apiFetch(`/api/v1/conversations/${id}`, { cache: "no-store" }).catch(
-    () => undefined,
-  );
-  if (response?.ok !== true) {
-    return undefined;
-  }
-  const { success, data } = conversationDetailSchema.safeParse(
-    await response.json().catch(() => undefined),
-  );
-  return success ? data : undefined;
+  return resultValue(await loadConversation(id));
 }
 
 export async function patchConversation(

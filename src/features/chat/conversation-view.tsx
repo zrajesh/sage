@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
-import { EmptyState, Skeleton } from "@/components/ui/surface";
+import { EmptyState, ErrorBlock, Skeleton } from "@/components/ui/surface";
 import { useOverlays } from "@/features/shell/overlay-context";
 import { useToast } from "@/components/ui/toast";
 import type { ConversationDetail } from "@/contracts/chat";
@@ -14,6 +14,7 @@ import { SourceChip } from "@/components/ui/source-chip";
 import { ConversationHeader } from "./conversation-header";
 import { MessageStream } from "./message-stream";
 import { LinkConfirmProvider } from "./reply-link";
+import type { LoadState } from "./conversation-state";
 import { useConversation } from "./use-conversation";
 
 type Scope = ConversationDetail["document"];
@@ -81,12 +82,34 @@ function Missing() {
   );
 }
 
+/** Loading, not found, or a failed read with its reference and Retry (design 05, data states). */
+function NotReady({
+  load,
+  onRetry,
+}: {
+  load: Exclude<LoadState, { kind: "ready" }>;
+  onRetry: () => void;
+}) {
+  const { kind } = load;
+  if (kind === "loading") return <Skeleton className="h-24 w-full" />;
+  if (kind === "missing") return <Missing />;
+  const { failure } = load;
+  const { requestId } = failure;
+  // The header with the chat's title is not there yet; the page keeps its heading.
+  return (
+    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-4">
+      <h1 className="sr-only">Chat</h1>
+      <ErrorBlock message="Could not load this chat." requestId={requestId} onRetry={onRetry} />
+    </div>
+  );
+}
+
 export function ConversationView({ id, onChanged }: { id: string; onChanged: () => void }) {
   const router = useRouter();
   const toast = useToast();
   const conversation = useConversation(id);
   const { load, phase, isWaiting, send, edit, retry, stop, rename, setArchived } = conversation;
-  const { moveToBackground } = conversation;
+  const { moveToBackground, retryLoad } = conversation;
   const endRef = useBottomScroll(phase);
   const { kind } = load;
   const { kind: phaseKind } = phase;
@@ -95,8 +118,7 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
     if (phaseKind !== "streaming") onChanged();
   }, [phaseKind, onChanged]);
 
-  if (kind === "loading") return <Skeleton className="h-24 w-full" />;
-  if (kind === "missing") return <Missing />;
+  if (kind !== "ready") return <NotReady load={load} onRetry={retryLoad} />;
   const { title, isArchived, messages, document: scope, backgroundRun } = load.detail;
 
   const fail = (message: string) => {
