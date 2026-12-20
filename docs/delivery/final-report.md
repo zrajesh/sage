@@ -25,8 +25,8 @@ design 02 to 04 specify them; fix tasks 9.9c to 9.9e in `PROGRESS.md`):
 
 - App shell (design 03): pinned and recent conversations in the sidebar, count badges, quota ring
   with popover, activity line, right panel, avatar menu, breadcrumb.
-- Shared components (design 02): combobox, tooltip, popover, shared table, code block copy button
-  and language label.
+- Shared components (design 02): combobox, tooltip, popover, shared table (the code block copy
+  button and language label were added on 2026-12-20).
 - Chat (design 04 section 5): project chip, pin, list row menu (Move to project, Export as
   Markdown), four suggestion chips drawn from projects and tasks.
 
