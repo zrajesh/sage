@@ -89,6 +89,7 @@ async function workOf(runId: string) {
 
 beforeAll(async () => {
   await runMigrations(TEST_DATABASE_URL);
+  await sql`truncate users cascade`;
   await as((tx) => tx`insert into users (id, github_id, login) values (${owner}, '9611', 'sim')`);
 });
 beforeEach(async () => {
@@ -97,7 +98,7 @@ beforeEach(async () => {
   await as((tx) => tx`delete from conversations`);
 });
 afterAll(async () => {
-  await sql`delete from users where id = ${owner}`;
+  await sql`truncate users cascade`;
   await sql.end();
 });
 

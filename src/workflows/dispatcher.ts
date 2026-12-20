@@ -30,6 +30,7 @@ import { getDb } from "@/server/platform/db/client";
 import { createProviders } from "@/server/platform/providers";
 import { log } from "@/server/platform/http/logger";
 import { pruneEvalRuns } from "@/server/platform/llm/eval-store";
+import { pruneOperationalData } from "@/server/platform/db/retention";
 import { agentRunBuried, runAgentWork } from "./agent-run";
 import { runAutomation } from "./automation-run";
 import { runBriefingWork } from "./briefing";
@@ -181,6 +182,12 @@ export async function reconcileAndDispatch(): Promise<{ owners: number; planned:
   // Evaluation runs are kept 30 days, except each route's latest measurement (ADR-133).
   await pruneEvalRuns(getDb(), new Date()).catch((error: unknown) => {
     log("error", "evaluation.prune_failed", {
+      causeName: error instanceof Error ? error.name : typeof error,
+    });
+  });
+  // Rate-limit windows, expired keys, old finished work and step payloads (architecture 03 section 5).
+  await pruneOperationalData(getDb(), new Date()).catch((error: unknown) => {
+    log("error", "retention.prune_failed", {
       causeName: error instanceof Error ? error.name : typeof error,
     });
   });

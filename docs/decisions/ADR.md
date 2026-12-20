@@ -3648,3 +3648,24 @@ run from the old one's request (that loses the checkpoint and the steps already 
 
 **Revisit** if the evaluation run or handed-off kinds need the same treatment (today a retried
 evaluation finds its run closed and ends without scoring).
+
+## ADR-161: Daily retention clean-up of operational rows (task 9.8, B3, part 1)
+
+**Context.** Architecture 03 section 5 sets retention for operational data, but nothing removed
+rate-limit windows, expired idempotency keys or finished workflow records, so the free database
+grew without bound.
+
+**Decision.** The daily reconciler runs `pruneOperationalData`. It removes rate-limit windows one day
+after they started (the longest window is an hour) and idempotency keys once they expire. It also
+removes succeeded and cancelled workflow records 30 days after they finished, and dead-letter items
+after 90 days, so the owner has time to retry them. Queued and running records are never touched.
+Owner rows are removed owner by owner under row-level security, and a failure in one part or for
+one owner is logged and never stops the rest. Removing an old record frees its subject key. No work
+queues the same subject again after 30 days, so nothing finished runs twice.
+
+**Not yet.** Step rows only hold metadata (tool id and outcome), so the "step payloads and tool
+results" rule applies to the run's stored state (`agent_runs.state`), which run detail still reads.
+Trimming it, rolling usage records up to daily totals after 90 days, and removing audit logs after a
+year (that needs a delete policy on an append-only table) come in part 2.
+
+**Revisit** if a kind of work starts re-queuing the same subject after more than 30 days.
