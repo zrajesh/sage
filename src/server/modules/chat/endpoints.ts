@@ -119,12 +119,10 @@ function portsFor(input: { userId: string; conversationId: string }): {
           content === undefined
             ? undefined
             : await appendMessage(tx, { userId, conversationId, role: "user", content });
-        const conversation = await getChatContext(tx, conversationId);
-        const { messages, documentId } = conversation;
-        const isSensitive = await readsSensitiveDocument(tx, conversation);
-        const { messages: history } = await chatHistory(tx, conversation);
-        ({ content: ownerText = "", id: ownerMessageId } =
-          messages.findLast(({ role }) => role === "user") ?? {});
+        const { documentId, lastOwnerMessage } = await getChatContext(tx, conversationId);
+        const isSensitive = await readsSensitiveDocument(tx, { id: conversationId, documentId });
+        const { messages: history } = await chatHistory(tx, conversationId);
+        ({ content: ownerText = "", id: ownerMessageId } = lastOwnerMessage ?? {});
         const profile = await profileContext(tx);
         const projects = await openProjectNames(tx);
         const isHistoryTainted = await isChatTainted(tx, conversationId);

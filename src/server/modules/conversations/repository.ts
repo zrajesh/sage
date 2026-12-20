@@ -1,5 +1,6 @@
 /**
- * Conversation persistence. Only this file queries conversations and conversation_messages.
+ * Conversation persistence. Only this file and history-repository.ts (summaries and bounded
+ * history reads) query conversations, conversation_messages and conversation_summaries.
  * Every function takes a transaction from withOwner(), so row-level security scopes each query.
  */
 import type { Citation, Plan, ToolBlock } from "@/contracts/chat";
@@ -96,17 +97,6 @@ export async function listMessages(tx: Tx, conversationId: string): Promise<Mess
     order by m.created_at, m.id`;
 }
 
-/** The owner messages and replies with only what a new reply's context needs (no usage join). */
-export async function listTurns(
-  tx: Tx,
-  conversationId: string,
-): Promise<Pick<MessageRow, "id" | "role" | "content" | "citations">[]> {
-  return await tx<Pick<MessageRow, "id" | "role" | "content" | "citations">[]>`
-    select id, role, content, citations from conversation_messages
-    where conversation_id = ${conversationId} and role in ('user', 'assistant')
-    order by created_at, id`;
-}
-
 export type NewMessage = {
   userId: string;
   conversationId: string;
@@ -201,6 +191,18 @@ export async function findLastMessage(
   return rows[0];
 }
 
+/** The owner's newest message in a conversation, if any. */
+export async function findLastOwnerMessage(
+  tx: Tx,
+  conversationId: string,
+): Promise<{ id: string; content: string } | undefined> {
+  const rows = await tx<{ id: string; content: string }[]>`
+    select id, content from conversation_messages
+    where conversation_id = ${conversationId} and role = 'user'
+    order by created_at desc, id desc limit 1`;
+  return rows[0];
+}
+
 /** The id of the owner's newest message in a conversation, if any. */
 export async function findLastOwnerMessageId(
   tx: Tx,
@@ -211,64 +213,6 @@ export async function findLastOwnerMessageId(
     where conversation_id = ${conversationId} and role = 'user'
     order by created_at desc, id desc limit 1`;
   return rows[0]?.id;
-}
-
-export type SummaryRow = { through_message_id: string; message_count: number; content: string };
-
-export async function findSummary(tx: Tx, conversationId: string): Promise<SummaryRow | undefined> {
-  const rows = await tx<SummaryRow[]>`
-    select through_message_id, message_count, content from conversation_summaries
-    where conversation_id = ${conversationId}`;
-  return rows[0];
-}
-
-/**
- * Stores the summary unless one covering more messages is already stored (two summary runs can
- * finish out of order). Returns whether this summary was kept.
- */
-export async function upsertSummary(
-  tx: Tx,
-  input: {
-    userId: string;
-    conversationId: string;
-    throughMessageId: string;
-    messageCount: number;
-    content: string;
-  },
-): Promise<boolean> {
-  const { userId, conversationId, throughMessageId, messageCount, content } = input;
-  const rows = await tx`
-    insert into conversation_summaries
-      (id, user_id, conversation_id, through_message_id, message_count, content)
-    values (${uuidv7()}, ${userId}, ${conversationId}, ${throughMessageId}, ${messageCount}, ${content})
-    on conflict (conversation_id) do update set
-      through_message_id = excluded.through_message_id,
-      message_count = excluded.message_count,
-      content = excluded.content,
-      updated_at = now()
-    where conversation_summaries.message_count < excluded.message_count
-    returning id`;
-  return rows.length > 0;
-}
-
-/** Deletes the summary when edit and resend removed the message it ends at (it quotes them). */
-export async function deleteStaleSummary(tx: Tx, conversationId: string): Promise<void> {
-  await tx`
-    delete from conversation_summaries s
-    where s.conversation_id = ${conversationId}
-      and not exists (select 1 from conversation_messages m where m.id = s.through_message_id)`;
-}
-
-/** Owner and assistant messages after the one the stored summary ends at (all, without one). */
-export async function countUnsummarized(tx: Tx, conversationId: string): Promise<number> {
-  const rows = await tx<{ count: number }[]>`
-    select count(*)::int as count from conversation_messages m
-    where m.conversation_id = ${conversationId} and m.role in ('user', 'assistant')
-      and not exists (
-        select 1 from conversation_summaries s
-        join conversation_messages t on t.id = s.through_message_id
-        where s.conversation_id = m.conversation_id and (m.created_at, m.id) <= (t.created_at, t.id))`;
-  return rows[0]?.count ?? 0;
 }
 
 /**

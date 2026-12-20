@@ -1,15 +1,13 @@
 /**
  * Conversations service (CHAT: history, search, rename, archive, delete). Public:
- * createConversation, listConversationPage, getConversation, getChatContext, updateConversation,
+ * createConversation, listConversationPage, getConversation, getChatContext, citedDocumentIds,
+ * lastTurns, updateConversation,
  * removeConversation, removeFromMessage, appendMessage, appendBackgroundAnswer, chatRunOf, latestChatRunOf, turnOfRun,
  * lockConversation, and the summary functions from ./summary (ADR-099). Functions take a transaction from withOwner().
  * A conversation may be scoped to one knowledge document; this module stores only its id, and the
  * endpoints ask the knowledge module for its title.
  */
 import {
-  citationSchema,
-  planSchema,
-  toolBlockSchema,
   type ChatBackgroundRun,
   type ChatMessageView,
   type ConversationDetail,
@@ -28,14 +26,24 @@ import {
 import { approvalStates } from "@/server/modules/approvals/service";
 import { latestChatRun, replyUsageOf } from "@/server/modules/usage/service";
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
+import { storedCitations, storedPlan, storedTools } from "./stored";
+import * as historyRepository from "./history-repository";
 import * as repository from "./repository";
 
+export {
+  citedDocumentIds,
+  getChatContext,
+  lastTurns,
+  type ChatContext,
+  type LastTurn,
+} from "./context";
 export {
   chatHistory,
   isSummaryDue,
   pendingSummary,
   storedSummary,
   storeSummary,
+  summaryWork,
   type Turn,
 } from "./summary";
 
@@ -102,23 +110,6 @@ export async function listConversationPage(
   };
 }
 
-const storedCitations = z.catch(z.array(citationSchema), []);
-/** Blocks saved before CHAT-6 have no approval; the approval's state is read live (overlay below). */
-const storedTools = z.catch(
-  z.array(
-    z.extend(toolBlockSchema, {
-      approval: z.pipe(
-        z.optional(toolBlockSchema.shape.approval),
-        z.transform((value) => value ?? null),
-      ),
-    }),
-  ),
-  [],
-);
-
-/** A stored plan that no longer parses is left out rather than breaking the chat. */
-const storedPlan = z.catch(z.nullable(planSchema), null);
-
 type View = ChatMessageView;
 
 /** Puts each waiting call's current approval state on its block (approved, rejected, expired). */
@@ -174,39 +165,6 @@ export async function getConversation(tx: Tx, id: string): Promise<ConversationR
   };
 }
 
-export type ChatContext = {
-  id: string;
-  documentId: string | null;
-  messages: {
-    id: string;
-    role: "user" | "assistant";
-    content: string;
-    citations: z.infer<typeof citationSchema>[];
-  }[];
-};
-
-/**
- * What a new reply needs from its conversation: the turns' text and citations, without the usage
- * and approval states the chat screen shows (audit B7: read once per send, not the whole view).
- */
-export async function getChatContext(tx: Tx, id: string): Promise<ChatContext> {
-  const conversation = await repository.findConversation(tx, id);
-  if (conversation === undefined) {
-    throw errors.notFound();
-  }
-  const rows = await repository.listTurns(tx, id);
-  return {
-    id,
-    documentId: conversation.document_id,
-    messages: rows.map(({ id: messageId, role, content, citations }) => ({
-      id: messageId,
-      role: role === "assistant" ? "assistant" : "user",
-      content,
-      citations: storedCitations.parse(citations),
-    })),
-  };
-}
-
 export async function updateConversation(
   tx: Tx,
   input: { id: string; title: string | undefined; isArchived: boolean | undefined; now: Date },
@@ -230,7 +188,7 @@ export async function removeFromMessage(
   if (!(await repository.deleteFromMessage(tx, input))) {
     throw errors.notFound();
   }
-  await repository.deleteStaleSummary(tx, input.conversationId);
+  await historyRepository.deleteStaleSummary(tx, input.conversationId);
 }
 
 /** Adds a message. The first owner message names an untitled conversation. */

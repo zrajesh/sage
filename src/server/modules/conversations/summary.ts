@@ -4,13 +4,13 @@
  * turns; fit the summary and recent turns into their share of the context budget (architecture 04
  * section 6), cutting at message boundaries only; say when a new summary is due and which messages
  * it should cover. The model call that writes a summary lives in the chat module.
- * Public: chatHistory, fitHistory, pendingSummary, isSummaryDue, storedSummary, storeSummary,
+ * Public: chatHistory, fitHistory, pendingSummary, summaryWork, isSummaryDue, storedSummary, storeSummary,
  * summaryData, SUMMARY_TAG. Functions that take a transaction expect one from withOwner().
  */
 import type { Tx } from "@/server/platform/db/tx";
 import { neutralizeTags } from "@/server/platform/llm/delimit";
 import type { ChatMessage } from "@/server/platform/llm/types";
-import * as repository from "./repository";
+import * as repository from "./history-repository";
 
 /** At most this many recent messages go to the model word for word. */
 const MAX_RECENT = 30;
@@ -20,6 +20,8 @@ const SUMMARY_DUE_AFTER = 24;
 const KEEP_VERBATIM = 12;
 /** Characters of old messages one summary call reads; a longer backlog is summarized in steps. */
 const MAX_SUMMARY_INPUT_CHARS = 14_000;
+/** Messages one summary call reads at most; a longer backlog is summarized in steps. */
+const MAX_SUMMARY_MESSAGES = 100;
 /** Characters of one message the summary call reads. */
 const MAX_MESSAGE_CHARS = 2_000;
 /**
@@ -66,22 +68,34 @@ function uncoveredTurns(
 }
 
 /**
- * The summary (when it still matches the messages) and as many recent turns as fit the budget,
- * newest first, whole messages only. The newest message is always kept.
+ * The part of a chat that a reply or a summary reads: the stored summary (only while the message it
+ * ends at exists), how many messages it covers, the uncovered turns read, and how many uncovered
+ * turns there are in all (read or not).
  */
-export function fitHistory(
-  turns: readonly Turn[],
-  summary: StoredSummary | undefined,
-  budgetTokens = HISTORY_TOKEN_BUDGET,
-): FittedHistory {
+type HistoryWindow = {
+  summary: StoredSummary | undefined;
+  covered: number;
+  turns: readonly Turn[];
+  uncovered: number;
+};
+
+function windowOf(turns: readonly Turn[], summary: StoredSummary | undefined): HistoryWindow {
   const { covered, uncovered } = uncoveredTurns(turns, summary);
+  return {
+    summary: covered === 0 ? undefined : summary,
+    covered,
+    turns: uncovered,
+    uncovered: uncovered.length,
+  };
+}
+
+function fitWindow(window: HistoryWindow, budgetTokens: number): FittedHistory {
+  const { summary, turns, uncovered } = window;
   const head: ChatMessage[] =
-    covered === 0 || summary === undefined
-      ? []
-      : [{ role: "user", content: summaryData(summary.content) }];
+    summary === undefined ? [] : [{ role: "user", content: summaryData(summary.content) }];
   let left = budgetTokens - head.reduce((sum, { content }) => sum + tokensOf(content), 0);
   const recent: Turn[] = [];
-  for (const turn of [...uncovered].reverse()) {
+  for (const turn of [...turns].reverse()) {
     const cost = tokensOf(turn.content);
     if (recent.length > 0 && (recent.length >= MAX_RECENT || cost > left)) {
       break;
@@ -91,7 +105,101 @@ export function fitHistory(
   }
   return {
     messages: [...head, ...recent.map(({ role, content }) => ({ role, content }))],
-    leftOut: uncovered.length - recent.length,
+    leftOut: uncovered - recent.length,
+  };
+}
+
+/**
+ * The summary (when it still matches the messages) and as many recent turns as fit the budget,
+ * newest first, whole messages only. The newest message is always kept.
+ */
+export function fitHistory(
+  turns: readonly Turn[],
+  summary: StoredSummary | undefined,
+  budgetTokens = HISTORY_TOKEN_BUDGET,
+): FittedHistory {
+  return fitWindow(windowOf(turns, summary), budgetTokens);
+}
+
+type PendingSummary = {
+  previous: string | undefined;
+  turns: Turn[];
+  throughMessageId: string;
+  messageCount: number;
+};
+
+/**
+ * The oldest uncovered turns a new summary should fold in, leaving the newest `KEEP_VERBATIM`
+ * uncovered turns out. `window.turns` holds the oldest uncovered turns (all or the first ones).
+ */
+function pickSummary(window: HistoryWindow): PendingSummary | undefined {
+  const { summary, covered, turns, uncovered } = window;
+  if (uncovered < SUMMARY_DUE_AFTER) {
+    return undefined;
+  }
+  const picked: Turn[] = [];
+  let chars = 0;
+  for (const turn of turns.slice(0, uncovered - KEEP_VERBATIM)) {
+    const content = turn.content.slice(0, MAX_MESSAGE_CHARS);
+    if (picked.length > 0 && chars + content.length > MAX_SUMMARY_INPUT_CHARS) {
+      break;
+    }
+    picked.push({ ...turn, content });
+    chars += content.length;
+  }
+  const last = picked.at(-1);
+  if (last === undefined) {
+    return undefined;
+  }
+  return {
+    previous: summary?.content,
+    turns: picked,
+    throughMessageId: last.id,
+    messageCount: covered + picked.length,
+  };
+}
+
+/** The messages a new summary should cover, or undefined when nothing is due. */
+export function pendingSummary(
+  turns: readonly Turn[],
+  summary: StoredSummary | undefined,
+): PendingSummary | undefined {
+  return pickSummary(windowOf(turns, summary));
+}
+
+/**
+ * Reads the chat's window from the database: the summary point and counts, then at most `limit`
+ * uncovered turns, the newest or the oldest (audit B7: never the whole chat). Undefined when the
+ * conversation does not exist.
+ */
+async function readWindow(
+  tx: Tx,
+  input: {
+    conversationId: string;
+    pick: "newest" | "oldest";
+    limit: number;
+    maxChars: number | null;
+  },
+): Promise<HistoryWindow | undefined> {
+  const { conversationId } = input;
+  const point = await repository.findHistoryPoint(tx, conversationId);
+  if (point === undefined) {
+    return undefined;
+  }
+  const { through_message_id: throughMessageId, content, covered, total } = point;
+  const rows = await repository.listTurnsAfter(tx, { ...input, afterMessageId: throughMessageId });
+  return {
+    summary:
+      throughMessageId === null || content === null
+        ? undefined
+        : { throughMessageId, messageCount: covered, content },
+    covered,
+    turns: rows.map(({ id, role, content: text }) => ({
+      id,
+      role: role === "assistant" ? "assistant" : "user",
+      content: text,
+    })),
+    uncovered: total - covered,
   };
 }
 
@@ -107,13 +215,20 @@ export async function storedSummary(
   return { throughMessageId: through_message_id, messageCount: message_count, content };
 }
 
-/** The history for a reply to this conversation: its summary and the recent turns that fit. */
-export async function chatHistory(
-  tx: Tx,
-  conversation: { id: string; messages: readonly Turn[] },
-): Promise<FittedHistory> {
-  const { id, messages } = conversation;
-  return fitHistory(messages, await storedSummary(tx, id));
+/**
+ * The history for a reply to this conversation: its summary and the recent turns that fit, read
+ * from at most the newest `MAX_RECENT` messages after the summary.
+ */
+export async function chatHistory(tx: Tx, conversationId: string): Promise<FittedHistory> {
+  const window = await readWindow(tx, {
+    conversationId,
+    pick: "newest",
+    limit: MAX_RECENT,
+    maxChars: null,
+  });
+  return window === undefined
+    ? { messages: [], leftOut: 0 }
+    : fitWindow(window, HISTORY_TOKEN_BUDGET);
 }
 
 /** Whether enough messages follow the summarized part for a new summary to be worth writing. */
@@ -121,37 +236,22 @@ export async function isSummaryDue(tx: Tx, conversationId: string): Promise<bool
   return (await repository.countUnsummarized(tx, conversationId)) >= SUMMARY_DUE_AFTER;
 }
 
-/** The messages a new summary should cover, or undefined when nothing is due. */
-export function pendingSummary(
-  turns: readonly Turn[],
-  summary: StoredSummary | undefined,
-):
-  | { previous: string | undefined; turns: Turn[]; throughMessageId: string; messageCount: number }
-  | undefined {
-  const { covered, uncovered } = uncoveredTurns(turns, summary);
-  if (uncovered.length < SUMMARY_DUE_AFTER) {
-    return undefined;
-  }
-  const picked: Turn[] = [];
-  let chars = 0;
-  for (const turn of uncovered.slice(0, -KEEP_VERBATIM)) {
-    const content = turn.content.slice(0, MAX_MESSAGE_CHARS);
-    if (picked.length > 0 && chars + content.length > MAX_SUMMARY_INPUT_CHARS) {
-      break;
-    }
-    picked.push({ ...turn, content });
-    chars += content.length;
-  }
-  const last = picked.at(-1);
-  if (last === undefined) {
-    return undefined;
-  }
-  return {
-    previous: covered === 0 ? undefined : summary?.content,
-    turns: picked,
-    throughMessageId: last.id,
-    messageCount: covered + picked.length,
-  };
+/**
+ * The messages a new summary of this conversation should cover, read from at most the oldest
+ * `MAX_SUMMARY_MESSAGES` uncovered messages, each cut to what the summary call reads. Undefined
+ * when nothing is due or the conversation is gone.
+ */
+export async function summaryWork(
+  tx: Tx,
+  conversationId: string,
+): Promise<PendingSummary | undefined> {
+  const window = await readWindow(tx, {
+    conversationId,
+    pick: "oldest",
+    limit: MAX_SUMMARY_MESSAGES,
+    maxChars: MAX_MESSAGE_CHARS,
+  });
+  return window === undefined ? undefined : pickSummary(window);
 }
 
 export async function storeSummary(

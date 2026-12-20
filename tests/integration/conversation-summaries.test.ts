@@ -60,8 +60,7 @@ async function longChat(pairs: number): Promise<string> {
   return conversationId;
 }
 
-const historyOf = (conversationId: string) =>
-  as(owner, async (tx) => chatHistory(tx, await getConversation(tx, conversationId)));
+const historyOf = (conversationId: string) => as(owner, (tx) => chatHistory(tx, conversationId));
 
 beforeAll(async () => {
   await runMigrations(TEST_DATABASE_URL);

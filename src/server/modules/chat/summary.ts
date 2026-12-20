@@ -7,10 +7,9 @@
  * summaryMessages, cleanSummary, SUMMARY_PROMPT_MARK.
  */
 import {
-  getConversation,
-  pendingSummary,
-  storedSummary,
+  getChatContext,
   storeSummary,
+  summaryWork,
   type Turn,
 } from "@/server/modules/conversations/service";
 import { getDb } from "@/server/platform/db/client";
@@ -83,20 +82,22 @@ export async function summarizeConversation(
   const { userId, conversationId } = input;
   const db = getDb();
   const work = await withOwner(db, userId, async (tx) => {
-    const conversation = await getConversation(tx, conversationId).catch((error: unknown) => {
-      // A chat deleted after the work was queued has nothing left to summarize.
+    // A chat deleted after the work was queued has nothing left to summarize.
+    const pending = await summaryWork(tx, conversationId);
+    const chat = await getChatContext(tx, conversationId).catch((error: unknown) => {
       if (error instanceof ApiError && error.status === 404) {
         return undefined;
       }
       throw error;
     });
-    if (conversation === undefined) {
+    if (pending === undefined || chat === undefined) {
       return undefined;
     }
-    const pending = pendingSummary(conversation.messages, await storedSummary(tx, conversationId));
-    return pending === undefined
-      ? undefined
-      : { ...pending, isSensitive: await readsSensitiveDocument(tx, conversation) };
+    const { documentId } = chat;
+    return {
+      ...pending,
+      isSensitive: await readsSensitiveDocument(tx, { id: conversationId, documentId }),
+    };
   });
   if (work === undefined) {
     return "not_due";

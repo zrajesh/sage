@@ -17,8 +17,10 @@
 import {
   chatHistory,
   chatRunOf,
+  citedDocumentIds,
+  getChatContext,
+  lastTurns,
   latestChatRunOf,
-  getConversation,
   lockConversation,
 } from "@/server/modules/conversations/service";
 import { anySensitiveDocument } from "@/server/modules/knowledge/service";
@@ -44,10 +46,10 @@ const ACTIVE = new Set(["queued", "running", "awaiting_quota", "awaiting_approva
  */
 export async function readsSensitiveDocument(
   tx: Tx,
-  conversation: { documentId: string | null; messages: { citations: { documentId: string }[] }[] },
+  conversation: { id: string; documentId: string | null },
 ): Promise<boolean> {
-  const { documentId, messages } = conversation;
-  const cited = messages.flatMap(({ citations }) => citations.map(({ documentId: id }) => id));
+  const { id, documentId } = conversation;
+  const cited = await citedDocumentIds(tx, id);
   return await anySensitiveDocument(tx, documentId === null ? cited : [documentId, ...cited]);
 }
 
@@ -75,7 +77,9 @@ type Handoff = { runId: string; isNew: boolean };
 /** The owner message a handoff answers and the memory found for it, read before the lock. */
 export type PreparedHandoff = { query: string; memory: string };
 type HandoffInput = { userId: string; conversationId: string; prepared: PreparedHandoff };
-type Conversation = Awaited<ReturnType<typeof getConversation>>;
+type Conversation = Awaited<ReturnType<typeof lastTurns>>;
+/** A handoff looks at the last owner message and the reply after it (a plan handoff). */
+const TURNS_CHECKED = 2;
 
 /** The owner message a chat handoff answers (the last), or a plan handoff (before the reply). */
 function handoffQuery(conversation: Conversation, forPlan: boolean): string | undefined {
@@ -97,7 +101,10 @@ export async function prepareHandoff(
   },
 ): Promise<PreparedHandoff> {
   const { userId, conversationId, embeddings, forPlan } = input;
-  const query = handoffQuery(await getConversation(tx, conversationId), forPlan);
+  const query = handoffQuery(
+    await lastTurns(tx, { conversationId, count: TURNS_CHECKED }),
+    forPlan,
+  );
   if (query === undefined) {
     // Nothing to answer: the locked start refuses it, so no search is spent.
     return { query: "", memory: "" };
@@ -115,14 +122,15 @@ function assertUnchanged(prepared: PreparedHandoff, query: string): void {
 /** Starts the run for the owner's last message `query`, optionally carrying out a reply's plan. */
 async function startHandoffRun(
   tx: Tx,
-  input: HandoffInput & { conversation: Conversation; query: string; plan?: Plan },
+  input: HandoffInput & { query: string; plan?: Plan },
 ): Promise<string> {
-  const { userId, conversationId, prepared, conversation, query, plan } = input;
-  const { messages: saved } = await chatHistory(tx, conversation);
+  const { userId, conversationId, prepared, query, plan } = input;
+  const { messages: saved } = await chatHistory(tx, conversationId);
   // The run answers the owner's last message itself: a reply after it (the plan's) is left out.
   const history = saved.slice(0, saved.findLastIndex(({ role }) => role === "user") + 1);
   const projects = await openProjectNames(tx);
-  const isSensitive = await readsSensitiveDocument(tx, conversation);
+  const { documentId } = await getChatContext(tx, conversationId);
+  const isSensitive = await readsSensitiveDocument(tx, { id: conversationId, documentId });
   // Words from untrusted content in an earlier reply are in the history this run starts from.
   const isTainted = await isChatTainted(tx, conversationId);
   return await startBackgroundRun(tx, {
@@ -146,7 +154,7 @@ async function startHandoffRun(
 export async function startChatHandoff(tx: Tx, input: HandoffInput): Promise<Handoff> {
   const { conversationId, prepared } = input;
   await lockConversation(tx, conversationId);
-  const conversation = await getConversation(tx, conversationId);
+  const conversation = await lastTurns(tx, { conversationId, count: TURNS_CHECKED });
   const query = handoffQuery(conversation, false);
   if (query === undefined) {
     throw errors.conflict("nothing_to_answer", "The last message already has a reply.");
@@ -156,7 +164,7 @@ export async function startChatHandoff(tx: Tx, input: HandoffInput): Promise<Han
     return { runId: existing.id, isNew: false };
   }
   assertUnchanged(prepared, query);
-  return { runId: await startHandoffRun(tx, { ...input, conversation, query }), isNew: true };
+  return { runId: await startHandoffRun(tx, { ...input, query }), isNew: true };
 }
 
 /**
@@ -170,7 +178,7 @@ export async function startPlanHandoff(
 ): Promise<Handoff> {
   const { conversationId, messageId, prepared } = input;
   await lockConversation(tx, conversationId);
-  const conversation = await getConversation(tx, conversationId);
+  const conversation = await lastTurns(tx, { conversationId, count: TURNS_CHECKED });
   const { id, plan = null } = conversation.messages.at(-1) ?? {};
   const query = handoffQuery(conversation, true);
   if (id !== messageId || plan === null || query === undefined) {
@@ -185,5 +193,5 @@ export async function startPlanHandoff(
     return { runId: existing.id, isNew: false };
   }
   assertUnchanged(prepared, query);
-  return { runId: await startHandoffRun(tx, { ...input, conversation, query, plan }), isNew: true };
+  return { runId: await startHandoffRun(tx, { ...input, query, plan }), isNew: true };
 }

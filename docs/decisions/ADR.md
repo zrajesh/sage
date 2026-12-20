@@ -3780,3 +3780,27 @@ of a browser-only preference); `'unsafe-inline'` or a script hash in the policy 
 complicates ADR-143); infinite scroll for chats (design 05 uses Load more elsewhere).
 
 **Revisit** if the theme becomes a synced profile setting; then render it on the server.
+
+## ADR-168: Bounded history reads for replies, handoffs and summaries (task 9.8, B7)
+
+**Context.** The final backend audit found that each chat reply, each handoff to a background run
+and each summary run read every message of the chat (the handoff even read the whole chat view
+with usage and approval states), although a reply sends at most the summary and the newest 30
+messages, and a summary call reads at most 14,000 characters. Long chats made every send slower
+and heavier.
+
+**Decision.** History is read as a window. One query finds the stored summary point (only while the
+message it ends at exists) and counts the messages before and after it; a second reads at most the
+newest 30 messages after the point (replies and handoffs, whole) or the oldest 100 (summaries, each
+cut to 2,000 characters in SQL). The left-out count still covers messages that were not read. The
+owner's newest message comes from its own one-row query; a handoff reads only the last two turns.
+Whether the chat read a sensitive document still looks at every message: the distinct cited
+document ids are taken from the stored citations in SQL, so no message text is loaded. The new
+queries live in `conversations/history-repository.ts` and `conversations/context.ts`.
+
+**Alternatives.** Keeping one read and only trimming columns (still grows with the chat); a cached
+list of cited documents on the conversation (a second copy to keep right through edit and resend
+and category deletion).
+
+**Revisit** if a chat's message count makes the counting query itself slow; then store the counts
+with the summary.
