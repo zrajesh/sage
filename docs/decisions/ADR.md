@@ -3804,3 +3804,21 @@ and category deletion).
 
 **Revisit** if a chat's message count makes the counting query itself slow; then store the counts
 with the summary.
+
+## ADR-169: Usage records become daily totals after 90 days (task 9.8, B3, part 2)
+
+**Context.** Architecture 03 section 5 keeps usage records as daily totals after 90 days, but every
+model call stayed a row for ever (ADR-161 "Not yet").
+
+**Decision.** The daily clean-up folds, owner by owner and in one transaction, every per-call usage
+record of a UTC day that ended at least 90 days ago into one row per route and tier: the token sums,
+`call_count` (the calls it replaced) and `is_daily_total`, dated at the start of the day, without a
+run or latency (migration 0058). Request counts on the usage screens add `call_count` instead of
+counting rows, so they stay exact; latency percentiles ignore the totals. Totals are never folded
+again. A chat reply older than 90 days no longer shows its model and tokens (its run link is gone),
+as the retention table allows.
+
+**Alternatives.** A separate daily-totals table (every usage query would read two tables); deleting
+old records outright (loses the long-term totals the table promises).
+
+**Revisit** if the usage screen ever needs per-call detail older than 90 days.

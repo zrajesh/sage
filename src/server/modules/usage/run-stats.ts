@@ -80,7 +80,7 @@ export async function modelUseByTier(tx: Tx, since: Date): Promise<TierUse[]> {
       output: string;
     }[]
   >`
-    select tier, count(*)::int as calls,
+    select tier, coalesce(sum(call_count), 0)::int as calls,
       percentile_cont(0.5) within group (order by latency_ms)::float8 as p50,
       percentile_cont(0.9) within group (order by latency_ms)::float8 as p90,
       percentile_cont(0.99) within group (order by latency_ms)::float8 as p99,

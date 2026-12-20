@@ -407,6 +407,13 @@
       "when": 1797736475028,
       "tag": "0057_backup_downloaded_at",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797788133324,
+      "tag": "0058_usage_daily_totals",
+      "breakpoints": true
     }
   ]
 }

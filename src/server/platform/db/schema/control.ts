@@ -83,7 +83,11 @@ export const quotaLedger = pgTable(
   ],
 );
 
-/** One row per model call, for the usage screen and quota reconciliation. Owner data, so row security applies. */
+/**
+ * One row per model call, for the usage screen and quota reconciliation. Owner data, so row security
+ * applies. After 90 days the calls of a UTC day are rolled up into one daily total per route and
+ * tier (`is_daily_total`, no run and no latency; architecture 03 section 5).
+ */
 export const usageRecords = pgTable(
   "usage_records",
   {
@@ -95,6 +99,9 @@ export const usageRecords = pgTable(
     inputTokens: integer("input_tokens").notNull().default(0),
     outputTokens: integer("output_tokens").notNull().default(0),
     latencyMs: integer("latency_ms"),
+    isDailyTotal: boolean("is_daily_total").notNull().default(false),
+    /** Model calls this row stands for: 1 for a call, the day's calls for a daily total. */
+    callCount: integer("call_count").notNull().default(1),
     createdAt: createdAt(),
   },
   ({ userId, runId, createdAt: created }) => [

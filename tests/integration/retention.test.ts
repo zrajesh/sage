@@ -36,6 +36,35 @@ async function seed(user: string): Promise<void> {
   });
 }
 
+/** Per-call usage records: route, tier, input and output tokens, time. */
+const usage = (user: string, rows: [string, string, number, number, string][]) =>
+  as(user, async (tx) => {
+    for (const [routeKey, tier, input, output, at] of rows) {
+      await tx`
+        insert into usage_records
+          (id, user_id, run_id, route_key, tier, input_tokens, output_tokens, latency_ms, created_at)
+        values (${uuidv7()}, ${user}, ${uuidv7()}, ${routeKey}, ${tier}, ${input}, ${output}, 120, ${at})`;
+    }
+  });
+type Row = {
+  route_key: string;
+  tier: string;
+  input_tokens: number;
+  output_tokens: number;
+  run_id: string | null;
+  latency_ms: number | null;
+  is_daily_total: boolean;
+  created_at: Date;
+};
+const rowsOf = (user: string) =>
+  as(
+    user,
+    (tx) => tx<Row[]>`
+      select route_key, tier, input_tokens, output_tokens, run_id, latency_ms, is_daily_total,
+        created_at
+      from usage_records order by created_at, route_key, tier`,
+  );
+
 beforeAll(async () => {
   await runMigrations(TEST_DATABASE_URL);
   await sql`truncate users cascade`;
@@ -81,5 +110,57 @@ describe("retention clean-up", () => {
       idempotencyKeys: 0,
       workflowRecords: 0,
     });
+  });
+
+  it("folds usage records older than 90 days into one daily total per route and tier", async () => {
+    const now = new Date("2026-12-20T12:00:00Z");
+    await usage(owner, [
+      ["sim:a", "standard", 100, 10, "2026-09-10T00:30:00Z"],
+      ["sim:a", "standard", 200, 20, "2026-09-10T23:59:00Z"],
+      ["sim:a", "light", 5, 1, "2026-09-10T08:00:00Z"],
+      ["sim:b", "standard", 7, 3, "2026-09-11T08:00:00Z"],
+      // Less than 90 whole days old: kept call by call.
+      ["sim:a", "standard", 50, 5, "2026-09-21T08:00:00Z"],
+    ]);
+    await usage(other, [["sim:a", "standard", 1000, 100, "2026-09-10T09:00:00Z"]]);
+
+    const summary = await pruneOperationalData(sql, now);
+    expect(summary.usageRecords).toBe(5);
+
+    const owned = await rowsOf(owner);
+    expect(
+      owned.map(({ route_key, tier, input_tokens, output_tokens, is_daily_total, created_at }) => [
+        route_key,
+        tier,
+        input_tokens,
+        output_tokens,
+        is_daily_total,
+        created_at.toISOString(),
+      ]),
+    ).toEqual([
+      ["sim:a", "light", 5, 1, true, "2026-09-10T00:00:00.000Z"],
+      ["sim:a", "standard", 300, 30, true, "2026-09-10T00:00:00.000Z"],
+      ["sim:b", "standard", 7, 3, true, "2026-09-11T00:00:00.000Z"],
+      ["sim:a", "standard", 50, 5, false, "2026-09-21T08:00:00.000Z"],
+    ]);
+    const totals = owned.filter(({ is_daily_total }) => is_daily_total);
+    expect(totals.every(({ run_id, latency_ms }) => run_id === null && latency_ms === null)).toBe(
+      true,
+    );
+    const others = await rowsOf(other);
+    expect(
+      others.map(({ input_tokens, is_daily_total }) => [input_tokens, is_daily_total]),
+    ).toEqual([[1000, true]]);
+
+    // Request counts stay exact: the totals stand for the calls they replaced.
+    const [{ calls } = { calls: 0 }] = await as(
+      owner,
+      (tx) => tx<{ calls: number }[]>`select sum(call_count)::int as calls from usage_records`,
+    );
+    expect(calls).toBe(5);
+
+    // Daily totals are never folded again.
+    expect((await pruneOperationalData(sql, now)).usageRecords).toBe(0);
+    expect(await rowsOf(owner)).toHaveLength(4);
   });
 });

@@ -130,7 +130,7 @@ export async function usageTotals(tx: Tx, since: Date): Promise<UsageTotals> {
   const [row = { requests: 0, input: 0, output: 0 }] = await tx<
     { requests: number; input: number; output: number }[]
   >`
-    select count(*)::int as requests, coalesce(sum(input_tokens), 0)::int as input, coalesce(sum(output_tokens), 0)::int as output
+    select coalesce(sum(call_count), 0)::int as requests, coalesce(sum(input_tokens), 0)::int as input, coalesce(sum(output_tokens), 0)::int as output
     from usage_records where created_at >= ${since}`;
   const { requests, input, output } = row;
   return { requests, inputTokens: input, outputTokens: output };
