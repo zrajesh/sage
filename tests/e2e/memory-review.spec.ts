@@ -209,3 +209,31 @@ test("a candidate that would replace a memory shows current and proposed side by
   await expect(page.getByText(after)).toBeVisible();
   await expect(page.getByText(before)).toHaveCount(0);
 });
+
+test("review keys do nothing behind an open dialog or after G", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "the queue is shared; mobile checks layout only");
+  const candidate = `Takes the stairs ${Date.now()}`;
+  await signIn(page);
+  await seedCandidates([{ content: candidate, trust: "inferred" }]);
+  let decisions = 0;
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (request.method() !== "GET" && pathname.startsWith("/api/v1/memories/candidates/")) {
+      decisions += 1;
+    }
+  });
+  await page.goto("/memory/review");
+  await expect(page.getByText(candidate)).toBeVisible();
+  // Shortcut help is a dialog: R and A belong to it while it is open.
+  await page.keyboard.press("?");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("r");
+  await page.keyboard.press("a");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await page.keyboard.press("g");
+  await page.keyboard.press("e");
+  await expect(page.getByText(candidate)).toBeVisible();
+  await expect(page.getByLabel("Edit the memory")).toHaveCount(0);
+  expect(decisions).toBe(0);
+});

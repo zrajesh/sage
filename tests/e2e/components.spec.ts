@@ -32,6 +32,27 @@ test("toast announces and dismisses", async ({ page }) => {
   await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeHidden();
 });
 
+test("a plain toast leaves after 5 s, paused while pointed at; an Undo toast stays", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto(BASE);
+  await page.getByRole("button", { name: "Show undo toast" }).click();
+  await page.getByRole("button", { name: "Show toast" }).click();
+  const saved = page.getByRole("status").filter({ hasText: "Saved" });
+  const undo = page.getByRole("status").filter({ hasText: "Task completed" });
+  await saved.hover();
+  await page.clock.runFor(8000);
+  await expect(saved).toBeVisible();
+  await page.mouse.move(0, 0);
+  await page.clock.runFor(5500);
+  await expect(saved).toBeHidden();
+  await page.clock.runFor(60_000);
+  await expect(undo).toBeVisible();
+  await undo.getByRole("button", { name: "Undo" }).click();
+  await expect(undo).toBeHidden();
+});
+
 test("approval card does not autofocus Approve", async ({ page }) => {
   await page.goto(BASE);
   await expect(page.getByRole("button", { name: "Approve" })).not.toBeFocused();

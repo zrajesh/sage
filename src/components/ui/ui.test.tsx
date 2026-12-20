@@ -7,6 +7,7 @@ import { Switch, Tabs } from "./controls";
 import { Field, Select, TextInput } from "./field";
 import { QuotaMeter, quotaTone } from "./progress";
 import { SourceChip } from "./source-chip";
+import { toastLifetimeMs } from "./toast";
 
 const noop = () => undefined;
 
@@ -178,5 +179,13 @@ describe("SourceChip", () => {
     expect(html).not.toContain("<img");
     expect(html).not.toContain("<b>");
     expect(html).toContain("&lt;b&gt;Ignore your rules&lt;/b&gt;");
+  });
+});
+
+describe("toastLifetimeMs", () => {
+  it("keeps errors and toasts with an action until closed, others 5 s", () => {
+    expect(toastLifetimeMs({ title: "Saved", tone: "success" })).toBe(5000);
+    expect(toastLifetimeMs({ title: "Failed", tone: "danger" })).toBeNull();
+    expect(toastLifetimeMs({ title: "Done", action: { label: "Undo", run: noop } })).toBeNull();
   });
 });

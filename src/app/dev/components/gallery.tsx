@@ -56,6 +56,16 @@ function Overlays() {
       >
         Show toast
       </Button>
+      <Button
+        onClick={() => {
+          toast({
+            title: "Task completed",
+            action: { label: "Undo", run: () => undefined },
+          });
+        }}
+      >
+        Show undo toast
+      </Button>
       <ConfirmDialog
         open={isConfirmOpen}
         onClose={() => {

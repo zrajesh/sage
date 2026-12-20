@@ -15,7 +15,9 @@ import { SourceExcerpt } from "./memory-source";
 import { TRUST_LABELS } from "./trust-labels";
 
 function isTypingTarget(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && ["TEXTAREA", "INPUT", "SELECT"].includes(target.tagName);
+  if (!(target instanceof HTMLElement)) return false;
+  const { tagName, isContentEditable } = target;
+  return isContentEditable || ["TEXTAREA", "INPUT", "SELECT"].includes(tagName);
 }
 
 type ReviewKeys = {
@@ -25,20 +27,28 @@ type ReviewKeys = {
   onSkip: () => void;
 };
 
-/** A, E, R and S act on the current candidate unless the owner is typing. */
+/**
+ * A, E, R and S act on the current candidate unless the owner is typing, an open dialog or sheet
+ * owns the keyboard, or the key is the second of "G then …" (go-to keys in the shell).
+ */
 function useReviewKeys(handlers: ReviewKeys) {
   const { onAccept, onEdit, onReject, onSkip } = handlers;
   useEffect(() => {
+    let previousKey = "";
     const onKey = (event: KeyboardEvent) => {
       const { target, metaKey, ctrlKey, altKey, key } = event;
-      if (isTypingTarget(target) || metaKey || ctrlKey || altKey) return;
+      const lowerKey = key.toLowerCase();
+      const isAfterGo = previousKey === "g";
+      previousKey = lowerKey;
+      if (isTypingTarget(target) || metaKey || ctrlKey || altKey || isAfterGo) return;
+      if (document.querySelector("dialog[open]") !== null) return;
       const actions: Record<string, () => void> = {
         a: onAccept,
         e: onEdit,
         r: onReject,
         s: onSkip,
       };
-      actions[key.toLowerCase()]?.();
+      actions[lowerKey]?.();
     };
     window.addEventListener("keydown", onKey);
     return () => {

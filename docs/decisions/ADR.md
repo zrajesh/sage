@@ -3690,3 +3690,30 @@ text is still in the history).
 **Not covered.** `browser.open_page` accepting model-built addresses on allowed hosts stays open. It
 is latent: there is no browser or sandbox in production yet (8.2), and it is recorded for the final
 report.
+
+## ADR-163: Toasts with an action stay until closed; others pause while pointed at (task 9.8, F9)
+
+**Context.** Design 02 gives every toast 5 s, errors excepted. An Undo or Retry toast then gives
+the owner 5 s to read it, reach it and act, which fails WCAG 2.2.1 (Timing Adjustable): there was
+no way to stop or extend the time. The action is often the only way to undo (for example a task
+completed by mistake).
+
+**Decision.** A toast with an action stays until the owner closes it or uses the action, like an
+error toast. Other toasts keep 5 s, and the clock stops while the pointer is over the toast or
+focus is inside it, then continues with the time that was left. At most three toasts show, so a
+newer toast still pushes the oldest out.
+
+**Alternatives.** A longer timer for action toasts (still a time limit); a setting for the toast
+time (more settings for a rare need).
+
+**Revisit** if toasts with actions pile up in normal use; then they could leave on navigation.
+
+## ADR-164: Review shortcuts ignore keys behind open dialogs and after G (task 9.8, F10)
+
+**Context.** Memory review acts on A, E, R and S. The handler listened on the window and only
+skipped text fields, so pressing R or A while shortcut help or another dialog was open accepted or
+rejected the candidate behind it, and "G then E" opened the editor as well as going nowhere.
+
+**Decision.** The review keys do nothing while any `dialog` is open (dialogs and sheets own the
+keyboard, as the task screens' `C` key already did) and for the key right after G, the shell's
+go-to prefix. Content-editable targets count as typing.

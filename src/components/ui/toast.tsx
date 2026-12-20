@@ -1,8 +1,10 @@
 "use client";
 /**
  * Toasts (design 02, section 6). Responsibility: transient feedback with an optional action.
- * Public: ToastProvider, useToast. Max 3 stacked; errors stay until closed, others last 5 s.
- * Error toasts are dropped while muted (toast-mute.ts).
+ * Public: ToastProvider, useToast, toastLifetimeMs. Max 3 stacked. Errors and toasts with an action
+ * (Undo, Retry, View) stay until closed, so the action never runs out of time (WCAG 2.2.1, ADR-163);
+ * the others last 5 s, paused while pointed at or focused. Error toasts are dropped while muted
+ * (toast-mute.ts).
  * While a modal dialog or sheet is open the rest of the page is inert, so the toasts render inside
  * the topmost open one; otherwise their actions (Retry, Dismiss) could not be reached.
  */
@@ -12,6 +14,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -29,6 +32,13 @@ type ToastItem = ToastInput & { id: number };
 
 const MAX_VISIBLE = 3;
 const AUTO_DISMISS_MS = 5000;
+/** How long a toast stays on its own, or null when it stays until closed. */
+export function toastLifetimeMs(toast: ToastInput): number | null {
+  const { tone, action } = toast;
+  if (tone === "danger" || action !== undefined) return null;
+  return AUTO_DISMISS_MS;
+}
+
 const ToastContext = createContext<((toast: ToastInput) => void) | undefined>(undefined);
 
 export function useToast() {
@@ -66,18 +76,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const dismiss = useCallback((id: number) => {
     setItems((current) => current.filter((item) => item.id !== id));
   }, []);
-  const push = useCallback(
-    (toast: ToastInput) => {
-      if (toast.tone === "danger" && areErrorToastsMuted()) return;
-      const id = Date.now() + Math.random();
-      setItems((current) => [...current, { ...toast, id }].slice(-MAX_VISIBLE));
-      if (toast.tone !== "danger")
-        setTimeout(() => {
-          dismiss(id);
-        }, AUTO_DISMISS_MS);
-    },
-    [dismiss],
-  );
+  const push = useCallback((toast: ToastInput) => {
+    if (toast.tone === "danger" && areErrorToastsMuted()) return;
+    const id = Date.now() + Math.random();
+    setItems((current) => [...current, { ...toast, id }].slice(-MAX_VISIBLE));
+  }, []);
   const value = useMemo(() => push, [push]);
   const host = useToastHost();
   const region = (
@@ -99,11 +102,57 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Dismisses after the toast's lifetime, counting only time it is not pointed at or focused.
+ * Listens on the card itself (pointer and focus), so the card stays a plain status region.
+ */
+function useAutoDismiss(lifetimeMs: number | null, onExpire: () => void) {
+  const card = useRef<HTMLDivElement>(null);
+  const [isPaused, setPaused] = useState(false);
+  const remainingMs = useRef(lifetimeMs);
+  useEffect(() => {
+    const element = card.current;
+    if (element === null || lifetimeMs === null) return;
+    const pause = () => {
+      setPaused(true);
+    };
+    const resumeUnlessFocused = () => {
+      setPaused(element.contains(document.activeElement) || element.matches(":hover"));
+    };
+    element.addEventListener("pointerenter", pause);
+    element.addEventListener("focusin", pause);
+    element.addEventListener("pointerleave", resumeUnlessFocused);
+    element.addEventListener("focusout", resumeUnlessFocused);
+    return () => {
+      element.removeEventListener("pointerenter", pause);
+      element.removeEventListener("focusin", pause);
+      element.removeEventListener("pointerleave", resumeUnlessFocused);
+      element.removeEventListener("focusout", resumeUnlessFocused);
+    };
+  }, [lifetimeMs]);
+  useEffect(() => {
+    const left = remainingMs.current;
+    if (left === null || isPaused) return;
+    const startedAt = Date.now();
+    const timer = setTimeout(onExpire, left);
+    return () => {
+      clearTimeout(timer);
+      remainingMs.current = Math.max(0, left - (Date.now() - startedAt));
+    };
+  }, [isPaused, onExpire]);
+  return card;
+}
+
 function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: (id: number) => void }) {
   const { tone, title, description, action, id } = item;
   const isError = tone === "danger";
+  const close = useCallback(() => {
+    onDismiss(id);
+  }, [onDismiss, id]);
+  const card = useAutoDismiss(toastLifetimeMs(item), close);
   return (
     <div
+      ref={card}
       role={isError ? "alert" : "status"}
       className={`pointer-events-auto flex items-start gap-3 rounded-md border bg-surface p-3 shadow-2 ${isError ? "border-danger" : "border-border"}`}
     >
