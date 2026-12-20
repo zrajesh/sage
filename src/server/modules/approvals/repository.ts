@@ -62,14 +62,19 @@ export async function listPending(tx: Tx, now: Date): Promise<PendingRow[]> {
     where a.status = 'pending' and a.expires_at > ${now} order by a.created_at`;
 }
 
-/** Moves a pending, unexpired request to a decision. Returns its run, or undefined when nothing matched. */
+/**
+ * Moves a pending, unexpired request to a decision. Returns its run, or undefined when nothing
+ * matched. An approval's expiry becomes its use deadline: never earlier than `useBy`, so an approval
+ * given just before the request would have expired still reaches the waiting run.
+ */
 export async function decide(
   tx: Tx,
-  input: { id: string; decision: "approved" | "rejected"; now: Date },
+  input: { id: string; decision: "approved" | "rejected"; now: Date; useBy: Date },
 ): Promise<string | undefined> {
-  const { id, decision, now } = input;
+  const { id, decision, now, useBy } = input;
   const rows = await tx<{ run_id: string }[]>`
-    update approval_requests set status = ${decision}, decided_at = ${now}, updated_at = ${now}
+    update approval_requests set status = ${decision}, decided_at = ${now}, updated_at = ${now},
+      expires_at = case when ${decision} = 'approved' then greatest(expires_at, ${useBy}) else expires_at end
     where id = ${id} and status = 'pending' and expires_at > ${now} returning run_id`;
   return rows[0]?.run_id;
 }

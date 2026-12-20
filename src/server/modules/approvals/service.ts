@@ -20,6 +20,8 @@ import * as repository from "./repository";
 export { untrustedSourceLabels } from "./wording";
 
 export const APPROVAL_TTL_MS = 15 * 60 * 1000;
+/** How long an approval stays usable after the owner approves, however close to expiry it was given. */
+export const APPROVAL_USE_WINDOW_MS = 15 * 60 * 1000;
 
 export type ApprovalRequestInput = {
   userId: string;
@@ -83,13 +85,15 @@ export async function listPendingApprovals(tx: Tx, now: Date): Promise<ApprovalV
 
 /**
  * Approve or reject. A missing, foreign, already decided or expired request is a 404. Returns the
- * run that asked, so a paused background run can be woken.
+ * run that asked, so a paused background run can be woken. An approval can then be used until at
+ * least APPROVAL_USE_WINDOW_MS after the decision, so a run woken late (queue, quota) still finds it.
  */
 export async function decideApproval(
   tx: Tx,
   input: { id: string; decision: "approved" | "rejected"; now: Date },
 ): Promise<string> {
-  const runId = await repository.decide(tx, input);
+  const useBy = new Date(input.now.getTime() + APPROVAL_USE_WINDOW_MS);
+  const runId = await repository.decide(tx, { ...input, useBy });
   if (runId === undefined) {
     throw errors.notFound();
   }

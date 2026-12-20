@@ -154,6 +154,36 @@ describe("approvals", () => {
   });
 });
 
+describe("approval use window (B5)", () => {
+  it("keeps an approval given just before expiry usable for the use window (B5)", async () => {
+    await sql`truncate approval_requests`;
+    const id = await createRequest();
+    await decide(id, "approved", later(14));
+    expect(await withOwner(sql, owner, (tx) => expireApprovals(tx, later(20)))).toBe(0);
+    expect(await consume(later(28))).toBe(true);
+  });
+
+  it("still ends an approval's use window", async () => {
+    await sql`truncate approval_requests`;
+    const id = await createRequest();
+    await decide(id, "approved", later(14));
+    expect(await consume(later(30))).toBe(false);
+  });
+
+  it("does not move a rejected request's expiry", async () => {
+    await sql`truncate approval_requests`;
+    const id = await createRequest();
+    await decide(id, "rejected", later(14));
+    expect(await withOwner(sql, owner, (tx) => expireApprovals(tx, later(20)))).toBe(0);
+    const rows = await withOwner(
+      sql,
+      owner,
+      (tx) => tx<{ expires_at: Date }[]>`select expires_at from approval_requests where id = ${id}`,
+    );
+    expect(rows[0]?.expires_at).toEqual(later(15));
+  });
+});
+
 describe("approval requesters", () => {
   it("names who asked: the run, or the chat its run answers in (TOOL-4)", async () => {
     await sql`truncate approval_requests`;

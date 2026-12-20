@@ -3609,3 +3609,20 @@ account deletion until every provider answers (an outage would keep the owner's 
 
 **Revisit** if account deletion gains a confirmation screen that can show the owner which providers
 still hold a grant.
+
+## ADR-159: An approval's use deadline starts at the decision (task 9.8, B5)
+
+**Context.** An approval request expires 15 minutes after it is asked. The backend review found that
+an approval given just before that moment could expire before the woken background run used it (a
+queued job or a quota wait), so the owner's approval did nothing and the action was closed.
+
+**Decision.** Approving moves the request's expiry to at least 15 minutes after the decision
+(`APPROVAL_USE_WINDOW_MS`), in the same conditional update that records the decision; rejecting
+leaves it unchanged. The column keeps one meaning per state: answer-by while pending, use-by once
+approved. Consumption, the overdue sweep and the chat cards read the same column, so nothing else
+changes, and an approval still runs out and still executes at most once.
+
+**Alternatives.** A separate `use_by` column (a migration and two deadlines to read for one rule);
+consuming the approval at decision time (the run, not the decision, must check the exact action).
+
+**Revisit** if background runs can wait longer than the window between waking and using an approval.
