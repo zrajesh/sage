@@ -13,6 +13,7 @@ export type ConversationRow = {
   title: string;
   archived_at: Date | null;
   pinned_at: Date | null;
+  project_id: string | null;
   updated_at: Date;
   preview: string;
 };
@@ -65,7 +66,8 @@ export async function listConversations(tx: Tx, query: ListQuery): Promise<Conve
   const pattern = search === undefined ? null : likePattern(search);
   const { updatedAt = null, id: beforeId = null } = before ?? {};
   return await tx<ConversationRow[]>`
-    select c.id, c.title, c.archived_at, c.pinned_at, c.updated_at, ${tx.unsafe(PREVIEW)} as preview
+    select c.id, c.title, c.archived_at, c.pinned_at, c.project_id, c.updated_at,
+      ${tx.unsafe(PREVIEW)} as preview
     from conversations c
     where (c.archived_at is not null) = ${isArchived}
       and (${pinned} = 'any' or (c.pinned_at is not null) = (${pinned} = 'only'))
@@ -82,7 +84,8 @@ export async function listConversations(tx: Tx, query: ListQuery): Promise<Conve
 /** The pinned active chats, in the order they were pinned. */
 export async function listPinnedConversations(tx: Tx, limit: number): Promise<ConversationRow[]> {
   return await tx<ConversationRow[]>`
-    select c.id, c.title, c.archived_at, c.pinned_at, c.updated_at, ${tx.unsafe(PREVIEW)} as preview
+    select c.id, c.title, c.archived_at, c.pinned_at, c.project_id, c.updated_at,
+      ${tx.unsafe(PREVIEW)} as preview
     from conversations c
     where c.pinned_at is not null and c.archived_at is null
     order by c.pinned_at, c.id
@@ -91,7 +94,7 @@ export async function listPinnedConversations(tx: Tx, limit: number): Promise<Co
 
 export async function findConversation(tx: Tx, id: string) {
   const rows = await tx<(Omit<ConversationRow, "preview"> & { document_id: string | null })[]>`
-    select id, title, archived_at, pinned_at, updated_at, document_id
+    select id, title, archived_at, pinned_at, project_id, updated_at, document_id
     from conversations where id = ${id}`;
   return rows[0];
 }
@@ -163,17 +166,21 @@ export type ConversationChange = {
   title?: string | undefined;
   isArchived?: boolean | undefined;
   isPinned?: boolean | undefined;
+  /** Undefined keeps the project; null takes the chat out of it. */
+  projectId?: string | null | undefined;
   now: Date;
 };
 
 /** Archiving also unpins: an archived chat is out of the way, never pinned (design 03). */
 export async function updateConversation(tx: Tx, input: ConversationChange): Promise<boolean> {
-  const { id, title, isArchived, isPinned, now } = input;
+  const { id, title, isArchived, isPinned, projectId, now } = input;
   const archive = isArchived ?? null;
   const pin = isPinned ?? null;
+  const isMoving = projectId !== undefined;
   const rows = await tx`
     update conversations set
       title = coalesce(${title ?? null}, title),
+      project_id = case when ${isMoving} then ${projectId ?? null}::uuid else project_id end,
       archived_at = case when ${archive}::boolean is null then archived_at
         when ${archive}::boolean then coalesce(archived_at, ${now}) else null end,
       pinned_at = case when ${archive}::boolean then null

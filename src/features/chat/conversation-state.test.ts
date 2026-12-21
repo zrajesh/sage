@@ -6,6 +6,7 @@ const detail = {
   title: "New chat",
   isArchived: false,
   isPinned: false,
+  project: null,
   document: null,
   messages: [],
   backgroundRun: null,

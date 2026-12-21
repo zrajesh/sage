@@ -1,12 +1,18 @@
 /** Chat contracts shared by the API and the interface. */
 import * as z from "zod/mini";
 
+/** The project a chat belongs to (design 04 sections 4 and 5, project chip). */
+export const chatProjectSchema = z.object({ id: z.uuid(), name: z.string() });
+
+export type ChatProject = z.infer<typeof chatProjectSchema>;
+
 export const conversationSummarySchema = z.object({
   id: z.uuid(),
   title: z.string(),
   preview: z.string(),
   isArchived: z.boolean(),
   isPinned: z.boolean(),
+  project: z.nullable(chatProjectSchema),
   updatedAt: z.iso.datetime(),
 });
 
@@ -113,6 +119,7 @@ export const conversationDetailSchema = z.object({
   title: z.string(),
   isArchived: z.boolean(),
   isPinned: z.boolean(),
+  project: z.nullable(chatProjectSchema),
   /** Set for "Ask about this": answers search only this document. */
   document: z.nullable(z.object({ id: z.uuid(), title: z.string() })),
   messages: z.array(messageSchema),
@@ -132,11 +139,16 @@ export const updateConversationBodySchema = z
     title: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(MAX_TITLE_LENGTH))),
     isArchived: z.optional(z.boolean()),
     isPinned: z.optional(z.boolean()),
+    /** Moves the chat to one of the owner's projects; null takes it out of its project. */
+    projectId: z.optional(z.nullable(z.uuid())),
   })
   .check(
     z.refine(
-      ({ title, isArchived, isPinned }) =>
-        title !== undefined || isArchived !== undefined || isPinned !== undefined,
+      ({ title, isArchived, isPinned, projectId }) =>
+        title !== undefined ||
+        isArchived !== undefined ||
+        isPinned !== undefined ||
+        projectId !== undefined,
     ),
   );
 

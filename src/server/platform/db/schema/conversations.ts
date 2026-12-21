@@ -26,12 +26,19 @@ export const conversations = pgTable(
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     /** Set while the chat is pinned (design 03 Pinned, design 04 section 4); archiving clears it. */
     pinnedAt: timestamp("pinned_at", { withTimezone: true }),
+    /**
+     * The project the chat belongs to (design 04 sections 4 and 5). Foreign key to (projects.id,
+     * user_id) with ON DELETE SET NULL (project_id), written by hand in migration 0061 because the
+     * schema builder cannot name the column list for SET NULL.
+     */
+    projectId: uuid("project_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  ({ id, userId, updatedAt }) => [
+  ({ id, userId, updatedAt, projectId }) => [
     uniqueIndex("conversations_id_owner").on(id, userId),
     index("conversations_user_updated").on(userId, updatedAt),
+    index("conversations_owner_project").on(userId, projectId),
   ],
 );
 

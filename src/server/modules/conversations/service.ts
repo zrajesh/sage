@@ -1,7 +1,7 @@
 /**
  * Conversations service (CHAT: history, search, rename, archive, delete). Public:
  * createConversation, listConversationPage, getConversation, getChatContext, citedDocumentIds,
- * lastTurns, updateConversation,
+ * lastTurns, updateConversation (also moves a chat to a project),
  * removeConversation, removeFromMessage, appendMessage, appendBackgroundAnswer, chatRunOf, latestChatRunOf, turnOfRun,
  * lockConversation, and the summary functions from ./summary (ADR-099). Functions take a transaction from withOwner().
  * A conversation may be scoped to one knowledge document; this module stores only its id, and the
@@ -28,6 +28,8 @@ import { latestChatRun, replyUsageOf } from "@/server/modules/usage/service";
 import { enqueueWorkflow } from "@/server/modules/workflows/service";
 import { storedCitations, storedPlan, storedTools } from "./stored";
 import * as historyRepository from "./history-repository";
+import { assertOwnProject, projectNamesOf, projectOf, type ProjectNames } from "./project";
+import { assertPinnable, MAX_PINNED_CONVERSATIONS } from "./pins";
 import * as repository from "./repository";
 
 export {
@@ -46,10 +48,9 @@ export {
   summaryWork,
   type Turn,
 } from "./summary";
+export { MAX_PINNED_CONVERSATIONS } from "./pins";
 
 const DEFAULT_TITLE = "New chat";
-/** Pinned chats the sidebar and the chat list show (design 03: up to 5 pinned). */
-export const MAX_PINNED_CONVERSATIONS = 5;
 const TITLE_FROM_MESSAGE = 60;
 
 /** A conversation id from a URL; anything that is not a UUID is simply not found. */
@@ -77,14 +78,15 @@ export type ConversationRecord = Omit<ConversationDetail, "document" | "backgrou
   documentId: string | null;
 };
 
-function toSummary(row: repository.ConversationRow): ConversationSummary {
-  const { id, title, preview, archived_at, pinned_at, updated_at } = row;
+function toSummary(row: repository.ConversationRow, names: ProjectNames): ConversationSummary {
+  const { id, title, preview, archived_at, pinned_at, project_id, updated_at } = row;
   return {
     id,
     title: title === "" ? DEFAULT_TITLE : title,
     preview,
     isArchived: archived_at !== null,
     isPinned: pinned_at !== null,
+    project: projectOf(names, project_id),
     updatedAt: updated_at.toISOString(),
   };
 }
@@ -123,7 +125,10 @@ export async function listConversationPage(
     updatedAt: updated_at.toISOString(),
     id: lastId,
   }));
-  return { nextCursor, items: items.map(toSummary), pinned: pinned.map(toSummary) };
+  const names = await projectNamesOf(tx, [...items, ...pinned]);
+  const summaries = (rows: repository.ConversationRow[]) =>
+    rows.map((row) => toSummary(row, names));
+  return { nextCursor, items: summaries(items), pinned: summaries(pinned) };
 }
 
 type View = ChatMessageView;
@@ -171,55 +176,35 @@ export async function getConversation(tx: Tx, id: string): Promise<ConversationR
     throw errors.notFound();
   }
   const messages = await repository.listMessages(tx, id);
-  const { title, archived_at, pinned_at, document_id } = conversation;
+  const { title, archived_at, pinned_at, project_id, document_id } = conversation;
   return {
     id,
     title: title === "" ? DEFAULT_TITLE : title,
     isArchived: archived_at !== null,
     isPinned: pinned_at !== null,
+    project: projectOf(await projectNamesOf(tx, [conversation]), project_id),
     documentId: document_id,
     messages: await withApprovalStates(tx, messages.map(toView)),
   };
 }
 
 /**
- * Renames, archives or restores, pins or unpins. Pinning is refused for an archived chat and
- * beyond MAX_PINNED_CONVERSATIONS; pinning a pinned chat changes nothing.
+ * Renames, archives or restores, pins or unpins, moves to a project. Pinning is refused for an
+ * archived chat and beyond MAX_PINNED_CONVERSATIONS; pinning a pinned chat changes nothing. A move
+ * to a project the owner does not have is refused.
  */
 export async function updateConversation(
   tx: Tx,
   input: repository.ConversationChange & { userId: string },
 ): Promise<void> {
   const { userId, ...change } = input;
-  const { id, isPinned, isArchived } = change;
+  const { id, isPinned, isArchived, projectId } = change;
+  if (typeof projectId === "string") await assertOwnProject(tx, projectId);
   if (isPinned === true && isArchived !== true) {
     await assertPinnable(tx, { userId, id, isRestoring: isArchived === false });
   }
   if (!(await repository.updateConversation(tx, change))) {
     throw errors.notFound();
-  }
-}
-
-async function assertPinnable(
-  tx: Tx,
-  input: { userId: string; id: string; isRestoring: boolean },
-): Promise<void> {
-  const { userId, id, isRestoring } = input;
-  const count = await repository.countPinnedLocked(tx, userId);
-  const conversation = await repository.findConversation(tx, id);
-  if (conversation === undefined) {
-    throw errors.notFound();
-  }
-  const { pinned_at, archived_at } = conversation;
-  if (pinned_at !== null) return;
-  if (archived_at !== null && !isRestoring) {
-    throw errors.conflict("archived", "Restore this chat before pinning it.");
-  }
-  if (count >= MAX_PINNED_CONVERSATIONS) {
-    throw errors.conflict(
-      "pin_limit",
-      `You can pin up to ${MAX_PINNED_CONVERSATIONS} chats. Unpin one first.`,
-    );
   }
 }
 

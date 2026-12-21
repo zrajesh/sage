@@ -107,7 +107,7 @@ export async function updateConversationResponse(input: {
   if (!success) {
     throw errors.invalidInput("The request is not valid.");
   }
-  const { title, isArchived, isPinned } = data;
+  const { title, isArchived, isPinned, projectId } = data;
   await withOwner(getDb(), userId, (tx) =>
     updateConversation(tx, {
       userId,
@@ -115,6 +115,7 @@ export async function updateConversationResponse(input: {
       title,
       isArchived,
       isPinned,
+      projectId,
       now: new Date(),
     }),
   );
