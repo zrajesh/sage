@@ -348,6 +348,11 @@ A change of Status to `DONE` or `WAITING` on `main` opens a notice issue for the
   `sage` role (the local setup already did). A new cross-spawn advisory was overridden. Deleting the
   remote `build` branch was refused by the environment's git proxy (HTTP 403), see Blockers.
 
+- **CR-3 (2026-12-26): owner decisions on the three open Blockers.** (1) First-load target: accept
+  210 KB per route; keep Zod in the browser; keep the ceiling ratchet so it never grows; finish 9.5
+  on that basis. (2) Calendar approvals: keep the stricter reading of ADR-123, every calendar change
+  always asks; close the ADR-123 Revisit note. (3) Passkeys: deferred to release 2; mark 9.9a done by
+  decision and keep ACC-1 passkeys as deferred in the final report. Move these three out of Blockers.
 ## Blockers
 
 - **First-load target of 170 KB per route (owner decision, non-blocking).** Measured on 2026-12-20
