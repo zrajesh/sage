@@ -20,6 +20,7 @@ test("the chat list pages with Load more and keeps its rows when a load fails", 
     preview: "synthetic",
     isArchived: false,
     isPinned: false,
+    project: null,
     updatedAt: new Date(Date.UTC(2026, 0, 10 - n)).toISOString(),
   });
   let failing: "none" | "more" | "all" = "none";

@@ -80,6 +80,7 @@ function detail(id: string, state: string, decision: "approved" | "rejected" | n
     title: "Vet",
     isArchived: false,
     isPinned: false,
+    project: null,
     document: null,
     backgroundRun: null,
     messages: [
