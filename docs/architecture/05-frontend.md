@@ -90,7 +90,7 @@ read, and expiry. Approve is not the default focus. Editing the input creates a 
 
 | Item                                          | Budget                    |
 | --------------------------------------------- | ------------------------- |
-| First-load JavaScript, app routes             | 170 KB compressed         |
+| First-load JavaScript, app routes             | 210 KB compressed         |
 | First-load JavaScript, graph or editor routes | 250 KB with justification |
 | LCP, INP, CLS                                 | 2.5 s, 200 ms, 0.1        |
 

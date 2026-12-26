@@ -1,8 +1,8 @@
 // Bundle budgets, run after `next build`. Two checks (ADR-068):
 // 1. First-load JavaScript per app route (what a browser downloads to open that route) may not
-//    exceed ROUTE_CEILING_BYTES. The ceiling is a ratchet at today's heaviest route; the target in
-//    docs/architecture/05-frontend.md is 170 KB and is worked down in task 9.5. Lower the ceiling as
-//    routes get lighter; never raise it.
+//    exceed ROUTE_CEILING_BYTES. The ceiling is a ratchet at today's heaviest route, below the
+//    210 KB target the owner accepted (docs/architecture/05-frontend.md, ADR-174). Lower the
+//    ceiling as routes get lighter; never raise it.
 // 2. The gzip size of all client JavaScript (every route and lazy chunk together) may not exceed
 //    TOTAL_BUDGET_BYTES. It grows with each feature; raise it only with a written reason in the
 //    commit.
@@ -10,9 +10,9 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
-const TOTAL_BUDGET_BYTES = 424 * 1024;
+const TOTAL_BUDGET_BYTES = 426 * 1024;
 const ROUTE_CEILING_BYTES = 208 * 1024;
-const ROUTE_TARGET_BYTES = 170 * 1024;
+const ROUTE_TARGET_BYTES = 210 * 1024;
 const NEXT_DIR = ".next";
 
 function listFiles(dir) {

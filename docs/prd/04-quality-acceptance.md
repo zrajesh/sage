@@ -12,7 +12,7 @@
 | Data integrity                      | Multi-step writes are transactional                                                | Failure-injection tests                                                            |
 | Security                            | Least privilege; see security document                                             | Security test suite and review                                                     |
 | Observability                       | Every run and tool execution traceable                                             | Automated check                                                                    |
-| Web performance                     | LCP 2.5 s, INP 200 ms, CLS 0.1; app routes 170 KB or less of first-load JavaScript | Throttled mid-range mobile lab test; field data after deployment                   |
+| Web performance                     | LCP 2.5 s, INP 200 ms, CLS 0.1; app routes 210 KB or less of first-load JavaScript | Throttled mid-range mobile lab test; field data after deployment                   |
 | Accessibility                       | WCAG 2.2 AA for all main flows                                                     | Automated checks and keyboard pass                                                 |
 | Browsers                            | Current Chrome, Safari, Firefox, Edge; iOS and Android                             | Playwright matrix and manual spot check                                            |
 | Mobile and desktop                  | Equal quality on phones (360 px and up) and desktops (up to 2560 px)               | Screenshot and overflow tests at every target width; real devices after deployment |

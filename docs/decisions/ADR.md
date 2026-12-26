@@ -2859,9 +2859,7 @@ guests, is left to the owner (Blockers) because it loosens a safety rule.
 
 **Why.** Loosening an approval rule unattended is a security trade-off the owner should make.
 
-**Revisit** if the owner decides that guest-free events may be created without approval: allow
-`allow` for `calendar.create_event` and `calendar.update_event` only when the input has no attendees
-and the event being changed has none.
+**Closed** (owner decision CR-3, 2026-12-26): every calendar change always asks; no revisit.
 
 ## ADR-124: Issue rankings and documentation drafts are engineering tasks (task 9.1p, ENG)
 
@@ -3912,3 +3910,38 @@ export endpoint (the page already holds every message); no pin limit (the sideba
 
 **Revisit** when the sidebar's pinned section (9.9c) takes pinned projects too: the limit of 5 is
 then shared.
+
+## ADR-174: Owner decisions on page size, calendar approvals and passkeys (CR-3)
+
+**Context.** Three Blockers waited for the owner: the 170 KB first-load target per app route (the
+framework and app shell alone are about 186 KB), whether guest-free calendar events may skip
+approval (ADR-123), and passkeys (ACC-1, optional in the security document).
+
+**Decision (owner, 2026-12-26).** The per-route first-load target is 210 KB, with Zod kept in the
+browser; the check's per-route ceiling stays a ratchet below it (208 KB) and is never raised. The
+target in architecture 05 and PRD 04 now reads 210 KB. Calendar changes always ask (ADR-123 closed).
+Passkeys move to release 2: task 9.9a is done by decision and the final report lists ACC-1 passkeys
+as deferred. The total client JavaScript budget rises from 424 to 426 KB for the chat's Move to
+project dialog (ADR-175), loaded on first use so no route's first load grows.
+
+**Why.** These are product trade-offs the owner makes; the build follows them.
+
+## ADR-175: A chat belongs to at most one project (task 9.9e)
+
+**Context.** Design 04 sections 4 and 5 show a project chip on chat rows and in the conversation
+header, and Move to project in the menus.
+
+**Decision.** `conversations.project_id` (migration 0061) points at one of the owner's projects
+through a composite foreign key on project and owner, set to null when the project is deleted.
+`PATCH /conversations/{id}` takes `projectId` (a UUID, or null to take the chat out); a project the
+owner does not have answers 400 `invalid_input`. Lists and the detail carry `project` (id and name),
+the names read in one query per list. The header shows the chip as a link to the project and the
+Chat actions menu has Move to project: a dialog with a project select (open projects, plus the
+chat's own project even when archived, and "No project"), loaded on first use. List rows show the
+project's name.
+
+**Alternatives.** A many-to-many link (the design shows one chip); moving from the composer's
+project combobox only (the combobox, 9.9d, is not built yet).
+
+**Revisit** when the combobox (9.9d) lands: the composer's project chip uses it, and project
+decisions in the reply context (ADR-172) can take the chat's project first.
