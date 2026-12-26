@@ -18,7 +18,7 @@ import { PinIcon } from "./pin-icon";
 const SEARCH_DELAY_MS = 250;
 
 function Row({ item, isActive }: { item: ConversationSummary; isActive: boolean }) {
-  const { id, title, preview, updatedAt, isPinned } = item;
+  const { id, title, preview, updatedAt, isPinned, project } = item;
   // The short date follows the browser's language and time zone, so it appears once interactive.
   const isHydrated = useHydrated();
   return (
@@ -40,8 +40,16 @@ function Row({ item, isActive }: { item: ConversationSummary; isActive: boolean 
               : ""}
           </time>
         </span>
-        <span className="truncate text-sm text-muted">
-          {preview === "" ? "No messages yet" : plainText(preview)}
+        <span className="flex min-w-0 items-center gap-2 text-sm text-muted">
+          <span className="min-w-0 flex-1 truncate">
+            {preview === "" ? "No messages yet" : plainText(preview)}
+          </span>
+          {project === null ? null : (
+            <span className="max-w-32 shrink-0 truncate rounded-full border border-border px-2 text-xs">
+              <span className="sr-only">Project: </span>
+              {project.name}
+            </span>
+          )}
         </span>
       </Link>
     </li>

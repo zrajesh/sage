@@ -50,6 +50,13 @@ describe("loadReducer", () => {
     });
   });
 
+  it("moves the chat into a project and out of it", () => {
+    const project = { id: "0190a000-0000-7000-8000-00000000c001", name: "Garden" };
+    const moved = loadReducer(ready, { type: "project", project });
+    expect(moved).toEqual({ kind: "ready", detail: { ...detail, project } });
+    expect(loadReducer(moved, { type: "project", project: null })).toEqual(ready);
+  });
+
   it("truncates from a message onward", () => {
     const withTwo = loadReducer(
       loadReducer(ready, { type: "message", message: { ...message("a"), id: "1" } }),

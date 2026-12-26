@@ -5,7 +5,14 @@
  * Public: useConversation(id).
  */
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { ChatMessageView, Citation, Plan, ReplyUsage, ToolBlock } from "@/contracts/chat";
+import type {
+  ChatMessageView,
+  ChatProject,
+  Citation,
+  Plan,
+  ReplyUsage,
+  ToolBlock,
+} from "@/contracts/chat";
 import { APPROVAL_DECIDED_EVENT } from "@/features/approvals/api";
 import { fetchConversation, loadConversation, startBackgroundReply, type SendBody } from "./api";
 import { isBackgroundActive } from "./background-notice";
@@ -193,6 +200,9 @@ export function useConversation(id: string) {
     },
     setPinned: (isPinned: boolean) => {
       dispatch({ type: "pinned", isPinned });
+    },
+    setProject: (project: ChatProject | null) => {
+      dispatch({ type: "project", project });
     },
   };
 }

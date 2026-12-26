@@ -44,7 +44,7 @@ export async function fetchConversation(id: string): Promise<ConversationDetail 
 
 export async function patchConversation(
   id: string,
-  change: { title?: string; isArchived?: boolean },
+  change: { title?: string; isArchived?: boolean; projectId?: string | null },
 ): Promise<boolean> {
   const response = await apiFetch(`/api/v1/conversations/${id}`, {
     method: "PATCH",

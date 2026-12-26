@@ -41,6 +41,7 @@ test("the chat menu pins a chat into the Pinned group, exports it and deletes it
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Rename",
     "Pin",
+    "Move to project",
     "Export as Markdown",
     "Archive",
     "Delete",
@@ -89,6 +90,52 @@ test("a refused pin says why and leaves the chat unpinned", async ({ page }) => 
   await page.getByRole("button", { name: "Chat actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Pin", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
+  await choose(page, "Delete");
+  await page.getByRole("button", { name: "Delete chat" }).click();
+  await expect(page).toHaveURL(/\/chat$/u);
+});
+
+test("Move to project puts the chat in a project, shows its chip and takes it out again", async ({
+  page,
+}) => {
+  const tag = `moveme-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  await startChatWith(page, tag);
+  const chatUrl = page.url();
+  const projectName = `Synthetic garden ${tag}`;
+  const created = await page.request.post("/api/v1/projects", {
+    headers: { origin: BASE, "idempotency-key": crypto.randomUUID() },
+    data: { name: projectName },
+  });
+  expect(created.status()).toBe(201);
+
+  await choose(page, "Move to project");
+  const dialog = page.getByRole("dialog", { name: "Move to project" });
+  await expect(dialog.getByRole("button", { name: "Move chat" })).toBeDisabled();
+  await dialog.getByLabel("Project").selectOption({ label: projectName });
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+  await dialog.getByRole("button", { name: "Move chat" }).click();
+  await expect(dialog).toHaveCount(0);
+  const chip = chatHeader(page).getByRole("link", { name: `Project: ${projectName}` });
+  await expect(chip).toBeVisible();
+
+  // The list row carries the project, and the move was saved.
+  await page.goto("/chat");
+  await expect(
+    page
+      .getByRole("region", { name: "Conversations" })
+      .getByRole("link", { name: new RegExp(tag, "u") }),
+  ).toContainText(projectName);
+  await page.goto(chatUrl);
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/u);
+  await page.goto(chatUrl);
+
+  await choose(page, "Move to project");
+  await dialog.getByLabel("Project").selectOption({ label: "No project" });
+  await dialog.getByRole("button", { name: "Move chat" }).click();
+  await expect(chatHeader(page).getByRole("link", { name: /^Project:/u })).toHaveCount(0);
   await choose(page, "Delete");
   await page.getByRole("button", { name: "Delete chat" }).click();
   await expect(page).toHaveURL(/\/chat$/u);

@@ -1,5 +1,5 @@
 /** Pure state for one open conversation: loading, the history, and header changes. */
-import type { ChatMessageView, ConversationDetail } from "@/contracts/chat";
+import type { ChatMessageView, ChatProject, ConversationDetail } from "@/contracts/chat";
 import type { LoadFailure, LoadResult } from "@/features/shell/load-result";
 
 export const DEFAULT_TITLE = "New chat";
@@ -21,7 +21,8 @@ export type LoadAction =
   | { type: "renamed"; fromId: string; toId: string }
   | { type: "title"; title: string }
   | { type: "archived"; isArchived: boolean }
-  | { type: "pinned"; isPinned: boolean };
+  | { type: "pinned"; isPinned: boolean }
+  | { type: "project"; project: ChatProject | null };
 
 /** The first owner message names an untitled chat, matching what the server stores. */
 function titleAfter(detail: ConversationDetail, message: ChatMessageView): string {
@@ -87,6 +88,10 @@ export function loadReducer(state: LoadState, action: LoadAction): LoadState {
     case "pinned": {
       const { isPinned } = action;
       return { kind: "ready", detail: { ...detail, isPinned } };
+    }
+    case "project": {
+      const { project } = action;
+      return { kind: "ready", detail: { ...detail, project } };
     }
   }
 }

@@ -97,7 +97,7 @@ function NotReady({
 export function ConversationView({ id, onChanged }: { id: string; onChanged: () => void }) {
   const conversation = useConversation(id);
   const { load, phase, isWaiting, send, edit, retry, stop, rename, setArchived } = conversation;
-  const { moveToBackground, retryLoad, setPinned } = conversation;
+  const { moveToBackground, retryLoad, setPinned, setProject } = conversation;
   const { kind } = load;
   useChatScroll(load, phase);
   const { kind: phaseKind } = phase;
@@ -119,6 +119,7 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
         rename={rename}
         setArchived={setArchived}
         setPinned={setPinned}
+        setProject={setProject}
       />
       <ScopeLine scope={scope} />
       <LinkConfirmProvider>
