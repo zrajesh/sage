@@ -2,11 +2,12 @@
 /** Chat screen: list and conversation side by side on desktop; one at a time on mobile. */
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
+import type { RowEvents } from "./conversation-row";
 import { EmptyState } from "@/components/ui/surface";
 import { useToast } from "@/components/ui/toast";
 import { createConversation, type ConversationPage } from "./api";
 import { ConversationList } from "./conversation-list";
-import { ConversationView } from "./conversation-view";
+import { ConversationView, type OutsideChange } from "./conversation-view";
 
 /** `initialList` is the first page of active chats the page loaded on the server (ADR-146). */
 export function ChatWorkspace(props: {
@@ -20,6 +21,18 @@ export function ChatWorkspace(props: {
   const refresh = useCallback(() => {
     setRefreshKey((key) => key + 1);
   }, []);
+  // A row menu change to the open chat also reaches its header and composer.
+  const [outside, setOutside] = useState<(OutsideChange & { id: string }) | undefined>(undefined);
+  const events: RowEvents = {
+    onChange: (id, change) => {
+      refresh();
+      if (id === activeId) setOutside({ id, change });
+    },
+    onDeleted: (id) => {
+      refresh();
+      if (id === activeId) router.push("/chat");
+    },
+  };
   const newChat = async () => {
     const id = await createConversation();
     if (id === undefined) {
@@ -39,6 +52,7 @@ export function ChatWorkspace(props: {
           refreshKey={refreshKey}
           onNew={() => void newChat()}
           initial={initialList}
+          events={events}
         />
       </div>
       <div
@@ -47,7 +61,12 @@ export function ChatWorkspace(props: {
         {activeId === undefined ? (
           <EmptyState title="Select a chat" description="Pick a conversation or start a new one." />
         ) : (
-          <ConversationView key={activeId} id={activeId} onChanged={refresh} />
+          <ConversationView
+            key={activeId}
+            id={activeId}
+            onChanged={refresh}
+            outside={outside?.id === activeId ? outside : undefined}
+          />
         )}
       </div>
     </div>

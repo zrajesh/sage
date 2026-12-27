@@ -5,16 +5,10 @@
  * Public: useConversation(id).
  */
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type {
-  ChatMessageView,
-  ChatProject,
-  Citation,
-  Plan,
-  ReplyUsage,
-  ToolBlock,
-} from "@/contracts/chat";
+import type { ChatMessageView, Citation, Plan, ReplyUsage, ToolBlock } from "@/contracts/chat";
 import { APPROVAL_DECIDED_EVENT } from "@/features/approvals/api";
 import { fetchConversation, loadConversation, startBackgroundReply, type SendBody } from "./api";
+import type { ChatChange } from "./chat-actions";
 import { isBackgroundActive } from "./background-notice";
 import {
   firstLoadAction,
@@ -173,6 +167,10 @@ export function useConversation(id: string) {
   }, [id, attempt]);
 
   const { reload, isWaiting } = useReload(id, load, dispatch);
+  /** Applies a saved change from the header or the list row menu. */
+  const apply = useCallback((change: ChatChange) => {
+    dispatch(change);
+  }, []);
   const { run, retry, stop } = useSend({ id, dispatch, setPhase, reload });
 
   return {
@@ -192,17 +190,6 @@ export function useConversation(id: string) {
     edit: (messageId: string, content: string) => run({ content, editMessageId: messageId }),
     retry,
     stop,
-    rename: (title: string) => {
-      dispatch({ type: "title", title });
-    },
-    setArchived: (isArchived: boolean) => {
-      dispatch({ type: "archived", isArchived });
-    },
-    setPinned: (isPinned: boolean) => {
-      dispatch({ type: "pinned", isPinned });
-    },
-    setProject: (project: ChatProject | null) => {
-      dispatch({ type: "project", project });
-    },
+    apply,
   };
 }

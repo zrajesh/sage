@@ -3945,3 +3945,23 @@ project combobox only (the combobox, 9.9d, is not built yet).
 
 **Revisit** when the combobox (9.9d) lands: the composer's project chip uses it, and project
 decisions in the reply context (ADR-172) can take the chat's project first.
+
+## ADR-176: The chat list row menu shares the header's actions (task 9.9e)
+
+**Context.** Design 04 section 4 gives each chat row a menu: Rename, Pin, Move to project, Archive
+and Delete. Design 02 and 05 say row actions show on hover or focus on desktop and are always
+reachable from a "More" button on touch. On desktop the open chat sits beside the list, so a change
+made from its row must also reach its header.
+
+**Decision.** One hook, `useChatActions`, saves rename, pin, move, archive and delete for both the
+header and the row menu, with the same danger toasts on failure. The row's More button is always
+present for keyboard and screen readers, faded out with a mouse until the row is hovered or holds
+focus, and always shown on touch. Rename from a row opens a small dialog (the header keeps inline
+editing); Move to project reuses the header's dialog, and both load on first use. Delete asks first.
+A saved row change to the open chat is handed to the open conversation, which applies it as the
+header would; deleting the open chat goes back to the list. Export as Markdown stays in the header
+only, as the design lists it there.
+
+**Alternatives.** Remounting the open conversation after a row change (would cut a streaming
+reply); inline rename inside the row (the row is a link, and an input inside it is unclear on
+touch).

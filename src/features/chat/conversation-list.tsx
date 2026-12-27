@@ -1,6 +1,5 @@
 "use client";
 /** Conversation list (design 04, section 4): search, Active or Archived, new chat, paged rows. */
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConversationSummary } from "@/contracts/chat";
 import { Button } from "@/components/ui/button";
@@ -10,51 +9,10 @@ import { EmptyState, ErrorBlock } from "@/components/ui/surface";
 import type { LoadResult } from "@/features/shell/load-result";
 import { LoadView } from "@/features/shell/load-view";
 import { usePagedLoad } from "@/features/shell/use-paged-load";
-import { useHydrated } from "@/features/shell/use-hydrated";
 import { fetchConversationPage, type ConversationPage } from "./api";
-import { plainText } from "./markdown";
-import { PinIcon } from "./pin-icon";
+import { ConversationRow, type RowEvents } from "./conversation-row";
 
 const SEARCH_DELAY_MS = 250;
-
-function Row({ item, isActive }: { item: ConversationSummary; isActive: boolean }) {
-  const { id, title, preview, updatedAt, isPinned, project } = item;
-  // The short date follows the browser's language and time zone, so it appears once interactive.
-  const isHydrated = useHydrated();
-  return (
-    <li>
-      <Link
-        href={`/chat/${id}`}
-        aria-current={isActive ? "page" : undefined}
-        className={`flex flex-col gap-0.5 rounded-md px-3 py-2 hover:bg-surface-2 ${isActive ? "bg-surface-2" : ""}`}
-      >
-        <span className="flex items-baseline justify-between gap-2">
-          <span className="flex min-w-0 items-center gap-1">
-            {isPinned ? <PinIcon /> : null}
-            <span className="truncate font-medium">{title}</span>
-            {isPinned ? <span className="sr-only">, pinned</span> : null}
-          </span>
-          <time dateTime={updatedAt} className="shrink-0 text-xs text-muted">
-            {isHydrated
-              ? new Date(updatedAt).toLocaleDateString([], { month: "short", day: "numeric" })
-              : ""}
-          </time>
-        </span>
-        <span className="flex min-w-0 items-center gap-2 text-sm text-muted">
-          <span className="min-w-0 flex-1 truncate">
-            {preview === "" ? "No messages yet" : plainText(preview)}
-          </span>
-          {project === null ? null : (
-            <span className="max-w-32 shrink-0 truncate rounded-full border border-border px-2 text-xs">
-              <span className="sr-only">Project: </span>
-              {project.name}
-            </span>
-          )}
-        </span>
-      </Link>
-    </li>
-  );
-}
 
 /** `initial` is the first page of active chats the page loaded on the server (ADR-146). */
 type Props = {
@@ -62,6 +20,7 @@ type Props = {
   refreshKey: number;
   onNew: () => void;
   initial: ConversationPage | undefined;
+  events: RowEvents;
 };
 
 type ListProps = {
@@ -71,10 +30,12 @@ type ListProps = {
   refreshKey: number;
   activeId: string | undefined;
   isSearching: boolean;
+  events: RowEvents;
 };
 
 /** The rows with Load more; a failed refresh keeps the rows under a warning (design 05). */
-function Rows({ loadPage, delayMs, initial, refreshKey, activeId, isSearching }: ListProps) {
+function Rows(props: ListProps) {
+  const { loadPage, delayMs, initial, refreshKey, activeId, isSearching, events } = props;
   const { view, reload, more, moreFailure, isLoadingMore } = usePagedLoad<
     ConversationSummary,
     ConversationPage
@@ -103,7 +64,12 @@ function Rows({ loadPage, delayMs, initial, refreshKey, activeId, isSearching }:
                 </h2>
                 <ul aria-labelledby="pinned-chats" className="flex flex-col gap-1">
                   {pinned.map((item) => (
-                    <Row key={item.id} item={item} isActive={item.id === activeId} />
+                    <ConversationRow
+                      key={item.id}
+                      item={item}
+                      isActive={item.id === activeId}
+                      events={events}
+                    />
                   ))}
                 </ul>
                 {items.length === 0 ? null : (
@@ -118,7 +84,12 @@ function Rows({ loadPage, delayMs, initial, refreshKey, activeId, isSearching }:
               className="flex flex-col gap-1"
             >
               {items.map((item) => (
-                <Row key={item.id} item={item} isActive={item.id === activeId} />
+                <ConversationRow
+                  key={item.id}
+                  item={item}
+                  isActive={item.id === activeId}
+                  events={events}
+                />
               ))}
             </ul>
             {moreFailure !== null && nextCursor !== null ? (
@@ -144,7 +115,7 @@ function Rows({ loadPage, delayMs, initial, refreshKey, activeId, isSearching }:
   );
 }
 
-export function ConversationList({ activeId, refreshKey, onNew, initial }: Props) {
+export function ConversationList({ activeId, refreshKey, onNew, initial, events }: Props) {
   const [search, setSearch] = useState("");
   const [view, setView] = useState<"active" | "archived">("active");
   const isArchived = view === "archived";
@@ -187,6 +158,7 @@ export function ConversationList({ activeId, refreshKey, onNew, initial }: Props
         refreshKey={refreshKey}
         activeId={activeId}
         isSearching={search !== ""}
+        events={events}
       />
     </section>
   );

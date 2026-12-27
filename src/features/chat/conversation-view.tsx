@@ -1,13 +1,14 @@
 "use client";
 /** One conversation (design 04, section 5): header, message stream, composer. */
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorBlock, Skeleton } from "@/components/ui/surface";
 import { useOverlays } from "@/features/shell/overlay-context";
 import type { ConversationDetail } from "@/contracts/chat";
 import { Composer } from "./composer";
 import { SourceChip } from "@/components/ui/source-chip";
+import type { ChatChange } from "./chat-actions";
 import { ChatHeader } from "./chat-header";
 import { MessageStream, ReplyAnnouncer } from "./message-stream";
 import { LinkConfirmProvider } from "./reply-link";
@@ -94,10 +95,26 @@ function NotReady({
   );
 }
 
-export function ConversationView({ id, onChanged }: { id: string; onChanged: () => void }) {
+/** A change saved from the list row menu while this chat is open; a new object each time. */
+export type OutsideChange = { change: ChatChange };
+
+/** Applies changes made from the list after this chat opened; the one present at mount is old. */
+function useOutsideChange(outside: OutsideChange | undefined, apply: (change: ChatChange) => void) {
+  const seen = useRef(outside);
+  useEffect(() => {
+    if (outside === undefined || outside === seen.current) return;
+    seen.current = outside;
+    apply(outside.change);
+  }, [outside, apply]);
+}
+
+type Props = { id: string; onChanged: () => void; outside: OutsideChange | undefined };
+
+export function ConversationView({ id, onChanged, outside }: Props) {
   const conversation = useConversation(id);
-  const { load, phase, isWaiting, send, edit, retry, stop, rename, setArchived } = conversation;
-  const { moveToBackground, retryLoad, setPinned, setProject } = conversation;
+  const { load, phase, isWaiting, send, edit, retry, stop, apply } = conversation;
+  const { moveToBackground, retryLoad } = conversation;
+  useOutsideChange(outside, apply);
   const { kind } = load;
   useChatScroll(load, phase);
   const { kind: phaseKind } = phase;
@@ -112,15 +129,7 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
 
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-4">
-      <ChatHeader
-        id={id}
-        detail={detail}
-        onChanged={onChanged}
-        rename={rename}
-        setArchived={setArchived}
-        setPinned={setPinned}
-        setProject={setProject}
-      />
+      <ChatHeader id={id} detail={detail} onChanged={onChanged} apply={apply} />
       <ScopeLine scope={scope} />
       <LinkConfirmProvider>
         <div className="flex-1">
