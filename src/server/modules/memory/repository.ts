@@ -110,6 +110,12 @@ export async function listByStatus(
     order by created_at desc, id desc limit ${limit}`;
 }
 
+export async function countByStatus(tx: Tx, status: string): Promise<number> {
+  const [row] = await tx<{ count: number }[]>`
+    select count(*)::int as count from memories where status = ${status}`;
+  return row?.count ?? 0;
+}
+
 export async function findSuccessor(tx: Tx, id: string): Promise<FullMemoryRow | undefined> {
   const rows = await tx<FullMemoryRow[]>`
     select ${tx.unsafe(FULL_COLUMNS)} from memories

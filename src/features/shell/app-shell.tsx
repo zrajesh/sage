@@ -10,7 +10,8 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Sheet } from "@/components/ui/dialog";
 import { Banner } from "@/components/ui/surface";
 import { ToastProvider } from "@/components/ui/toast";
-import { BottomBar, Sidebar, TopBar } from "./chrome";
+import type { AttentionCounts } from "@/contracts/attention";
+import { BottomBar, NavBadge, Sidebar, TopBar } from "./chrome";
 import { Icon } from "./icon";
 import { MORE_NAV } from "./nav-config";
 import dynamic from "next/dynamic";
@@ -18,7 +19,6 @@ import { OverlayProvider, type OverlayName } from "./overlay-context";
 import { CommandPalette } from "./palette";
 import { CaptureOwnerProvider, useCaptureOwner } from "@/features/capture/owner";
 import { useCaptureSync } from "@/features/capture/sync";
-import { useHasUnread } from "@/features/notifications/use-unread";
 import { ResearchStartDialog } from "@/features/research/start-dialog";
 import {
   ApprovalsSheet,
@@ -28,6 +28,7 @@ import {
   ShortcutHelp,
 } from "./overlays";
 import { signOut } from "./sign-out";
+import { useAttention } from "./use-attention";
 import { useShortcuts } from "./use-shortcuts";
 import { useIsOnline, useServiceWorker } from "./use-installable";
 import { useTheme } from "./use-theme";
@@ -57,7 +58,9 @@ function MoreSheet({
   onTheme,
   onNotifications,
   themeLabel,
+  counts,
 }: {
+  counts: AttentionCounts;
   open: boolean;
   onClose: () => void;
   onTheme: () => void;
@@ -69,12 +72,16 @@ function MoreSheet({
   return (
     <Sheet open={open} onClose={onClose} title="More">
       <nav aria-label="More destinations" className="flex flex-col">
-        {MORE_NAV.map(({ href, label, icon }) => (
-          <Link key={href} href={href} onClick={onClose} className={row}>
-            <Icon name={icon} />
-            {label}
-          </Link>
-        ))}
+        {MORE_NAV.map((item) => {
+          const { href, icon, label } = item;
+          return (
+            <Link key={href} href={href} onClick={onClose} className={row}>
+              <Icon name={icon} />
+              {label}
+              <NavBadge item={item} counts={counts} place="row" />
+            </Link>
+          );
+        })}
         <button type="button" onClick={onNotifications} className={row}>
           <Icon name="bell" />
           Notifications
@@ -116,9 +123,11 @@ type ShellOverlaysProps = {
   show: (name: OverlayName) => () => void;
   repository: string | undefined;
   theme: { label: string; cycle: () => void };
+  counts: AttentionCounts;
 };
 
-function ShellOverlays({ open, hide, show, repository, theme }: ShellOverlaysProps) {
+function ShellOverlays(props: ShellOverlaysProps) {
+  const { open, hide, show, repository, theme, counts } = props;
   const { label, cycle } = theme;
   return (
     <>
@@ -150,6 +159,7 @@ function ShellOverlays({ open, hide, show, repository, theme }: ShellOverlaysPro
         onTheme={cycle}
         onNotifications={show("notifications")}
         themeLabel={label}
+        counts={counts}
       />
     </>
   );
@@ -184,21 +194,26 @@ function useOverlayState() {
   return { open, show, hide, askAboutCode, repository };
 }
 
+/** Phones capture full screen; offline the page cannot load, so the overlay is used instead. */
+function usePhoneCapture(isOnline: boolean, openOverlay: () => void): () => void {
+  const router = useRouter();
+  return isOnline
+    ? () => {
+        router.push("/capture");
+      }
+    : openOverlay;
+}
+
 function ShellFrame({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { theme, cycle } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const { open, show, hide, askAboutCode, repository } = useOverlayState();
-  const hasUnread = useHasUnread(open !== undefined);
+  const counts = useAttention(open !== undefined);
   const isOnline = useIsOnline();
   useServiceWorker();
   useCaptureSync(useCaptureOwner());
-  // Phones capture full screen; offline the page cannot load, so the overlay is used instead.
-  const phoneCapture = isOnline
-    ? () => {
-        router.push("/capture");
-      }
-    : show("capture");
+  const phoneCapture = usePhoneCapture(isOnline, show("capture"));
   const toggleSidebar = useCallback(() => {
     setCollapsed((value) => !value);
   }, []);
@@ -231,6 +246,7 @@ function ShellFrame({ children }: { children: ReactNode }) {
           collapsed={collapsed}
           onCollapse={toggleSidebar}
           onNewChat={newChat}
+          counts={counts}
           footer={
             <SidebarFooter collapsed={collapsed} label={THEME_LABEL[theme]} onTheme={cycle} />
           }
@@ -241,7 +257,7 @@ function ShellFrame({ children }: { children: ReactNode }) {
             onCapture={show("capture")}
             onApprovals={show("approvals")}
             onNotifications={show("notifications")}
-            hasUnread={hasUnread}
+            counts={counts}
           />
           <main
             id="main"
@@ -254,13 +270,14 @@ function ShellFrame({ children }: { children: ReactNode }) {
           </main>
         </div>
       </div>
-      <BottomBar onCapture={phoneCapture} onMore={show("more")} />
+      <BottomBar onCapture={phoneCapture} onMore={show("more")} counts={counts} />
       <ShellOverlays
         open={open}
         hide={hide}
         show={show}
         repository={repository}
         theme={{ label: THEME_LABEL[theme], cycle }}
+        counts={counts}
       />
     </ToastProvider>
   );

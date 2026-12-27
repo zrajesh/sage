@@ -74,7 +74,7 @@ const VIEW_ORDER: Record<TaskListView, string> = {
   open: "due_date asc nulls last, created_at, id",
 };
 
-function viewFilter(tx: Tx, input: { view: TaskListView; today: string }) {
+export function viewFilter(tx: Tx, input: { view: TaskListView; today: string }) {
   const { view, today } = input;
   const open = [...OPEN_STATUSES];
   switch (view) {

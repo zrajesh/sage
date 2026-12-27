@@ -120,6 +120,11 @@ function firstSource(
   return row === undefined ? null : repository.toSource(row);
 }
 
+/** How many candidates wait for review (the sidebar's Memory badge, design 03). */
+export async function countMemoriesToReview(tx: Tx): Promise<number> {
+  return await repository.countByStatus(tx, "candidate");
+}
+
 /** Candidates waiting for review, each with the memory it would replace. */
 export async function reviewQueue(tx: Tx): Promise<CandidateItem[]> {
   const rows = await listCandidates(tx);

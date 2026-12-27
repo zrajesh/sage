@@ -20,17 +20,27 @@ export type IconName =
   | "expand"
   | "signout";
 
-export type NavItem = { href: string; label: string; icon: IconName };
+/** Which shell count a destination shows as its badge (ADR-182). */
+export type NavCount = "tasksDueToday" | "memoriesToReview" | "failedRuns";
+
+export type NavItem = { href: string; label: string; icon: IconName; count?: NavCount };
+
+/** What a badge's number means, read after the destination's name ("Tasks, 3 due today"). */
+export const COUNT_WORDS: Readonly<Record<NavCount, string>> = {
+  tasksDueToday: "due today",
+  memoriesToReview: "to review",
+  failedRuns: "failed in the last day",
+};
 
 export const PRIMARY_NAV: readonly NavItem[] = [
   { href: "/", label: "Home", icon: "home" },
   { href: "/chat", label: "Chat", icon: "chat" },
-  { href: "/tasks", label: "Tasks", icon: "tasks" },
+  { href: "/tasks", label: "Tasks", icon: "tasks", count: "tasksDueToday" },
   { href: "/projects", label: "Projects", icon: "projects" },
-  { href: "/memory", label: "Memory", icon: "memory" },
+  { href: "/memory", label: "Memory", icon: "memory", count: "memoriesToReview" },
   { href: "/knowledge", label: "Knowledge", icon: "knowledge" },
   { href: "/automations", label: "Automations", icon: "automations" },
-  { href: "/activity", label: "Activity", icon: "activity" },
+  { href: "/activity", label: "Activity", icon: "activity", count: "failedRuns" },
 ];
 
 export const FOOTER_NAV: readonly NavItem[] = [

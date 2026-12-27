@@ -2,7 +2,7 @@
  * Tasks service (TSK-1 to TSK-5, TSK-8). Responsibility: task records, their views and overdue
  * state, with an event row written in the same transaction as every change it describes.
  * Public: validId, createTask, listTaskItems, getTaskDetail, updateTaskFields, removeTask,
- * openTaskCounts, projectTaskSignals, projectTaskReader; the chat tool from from-chat.ts (createTaskFromChat, chatTaskTool).
+ * openTaskCounts, projectTaskSignals, projectTaskReader, countTasksDueToday; the chat tool from from-chat.ts (createTaskFromChat, chatTaskTool).
  * Functions take a transaction from withOwner(); dependencies and comments live in links.ts.
  * Decisions: ADR-031.
  */
@@ -20,6 +20,7 @@ import { projectNames } from "@/server/modules/projects/service";
 import { ownerToday } from "@/server/modules/access/service";
 import type { Tx } from "@/server/platform/db/tx";
 import { errors } from "@/server/platform/http/api-error";
+import { placementOf, requireProject } from "./placement";
 import * as repository from "./repository";
 
 export {
@@ -45,6 +46,7 @@ export {
   type BriefingTask,
   type ProjectMovement,
 } from "./briefing-reads";
+export { countTasksDueToday } from "./today-count";
 
 const LIST_LIMIT = 200;
 const HISTORY_LIMIT = 100;
@@ -60,36 +62,6 @@ export function validId(id: string): string {
 }
 
 const isOpen = (status: string) => repository.OPEN_STATUSES.some((open) => open === status);
-
-async function requireProject(tx: Tx, projectId: string): Promise<void> {
-  if (!(await projectNames(tx, [projectId])).has(projectId)) {
-    throw errors.invalidInput("That project was not found.", { fields: ["projectId"] });
-  }
-}
-
-/** The project a new task belongs to: a subtask always takes its parent's. */
-async function placementOf(
-  tx: Tx,
-  body: CreateTaskBody,
-): Promise<{ projectId: string | null; parentId: string | null }> {
-  const { parentId, projectId } = body;
-  if (parentId === null) {
-    if (projectId !== null) await requireProject(tx, projectId);
-    return { projectId, parentId: null };
-  }
-  // Locked so a concurrent move of the parent cannot leave the new subtask in the old project.
-  const parent = await repository.lockTask(tx, parentId);
-  if (parent === undefined) {
-    throw errors.invalidInput("That parent task was not found.", { fields: ["parentId"] });
-  }
-  const { id, parent_id, project_id } = parent;
-  if (parent_id !== null) {
-    throw errors.invalidInput("A subtask cannot have subtasks of its own.", {
-      fields: ["parentId"],
-    });
-  }
-  return { projectId: project_id, parentId: id };
-}
 
 export async function createTask(
   tx: Tx,

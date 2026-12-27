@@ -8,10 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/surface";
 import { Tooltip } from "@/components/ui/tooltip";
 import dynamic from "next/dynamic";
+import type { AttentionCounts } from "@/contracts/attention";
 import { Icon } from "./icon";
 import { useMediaQuery } from "./use-media-query";
 import {
   BOTTOM_NAV,
+  COUNT_WORDS,
   FOOTER_NAV,
   isActive,
   PRIMARY_NAV,
@@ -27,10 +29,53 @@ const SidebarChats = dynamic(
   { ssr: false },
 );
 
+// Counts arrive after the page loads, so the badge's code loads after it too (ADR-182).
+const CountBadge = dynamic(() => import("./count-badge").then((module) => module.CountBadge), {
+  ssr: false,
+});
+
+const CountWords = dynamic(() => import("./count-badge").then((module) => module.CountWords), {
+  ssr: false,
+});
+
 /** The `sm` breakpoint (40rem), where the sidebar shows (design 03 section 4). */
 const SIDEBAR_QUERY = "(min-width: 40rem)";
 
-function NavLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
+/** Failures read as danger; over an icon a count is accent so it stands out from the icon. */
+function toneOf(isFailure: boolean, place: "row" | "corner" | "dot") {
+  if (isFailure) return "danger";
+  return place === "row" ? "neutral" : "accent";
+}
+
+/**
+ * A destination's badge. Over an icon ("corner", or "dot" in the rail) it is silent and "words"
+ * says the count after the destination's name.
+ */
+export function NavBadge(props: {
+  item: NavItem;
+  counts: AttentionCounts;
+  place: "row" | "corner" | "dot" | "words";
+}) {
+  const { item, counts, place } = props;
+  const { count } = item;
+  if (count === undefined) return null;
+  const value = counts[count];
+  const words = COUNT_WORDS[count];
+  if (place === "words") return <CountWords count={value} words={words} />;
+  return (
+    <CountBadge
+      count={value}
+      words={words}
+      place={place}
+      tone={toneOf(count === "failedRuns", place)}
+      isSpoken={place === "row"}
+    />
+  );
+}
+
+type NavLinkProps = { item: NavItem; collapsed: boolean; counts: AttentionCounts };
+
+function NavLink({ item, collapsed, counts }: NavLinkProps) {
   const { href, label, icon } = item;
   const active = isActive(usePathname(), href);
   return (
@@ -45,8 +90,12 @@ function NavLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
               : "text-text hover:bg-surface-2"
           }`}
         >
-          <Icon name={icon} />
+          <span className="relative flex">
+            <Icon name={icon} />
+            {collapsed ? <NavBadge item={item} counts={counts} place="dot" /> : null}
+          </span>
           <span className={collapsed ? "sr-only" : ""}>{label}</span>
+          <NavBadge item={item} counts={counts} place={collapsed ? "words" : "row"} />
         </Link>
       )}
     </Tooltip>
@@ -58,9 +107,11 @@ type SidebarProps = {
   onCollapse: () => void;
   onNewChat: () => void;
   footer: ReactNode;
+  counts: AttentionCounts;
 };
 
-export function Sidebar({ collapsed, onCollapse, onNewChat, footer }: SidebarProps) {
+export function Sidebar(props: SidebarProps) {
+  const { collapsed, onCollapse, onNewChat, footer, counts } = props;
   const isShown = useMediaQuery(SIDEBAR_QUERY);
   return (
     <aside
@@ -110,13 +161,13 @@ export function Sidebar({ collapsed, onCollapse, onNewChat, footer }: SidebarPro
       </Tooltip>
       <nav aria-label="Primary" className="flex flex-col gap-0.5">
         {PRIMARY_NAV.map((item) => (
-          <NavLink key={item.href} item={item} collapsed={collapsed} />
+          <NavLink key={item.href} item={item} collapsed={collapsed} counts={counts} />
         ))}
       </nav>
       {isShown && !collapsed ? <SidebarChats /> : null}
       <nav aria-label="Secondary" className="mt-auto flex flex-col gap-0.5">
         {FOOTER_NAV.map((item) => (
-          <NavLink key={item.href} item={item} collapsed={collapsed} />
+          <NavLink key={item.href} item={item} collapsed={collapsed} counts={counts} />
         ))}
         {footer}
       </nav>
@@ -129,11 +180,13 @@ type TopBarProps = {
   onCapture: () => void;
   onApprovals: () => void;
   onNotifications: () => void;
-  hasUnread: boolean;
+  counts: AttentionCounts;
 };
 
 export function TopBar(props: TopBarProps) {
-  const { onSearch, onCapture, onApprovals, onNotifications, hasUnread } = props;
+  const { onSearch, onCapture, onApprovals, onNotifications, counts } = props;
+  const { unreadNotifications, pendingApprovals } = counts;
+  const hasUnread = unreadNotifications > 0;
   const title = titleFor(usePathname());
   return (
     <header className="sticky top-0 z-10 flex h-topbar items-center gap-2 border-b border-border bg-bg/90 px-4 backdrop-blur sm:h-12 sm:px-6">
@@ -157,8 +210,10 @@ export function TopBar(props: TopBarProps) {
       >
         <Icon name="search" />
       </Button>
-      <Button variant="ghost" size="icon" aria-label="Approvals" onClick={onApprovals}>
+      <Button variant="ghost" size="icon" className="relative" onClick={onApprovals}>
         <Icon name="check" />
+        <span className="sr-only">Approvals</span>
+        <CountBadge count={pendingApprovals} words="waiting" place="corner" tone="accent" />
       </Button>
       <Button
         variant="ghost"
@@ -183,9 +238,9 @@ export function TopBar(props: TopBarProps) {
   );
 }
 
-type BottomBarProps = { onCapture: () => void; onMore: () => void };
+type BottomBarProps = { onCapture: () => void; onMore: () => void; counts: AttentionCounts };
 
-export function BottomBar({ onCapture, onMore }: BottomBarProps) {
+export function BottomBar({ onCapture, onMore, counts }: BottomBarProps) {
   const pathname = usePathname();
   const tab =
     "flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-xs";
@@ -194,7 +249,8 @@ export function BottomBar({ onCapture, onMore }: BottomBarProps) {
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-10 flex items-center border-t border-border bg-surface px-2 pb-[env(safe-area-inset-bottom)] keyboard:hidden sm:hidden"
     >
-      {BOTTOM_NAV.map(({ href, label, icon }) => {
+      {BOTTOM_NAV.map((item) => {
+        const { href, label, icon } = item;
         const active = isActive(pathname, href);
         return (
           <Link
@@ -203,8 +259,12 @@ export function BottomBar({ onCapture, onMore }: BottomBarProps) {
             aria-current={active ? "page" : undefined}
             className={`${tab} ${FOCUS} ${active ? "text-accent" : "text-muted"}`}
           >
-            <Icon name={icon} size={22} />
+            <span className="relative flex">
+              <Icon name={icon} size={22} />
+              <NavBadge item={item} counts={counts} place="corner" />
+            </span>
             {label}
+            <NavBadge item={item} counts={counts} place="words" />
           </Link>
         );
       })}

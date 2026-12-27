@@ -62,6 +62,15 @@ export async function listPending(tx: Tx, now: Date): Promise<PendingRow[]> {
     where a.status = 'pending' and a.expires_at > ${now} order by a.created_at`;
 }
 
+/** Counts what listPending lists, without reading the rows (the top bar's badge). */
+export async function countPending(tx: Tx, now: Date): Promise<number> {
+  const [row] = await tx<{ count: number }[]>`
+    select count(*)::int as count from approval_requests a
+    join agent_runs r on r.id = a.run_id
+    where a.status = 'pending' and a.expires_at > ${now}`;
+  return row?.count ?? 0;
+}
+
 /**
  * Moves a pending, unexpired request to a decision. Returns its run, or undefined when nothing
  * matched. An approval's expiry becomes its use deadline: never earlier than `useBy`, so an approval

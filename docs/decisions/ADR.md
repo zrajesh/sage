@@ -4074,3 +4074,28 @@ measured) for the new lazy chunk; first load is unchanged in kind (207.4 KB heav
 the counts come from five modules and are a separate step); server-rendering the lists in the
 layout (no request, but every navigation would have to refresh the layout and phones would pay
 for it).
+
+## ADR-182: Shell count badges come from one attention endpoint (task 9.9c)
+
+**Context.** Design 03 shows counts as badges on Tasks (due today), Memory (items to review) and
+Activity (failures), a count on the top bar's Approvals button that pulses once when a new one
+arrives, and the bell's unread dot. Each count belongs to a different module, and the heaviest
+route was 207.4 of the 208 KB first-load ceiling.
+
+**Decision.** `GET /api/v1/attention` returns all five counts from one owner transaction
+(`src/server/modules/notifications/attention.ts`), each counted by the module that owns the
+records through its service, and matching the screen the badge leads to: Tasks counts what the
+Today view lists (open top-level tasks due or scheduled today or earlier, in the owner's time
+zone); Memory counts candidates waiting for review; Activity counts runs that failed in the last
+24 hours (older failures stay on the Errors tab, so the badge stays news); Approvals counts the
+open requests the sheet lists; unread counts in-app notifications. The shell reads it on mount,
+on every navigation and when an overlay closes, replacing the separate unread check, so there is
+still one request. A failed read keeps the last counts. Badges show nothing for zero, cap the
+shown number at 99+ while screen readers hear the real count after the name ("Tasks, 3 due
+today"), use the danger tone for failures, and show only a dot in the 56 px rail. The badge
+code loads after the page (`next/dynamic`), since the counts arrive after it anyway; first load
+grows 0.4 KB (207.8 KB heaviest), total client JavaScript 436.8 of 437 KB.
+
+**Alternatives.** Each screen's own list endpoint (five requests per navigation, and full lists
+to count); a server-rendered layout count (every navigation would refresh the layout); polling
+(not needed: counts follow navigation and overlays, like the unread dot did).

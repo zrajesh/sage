@@ -34,6 +34,7 @@ import {
   validNotificationId,
 } from "./service";
 import { readJsonBody } from "@/server/platform/http/limited-form";
+import { attentionCounts } from "./attention";
 
 type Owner = { request: Request; userId: string };
 
@@ -60,6 +61,12 @@ export async function listNotificationsResponse(input: Owner): Promise<Response>
     listNotifications(tx, { isUnreadOnly: filter === "unread", type, priority }),
   );
   return Response.json(list);
+}
+
+/** The shell's badge counts (ADR-182): read-only, so no origin check or write limit. */
+export async function attentionCountsResponse(userId: string): Promise<Response> {
+  const counts = await withOwner(getDb(), userId, (tx) => attentionCounts(tx, new Date()));
+  return Response.json(counts);
 }
 
 /** Open marks read; Dismiss hides it from the inbox; Restore undoes a dismiss. */

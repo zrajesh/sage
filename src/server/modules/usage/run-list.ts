@@ -1,7 +1,7 @@
 /**
  * Run list. Responsibility: the owner's runs newest first, a page at a time, narrowed by tab
  * (filter) and by the activity filters (status, source, date range).
- * Public: listRuns, RUN_FILTERS, UNFINISHED_RUN_STATUSES, type RunFilter, type RunNarrowing.
+ * Public: listRuns, countFailedRunsSince, RUN_FILTERS, UNFINISHED_RUN_STATUSES, type RunFilter, type RunNarrowing.
  * Takes a transaction from withOwner().
  */
 import type { Tx } from "@/server/platform/db/tx";
@@ -73,6 +73,13 @@ export type RunNarrowing = {
 };
 
 export type RunStatusFilter = "completed" | "failed" | "cancelled" | "unfinished";
+
+/** Runs that failed and started at or after `since`: the Errors tab's newest (sidebar badge). */
+export async function countFailedRunsSince(tx: Tx, since: Date): Promise<number> {
+  const [row] = await tx<{ count: number }[]>`
+    select count(*)::int as count from agent_runs where status = 'failed' and created_at >= ${since}`;
+  return row?.count ?? 0;
+}
 
 /** Runs newest first, a page at a time; the cursor is the last (created_at, id) seen. */
 export async function listRuns(

@@ -88,6 +88,11 @@ export async function listPendingApprovals(tx: Tx, now: Date): Promise<ApprovalV
  * run that asked, so a paused background run can be woken. An approval can then be used until at
  * least APPROVAL_USE_WINDOW_MS after the decision, so a run woken late (queue, quota) still finds it.
  */
+/** How many requests the approvals sheet would show now (the top bar's count, design 03). */
+export async function countPendingApprovals(tx: Tx, now: Date): Promise<number> {
+  return await repository.countPending(tx, now);
+}
+
 export async function decideApproval(
   tx: Tx,
   input: { id: string; decision: "approved" | "rejected"; now: Date },
