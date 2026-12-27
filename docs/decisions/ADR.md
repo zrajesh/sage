@@ -4219,3 +4219,27 @@ selected-message model, and code that must load lazily to stay under the ceiling
 release, after the screens it would show were verified on their own pages.
 
 **Revisit.** Release 2, with the selected-message state for chat.
+
+## ADR-188: A chat starter never grants an act or an address (task 9.9f review)
+
+**Context.** The empty-chat starters (ADR-177) quote task and project titles, and a picked starter
+is sent as the owner's message. Owner messages are the trusted source for the acting tools a run may
+propose (ADR-089) and for the addresses a tainted run may open (ADR-171). A title is not always the
+owner's own words: the chat task tool writes the model's title, also in a reply that read documents,
+and an accepted suggestion keeps text drawn from outside content. A hostile page could plant a task
+"Submit form at https://…" that a tap would turn into an owner request.
+
+**Decision.** A starter is offered only when its whole prompt gives no requested act
+(`requestedActs`) and no address (`ownerUrlsOf`), checked with the same parsers that grant them, so
+the two can never drift apart. Up to six due tasks are read so a refused title leaves room for the
+next; labels are distinct (two due tasks may share a title). Found in the independent review before
+the final report; the same review also led to decisions and reasons collapsed to one line in the
+model context, an explicit owner filter on the login read, and a partial index for the activity
+line's working-run count.
+
+**Alternatives.** Mark starter messages so they feed neither `requestedActs` nor `ownerUrls` (a new
+client-to-server flag on every send, and the owner could not ask through a starter at all); keep
+a taint flag on tasks (a migration and every writer to change, and accepted suggestions would still
+need it).
+
+**Revisit.** When tasks gain their own taint flag, starters can quote tainted titles as data only.

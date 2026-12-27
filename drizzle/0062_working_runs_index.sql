@@ -1,0 +1,1 @@
+CREATE INDEX "agent_runs_user_working" ON "agent_runs" USING btree ("user_id") WHERE status in ('queued', 'running');

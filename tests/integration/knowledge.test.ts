@@ -235,7 +235,7 @@ describe("concurrent versions", () => {
       status: "ready",
       statusReason: "Very long document: only the first 2000 passages can be searched.",
     });
-  });
+  }, 30_000); // Indexes 2,000 passages with embeddings: 2.5 to 5 s locally, near the 5 s default.
 
   it("two changed editions arriving at once become two versions, not an error", async () => {
     let edition = 0;

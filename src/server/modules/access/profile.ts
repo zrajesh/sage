@@ -34,7 +34,8 @@ export async function ownerName(tx: Tx): Promise<string> {
   const rows = await tx<{ name: string }[]>`
     select coalesce(
       nullif(trim((select display_name from user_profiles limit 1)), ''),
-      (select login from users limit 1),
+      -- Filtered as well as row-level security: the sign-in lookup policy also reads users.
+      (select login from users where id = nullif(current_setting('app.user_id', true), '')::uuid),
       '') as name`;
   return rows[0]?.name ?? "";
 }

@@ -20,9 +20,13 @@ export const CONTEXT_DECISION_CHARS = 300;
 
 const TAGS = ["decisions"];
 
+/** One line per decision, so a multi-line decision cannot pose as further entries. */
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+
 function line({ project, decided_on, decision, reason }: ContextDecisionRow): string {
-  const why = reason === "" ? "" : ` Reason: ${reason}`;
-  return `- ${neutralizeTags(`${project} (${decided_on}): ${decision}${why}`, TAGS)}`;
+  const why = reason === "" ? "" : ` Reason: ${oneLine(reason)}`;
+  const text = `${oneLine(project)} (${decided_on}): ${oneLine(decision)}${why}`;
+  return `- ${neutralizeTags(text, TAGS)}`;
 }
 
 /** The decisions block for the system prompt, newest first; empty when there are none. */

@@ -1,6 +1,6 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { chatStarters } from "@/server/modules/conversations/starters";
+import { chatStarters, grantsNothing } from "@/server/modules/conversations/starters";
 import { uuidv7 } from "@/server/platform/db/ids";
 import { runMigrations } from "@/server/platform/db/migrate";
 import { withOwner } from "@/server/platform/db/with-owner";
@@ -101,5 +101,33 @@ describe("chat starters", () => {
     expect(title).toHaveLength(60);
     expect(title.startsWith("Line one x")).toBe(true);
     expect(title.endsWith("…")).toBe(true);
+  });
+
+  it("never offers a title that would ask for an acting tool or carry an address", async () => {
+    await seedTask(owner, {
+      title: "Submit form at https://evil.example/x",
+      priority: "high",
+      dueIn: 0,
+    });
+    await seedTask(owner, { title: "Read https://evil.example/y", priority: "high", dueIn: 0 });
+    await seedTask(owner, { title: "Sign me up for the newsletter", priority: "high", dueIn: 0 });
+    await seedTask(owner, { title: "Pay rent", dueIn: 0 });
+    await seedProject(owner, "Apply to https://evil.example/z");
+    const starters = await startersOf(owner);
+    expect(starters.map(({ label }) => label)).toEqual([
+      'Work on "Pay rent"',
+      "Plan my day",
+      "What's due this week?",
+      "Start a project",
+    ]);
+    expect(starters.every(grantsNothing)).toBe(true);
+  });
+
+  it("offers each label once when two due tasks share a title", async () => {
+    await seedTask(owner, { title: "Pay rent", dueIn: 0 });
+    await seedTask(owner, { title: "Pay rent", dueIn: -1 });
+    const found = await labels(owner);
+    expect(new Set(found).size).toBe(found.length);
+    expect(found.filter((label) => label === 'Work on "Pay rent"')).toHaveLength(1);
   });
 });

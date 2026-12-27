@@ -88,6 +88,10 @@ export const agentRuns = pgTable(
   },
   ({ userId, createdAt, parentRunId, delegationKey }) => [
     index("agent_runs_user_created").on(userId, createdAt),
+    /** The shell's activity line counts these every few seconds while work runs (ADR-184). */
+    index("agent_runs_user_working")
+      .on(userId)
+      .where(sql`status in ('queued', 'running')`),
     unique("agent_runs_parent_delegation").on(parentRunId, delegationKey),
     check("agent_runs_status_check", oneOf("status", RUN_STATUSES)),
     check("agent_runs_driver_check", oneOf("driver", RUN_DRIVERS)),
