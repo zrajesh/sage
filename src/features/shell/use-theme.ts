@@ -39,6 +39,13 @@ function store(choice: ThemeChoice): void {
   window.dispatchEvent(new Event(CHANGED));
 }
 
+/** The theme control's name, which says the current choice (shell footer, More sheet, menu). */
+export const THEME_LABEL: Readonly<Record<ThemeChoice, string>> = {
+  system: "Theme: system",
+  light: "Theme: light",
+  dark: "Theme: dark",
+};
+
 export function useTheme() {
   const theme = useSyncExternalStore(subscribe, readStored, () => "system" as const);
   useEffect(() => {

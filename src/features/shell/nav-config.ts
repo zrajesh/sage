@@ -75,6 +75,50 @@ export function titleFor(pathname: string): string {
   return first === "" ? "Home" : (SECTION_TITLES[first] ?? OTHER_TITLES[first] ?? "Sage");
 }
 
+export type Crumb = { label: string; href: string };
+
+/** Pages below a section that are not records (design 03 section 3, ADR-186). */
+const SUBPAGE_LABELS: Readonly<Record<string, string>> = {
+  new: "New",
+  review: "Review",
+  rules: "Rules",
+};
+
+/** Record kinds kept in a folder with no page of its own: `/knowledge/research/<id>`. */
+const NESTED_RECORD_LABELS: Readonly<Record<string, string>> = {
+  research: "Research report",
+  shopping: "Shopping comparison",
+  runs: "Run",
+};
+
+/** What one record of a section is called; its own name is the page heading. */
+const RECORD_LABELS: Readonly<Record<string, string>> = {
+  chat: "Conversation",
+  tasks: "Task",
+  projects: "Project",
+  knowledge: "Document",
+  automations: "Automation",
+};
+
+function innerLabel(section: string, rest: readonly string[]): string {
+  const [first = "", second] = rest;
+  if (second !== undefined) return NESTED_RECORD_LABELS[first] ?? "Details";
+  return SUBPAGE_LABELS[first] ?? RECORD_LABELS[section] ?? "Details";
+}
+
+/**
+ * The top bar's breadcrumb: the section, then the page below it when there is one. Every crumb
+ * but the last links; the last is the current page.
+ */
+export function crumbsFor(pathname: string): Crumb[] {
+  const segments = pathname.split("/").filter(Boolean);
+  const [section, ...rest] = segments;
+  if (section === undefined) return [{ label: "Home", href: "/" }];
+  const top = { label: titleFor(pathname), href: `/${section}` };
+  if (rest.length === 0) return [top];
+  return [top, { label: innerLabel(section, rest), href: pathname }];
+}
+
 export function isActive(pathname: string, href: string): boolean {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }

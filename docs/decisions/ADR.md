@@ -4154,3 +4154,68 @@ JavaScript is 448.8 KB and its budget rises from 440 to 449 KB.
 push (no live channel exists in release 1, ADR-049); counting runs that wait for an approval
 (the line would claim work while nothing moves); a popover on phones (no room; sheets replace
 popovers there, and Activity already lists running work).
+
+## ADR-185: Account menu from an initials avatar (task 9.9c)
+
+**Context.** Design 03 puts an avatar menu (theme, keyboard shortcuts, sign out) in the sidebar
+footer and an avatar at the right of the phone top bar. The footer had a separate theme button
+and sign-out button. No picture of the owner is stored (the GitHub profile picture would be an
+outside request on every page), and the heaviest route was 206.3 KB of the 207 KB ceiling.
+
+**Decision.** The signed-in layout reads the owner's name (profile display name, else the
+sign-in login) inside the owner's transaction and passes it to the shell. The avatar is a 24 px
+accent-soft circle with up to two initials (first and last words, whole graphemes), drawn by CSS
+from a data attribute so the trigger's visible text is the name alone and its accessible name
+"Account: <name>" contains it (WCAG 2.5.3). The shared dropdown menu gains a custom trigger and an
+"above-start" placement in fixed position, measured on opening and closed on scroll or resize,
+so the scrolling sidebar does not clip it; the collapsed rail shows only the avatar. The menu
+holds the theme control (named with the current choice), Keyboard shortcuts (wide screens) and
+Sign out. Phones show the avatar in the top bar with theme and sign out; the More sheet keeps its
+rows. The menu's code loads after the page behind a same-height placeholder: the heaviest route
+is 206.4 KB. The rail's New chat button now uses the icon size, which fixes its plus icon being
+squeezed to a dot by the text button's padding.
+
+**Alternatives.** The GitHub picture (an outside image request and a stored URL); a popover
+instead of a menu (the items are actions, so menu semantics fit); keeping the separate footer
+buttons (design 03 groups them in one menu).
+
+## ADR-186: Breadcrumb from the path, with kind names for records (task 9.9c)
+
+**Context.** Design 03 puts a breadcrumb of the current location at the left of the wide top bar,
+truncating from the middle; phones show the page title alone. The top bar showed the section's
+title only. Record names (a project's or a task's) are known only to the screen that loads the
+record, and the heaviest route is within 1 KB of its ceiling.
+
+**Decision.** The breadcrumb is derived from the path with no request: the section (linking to
+it), then, below a section, the page: a subpage by its name (New, Review, Rules) or a record by
+its kind (Conversation, Task, Project, Document, Automation; Research report, Shopping comparison
+and Run for records kept in folders that have no page of their own, so no crumb links to a
+missing page). The record's own name is the page heading right under the bar. It is a labelled
+`nav` with an ordered list; the last crumb is the current page (`aria-current="page"`), the
+section keeps its width and the last crumb truncates, so the bar never widens (with at most two
+crumbs, the middle is the end of the trail). Phones keep the section title.
+
+**Alternatives.** Record names published by each screen through a shell context (ten screens
+changed, a second render of the bar, names that differ from the heading while they load); a
+breadcrumb read from the server (a request per navigation for words already on the page).
+
+**Revisit.** When a screen gains deeper levels (a project's tab as its own page), add the level.
+
+## ADR-187: The right panel is deferred to release 2 (task 9.9c)
+
+**Context.** Design 03 and 04 show a 360 px right panel (docked at `xl`, an overlay at `lg`) for a
+conversation's sources and run details. ADR-020 opened citations on the document page until the
+panel exists. Today every source chip opens its document at the passage, tool blocks and plan
+cards show their details in the stream, background work links to its run detail page, and phones
+use sheets (design 06). The heaviest route is 206.4 KB of the 207 KB ceiling (CR-3).
+
+**Decision.** Release 1 ships without the right panel. Sources and run details keep opening in
+place (expanded tool blocks) or on their own pages (document passage, run detail), which work at
+every width and need no extra code in first load. The `complementary` landmark is added with the
+panel. Task 9.9c is settled by this decision; the final report lists the right panel as deferred.
+
+**Alternatives.** Build the panel now (a third layout state for the conversation screen, a
+selected-message model, and code that must load lazily to stay under the ceiling) late in the
+release, after the screens it would show were verified on their own pages.
+
+**Revisit.** Release 2, with the selected-message state for chat.

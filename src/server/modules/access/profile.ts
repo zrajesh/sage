@@ -2,7 +2,8 @@
  * Owner profile for page headings. Responsibility: the owner's display name with their local date
  * and hour, from the profile time zone (UTC when none is set), so Home greets them by their own
  * clock, and the owner's local date for modules that plan by day (tasks, projects).
- * Public: ownerHeading, ownerToday, ownerTimeZone, type OwnerHeading. Takes a withOwner() transaction.
+ * The shell's account menu shows ownerName: the display name, else the sign-in login.
+ * Public: ownerHeading, ownerName, ownerToday, ownerTimeZone, type OwnerHeading. Takes a withOwner() transaction.
  */
 import type { Tx } from "@/server/platform/db/tx";
 
@@ -26,6 +27,16 @@ export async function ownerHeading(tx: Tx): Promise<OwnerHeading> {
   const [row] = rows;
   const now = new Date();
   return row ?? { name: "", today: now.toISOString().slice(0, 10), hour: now.getUTCHours() };
+}
+
+/** The name the shell shows: the profile's display name, else the sign-in login, else empty. */
+export async function ownerName(tx: Tx): Promise<string> {
+  const rows = await tx<{ name: string }[]>`
+    select coalesce(
+      nullif(trim((select display_name from user_profiles limit 1)), ''),
+      (select login from users limit 1),
+      '') as name`;
+  return rows[0]?.name ?? "";
 }
 
 /** The owner's local date (YYYY-MM-DD) in their profile time zone, UTC when none is set. */

@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const BASE = "http://localhost:3201";
 test.use({ baseURL: BASE });
@@ -50,6 +50,27 @@ test("the command palette navigates and the page title follows", async ({ page }
   await expect(page.getByRole("heading", { name: "Tasks", level: 1 })).toBeVisible();
 });
 
+test("the breadcrumb names the page and links back to its section", async ({ page, isMobile }) => {
+  await signIn(page);
+  await page.goto("/memory/review");
+  const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
+  if (isMobile) {
+    // Phones show the section's title alone (design 03 section 4).
+    await expect(crumbs).toBeHidden();
+    const title = page.getByRole("banner").getByText("Memory", { exact: true });
+    await expect(title.filter({ visible: true })).toHaveCount(1);
+    return;
+  }
+  await expect(crumbs.getByRole("listitem")).toHaveCount(2);
+  await expect(crumbs.locator('[aria-current="page"]')).toHaveText("Review");
+  const { violations } = await new AxeBuilder({ page }).include("header").analyze();
+  expect(violations).toEqual([]);
+  await crumbs.getByRole("link", { name: "Memory" }).click();
+  await expect(page).toHaveURL(`${BASE}/memory`);
+  await expect(crumbs.getByRole("listitem")).toHaveCount(1);
+  await expect(crumbs.locator('[aria-current="page"]')).toHaveText("Memory");
+});
+
 test("unknown sections are not found", async ({ page }) => {
   await signIn(page);
   expect((await page.goto("/nope"))?.status()).toBe(404);
@@ -84,11 +105,30 @@ test("keyboard shortcuts open help and go-to navigation works", async ({ page, i
   await expect(page).toHaveURL(`${BASE}/memory`);
 });
 
-test("the theme can be switched and is remembered", async ({ page, isMobile }) => {
-  test.skip(isMobile, "the desktop footer control; mobile uses the More sheet");
+async function expectOnScreen(page: Page, element: Locator) {
+  const { x, y, width, height } = (await element.boundingBox()) ?? {
+    x: -1,
+    y: -1,
+    width: 0,
+    height: 0,
+  };
+  const { width: viewWidth, height: viewHeight } = page.viewportSize() ?? { width: 0, height: 0 };
+  expect(x).toBeGreaterThanOrEqual(0);
+  expect(y).toBeGreaterThanOrEqual(0);
+  expect(x + width).toBeLessThanOrEqual(viewWidth);
+  expect(y + height).toBeLessThanOrEqual(viewHeight);
+}
+
+async function openAccountMenu(page: Page) {
+  await page.getByRole("button", { name: /^Account/ }).click();
+  return page.getByRole("menu", { name: /^Account/ });
+}
+
+test("the theme can be switched and is remembered", async ({ page }) => {
   await signIn(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Theme: system" }).click();
+  const menu = await openAccountMenu(page);
+  await menu.getByRole("menuitem", { name: "Theme: system" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
@@ -117,6 +157,54 @@ for (const path of ["/", "/sign-in"]) {
   });
 }
 
+test("the account menu opens from the avatar, stays on screen and works by keyboard", async ({
+  page,
+  isMobile,
+}) => {
+  await signIn(page);
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  const trigger = page.getByRole("button", { name: /^Account/ });
+  await expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+  const menu = await openAccountMenu(page);
+  await expect(menu.getByRole("menuitem", { name: /^Theme:/ })).toBeFocused();
+  await expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+  // Phones have no keyboard shortcuts (design 03); wide screens list them.
+  await expect(menu.getByRole("menuitem", { name: "Keyboard shortcuts" })).toHaveCount(
+    isMobile ? 0 : 1,
+  );
+  await expectOnScreen(page, menu);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+  if (!isMobile) {
+    await (
+      await openAccountMenu(page)
+    )
+      .getByRole("menuitem", { name: "Keyboard shortcuts" })
+      .click();
+    await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+  }
+});
+
+test("the collapsed rail keeps the account menu on screen and New chat its icon", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "the rail is a wide-screen layout");
+  await signIn(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  // The rail's New chat icon keeps its size (it was squeezed to a dot by the button's padding).
+  const plus = page.getByRole("button", { name: "New chat" }).locator("svg");
+  expect((await plus.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(16);
+  const menu = await openAccountMenu(page);
+  await expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+  await expectOnScreen(page, menu);
+});
+
 test("mobile More sheet lists the other destinations", async ({ page, isMobile }) => {
   test.skip(!isMobile, "bottom bar is a phone layout");
   await signIn(page);
@@ -141,7 +229,8 @@ test("sign out ends the session and clears notes kept on this device", async ({
     await page.getByRole("button", { name: "More" }).click();
     await page.getByRole("button", { name: "Sign out" }).click();
   } else {
-    await page.getByRole("button", { name: "Sign out" }).click();
+    const menu = await openAccountMenu(page);
+    await menu.getByRole("menuitem", { name: "Sign out" }).click();
   }
   await page.waitForURL("**/sign-in");
   const kept = await page.evaluate(() => window.localStorage.getItem("sage-capture-queue"));

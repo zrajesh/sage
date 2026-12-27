@@ -9,6 +9,7 @@ import { Kbd } from "@/components/ui/surface";
 import { Tooltip } from "@/components/ui/tooltip";
 import dynamic from "next/dynamic";
 import type { AttentionCounts } from "@/contracts/attention";
+import { Breadcrumb } from "./breadcrumb";
 import { Icon } from "./icon";
 import { useMediaQuery } from "./use-media-query";
 import {
@@ -161,6 +162,7 @@ export function Sidebar(props: SidebarProps) {
         {() => (
           <Button
             variant="primary"
+            size={collapsed ? "icon" : "md"}
             onClick={onNewChat}
             aria-label="New chat"
             className="w-full justify-center"
@@ -176,12 +178,14 @@ export function Sidebar(props: SidebarProps) {
         ))}
       </nav>
       {isShown && !collapsed ? <SidebarChats /> : null}
-      <nav aria-label="Secondary" className="mt-auto flex flex-col gap-0.5">
-        {FOOTER_NAV.map((item) => (
-          <NavLink key={item.href} item={item} collapsed={collapsed} counts={counts} />
-        ))}
+      <div className="mt-auto flex flex-col gap-0.5">
+        <nav aria-label="Secondary" className="flex flex-col gap-0.5">
+          {FOOTER_NAV.map((item) => (
+            <NavLink key={item.href} item={item} collapsed={collapsed} counts={counts} />
+          ))}
+        </nav>
         {footer}
-      </nav>
+      </div>
     </aside>
   );
 }
@@ -194,20 +198,25 @@ type TopBarProps = {
   counts: AttentionCounts;
   /** An open overlay may have spent quota; the ring reads again when it closes. */
   isOverlayOpen: boolean;
+  /** The account menu, shown on phones (design 03 section 4); wide screens have it in the sidebar. */
+  account: ReactNode;
 };
 
 export function TopBar(props: TopBarProps) {
-  const { onSearch, onCapture, onApprovals, onNotifications, counts, isOverlayOpen } = props;
+  const { onSearch, onCapture, onApprovals, onNotifications, counts, isOverlayOpen, account } =
+    props;
   // Phones show no quota in the top bar (design 03 section 4), so they never load or read it.
   const isWide = useMediaQuery(SIDEBAR_QUERY);
   const { unreadNotifications, pendingApprovals, workingRuns } = counts;
   const hasUnread = unreadNotifications > 0;
-  const title = titleFor(usePathname());
+  const pathname = usePathname();
   return (
     <header className="sticky top-0 z-10 flex h-topbar items-center gap-2 border-b border-border bg-bg/90 px-4 backdrop-blur sm:h-12 sm:px-6">
-      <p className="min-w-0 flex-1 truncate text-base font-semibold sm:flex-none sm:text-sm sm:font-medium sm:text-muted">
-        {title}
+      {/* Phones show the section's title alone (design 03 section 4). */}
+      <p className="min-w-0 flex-1 truncate text-base font-semibold sm:hidden">
+        {titleFor(pathname)}
       </p>
+      <Breadcrumb pathname={pathname} />
       <button
         type="button"
         onClick={onSearch}
@@ -215,7 +224,10 @@ export function TopBar(props: TopBarProps) {
       >
         {/* The field gives way first when the top bar fills (the activity button, 200% zoom). */}
         <span className="truncate">Search or ask…</span>
-        <Kbd>⌘ K</Kbd>
+        {/* The hint goes first when the bar is narrow, so it never wraps inside the field. */}
+        <span className="hidden shrink-0 lg:contents">
+          <Kbd>⌘ K</Kbd>
+        </span>
       </button>
       <Button
         variant="ghost"
@@ -252,6 +264,7 @@ export function TopBar(props: TopBarProps) {
         <Icon name="plus" size={14} />
         Capture
       </Button>
+      <div className="flex sm:hidden">{account}</div>
     </header>
   );
 }

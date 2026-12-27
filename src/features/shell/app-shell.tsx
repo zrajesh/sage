@@ -30,8 +30,14 @@ import { signOut } from "./sign-out";
 import { useAttention } from "./use-attention";
 import { useShortcuts } from "./use-shortcuts";
 import { useIsOnline, useServiceWorker } from "./use-installable";
-import { useTheme } from "./use-theme";
+import { THEME_LABEL, useTheme } from "./use-theme";
 import { useKeyboardInset } from "./keyboard-inset";
+
+// Its code loads after the page (ADR-185); the placeholder keeps the footer's height meanwhile.
+const AccountMenu = dynamic(() => import("./account-menu").then((module) => module.AccountMenu), {
+  ssr: false,
+  loading: () => <span aria-hidden="true" className="block h-8 coarse:h-tap" />,
+});
 
 // Loaded on first open so its code stays out of every route's first load (ADR-068).
 const EngineeringDialog = dynamic(
@@ -49,12 +55,6 @@ const ShoppingStartDialog = dynamic(
   () => import("@/features/shopping/start-dialog").then((module) => module.ShoppingStartDialog),
   { ssr: false },
 );
-
-const THEME_LABEL = {
-  system: "Theme: system",
-  light: "Theme: light",
-  dark: "Theme: dark",
-} as const;
 
 function MoreSheet({
   open,
@@ -100,24 +100,6 @@ function MoreSheet({
         </button>
       </nav>
     </Sheet>
-  );
-}
-
-function SidebarFooter(props: { collapsed: boolean; label: string; onTheme: () => void }) {
-  const { collapsed, label, onTheme } = props;
-  const row = "flex h-8 items-center gap-2 rounded-md px-2 text-sm hover:bg-surface-2 coarse:h-tap";
-  const text = collapsed ? "sr-only" : "";
-  return (
-    <>
-      <button type="button" onClick={onTheme} title={label} className={row}>
-        <Icon name="sun" />
-        <span className={text}>{label}</span>
-      </button>
-      <button type="button" onClick={() => void signOut()} className={row}>
-        <Icon name="signout" />
-        <span className={text}>Sign out</span>
-      </button>
-    </>
   );
 }
 
@@ -208,8 +190,28 @@ function usePhoneCapture(isOnline: boolean, openOverlay: () => void): () => void
     : openOverlay;
 }
 
-function ShellFrame({ children }: { children: ReactNode }) {
+function useNewChat(): () => void {
   const router = useRouter();
+  return () => {
+    void createConversation().then((id) => {
+      router.push(id === undefined ? "/chat" : `/chat/${id}`);
+    });
+  };
+}
+
+function SkipLink() {
+  return (
+    <a
+      href="#main"
+      className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-surface focus:p-2"
+    >
+      Skip to content
+    </a>
+  );
+}
+
+function ShellFrame({ ownerName, children }: { ownerName: string; children: ReactNode }) {
+  const newChat = useNewChat();
   const { theme, cycle } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const { open, show, hide, askAboutCode, repository } = useOverlayState();
@@ -232,19 +234,9 @@ function ShellFrame({ children }: { children: ReactNode }) {
   );
   useShortcuts(actions);
   const overlays = useMemo(() => ({ open, show, askAboutCode }), [open, show, askAboutCode]);
-  const newChat = () => {
-    void createConversation().then((id) => {
-      router.push(id === undefined ? "/chat" : `/chat/${id}`);
-    });
-  };
   return (
     <ToastProvider>
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-surface focus:p-2"
-      >
-        Skip to content
-      </a>
+      <SkipLink />
       <div className="flex min-h-dvh">
         <Sidebar
           collapsed={collapsed}
@@ -252,7 +244,12 @@ function ShellFrame({ children }: { children: ReactNode }) {
           onNewChat={newChat}
           counts={counts}
           footer={
-            <SidebarFooter collapsed={collapsed} label={THEME_LABEL[theme]} onTheme={cycle} />
+            <AccountMenu
+              place="sidebar"
+              name={ownerName}
+              isCollapsed={collapsed}
+              onShortcuts={show("help")}
+            />
           }
         />
         <div className="flex min-w-0 flex-1 flex-col">
@@ -263,6 +260,7 @@ function ShellFrame({ children }: { children: ReactNode }) {
             onNotifications={show("notifications")}
             counts={counts}
             isOverlayOpen={open !== undefined}
+            account={<AccountMenu place="topbar" name={ownerName} />}
           />
           <main
             id="main"
@@ -289,11 +287,12 @@ function ShellFrame({ children }: { children: ReactNode }) {
 }
 
 /** The signed-in shell for this owner: captures kept on this device are theirs alone. */
-export function AppShell({ ownerId, children }: { ownerId: string; children: ReactNode }) {
+export function AppShell(props: { ownerId: string; ownerName: string; children: ReactNode }) {
+  const { ownerId, ownerName, children } = props;
   useKeyboardInset();
   return (
     <CaptureOwnerProvider ownerId={ownerId}>
-      <ShellFrame>{children}</ShellFrame>
+      <ShellFrame ownerName={ownerName}>{children}</ShellFrame>
     </CaptureOwnerProvider>
   );
 }

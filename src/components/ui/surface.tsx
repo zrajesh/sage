@@ -151,7 +151,7 @@ export function ErrorBlock({
 
 export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="rounded-sm border border-border bg-surface-2 px-1 font-mono text-xs text-muted">
+    <kbd className="rounded-sm border border-border bg-surface-2 px-1 font-mono text-xs whitespace-nowrap text-muted">
       {children}
     </kbd>
   );
