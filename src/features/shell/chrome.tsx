@@ -55,7 +55,10 @@ export function Sidebar({ collapsed, onCollapse, onNewChat, footer }: SidebarPro
       aria-label="Sidebar"
       className={`sticky top-0 hidden h-dvh shrink-0 flex-col gap-3 overflow-y-auto border-r border-border bg-surface p-3 sm:flex ${collapsed ? "w-14" : "w-60"}`}
     >
-      <div className="flex items-center justify-between text-accent">
+      {/* The 56 px rail has no room for the logo and the button side by side: stack them. */}
+      <div
+        className={`flex items-center text-accent ${collapsed ? "flex-col gap-2" : "justify-between"}`}
+      >
         <Link
           href="/"
           aria-label="Sage home"
@@ -66,9 +69,19 @@ export function Sidebar({ collapsed, onCollapse, onNewChat, footer }: SidebarPro
             Sage
           </span>
         </Link>
-        <Button variant="ghost" size="icon" aria-label="Collapse sidebar" onClick={onCollapse}>
-          <Icon name="sidebar" />
-        </Button>
+        <Tooltip text="Expand sidebar" side="right" isNameRepeat isEnabled={collapsed}>
+          {() => (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!collapsed}
+              onClick={onCollapse}
+            >
+              <Icon name="sidebar" />
+            </Button>
+          )}
+        </Tooltip>
       </div>
       <Tooltip text="New chat" side="right" isNameRepeat isEnabled={collapsed}>
         {() => (

@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 
 const BASE = "http://localhost:3201";
 test.use({ baseURL: BASE });
@@ -20,6 +20,19 @@ test("the collapsed rail names each item in a tooltip after a rest or on keyboar
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
   const tasks = sidebar.getByRole("link", { name: "Tasks" });
   await expect(tasks).toBeVisible();
+  // In the rail the logo and the expand button sit one above the other, inside the rail.
+  const expand = sidebar.getByRole("button", { name: "Expand sidebar" });
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  const edges = (locator: Locator) =>
+    locator.evaluate((element) => {
+      const { top, bottom, right } = element.getBoundingClientRect();
+      return { top, bottom, right };
+    });
+  const logo = await edges(sidebar.getByRole("link", { name: "Sage home" }));
+  const { top: buttonTop, right: buttonRight } = await edges(expand);
+  const rail = await edges(sidebar);
+  expect(buttonTop).toBeGreaterThanOrEqual(logo.bottom);
+  expect(buttonRight).toBeLessThanOrEqual(rail.right);
 
   await tasks.hover();
   await expect(tasksTip).toBeVisible();
@@ -36,4 +49,11 @@ test("the collapsed rail names each item in a tooltip after a rest or on keyboar
   expect(violations).toEqual([]);
   await keyboard.press("Tab");
   await expect(tasksTip).toBeHidden();
+
+  await expand.click();
+  await expect(page.getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await expect(tasksTip).toHaveCount(0);
 });
