@@ -4099,3 +4099,30 @@ grows 0.4 KB (207.8 KB heaviest), total client JavaScript 436.8 of 437 KB.
 **Alternatives.** Each screen's own list endpoint (five requests per navigation, and full lists
 to count); a server-rendered layout count (every navigation would refresh the layout); polling
 (not needed: counts follow navigation and overlays, like the unread dot did).
+
+## ADR-183: Top bar quota ring shows what is left for chat replies (task 9.9c)
+
+**Context.** Design 03 puts a quota indicator in the top bar: a ring in warning and danger
+colours by threshold, with details in a popover. Sage has several model routes, each with daily
+request and token limits, and the router moves a reply to another route that still has room, so
+one route running out does not stop replies. The heaviest route was 207.8 of the 208 KB
+first-load ceiling.
+
+**Decision.** `GET /api/v1/quota` (`src/server/modules/monitoring/quota-today.ts`) returns each
+route's use of today's limits (the numbers the Monitoring screen shows), the reset time, the
+owner's time zone, and `replyShareUsed`: one less the most headroom left on any route that serves
+the standard tier, the tier chat replies use. The ring fills with that share and turns amber at
+70% and red at 90% (the quota meter's thresholds); its name says the percentage ("Model quota,
+42% used today"). Pressing it opens a popover with each route's share (the scarcer of requests
+and tokens), its requests and tokens, the reset time in the owner's zone and a link to
+Monitoring. It reads on mount, on each navigation and when an overlay closes, like the badges; a
+failed read keeps the last value, and nothing shows before the first one. Phones show no quota
+in the top bar (design 03 section 4), so they never load the code or make the request. The ring
+loads after the page (`next/dynamic`): first load grows 0.2 KB (208.0 KB heaviest, at the
+ceiling); total client JavaScript 439.5 KB, the budget raised from 437 to 440 KB for the ring's
+chunk (2.6 KB with its popover and contract).
+
+**Alternatives.** The most-used route's share (alarms when one route is busy although replies
+still have room); adding quota to the attention response (system data in an owner count read,
+and phones would fetch it too); the full monitoring summary (owner statistics and evaluation
+reads for one ring).

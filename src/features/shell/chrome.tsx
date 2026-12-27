@@ -34,6 +34,11 @@ const CountBadge = dynamic(() => import("./count-badge").then((module) => module
   ssr: false,
 });
 
+// The quota arrives after the page loads, so the ring's code loads after it too (ADR-183).
+const QuotaRing = dynamic(() => import("./quota-ring").then((module) => module.QuotaRing), {
+  ssr: false,
+});
+
 const CountWords = dynamic(() => import("./count-badge").then((module) => module.CountWords), {
   ssr: false,
 });
@@ -181,10 +186,14 @@ type TopBarProps = {
   onApprovals: () => void;
   onNotifications: () => void;
   counts: AttentionCounts;
+  /** An open overlay may have spent quota; the ring reads again when it closes. */
+  isOverlayOpen: boolean;
 };
 
 export function TopBar(props: TopBarProps) {
-  const { onSearch, onCapture, onApprovals, onNotifications, counts } = props;
+  const { onSearch, onCapture, onApprovals, onNotifications, counts, isOverlayOpen } = props;
+  // Phones show no quota in the top bar (design 03 section 4), so they never load or read it.
+  const isWide = useMediaQuery(SIDEBAR_QUERY);
   const { unreadNotifications, pendingApprovals } = counts;
   const hasUnread = unreadNotifications > 0;
   const title = titleFor(usePathname());
@@ -210,6 +219,7 @@ export function TopBar(props: TopBarProps) {
       >
         <Icon name="search" />
       </Button>
+      {isWide ? <QuotaRing isOverlayOpen={isOverlayOpen} /> : null}
       <Button variant="ghost" size="icon" className="relative" onClick={onApprovals}>
         <Icon name="check" />
         <span className="sr-only">Approvals</span>

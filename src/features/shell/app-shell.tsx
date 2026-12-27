@@ -258,6 +258,7 @@ function ShellFrame({ children }: { children: ReactNode }) {
             onApprovals={show("approvals")}
             onNotifications={show("notifications")}
             counts={counts}
+            isOverlayOpen={open !== undefined}
           />
           <main
             id="main"

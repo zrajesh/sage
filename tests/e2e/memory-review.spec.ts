@@ -36,7 +36,9 @@ async function seedCandidates(contents: Seed[]) {
     }
     await asUser(pool, userId, async (client) => {
       await client.query("delete from memories where status = 'candidate'");
-      // Later items are newer, so the queue (newest first) shows the last one first.
+      // Later items are newer, so the queue (newest first) shows the last one first. They are
+      // dated an hour ahead so candidates other specs add for the same owner meanwhile (chat
+      // replies extract memories) always sort after them.
       for (const [index, { content, trust, replaces, excerpt }] of contents.entries()) {
         // A candidate that replaces an active memory: the active one is shown as "Current".
         const replaced =
@@ -55,7 +57,7 @@ async function seedCandidates(contents: Seed[]) {
         const { rows } = await client.query(
           `insert into memories (id, user_id, content, memory_type, trust, sensitivity, status, created_at, supersedes_id, version)
            values (gen_random_uuid(), $1, $2, 'semantic', $3, 'personal', 'candidate',
-                   now() + make_interval(secs => $4::int), $5, $6) returning id`,
+                   now() + interval '1 hour' + make_interval(secs => $4::int), $5, $6) returning id`,
           [userId, content, trust, index, replaced, replaced === null ? 1 : 2],
         );
         if (excerpt !== undefined) {
