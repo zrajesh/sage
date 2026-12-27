@@ -2,7 +2,7 @@
  * Task reads for briefings and reviews (BRF-1, BRF-2, ADR-073). Responsibility: the owner's tasks
  * a briefing or a weekly review lists, each read narrowed to the period so a review holds only
  * that period's activity. Dates are owner-local; completion instants are turned into owner-local
- * dates with the owner's time zone. Public: dueTasks, openTasksDueBy, completedTasks, countCompletedTasks,
+ * dates with the owner's time zone. Public: dueTasks, pressingDueTasks, openTasksDueBy, completedTasks, countCompletedTasks,
  * slippedTasks, upcomingTasks,
  * projectMovement, type BriefingTask, type ProjectMovement. Takes a transaction from withOwner().
  */
@@ -32,6 +32,22 @@ export async function dueTasks(tx: Tx, date: string): Promise<BriefingTask[]> {
     select ${tx.unsafe(COLUMNS)} from tasks t
     where ${tx.unsafe(OPEN)} and t.due_date <= ${date}::date
     order by t.due_date, t.id limit ${READ_LIMIT}`;
+}
+
+/**
+ * The most pressing open tasks due on the date or before it: highest priority first, then the
+ * longest overdue, so a long low-priority backlog cannot hide an urgent task.
+ */
+export async function pressingDueTasks(
+  tx: Tx,
+  input: { date: string; limit: number },
+): Promise<BriefingTask[]> {
+  const { date, limit } = input;
+  return await tx<BriefingTask[]>`
+    select ${tx.unsafe(COLUMNS)} from tasks t
+    where ${tx.unsafe(OPEN)} and t.due_date <= ${date}::date
+    order by case t.priority when 'high' then 0 when 'medium' then 1 else 2 end, t.due_date, t.id
+    limit ${limit}`;
 }
 
 type DetectorTask = BriefingTask & { status: string; dueDate: string };

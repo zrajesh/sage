@@ -1,11 +1,12 @@
 /**
  * Conversation endpoints. The caller has already resolved the owner. Public:
  * listConversationsResponse, createConversationResponse, getConversationResponse,
- * updateConversationResponse, deleteConversationResponse.
+ * updateConversationResponse, deleteConversationResponse, chatStartersResponse.
  */
 import {
   createConversationBodySchema,
   updateConversationBodySchema,
+  type ChatStarters,
   type ConversationDetail,
 } from "@/contracts/chat";
 import { documentLabel } from "@/server/modules/knowledge/service";
@@ -26,6 +27,7 @@ import {
   validId,
 } from "./service";
 import { readJsonBody } from "@/server/platform/http/limited-form";
+import { chatStarters } from "./starters";
 
 const MAX_SEARCH_LENGTH = 100;
 
@@ -94,6 +96,13 @@ export async function getConversationResponse(input: {
     return { ...record, document: document ?? null, backgroundRun } satisfies ConversationDetail;
   });
   return Response.json(detail);
+}
+
+/** Suggestions for an empty chat, from the owner's tasks and projects (ADR-177). */
+export async function chatStartersResponse(input: { userId: string }): Promise<Response> {
+  const { userId } = input;
+  const starters = await withOwner(getDb(), userId, chatStarters);
+  return Response.json({ starters } satisfies ChatStarters);
 }
 
 export async function updateConversationResponse(input: {

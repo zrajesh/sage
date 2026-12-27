@@ -2,11 +2,10 @@
 /** One conversation (design 04, section 5): header, message stream, composer. */
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorBlock, Skeleton } from "@/components/ui/surface";
-import { useOverlays } from "@/features/shell/overlay-context";
 import type { ConversationDetail } from "@/contracts/chat";
 import { Composer } from "./composer";
+import { StarterChips } from "./starter-chips";
 import { SourceChip } from "@/components/ui/source-chip";
 import type { ChatChange } from "./chat-actions";
 import { ChatHeader } from "./chat-header";
@@ -32,24 +31,19 @@ function ScopeLine({ scope }: { scope: Scope }) {
   );
 }
 
-/** Starters for an empty chat; "Research…" opens the research start dialog (design 04, 13). */
-function StarterChips() {
-  const { show } = useOverlays();
-  return (
-    <div className="flex flex-wrap justify-center gap-2">
-      <Button size="sm" onClick={show("research")}>
-        Research…
-      </Button>
-    </div>
-  );
-}
-
-function EmptyChat({ scope }: { scope: Scope }) {
+/** `onPick` is undefined when the chat cannot take a message (archived, or waiting for quota). */
+function EmptyChat({
+  scope,
+  onPick,
+}: {
+  scope: Scope;
+  onPick: ((prompt: string) => void) | undefined;
+}) {
   return scope === null ? (
     <EmptyState
       title="What can I help with?"
       description="Ask a question or describe a task."
-      action={<StarterChips />}
+      action={<StarterChips onPick={onPick} />}
     />
   ) : (
     <EmptyState
@@ -135,7 +129,10 @@ export function ConversationView({ id, onChanged, outside }: Props) {
         <div className="flex-1">
           <ReplyAnnouncer phase={phase} />
           {messages.length === 0 && phase.kind === "idle" ? (
-            <EmptyChat scope={scope} />
+            <EmptyChat
+              scope={scope}
+              onPick={isArchived || isWaiting ? undefined : (prompt) => void send(prompt)}
+            />
           ) : (
             <MessageStream
               messages={messages}

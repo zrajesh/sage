@@ -129,6 +129,13 @@ export const conversationDetailSchema = z.object({
 export const MAX_MESSAGE_LENGTH = 8000;
 export const MAX_TITLE_LENGTH = 120;
 
+/** Suggestions an empty chat offers (design 04 section 5); picking one sends its prompt. */
+export const chatStartersSchema = z.object({
+  starters: z.array(z.object({ label: z.string(), prompt: z.string() })),
+});
+
+export type ChatStarters = z.infer<typeof chatStartersSchema>;
+
 export const createConversationBodySchema = z.object({
   title: z.optional(z.string().check(z.trim(), z.maxLength(MAX_TITLE_LENGTH))),
   documentId: z.optional(z.uuid()),

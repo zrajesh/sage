@@ -3965,3 +3965,22 @@ only, as the design lists it there.
 **Alternatives.** Remounting the open conversation after a row change (would cut a streaming
 reply); inline rename inside the row (the row is a link, and an input inside it is unclear on
 touch).
+
+## ADR-177: Empty-chat suggestions come from a small endpoint and send on click (task 9.9e)
+
+**Context.** Design 04 section 5 shows four suggestion chips in an empty chat, drawn from the
+owner's projects and tasks. The chat route cannot load the task and project screens' code (the
+client bundle has under 1 KB left), and a long overdue backlog must not hide an urgent task.
+
+**Decision.** `GET /api/v1/conversations/starters` returns four `{ label, prompt }` pairs: up to
+two open tasks due today or earlier (highest priority first, then the longest overdue), up to two
+of the most recently updated projects that are not archived, then fixed prompts ("Plan my day",
+"What's due this week?", "Start a project", "Draft a message") to make four. Titles are put on one
+line, cut to 60 characters and quoted in a fixed sentence. The browser fetches the list once the
+empty chat shows; until it arrives, or if it fails, only "Research…" shows. Picking a chip sends
+its prompt as the owner's message, so it is visible in the stream and goes through the same
+checks as typed text; the chips are disabled while the chat is archived or waiting for quota.
+
+**Alternatives.** Filling the composer instead of sending (one more step, and the composer would
+need outside state); rendering the suggestions on the server with the conversation (the chat view
+loads on the client); building suggestions from memories (not named by the design).

@@ -49,6 +49,7 @@ Base path `/api/v1`. JSON. Session cookie authentication.
 | `/profile`                                                  | Get, update profile, preferences, settings         |
 | `/conversations`                                            | List, create, get, rename, archive, delete, search |
 | `/conversations/{id}/messages`                              | List, send                                         |
+| `/conversations/starters`                                   | Suggestions for an empty chat (ADR-177)            |
 | `/runs/{id}`                                                | Get, cancel, retry                                 |
 | `/runs/{id}/events`                                         | Server-sent events, resumable with `Last-Event-ID` |
 | `/memories`                                                 | List, create, update, delete, history              |

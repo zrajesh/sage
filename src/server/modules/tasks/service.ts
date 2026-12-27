@@ -37,6 +37,7 @@ export {
   completedTasks,
   countCompletedTasks,
   dueTasks,
+  pressingDueTasks,
   openTasksDueBy,
   projectMovement,
   slippedTasks,
