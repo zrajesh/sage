@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/surface";
+import { Tooltip } from "@/components/ui/tooltip";
 import { Icon } from "./icon";
 import {
   BOTTOM_NAV,
@@ -22,17 +23,22 @@ function NavLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
   const { href, label, icon } = item;
   const active = isActive(usePathname(), href);
   return (
-    <Link
-      href={href}
-      title={collapsed ? label : undefined}
-      aria-current={active ? "page" : undefined}
-      className={`flex h-8 items-center gap-2 rounded-md px-2 text-sm coarse:h-tap ${FOCUS} ${
-        active ? "bg-accent-soft font-medium text-accent-soft-fg" : "text-text hover:bg-surface-2"
-      }`}
-    >
-      <Icon name={icon} />
-      <span className={collapsed ? "sr-only" : ""}>{label}</span>
-    </Link>
+    <Tooltip text={label} side="right" isNameRepeat isEnabled={collapsed}>
+      {() => (
+        <Link
+          href={href}
+          aria-current={active ? "page" : undefined}
+          className={`flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm coarse:h-tap ${FOCUS} ${
+            active
+              ? "bg-accent-soft font-medium text-accent-soft-fg"
+              : "text-text hover:bg-surface-2"
+          }`}
+        >
+          <Icon name={icon} />
+          <span className={collapsed ? "sr-only" : ""}>{label}</span>
+        </Link>
+      )}
+    </Tooltip>
   );
 }
 
@@ -64,15 +70,19 @@ export function Sidebar({ collapsed, onCollapse, onNewChat, footer }: SidebarPro
           <Icon name="sidebar" />
         </Button>
       </div>
-      <Button
-        variant="primary"
-        onClick={onNewChat}
-        aria-label="New chat"
-        className="justify-center"
-      >
-        <Icon name="plus" />
-        <span className={collapsed ? "sr-only" : ""}>New chat</span>
-      </Button>
+      <Tooltip text="New chat" side="right" isNameRepeat isEnabled={collapsed}>
+        {() => (
+          <Button
+            variant="primary"
+            onClick={onNewChat}
+            aria-label="New chat"
+            className="w-full justify-center"
+          >
+            <Icon name="plus" />
+            <span className={collapsed ? "sr-only" : ""}>New chat</span>
+          </Button>
+        )}
+      </Tooltip>
       <nav aria-label="Primary" className="flex flex-col gap-0.5">
         {PRIMARY_NAV.map((item) => (
           <NavLink key={item.href} item={item} collapsed={collapsed} />

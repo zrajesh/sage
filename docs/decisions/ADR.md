@@ -4007,3 +4007,20 @@ gallery section (431.4 KB measured); the per-route ceiling is unchanged.
 
 **Alternatives.** A native `<select>` in the composer (no search and no create entry); a modal
 dialog like Move to project (heavier for a one-tap choice next to the field).
+
+## ADR-179: Tooltips sit fixed beside their trigger; the collapsed rail uses them (task 9.9d)
+
+**Context.** Design 02 gives tooltips `text-xs` on an inverted surface after 400 ms, never with
+actions; design 03 shows the collapsed 56 px sidebar rail with tooltips. The rail scrolls, so a
+tooltip placed inside it would be clipped, and the rail used the browser's `title` instead.
+
+**Decision.** `Tooltip` shows 400 ms after the pointer rests on its trigger and at once on keyboard
+focus (`:focus-visible`), and hides on leaving, blur, a press, Escape or any scroll. It is placed
+with fixed coordinates beside the trigger so no scrolling container clips it. When its text repeats
+the trigger's accessible name (rail labels) it is hidden from assistive technology; otherwise the
+trigger points at it with `aria-describedby`. The collapsed rail's links and New chat use it in
+place of `title`. The total client JavaScript budget rises from 432 to 433 KB for it (432.0 KB
+measured).
+
+**Alternatives.** The `title` attribute (no delay control, not shown on keyboard focus, not styled);
+a portal (more code for the same result as fixed placement).
