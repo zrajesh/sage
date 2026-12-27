@@ -53,10 +53,12 @@ test("the chat menu pins a chat into the Pinned group, exports it and deletes it
 
   // The list shows it under Pinned, apart from the other chats.
   await page.goto("/chat");
-  const pinned = page.getByRole("list", { name: "Pinned" });
+  const pinned = page.getByRole("list", { name: "Pinned", exact: true });
   await expect(pinned.getByRole("link", { name: new RegExp(tag, "u") })).toBeVisible();
   await expect(
-    page.getByRole("list", { name: "Recent" }).getByRole("link", { name: new RegExp(tag, "u") }),
+    page
+      .getByRole("list", { name: "Recent", exact: true })
+      .getByRole("link", { name: new RegExp(tag, "u") }),
   ).toHaveCount(0);
   await page.goto(chatUrl);
 

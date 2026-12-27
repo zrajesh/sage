@@ -4049,3 +4049,28 @@ from 433 to 435 KB (434.5 KB measured): the module is copied into three client r
 **Alternatives.** A client component that measures overflow, shows fade overlays and makes the
 region focusable only when it overflows (one less tab stop, but script on every table and the
 server-rendered monitoring tables become client code); leaving each screen its own table.
+
+## ADR-181: The sidebar's Pinned and Recent chats load on demand from the chat list (task 9.9c)
+
+**Context.** Design 03 section 2 puts up to 5 pinned items and the last 8 conversations, with a
+"View all" link, in the sidebar. The heaviest route is 207.4 of the 208 KB first-load ceiling,
+so the shell cannot grow its first load, and the sidebar is hidden on phones and in the rail.
+
+**Decision.** `SidebarChats` (`src/features/shell/sidebar-chats.tsx`) is loaded with
+`next/dynamic` only while the expanded sidebar shows (40rem and wider, not collapsed), so phones
+neither download it nor ask for the data. It reads the existing first page of the chat list
+(`GET /api/v1/conversations?limit=8&archived=false&search=`), which already gives the pinned
+chats apart from the 8 newest others (ADR-173); no new endpoint. It validates only the id and
+title. It loads again on every navigation and on a `sage:chats-changed` browser event, sent after
+any chat action (rename, pin, move, archive, delete) and when a message is saved (the first one
+names the chat and every one moves it to the top). A failed load shows nothing: the lists are
+shortcuts and the chat screen shows the error. The lists are named "Pinned chats" and "Recent
+chats" so they are told apart from the chat screen's own Pinned and Recent lists. Pinned holds
+conversations only: projects have no pin yet, and drag to reorder needs a stored order; both are
+left for release 2. The total client JavaScript budget rises from 435 to 437 KB (435.7 KB
+measured) for the new lazy chunk; first load is unchanged in kind (207.4 KB heaviest).
+
+**Alternatives.** A shell summary endpoint with lists and badge counts together (one request, but
+the counts come from five modules and are a separate step); server-rendering the lists in the
+layout (no request, but every navigation would have to refresh the layout and phones would pay
+for it).

@@ -7,7 +7,9 @@ import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/surface";
 import { Tooltip } from "@/components/ui/tooltip";
+import dynamic from "next/dynamic";
 import { Icon } from "./icon";
+import { useMediaQuery } from "./use-media-query";
 import {
   BOTTOM_NAV,
   FOOTER_NAV,
@@ -18,6 +20,15 @@ import {
 } from "./nav-config";
 
 const FOCUS = "focus-ring";
+
+// Loaded on demand so the lists stay out of every route's first load (ADR-068, ADR-181).
+const SidebarChats = dynamic(
+  () => import("./sidebar-chats").then((module) => module.SidebarChats),
+  { ssr: false },
+);
+
+/** The `sm` breakpoint (40rem), where the sidebar shows (design 03 section 4). */
+const SIDEBAR_QUERY = "(min-width: 40rem)";
 
 function NavLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
   const { href, label, icon } = item;
@@ -50,6 +61,7 @@ type SidebarProps = {
 };
 
 export function Sidebar({ collapsed, onCollapse, onNewChat, footer }: SidebarProps) {
+  const isShown = useMediaQuery(SIDEBAR_QUERY);
   return (
     <aside
       aria-label="Sidebar"
@@ -101,6 +113,7 @@ export function Sidebar({ collapsed, onCollapse, onNewChat, footer }: SidebarPro
           <NavLink key={item.href} item={item} collapsed={collapsed} />
         ))}
       </nav>
+      {isShown && !collapsed ? <SidebarChats /> : null}
       <nav aria-label="Secondary" className="mt-auto flex flex-col gap-0.5">
         {FOOTER_NAV.map((item) => (
           <NavLink key={item.href} item={item} collapsed={collapsed} />

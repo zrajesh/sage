@@ -62,7 +62,7 @@ test("the list row menu renames, pins, archives, restores and deletes a chat", a
   await chooseInRow(page, renamed, "Pin");
   await expect(
     page
-      .getByRole("list", { name: "Pinned" })
+      .getByRole("list", { name: "Pinned", exact: true })
       .getByRole("link", { name: new RegExp(renamed, "u") }),
   ).toBeVisible();
 

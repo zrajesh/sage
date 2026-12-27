@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { ChatMessageView, Citation, Plan, ReplyUsage, ToolBlock } from "@/contracts/chat";
 import { APPROVAL_DECIDED_EVENT } from "@/features/approvals/api";
+import { announceChatsChanged } from "@/features/shell/chats-changed";
 import { fetchConversation, loadConversation, startBackgroundReply, type SendBody } from "./api";
 import type { ChatChange } from "./chat-actions";
 import { isBackgroundActive } from "./background-notice";
@@ -112,6 +113,8 @@ function useSend(input: {
         handlers: {
           onPhase: setPhase,
           onUser: (serverId) => {
+            // The saved message may have named the chat and moved it to the top of Recent.
+            announceChatsChanged();
             if (localId !== undefined)
               dispatch({ type: "renamed", fromId: localId, toId: serverId });
           },

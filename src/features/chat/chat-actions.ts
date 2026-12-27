@@ -6,6 +6,7 @@
  * Public: useChatActions, ChatChange.
  */
 import { useToast } from "@/components/ui/toast";
+import { announceChatsChanged } from "@/features/shell/chats-changed";
 import type { ChatProject } from "@/contracts/chat";
 import { deleteConversation, patchConversation, pinConversation } from "./api";
 import type { LoadAction } from "./conversation-state";
@@ -26,8 +27,16 @@ const UPDATE_FAILED = "Could not update the chat";
 
 export function useChatActions(target: Target, options: Options) {
   const { id, isArchived, isPinned } = target;
-  const { onChange, onDeleted } = options;
+  const { onChange: applyChange, onDeleted: applyDeleted } = options;
   const toast = useToast();
+  const onChange = (change: ChatChange) => {
+    applyChange(change);
+    announceChatsChanged();
+  };
+  const onDeleted = () => {
+    applyDeleted();
+    announceChatsChanged();
+  };
   const fail = (title: string) => {
     toast({ tone: "danger", title });
   };
