@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { EmptyState, ErrorBlock, Skeleton } from "@/components/ui/surface";
 import type { ConversationDetail } from "@/contracts/chat";
 import { Composer } from "./composer";
+import { ComposerProjectChip } from "./composer-project";
 import { StarterChips } from "./starter-chips";
 import { SourceChip } from "@/components/ui/source-chip";
 import type { ChatChange } from "./chat-actions";
@@ -152,6 +153,17 @@ export function ConversationView({ id, onChanged, outside }: Props) {
         isDisabled={isArchived || isWaiting}
         onSend={(content) => void send(content)}
         onStop={stop}
+        context={
+          <ComposerProjectChip
+            id={id}
+            detail={detail}
+            isDisabled={isArchived || isWaiting}
+            onChange={(change) => {
+              apply(change);
+              onChanged();
+            }}
+          />
+        }
       />
     </div>
   );

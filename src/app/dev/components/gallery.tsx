@@ -10,6 +10,7 @@ import { Field, TextInput, Textarea } from "@/components/ui/field";
 import { QuotaMeter } from "@/components/ui/progress";
 import { Banner, Card, EmptyState, Kbd, Skeleton } from "@/components/ui/surface";
 import { ToastProvider, useToast } from "@/components/ui/toast";
+import { Pickers } from "./gallery-pickers";
 
 const VARIANTS: ButtonVariant[] = [
   "primary",
@@ -177,6 +178,7 @@ export function Gallery() {
           onEdit={() => undefined}
         />
         <Choices />
+        <Pickers />
         <Overlays />
       </main>
     </ToastProvider>

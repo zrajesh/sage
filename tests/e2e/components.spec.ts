@@ -75,3 +75,49 @@ test("tabs and segmented control move with arrow keys; switch toggles", async ({
     "true",
   );
 });
+
+test("combobox filters, moves with arrow keys, picks with Enter and creates", async ({ page }) => {
+  await page.goto(BASE);
+  const field = page.getByRole("combobox", { name: "Project" }).first();
+  await field.fill("gar");
+  const list = page.getByRole("listbox", { name: "Project" });
+  await expect(list.getByRole("option")).toHaveText([
+    "Garden",
+    "Garage sale",
+    'Create project "gar"',
+  ]);
+  await page.keyboard.press("ArrowDown");
+  await expect(field).toBeFocused();
+  const second = list.getByRole("option", { name: "Garage sale" });
+  await expect(field).toHaveAttribute(
+    "aria-activedescendant",
+    (await second.getAttribute("id")) ?? "",
+  );
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Chosen: Garage sale")).toBeVisible();
+  await expect(field).toHaveAttribute("aria-expanded", "false");
+  await field.fill("Boat");
+  await page.keyboard.press("Escape");
+  await expect(field).toHaveAttribute("aria-expanded", "false");
+  await expect(field).toHaveValue("Boat");
+  await page.keyboard.press("ArrowDown");
+  await list.getByRole("option", { name: 'Create project "Boat"' }).click();
+  await expect(page.getByText("Chosen: Boat")).toBeVisible();
+});
+
+test("popover opens on its trigger, picks, and Escape returns focus", async ({ page }) => {
+  await page.goto(BASE);
+  const trigger = page.getByRole("button", { name: "No project" });
+  await trigger.click();
+  const panel = page.getByRole("dialog", { name: "Choose a project" });
+  await expect(panel.getByRole("combobox")).toBeFocused();
+  const { violations } = await new AxeBuilder({ page }).include("[role=dialog]").analyze();
+  expect(violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await panel.getByRole("option", { name: "Taxes" }).click();
+  await expect(panel).toBeHidden();
+  await expect(page.getByRole("button", { name: "Taxes" })).toBeFocused();
+});

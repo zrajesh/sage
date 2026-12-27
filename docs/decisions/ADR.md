@@ -3944,7 +3944,8 @@ project's name.
 project combobox only (the combobox, 9.9d, is not built yet).
 
 **Revisit** when the combobox (9.9d) lands: the composer's project chip uses it, and project
-decisions in the reply context (ADR-172) can take the chat's project first.
+decisions in the reply context (ADR-172) can take the chat's project first. The composer chip
+landed with ADR-178; the reply context still uses all open projects.
 
 ## ADR-176: The chat list row menu shares the header's actions (task 9.9e)
 
@@ -3984,3 +3985,25 @@ checks as typed text; the chips are disabled while the chat is archived or waiti
 **Alternatives.** Filling the composer instead of sending (one more step, and the composer would
 need outside state); rendering the suggestions on the server with the conversation (the chat view
 loads on the client); building suggestions from memories (not named by the design).
+
+## ADR-178: Combobox, popover and the composer's project chip (tasks 9.9d and 9.9e)
+
+**Context.** Design 02 asks for a searchable select with a create entry ("Create project 'X'")
+and a popover (level 2, 8 px offset); design 04 section 5 puts a combobox chip for the chat's
+project in the composer. ADR-175 left the composer chip for when the combobox existed.
+
+**Decision.** `Combobox` follows the ARIA 1.2 editable combobox with list autocomplete: focus
+stays in the field, the active entry is named by `aria-activedescendant`, typing filters by label
+(case and spaces ignored), Enter picks, Escape closes the list and then clears the text. The create
+entry appears last when the trimmed text matches no label exactly. Inside a popover the list sits
+in the flow and stays open, so Escape there clears the text and then closes the popover. `Popover`
+is a non-modal panel named by its title; Escape or a pick returns focus to the trigger, a press
+outside closes it without moving focus. The composer chip shows the chat's project (or "No
+project") and opens above the composer; picking moves the chat through the same action as the
+header's Move to project, and creating makes a project with defaults (medium priority, no dates),
+then moves the chat into it. The picker loads on first use, so no route's first load grows. The
+total client JavaScript budget rises from 426 to 432 KB for the lazily loaded picker and the
+gallery section (431.4 KB measured); the per-route ceiling is unchanged.
+
+**Alternatives.** A native `<select>` in the composer (no search and no create entry); a modal
+dialog like Move to project (heavier for a one-tap choice next to the field).
