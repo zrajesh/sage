@@ -19,7 +19,6 @@ import { OverlayProvider, type OverlayName } from "./overlay-context";
 import { CommandPalette } from "./palette";
 import { CaptureOwnerProvider, useCaptureOwner } from "@/features/capture/owner";
 import { useCaptureSync } from "@/features/capture/sync";
-import { ResearchStartDialog } from "@/features/research/start-dialog";
 import {
   ApprovalsSheet,
   NotificationsSheet,
@@ -38,6 +37,11 @@ import { useKeyboardInset } from "./keyboard-inset";
 const EngineeringDialog = dynamic(
   () =>
     import("@/features/engineering/engineering-dialog").then((module) => module.EngineeringDialog),
+  { ssr: false },
+);
+
+const ResearchStartDialog = dynamic(
+  () => import("@/features/research/start-dialog").then((module) => module.ResearchStartDialog),
   { ssr: false },
 );
 

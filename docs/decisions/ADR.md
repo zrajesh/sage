@@ -4126,3 +4126,31 @@ chunk (2.6 KB with its popover and contract).
 still have room); adding quota to the attention response (system data in an owner count read,
 and phones would fetch it too); the full monitoring summary (owner statistics and evaluation
 reads for one ring).
+
+## ADR-184: Activity line counts working runs in the attention read (task 9.9c)
+
+**Context.** Design 03 runs a 2 px activity line under the top bar whenever any run is active, and
+pressing near it shows a popover of running work; design 01 makes it a 1.2 s accent sweep that
+holds still with reduced motion. The shell already reads one attention response for its badges
+(ADR-182). The heaviest route was 208.0 KB, 44 bytes under the 208 KB ceiling.
+
+**Decision.** The attention response gains `workingRuns`: the owner's runs queued or running.
+Runs waiting for an approval or for quota are not working, so they light no line (the Approvals
+badge and Activity show them). The shell reads the counts again when a chat message is saved
+(a reply run starts, the existing chats-changed event) and, while `workingRuns` is above zero,
+every 4 seconds when the page is visible, so the line leaves when the work ends without a
+navigation. While runs work, the top bar shows the line along its lower edge and a small
+activity button named "Running work, N working". On wide screens it opens a popover that reads
+Home's Running work list on opening (up to 5 unfinished runs, each named as Activity names it,
+with its status pill and time running, linking to its detail) and links to Activity; phones
+have no room for a 288 px popover beside the right-hand icons, so there the button is a link to
+Activity. Its code loads only while runs work (`next/dynamic`, 3.3 KB). To make room in first
+load, the research start dialog, which mounts only when opened, now loads on demand like the
+shopping and engineering dialogs: the heaviest route falls to 206.3 KB and the ceiling ratchets
+down to 207 KB. Splitting it copies shared modules into its lazy chunk, so total client
+JavaScript is 448.8 KB and its budget rises from 440 to 449 KB.
+
+**Alternatives.** A separate `/runs/working` read (a second poll beside the badge read); server
+push (no live channel exists in release 1, ADR-049); counting runs that wait for an approval
+(the line would claim work while nothing moves); a popover on phones (no room; sheets replace
+popovers there, and Activity already lists running work).

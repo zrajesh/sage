@@ -1,5 +1,5 @@
 /**
- * What waits for the owner, counted for the shell's badges (design 03 sections 2 and 3, ADR-182).
+ * What waits for the owner, counted for the shell's badges (design 03 sections 2 and 3, ADR-182, ADR-184).
  * Kept apart from the notification contracts so the shell's browser code loads only this.
  * Public: attentionCountsSchema, type AttentionCounts.
  */
@@ -18,5 +18,7 @@ export const attentionCountsSchema = z.object({
   pendingApprovals: count,
   /** Unread in-app notifications (the bell's dot). */
   unreadNotifications: count,
+  /** Runs queued or running now: the activity line under the top bar (ADR-184). */
+  workingRuns: count,
 });
 export type AttentionCounts = z.infer<typeof attentionCountsSchema>;

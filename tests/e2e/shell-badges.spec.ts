@@ -10,6 +10,7 @@ type Counts = {
   failedRuns: number;
   pendingApprovals: number;
   unreadNotifications: number;
+  workingRuns: number;
 };
 
 const COUNTS: Counts = {
@@ -18,6 +19,7 @@ const COUNTS: Counts = {
   failedRuns: 1,
   pendingApprovals: 2,
   unreadNotifications: 1,
+  workingRuns: 0,
 };
 
 async function signIn(page: Page) {
@@ -46,6 +48,7 @@ test("the attention endpoint answers the owner only, with whole counts", async (
     failedRuns: expect.any(Number),
     pendingApprovals: expect.any(Number),
     unreadNotifications: expect.any(Number),
+    workingRuns: expect.any(Number),
   });
 });
 

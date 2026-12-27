@@ -63,7 +63,13 @@ for (const colorScheme of ["light", "dark"] as const) {
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(width).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
     await page.evaluate(() =>
-      Promise.all(document.getAnimations().map(({ finished }) => finished.catch(() => undefined))),
+      // A looping animation (the activity line while work runs) never finishes: skip it.
+      Promise.all(
+        document
+          .getAnimations()
+          .filter(({ effect }) => effect?.getComputedTiming().iterations !== Infinity)
+          .map(({ finished }) => finished.catch(() => undefined)),
+      ),
     );
     const { violations } = await new AxeBuilder({ page }).analyze();
     expect(violations).toEqual([]);

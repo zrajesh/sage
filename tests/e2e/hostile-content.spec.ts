@@ -110,7 +110,13 @@ test("a hostile document shows only as text and creates no memory", async ({ pag
     await page.emulateMedia({ colorScheme });
     // Colours transition after a theme switch; check the settled colours, not a midway frame.
     await page.evaluate(() =>
-      Promise.all(document.getAnimations().map(({ finished }) => finished.catch(() => undefined))),
+      // A looping animation (the activity line while work runs) never finishes: skip it.
+      Promise.all(
+        document
+          .getAnimations()
+          .filter(({ effect }) => effect?.getComputedTiming().iterations !== Infinity)
+          .map(({ finished }) => finished.catch(() => undefined)),
+      ),
     );
     const { violations } = await new AxeBuilder({ page }).analyze();
     expect(violations).toEqual([]);

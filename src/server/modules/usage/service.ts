@@ -8,7 +8,7 @@
 import { uuidv7 } from "@/server/platform/db/ids";
 import type { RunIntent } from "@/server/platform/db/schema/agent";
 import type { Tx } from "@/server/platform/db/tx";
-export { countFailedRunsSince, listRuns, type RunView } from "./run-list";
+export { countFailedRunsSince, countWorkingRuns, listRuns, type RunView } from "./run-list";
 export { replyUsageOf, type RouteTokens } from "./reply-usage";
 export {
   medianReplyMs,

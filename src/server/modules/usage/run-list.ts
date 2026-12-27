@@ -1,7 +1,7 @@
 /**
  * Run list. Responsibility: the owner's runs newest first, a page at a time, narrowed by tab
  * (filter) and by the activity filters (status, source, date range).
- * Public: listRuns, countFailedRunsSince, RUN_FILTERS, UNFINISHED_RUN_STATUSES, type RunFilter, type RunNarrowing.
+ * Public: listRuns, countFailedRunsSince, countWorkingRuns, RUN_FILTERS, UNFINISHED_RUN_STATUSES, type RunFilter, type RunNarrowing.
  * Takes a transaction from withOwner().
  */
 import type { Tx } from "@/server/platform/db/tx";
@@ -78,6 +78,16 @@ export type RunStatusFilter = "completed" | "failed" | "cancelled" | "unfinished
 export async function countFailedRunsSince(tx: Tx, since: Date): Promise<number> {
   const [row] = await tx<{ count: number }[]>`
     select count(*)::int as count from agent_runs where status = 'failed' and created_at >= ${since}`;
+  return row?.count ?? 0;
+}
+
+/**
+ * Runs the agent is working on now (queued or running): the shell's activity line. Runs waiting
+ * for an approval or for quota are not working, so they do not count.
+ */
+export async function countWorkingRuns(tx: Tx): Promise<number> {
+  const [row] = await tx<{ count: number }[]>`
+    select count(*)::int as count from agent_runs where status in ('queued', 'running')`;
   return row?.count ?? 0;
 }
 

@@ -39,6 +39,12 @@ const QuotaRing = dynamic(() => import("./quota-ring").then((module) => module.Q
   ssr: false,
 });
 
+// Shown only while runs work, so its code loads only then (ADR-184).
+const ActivityLine = dynamic(
+  () => import("./activity-line").then((module) => module.ActivityLine),
+  { ssr: false },
+);
+
 const CountWords = dynamic(() => import("./count-badge").then((module) => module.CountWords), {
   ssr: false,
 });
@@ -194,7 +200,7 @@ export function TopBar(props: TopBarProps) {
   const { onSearch, onCapture, onApprovals, onNotifications, counts, isOverlayOpen } = props;
   // Phones show no quota in the top bar (design 03 section 4), so they never load or read it.
   const isWide = useMediaQuery(SIDEBAR_QUERY);
-  const { unreadNotifications, pendingApprovals } = counts;
+  const { unreadNotifications, pendingApprovals, workingRuns } = counts;
   const hasUnread = unreadNotifications > 0;
   const title = titleFor(usePathname());
   return (
@@ -205,9 +211,10 @@ export function TopBar(props: TopBarProps) {
       <button
         type="button"
         onClick={onSearch}
-        className={`hidden h-8 flex-1 coarse:h-tap items-center justify-between rounded-md border border-border-strong bg-surface px-3 text-sm text-muted sm:mx-auto sm:flex sm:max-w-md ${FOCUS}`}
+        className={`hidden h-8 min-w-0 flex-1 gap-2 coarse:h-tap items-center justify-between rounded-md border border-border-strong bg-surface px-3 text-sm text-muted sm:mx-auto sm:flex sm:max-w-md ${FOCUS}`}
       >
-        <span>Search or ask…</span>
+        {/* The field gives way first when the top bar fills (the activity button, 200% zoom). */}
+        <span className="truncate">Search or ask…</span>
         <Kbd>⌘ K</Kbd>
       </button>
       <Button
@@ -219,6 +226,7 @@ export function TopBar(props: TopBarProps) {
       >
         <Icon name="search" />
       </Button>
+      {workingRuns > 0 ? <ActivityLine count={workingRuns} isWide={isWide} /> : null}
       {isWide ? <QuotaRing isOverlayOpen={isOverlayOpen} /> : null}
       <Button variant="ghost" size="icon" className="relative" onClick={onApprovals}>
         <Icon name="check" />

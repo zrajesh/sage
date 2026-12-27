@@ -43,40 +43,40 @@ them for review.
 
 Base path `/api/v1`. JSON. Session cookie authentication.
 
-| Resource                                                    | Operations                                         |
-| ----------------------------------------------------------- | -------------------------------------------------- |
-| `/auth/*`                                                   | Sign in, sign out, sessions, passkeys              |
-| `/profile`                                                  | Get, update profile, preferences, settings         |
-| `/conversations`                                            | List, create, get, rename, archive, delete, search |
-| `/conversations/{id}/messages`                              | List, send                                         |
-| `/conversations/starters`                                   | Suggestions for an empty chat (ADR-177)            |
-| `/attention`                                                | Badge counts for the shell (ADR-182)               |
-| `/quota`                                                    | Today's model quota for the top bar ring (ADR-183) |
-| `/runs/{id}`                                                | Get, cancel, retry                                 |
-| `/runs/{id}/events`                                         | Server-sent events, resumable with `Last-Event-ID` |
-| `/memories`                                                 | List, create, update, delete, history              |
-| `/memories/candidates`                                      | List, accept, edit, reject                         |
-| `/knowledge/collections`, `/knowledge/documents`            | Create, list, upload, ingest URL, status, delete   |
-| `/knowledge/search`                                         | Hybrid search                                      |
-| `/messages/assist`                                          | Summarize a shared message, draft a reply to copy  |
-| `/projects`, `.../milestones`, `.../decisions`, `.../risks` | Manage, report                                     |
-| `/tasks`, `.../comments`, `.../dependencies`                | Manage, views                                      |
-| `/tools`                                                    | List, change permission                            |
-| `/approvals`                                                | List, approve, reject                              |
-| `/integrations`, `/integrations/mcp/servers`                | Connect, callback, health, disconnect; MCP review  |
-| `/workflows`                                                | List, get, cancel, retry                           |
-| `/automations`                                              | Manage, test, activate, pause, runs                |
-| `/notifications`                                            | List, read, dismiss, mute, push subscription       |
-| `/briefings`                                                | List, get, generate                                |
-| `/suggestions`, `/suggestions/{id}`                         | List ranked (open or muted); accept, dismiss, mute |
-| `/research`                                                 | Start, list, get report                            |
-| `/engineering`                                              | Answer one task about a chosen repository          |
-| `/activity`                                                 | Unified timeline                                   |
-| `/usage`                                                    | Quota and spend by provider                        |
-| `/data`                                                     | Export, delete                                     |
-| `/webhooks/github`                                          | Signed events                                      |
-| `/cron/daily`                                               | Reconciler, protected by cron secret               |
-| `/health`                                                   | Liveness and dependency status                     |
+| Resource                                                    | Operations                                                     |
+| ----------------------------------------------------------- | -------------------------------------------------------------- |
+| `/auth/*`                                                   | Sign in, sign out, sessions, passkeys                          |
+| `/profile`                                                  | Get, update profile, preferences, settings                     |
+| `/conversations`                                            | List, create, get, rename, archive, delete, search             |
+| `/conversations/{id}/messages`                              | List, send                                                     |
+| `/conversations/starters`                                   | Suggestions for an empty chat (ADR-177)                        |
+| `/attention`                                                | Badge counts and working runs for the shell (ADR-182, ADR-184) |
+| `/quota`                                                    | Today's model quota for the top bar ring (ADR-183)             |
+| `/runs/{id}`                                                | Get, cancel, retry                                             |
+| `/runs/{id}/events`                                         | Server-sent events, resumable with `Last-Event-ID`             |
+| `/memories`                                                 | List, create, update, delete, history                          |
+| `/memories/candidates`                                      | List, accept, edit, reject                                     |
+| `/knowledge/collections`, `/knowledge/documents`            | Create, list, upload, ingest URL, status, delete               |
+| `/knowledge/search`                                         | Hybrid search                                                  |
+| `/messages/assist`                                          | Summarize a shared message, draft a reply to copy              |
+| `/projects`, `.../milestones`, `.../decisions`, `.../risks` | Manage, report                                                 |
+| `/tasks`, `.../comments`, `.../dependencies`                | Manage, views                                                  |
+| `/tools`                                                    | List, change permission                                        |
+| `/approvals`                                                | List, approve, reject                                          |
+| `/integrations`, `/integrations/mcp/servers`                | Connect, callback, health, disconnect; MCP review              |
+| `/workflows`                                                | List, get, cancel, retry                                       |
+| `/automations`                                              | Manage, test, activate, pause, runs                            |
+| `/notifications`                                            | List, read, dismiss, mute, push subscription                   |
+| `/briefings`                                                | List, get, generate                                            |
+| `/suggestions`, `/suggestions/{id}`                         | List ranked (open or muted); accept, dismiss, mute             |
+| `/research`                                                 | Start, list, get report                                        |
+| `/engineering`                                              | Answer one task about a chosen repository                      |
+| `/activity`                                                 | Unified timeline                                               |
+| `/usage`                                                    | Quota and spend by provider                                    |
+| `/data`                                                     | Export, delete                                                 |
+| `/webhooks/github`                                          | Signed events                                                  |
+| `/cron/daily`                                               | Reconciler, protected by cron secret                           |
+| `/health`                                                   | Liveness and dependency status                                 |
 
 ## 5. Conventions
 

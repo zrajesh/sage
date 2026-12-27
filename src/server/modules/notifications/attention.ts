@@ -8,7 +8,7 @@ import type { AttentionCounts } from "@/contracts/attention";
 import { countPendingApprovals } from "@/server/modules/approvals/service";
 import { countMemoriesToReview } from "@/server/modules/memory/service";
 import { countTasksDueToday } from "@/server/modules/tasks/service";
-import { countFailedRunsSince } from "@/server/modules/usage/service";
+import { countFailedRunsSince, countWorkingRuns } from "@/server/modules/usage/service";
 import type { Tx } from "@/server/platform/db/tx";
 import * as repository from "./repository";
 
@@ -25,5 +25,13 @@ export async function attentionCounts(tx: Tx, now: Date): Promise<AttentionCount
   );
   const pendingApprovals = await countPendingApprovals(tx, now);
   const unreadNotifications = await repository.countUnread(tx);
-  return { tasksDueToday, memoriesToReview, failedRuns, pendingApprovals, unreadNotifications };
+  const workingRuns = await countWorkingRuns(tx);
+  return {
+    tasksDueToday,
+    memoriesToReview,
+    failedRuns,
+    pendingApprovals,
+    unreadNotifications,
+    workingRuns,
+  };
 }

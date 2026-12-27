@@ -21,6 +21,16 @@
   }
 }
 
+/* The activity line's accent sweep while the agent works (design 01 section 6, 1.2 s loop). */
+@keyframes activity-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -63,6 +73,7 @@
   /* Selection bars slide up into place (design 02, bulk selection). */
   --animate-slide-up: slide-up var(--motion-slow) var(--ease-in);
   --animate-badge-pulse: badge-pulse var(--motion-slow) var(--ease-in);
+  --animate-activity-sweep: activity-sweep 1.2s linear infinite;
   --text-xs: 12px;
   --text-xs--line-height: 16px;
   --text-sm: 13px;

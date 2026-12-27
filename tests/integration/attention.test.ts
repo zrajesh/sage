@@ -72,6 +72,16 @@ async function seedEverything(userId: string): Promise<void> {
     await tx`insert into agent_runs (id, user_id, status, created_at)
       values (${uuidv7()}, ${userId}, 'failed', now() - interval '25 hours')`;
     await tx`insert into agent_runs (id, user_id, status) values (${uuidv7()}, ${userId}, 'completed')`;
+    // Working: queued and running. Waiting for an approval or for quota is not working.
+    for (const status of [
+      "queued",
+      "running",
+      "awaiting_approval",
+      "awaiting_quota",
+      "cancelled",
+    ]) {
+      await tx`insert into agent_runs (id, user_id, status) values (${uuidv7()}, ${userId}, ${status})`;
+    }
     for (const [status, expiresIn] of [
       ["pending", "10 minutes"],
       ["pending", "-1 minutes"],
@@ -99,6 +109,7 @@ describe("attention counts", () => {
       failedRuns: 0,
       pendingApprovals: 0,
       unreadNotifications: 0,
+      workingRuns: 0,
     });
   });
 
@@ -111,7 +122,8 @@ describe("attention counts", () => {
       failedRuns: 1,
       pendingApprovals: 1,
       unreadNotifications: 1,
+      workingRuns: 2,
     });
-    expect(Object.values(await countsOf(stranger))).toEqual([0, 0, 0, 0, 0]);
+    expect(Object.values(await countsOf(stranger))).toEqual([0, 0, 0, 0, 0, 0]);
   });
 });
