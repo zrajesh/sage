@@ -9,7 +9,7 @@ export function TableToggle({ children }: { children: React.ReactNode }) {
       <summary className="cursor-pointer text-accent underline coarse:flex coarse:min-h-tap coarse:items-center">
         Show as table
       </summary>
-      <div className="max-w-full overflow-x-auto">{children}</div>
+      <div className="mt-2">{children}</div>
     </details>
   );
 }

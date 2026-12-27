@@ -11,6 +11,7 @@ import { QuotaMeter } from "@/components/ui/progress";
 import { Banner, Card, EmptyState, Kbd, Skeleton } from "@/components/ui/surface";
 import { ToastProvider, useToast } from "@/components/ui/toast";
 import { Pickers } from "./gallery-pickers";
+import { GalleryTable } from "./gallery-table";
 
 const VARIANTS: ButtonVariant[] = [
   "primary",
@@ -179,6 +180,7 @@ export function Gallery() {
         />
         <Choices />
         <Pickers />
+        <GalleryTable />
         <Overlays />
       </main>
     </ToastProvider>

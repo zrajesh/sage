@@ -92,6 +92,24 @@ html {
   outline-offset: 2px;
 }
 
+/*
+ * Edge fade for content that scrolls sideways inside itself (design 06, rule 5; ADR-180). Two
+ * covers in the surface colour scroll with the content and hide two shadows fixed to the edges,
+ * so a shadow shows only where more content lies beyond. No script. Cells with their own
+ * background paint over it; set --fade-bg when the frame sits on another surface.
+ */
+@utility scroll-fade {
+  --fade-shadow: color-mix(in oklab, var(--text) 16%, transparent);
+  background:
+    linear-gradient(to right, var(--fade-bg, var(--surface)) 40%, transparent) left / 32px 100%
+      no-repeat local,
+    linear-gradient(to left, var(--fade-bg, var(--surface)) 40%, transparent) right / 32px 100%
+      no-repeat local,
+    linear-gradient(to right, var(--fade-shadow), transparent) left / 12px 100% no-repeat scroll,
+    linear-gradient(to left, var(--fade-shadow), transparent) right / 12px 100% no-repeat scroll;
+  background-color: var(--fade-bg, var(--surface));
+}
+
 /* The focus ring of design 01 in one class, so components do not repeat three utilities each. */
 @utility focus-ring {
   &:focus-visible {

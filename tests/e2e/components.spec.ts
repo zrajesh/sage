@@ -121,3 +121,28 @@ test("popover opens on its trigger, picks, and Escape returns focus", async ({ p
   await expect(panel).toBeHidden();
   await expect(page.getByRole("button", { name: "Taxes" })).toBeFocused();
 });
+
+test("table sorts by a column and scrolls sideways inside itself", async ({ page }) => {
+  await page.goto(BASE);
+  const table = page.getByRole("table", { name: "Sample runs" });
+  const header = table.getByRole("columnheader", { name: "Tokens" });
+  const firstRun = table.getByRole("rowheader").first();
+  await expect(header).toHaveAttribute("aria-sort", "none");
+  await header.getByRole("button").click();
+  await expect(header).toHaveAttribute("aria-sort", "ascending");
+  await expect(firstRun).toHaveText("Inbox triage");
+  await header.getByRole("button").click();
+  await expect(header).toHaveAttribute("aria-sort", "descending");
+  await expect(firstRun).toHaveText("Weekly review");
+  const region = page.getByRole("region", { name: "Sample runs" });
+  const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(pageWidth).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+  const isWide = await region.evaluate(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth);
+  if (isWide) {
+    await region.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => region.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  }
+  const { violations } = await new AxeBuilder({ page }).include("main").analyze();
+  expect(violations).toEqual([]);
+});

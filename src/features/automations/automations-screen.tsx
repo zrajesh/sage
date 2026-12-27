@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useCallback, useState } from "react";
 import { Switch } from "@/components/ui/controls";
 import { EmptyState } from "@/components/ui/surface";
+import { Cell, HeaderCell, Row, Table } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
 import type { AutomationSummary } from "@/contracts/automations";
 import { LoadView, RefreshIndicator } from "@/features/shell/load-view";
@@ -51,23 +52,23 @@ function LastRun({ automation }: { automation: AutomationSummary }) {
 function AutomationRow({ automation, onToggle, busy, ...menu }: RowProps) {
   const { id, name, schedulePreview, status } = automation;
   return (
-    <tr className="border-t border-border hover:bg-surface-2">
-      <td className="px-3 py-2">
+    <Row>
+      <Cell>
         <Link
           href={`/automations/${id}`}
           className="font-medium hover:underline coarse:inline-flex coarse:min-h-tap coarse:items-center"
         >
           {name}
         </Link>
-      </td>
-      <td className="px-3 py-2 text-muted">{schedulePreview}</td>
-      <td className="px-3 py-2 text-muted">
+      </Cell>
+      <Cell isMuted>{schedulePreview}</Cell>
+      <Cell isMuted>
         <NextRun automation={automation} />
-      </td>
-      <td className="px-3 py-2">
+      </Cell>
+      <Cell>
         <LastRun automation={automation} />
-      </td>
-      <td className="px-3 py-2">
+      </Cell>
+      <Cell>
         <Switch
           label={`${name} on`}
           checked={status === "active"}
@@ -75,11 +76,11 @@ function AutomationRow({ automation, onToggle, busy, ...menu }: RowProps) {
           isLabelHidden
           onChange={onToggle}
         />
-      </td>
-      <td className="px-1 py-1 text-right">
+      </Cell>
+      <Cell align="end">
         <AutomationMenu automation={automation} {...menu} />
-      </td>
-    </tr>
+      </Cell>
+    </Row>
   );
 }
 
@@ -129,20 +130,20 @@ function AutomationList(
   };
   return (
     <>
-      <table className="hidden w-full text-left text-sm md:table">
-        <thead className="text-muted">
-          <tr>
-            <th className="px-3 py-2 font-medium">Name</th>
-            <th className="px-3 py-2 font-medium">When</th>
-            <th className="px-3 py-2 font-medium">Next run</th>
-            <th className="px-3 py-2 font-medium">Last run</th>
-            <th className="px-3 py-2 font-medium">On</th>
-            <th className="px-1 py-2">
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
+      <div className="hidden rounded-md border border-border md:block">
+        <Table
+          caption="Automations"
+          head={
+            <>
+              <HeaderCell>Name</HeaderCell>
+              <HeaderCell>When</HeaderCell>
+              <HeaderCell>Next run</HeaderCell>
+              <HeaderCell>Last run</HeaderCell>
+              <HeaderCell>On</HeaderCell>
+              <HeaderCell label="Actions" />
+            </>
+          }
+        >
           {items.map((automation) => (
             <AutomationRow
               key={automation.id}
@@ -152,8 +153,8 @@ function AutomationList(
               {...menu}
             />
           ))}
-        </tbody>
-      </table>
+        </Table>
+      </div>
       <ul aria-label="Automations" className="flex flex-col gap-3 md:hidden">
         {items.map((automation) => (
           <AutomationCard

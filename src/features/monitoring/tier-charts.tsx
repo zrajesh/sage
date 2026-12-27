@@ -7,6 +7,7 @@
  */
 import type { TierUse } from "@/contracts/monitoring";
 import { Card } from "@/components/ui/surface";
+import { Cell, HeaderCell, Row, RowHeader, Table } from "@/components/ui/table";
 import { countText, durationText } from "./format";
 import { TableToggle } from "./table-toggle";
 
@@ -48,32 +49,30 @@ function TierTable({
   rows: readonly { tier: string; cells: readonly string[] }[];
 }) {
   return (
-    <table className="mt-2 w-full text-left text-sm tabular-nums">
-      <caption className="sr-only">{caption}</caption>
-      <thead className="text-muted">
-        <tr>
-          {["Tier", ...columns].map((column) => (
-            <th key={column} scope="col" className="py-1 pr-3 font-medium">
+    <Table
+      caption={caption}
+      head={
+        <>
+          <HeaderCell>Tier</HeaderCell>
+          {columns.map((column) => (
+            <HeaderCell key={column} align="end">
               {column}
-            </th>
+            </HeaderCell>
           ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(({ tier, cells }) => (
-          <tr key={tier} className="border-t border-border">
-            <th scope="row" className="py-1 pr-3 font-normal">
-              {tierLabel(tier)}
-            </th>
-            {cells.map((cell, index) => (
-              <td key={columns[index]} className="py-1 pr-3">
-                {cell}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
+        </>
+      }
+    >
+      {rows.map(({ tier, cells }) => (
+        <Row key={tier}>
+          <RowHeader isEmphasized={false}>{tierLabel(tier)}</RowHeader>
+          {cells.map((cell, index) => (
+            <Cell key={columns[index]} align="end">
+              {cell}
+            </Cell>
+          ))}
+        </Row>
+      ))}
+    </Table>
   );
 }
 

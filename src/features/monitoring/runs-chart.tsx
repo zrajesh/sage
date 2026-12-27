@@ -6,6 +6,7 @@
  */
 import type { DailyRunCounts } from "@/contracts/monitoring";
 import { Card } from "@/components/ui/surface";
+import { Cell, HeaderCell, Row, RowHeader, Table } from "@/components/ui/table";
 import { TableToggle } from "./table-toggle";
 
 const SERIES = [
@@ -40,38 +41,33 @@ function Bar({ entry, max }: { entry: DailyRunCounts; max: number }) {
 
 function RunsTable({ days }: { days: readonly DailyRunCounts[] }) {
   return (
-    <table className="mt-2 w-full text-left text-sm tabular-nums">
-      <caption className="sr-only">Finished runs per day</caption>
-      <thead className="text-muted">
-        <tr>
-          <th scope="col" className="py-1 pr-3 font-medium">
-            Day
-          </th>
+    <Table
+      caption="Finished runs per day"
+      head={
+        <>
+          <HeaderCell>Day</HeaderCell>
           {SERIES.map(({ key, label }) => (
-            <th key={key} scope="col" className="py-1 pr-3 font-medium">
+            <HeaderCell key={key} align="end">
               {label}
-            </th>
+            </HeaderCell>
           ))}
-        </tr>
-      </thead>
-      <tbody>
-        {days.map((entry) => {
-          const { day } = entry;
-          return (
-            <tr key={day} className="border-t border-border">
-              <th scope="row" className="py-1 pr-3 font-normal">
-                {dayText(day)}
-              </th>
-              {SERIES.map(({ key }) => (
-                <td key={key} className="py-1 pr-3">
-                  {entry[key]}
-                </td>
-              ))}
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+        </>
+      }
+    >
+      {days.map((entry) => {
+        const { day } = entry;
+        return (
+          <Row key={day}>
+            <RowHeader isEmphasized={false}>{dayText(day)}</RowHeader>
+            {SERIES.map(({ key }) => (
+              <Cell key={key} align="end">
+                {entry[key]}
+              </Cell>
+            ))}
+          </Row>
+        );
+      })}
+    </Table>
   );
 }
 

@@ -10,6 +10,7 @@ import { useId, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { SourceChip } from "@/components/ui/source-chip";
 import { Card } from "@/components/ui/surface";
+import { Cell, HeaderCell, Row, RowHeader, Table } from "@/components/ui/table";
 import type { ComparedProduct, ShoppingReport } from "@/contracts/shopping";
 import { formatPrice, warningText } from "@/contracts/shopping-words";
 import { availabilityText, checkedText } from "./format";
@@ -153,48 +154,41 @@ function LowestPriceSource({ price }: { price: ComparedProduct["lowestPrice"] })
 function ComparisonTable({ report }: { report: ShoppingReport }) {
   const { products, recommendation } = report;
   return (
-    <div className="hidden overflow-x-auto rounded-md border border-border lg:block">
-      <table className="w-full text-left text-sm">
-        <caption className="sr-only">Products compared across stores</caption>
-        <thead className="bg-surface-2 text-muted">
-          <tr>
-            {["Product", "Lowest price", "Rating", "Stock", "Review warnings"].map((heading) => (
-              <th key={heading} scope="col" className="px-3 py-2 font-medium">
-                {heading}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {products.map((product) => {
-            const { key, name, lowestPrice, isInStock, isWithinBudget } = product;
-            return (
-              <tr key={key} className="border-t border-border align-top">
-                <th scope="row" className="px-3 py-2 font-medium">
-                  {name}
-                  {key === recommendation?.key ? (
-                    <span className="ml-2">
-                      <Badge tone="success">Recommended</Badge>
-                    </span>
-                  ) : null}
-                </th>
-                <td className="px-3 py-2">
-                  {priceText(product)}
-                  {isWithinBudget === false ? (
-                    <span className="text-muted"> (over budget)</span>
-                  ) : null}
-                  <LowestPriceSource price={lowestPrice} />
-                </td>
-                <td className="px-3 py-2">{ratingText(product)}</td>
-                <td className="px-3 py-2">{isInStock ? "In stock" : "Not in stock"}</td>
-                <td className="px-3 py-2">
-                  <Warnings product={product} />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <div className="hidden rounded-md border border-border lg:block">
+      <Table
+        caption="Products compared across stores"
+        head={["Product", "Lowest price", "Rating", "Stock", "Review warnings"].map((heading) => (
+          <HeaderCell key={heading}>{heading}</HeaderCell>
+        ))}
+      >
+        {products.map((product) => {
+          const { key, name, lowestPrice, isInStock, isWithinBudget } = product;
+          return (
+            <Row key={key} isTopAligned>
+              <RowHeader>
+                {name}
+                {key === recommendation?.key ? (
+                  <span className="ml-2">
+                    <Badge tone="success">Recommended</Badge>
+                  </span>
+                ) : null}
+              </RowHeader>
+              <Cell>
+                {priceText(product)}
+                {isWithinBudget === false ? (
+                  <span className="text-muted"> (over budget)</span>
+                ) : null}
+                <LowestPriceSource price={lowestPrice} />
+              </Cell>
+              <Cell>{ratingText(product)}</Cell>
+              <Cell>{isInStock ? "In stock" : "Not in stock"}</Cell>
+              <Cell>
+                <Warnings product={product} />
+              </Cell>
+            </Row>
+          );
+        })}
+      </Table>
     </div>
   );
 }

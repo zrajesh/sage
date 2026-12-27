@@ -4024,3 +4024,28 @@ measured).
 
 **Alternatives.** The `title` attribute (no delay control, not shown on keyboard focus, not styled);
 a portal (more code for the same result as fixed placement).
+
+## ADR-180: One shared table; it scrolls inside its frame and never widens its parent (task 9.9d)
+
+**Context.** Design 02 section 4 specifies tables (muted `text-xs` 500 header, sticky header,
+40 px rows, right-aligned tabular numbers, sort arrows, stable column widths while loading), and
+design 06 rule 5 lets only tables, code blocks and tab bars scroll sideways, inside themselves,
+with a fade at the edge. Four screens (automations, shopping comparison, two monitoring chart
+tables) each built their own table with different padding and no edge fade.
+
+**Decision.** `Table` in `src/components/ui/table.tsx` frames a table in a labelled, focusable
+region (so a keyboard can scroll it) that scrolls sideways. The edge fade is CSS only
+(`scroll-fade`: covers that scroll with the content over shadows fixed to the edges), so tables
+stay usable in server components. The frame uses inline-size containment: a wide table never
+pushes its card or grid cell wider than the screen, it scrolls instead (the monitoring cards on a
+phone grew to 445 px without it). The header row is sticky only when the table is given a height
+limit (`maxHeightClass`); in page flow the frame does not scroll vertically, so stickiness would do
+nothing. `SortableHeader` sets `aria-sort` on the header and sorts through a button (none, then
+ascending, then descending, then ascending); `LoadingRows` fills the real header with skeleton
+cells so widths hold. The four existing tables use it. The total client JavaScript budget rises
+from 433 to 435 KB (434.5 KB measured): the module is copied into three client route chunks
+(automations, shopping, the test-only gallery); the heaviest route is unchanged at 207.2 KB.
+
+**Alternatives.** A client component that measures overflow, shows fade overlays and makes the
+region focusable only when it overflows (one less tab stop, but script on every table and the
+server-rendered monitoring tables become client code); leaving each screen its own table.
