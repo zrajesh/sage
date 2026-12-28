@@ -1,37 +1,51 @@
 # Final report (task 9.9)
 
-State on 2026-12-20. **Release 1 is not complete yet**: PRD 04 section 4 allows the announcement
-only when nothing is failed, and section 1 below lists what is still failed or open. The deployment
-steps are in `docs/delivery/deployment-guide.md`.
+State on 2026-12-27 (task 9.9f). **Nothing is failed**: every requirement passed live, passed with
+mocks only, or needs the deployment to check (PRD 04 section 4). One optional part, the ACC-1 passkey,
+is deferred to release 2 by owner decision (CR-3, ADR-174). The deployment steps are in
+`docs/delivery/deployment-guide.md`.
 
 ## 1. Summary
 
 | Result                 | Requirement rows | Non-functional areas |
 | ---------------------- | ---------------- | -------------------- |
-| Passed live            | 96               | 8                    |
-| Passed with mocks only | 60               | 3                    |
+| Passed live            | 96               | 9                    |
+| Passed with mocks only | 61               | 3                    |
 | Needs deployment       | 1                | 4                    |
-| Failed                 | 1                | 1                    |
+| Failed                 | 0                | 0                    |
 
-**Failed:**
+**Failed:** none.
 
-- **ACC-1**: the optional passkey is not built (sign-in itself passes with the simulated GitHub).
-  Either a run builds passkeys, or the owner defers them to a later release.
-- **Web performance**: first-load JavaScript is above the 170 KB per-route target (heaviest route
-  207.3 KB). Owner decision, see Blockers in `PROGRESS.md`.
+**Settled since 2026-12-20:**
 
-**Design gaps found while settling the open Phase 1 tasks** (no requirement ID of their own, but
-design 02 to 04 specify them; fix tasks 9.9c to 9.9e in `PROGRESS.md`):
+- **ACC-1**: sign-in passes with the simulated GitHub; the optional passkey is deferred to release 2
+  by owner decision (CR-3, ADR-174), so the row is "mocks" with the deferral noted.
+- **Web performance**: the owner set the first-load target to 210 KB per route (CR-3). Every one of
+  the 33 routes is under it; the heaviest is 206.8 KB (`node scripts/check-bundle.mjs`, ceiling ratchet
+  207 KB, total client JavaScript 446.1 of 449 KB).
+- **Calendar approvals**: every calendar change always asks (stricter reading of ADR-123, CR-3).
+- **Design gaps** from settling the Phase 1 tasks are built and checked live on desktop and Pixel 7 in
+  light and dark: app shell (pinned and recent chats, count badges, quota ring, activity line, account
+  menu, breadcrumb; 9.9c, ADR-181 to ADR-186), shared components (combobox, tooltip, popover, shared
+  table, code block; 9.9d, ADR-178 to ADR-180), chat (project chip in header and composer, pin, list
+  row menu, Export as Markdown, suggestion chips; 9.9e, ADR-173 to ADR-178). The right panel is
+  deferred to release 2 (ADR-187).
 
-- App shell (design 03): pinned and recent conversations in the sidebar, count badges, quota ring
-  with popover, activity line, right panel, avatar menu, breadcrumb.
-- Shared components (design 02): combobox, tooltip, popover, shared table (the code block copy
-  button and language label were added on 2026-12-20).
-- Chat (design 04 section 5): project chip, pin, list row menu (Move to project, Export as
-  Markdown), four suggestion chips drawn from projects and tasks.
+**Owner decisions open:** real provider keys only (Blockers in `PROGRESS.md`).
 
-**Owner decisions open:** the 170 KB target, calendar approvals (ADR-123), passkeys, and real
-provider keys.
+**Final full run (2026-12-27):** format, lint, types, 1213 unit tests, 754 integration tests against
+real Postgres with pgvector, workflow tests, evaluation 100 % (every category at its threshold),
+production build, bundle check, dependency audit (no high or critical advisory) and the full
+end-to-end suite on Desktop Chrome and Pixel 7 (584 passed, 62 skipped by project, after the review fixes below). Live check of
+the fixed starters at 1280 px and Pixel 7 in light and dark: no console error, no sideways scroll.
+
+**Review of the work since the final audits (9.8):** an independent review of the 9.9b to 9.9e changes
+(frontend-axiom and backend-axiom checklists, security) found nothing critical and one important
+issue: an empty-chat starter could quote a task title the model wrote after reading a document, and
+picking it would have counted as the owner asking for that act or address. Fixed with tests
+(ADR-188), together with the four minor findings (decisions on one line in the model context, an
+explicit owner filter on the login read, distinct starter labels, an index for the working-run
+count).
 
 **Not deployable yet:** production refuses to start while any provider would run on its simulator,
 and the real adapters for models, embeddings, GitHub, Google, search, email, push, files and the
@@ -56,14 +70,14 @@ the requirements written as prose (INT, GML, CAL, MCP, ENG).
 
 ### ACC: Access
 
-| ID    | Result | Evidence                                                                                                                                                                                                                                                                 |
-| ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| ACC-1 | failed | GitHub sign-in and sign-out pass against the simulated provider (`auth.spec.ts`); real GitHub OAuth is a deploy check. The second part, "optionally add a passkey", is not built: there is no passkey sign-in and no "Add passkey" in Settings (design 04), see Blockers |
-| ACC-2 | live   | `auth.spec.ts`: an identity not on the allowlist is refused without detail; no sign-up route                                                                                                                                                                             |
-| ACC-3 | live   | Fixed in 9.1b (ADR-096): sessions list, Revoke (the revoked device gets 401 on its next request), Sign out other sessions (`settings-sessions.spec.ts`, `sessions-list.test.ts`)                                                                                         |
-| ACC-4 | live   | Fixed in 9.1a (ADR-095): Profile section (name, role, time zone, working hours, answer style) and Notifications section with per-field saves (`settings-profile.spec.ts`, `profile-settings.test.ts`); autonomy in `settings.spec.ts`                                    |
-| ACC-5 | live   | Fixed in 9.1c, verified again in 9.7 (ADR-097, ADR-154): ZIP export with manifest and every owner table (`settings-data.spec.ts`, `data-export.test.ts`)                                                                                                                 |
-| ACC-6 | live   | Fixed in 9.1c, verified again in 9.7 (ADR-098, ADR-155): record, eight category deletes and account deletion with recent sign-in and typed phrase (`settings-data.spec.ts`, `reauth.spec.ts`, `data-delete.test.ts`)                                                     |
+| ID    | Result | Evidence                                                                                                                                                                                                                              |
+| ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ACC-1 | mocks  | GitHub sign-in and sign-out pass against the simulated provider (`auth.spec.ts`); real GitHub OAuth is a deploy check. The optional passkey is deferred to release 2 by owner decision (CR-3, ADR-174)                                |
+| ACC-2 | live   | `auth.spec.ts`: an identity not on the allowlist is refused without detail; no sign-up route                                                                                                                                          |
+| ACC-3 | live   | Fixed in 9.1b (ADR-096): sessions list, Revoke (the revoked device gets 401 on its next request), Sign out other sessions (`settings-sessions.spec.ts`, `sessions-list.test.ts`)                                                      |
+| ACC-4 | live   | Fixed in 9.1a (ADR-095): Profile section (name, role, time zone, working hours, answer style) and Notifications section with per-field saves (`settings-profile.spec.ts`, `profile-settings.test.ts`); autonomy in `settings.spec.ts` |
+| ACC-5 | live   | Fixed in 9.1c, verified again in 9.7 (ADR-097, ADR-154): ZIP export with manifest and every owner table (`settings-data.spec.ts`, `data-export.test.ts`)                                                                              |
+| ACC-6 | live   | Fixed in 9.1c, verified again in 9.7 (ADR-098, ADR-155): record, eight category deletes and account deletion with recent sign-in and typed phrase (`settings-data.spec.ts`, `reauth.spec.ts`, `data-delete.test.ts`)                  |
 
 ### ONB: Onboarding
 
@@ -347,24 +361,24 @@ the real GitHub App and Google adapters need keys.
 
 ### Non-functional requirements (PRD 04 section 1)
 
-| Area                                | Result | Evidence                                                                                                                                                                                                                                                                                                                                                                                  |
-| ----------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| API latency, warm, excluding models | live   | `pnpm load-test` at ten times expected peak: 0 failures, worst read p99 55 ms against 300 ms (`docs/delivery/load-and-failure.md`; local build and Postgres). The same run on the hosting plan is deploy                                                                                                                                                                                  |
-| Cold start                          | deploy | Skeletons render at once; hosted cold starts can only be measured after deployment (9.4)                                                                                                                                                                                                                                                                                                  |
-| First reply token, warm             | deploy | Time to first words is recorded per run and shown on Monitoring (9.2, `reply_start_ms`); the p95 needs real models                                                                                                                                                                                                                                                                        |
-| Availability                        | deploy | Needs an uptime monitor on the deployment                                                                                                                                                                                                                                                                                                                                                 |
-| Task durability                     | mocks  | `agent-run-interruption.test.ts`, `agent-run-abandoned.test.ts`, `workflows.test.ts`, `dead-letter-retry.test.ts`; a redeploy in the middle of a hosted workflow is deploy                                                                                                                                                                                                                |
-| Data integrity                      | live   | `failure-injection.test.ts`: refused connections, a connection killed mid-transaction and a failing last step leave no partial write (9.4, ADR-144)                                                                                                                                                                                                                                       |
-| Security                            | mocks  | Reviews in 9.3 and 9.8 with all findings fixed; hostile-content suite (`hostile-content.test.ts`, `hostile-content.spec.ts`, `content-security.spec.ts`); providers simulated. Deploy items: address pinning in a real browser adapter, per-route model scoring with real adapters                                                                                                        |
-| Observability                       | live   | Every run and step traceable (AGT-8, HOME-2, HOME-3)                                                                                                                                                                                                                                                                                                                                      |
-| Web performance                     | failed | Lab test met (`pnpm perf-mobile`, Pixel 7, 4x CPU: LCP 1.5 to 1.6 s, INP 64 to 120 ms, CLS at most 0.013 on every screen, 9.5). Not met: first-load JavaScript of 170 KB or less per app route. The heaviest route is 207.3 KB and 26 of 32 routes are above 170 KB; the framework and app shell alone are 185.6 KB. Awaiting an owner decision (PROGRESS Blockers). Field data is deploy |
-| Accessibility                       | live   | Axe checks in the e2e specs in light and dark on desktop and Pixel 7; keyboard flows tested (memory review keys, focus after actions, composer Enter); no separate full manual keyboard pass is recorded                                                                                                                                                                                  |
-| Browsers                            | deploy | The Playwright matrix runs Chromium only (Desktop Chrome and Pixel 7 profiles in `playwright.config.ts`). Safari, Firefox, iOS and a real Android phone are not tested and need the manual spot check                                                                                                                                                                                     |
-| Mobile and desktop                  | live   | `screen-sweep.spec.ts`: all screens at the ten widths in light and dark, plus 200 % zoom; screenshot comparison of 504 images (`pnpm test:visual`, 9.2). Real devices are deploy                                                                                                                                                                                                          |
-| Maintainability                     | live   | Module boundaries enforced by `no-restricted-imports` in the lint config; CI on main green                                                                                                                                                                                                                                                                                                |
-| Extensibility                       | live   | Tools are declared in the registry and the loop reads the registry; MCP tools enter the same registry with no loop change (code check)                                                                                                                                                                                                                                                    |
-| Recovery                            | live   | Backup and restore rehearsed (9.6, ADR-150, `backup-restore.test.ts`, `daily-backup.test.ts`, `docs/delivery/runbooks.md`)                                                                                                                                                                                                                                                                |
-| Cost                                | mocks  | Quota ledger and route stop before any paid use (`quota-ledger.test.ts`, router tests); real free-plan limits need real keys (Blockers)                                                                                                                                                                                                                                                   |
+| Area                                | Result | Evidence                                                                                                                                                                                                                                                                                                                                          |
+| ----------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API latency, warm, excluding models | live   | `pnpm load-test` at ten times expected peak: 0 failures, worst read p99 55 ms against 300 ms (`docs/delivery/load-and-failure.md`; local build and Postgres). The same run on the hosting plan is deploy                                                                                                                                          |
+| Cold start                          | deploy | Skeletons render at once; hosted cold starts can only be measured after deployment (9.4)                                                                                                                                                                                                                                                          |
+| First reply token, warm             | deploy | Time to first words is recorded per run and shown on Monitoring (9.2, `reply_start_ms`); the p95 needs real models                                                                                                                                                                                                                                |
+| Availability                        | deploy | Needs an uptime monitor on the deployment                                                                                                                                                                                                                                                                                                         |
+| Task durability                     | mocks  | `agent-run-interruption.test.ts`, `agent-run-abandoned.test.ts`, `workflows.test.ts`, `dead-letter-retry.test.ts`; a redeploy in the middle of a hosted workflow is deploy                                                                                                                                                                        |
+| Data integrity                      | live   | `failure-injection.test.ts`: refused connections, a connection killed mid-transaction and a failing last step leave no partial write (9.4, ADR-144)                                                                                                                                                                                               |
+| Security                            | mocks  | Reviews in 9.3 and 9.8 with all findings fixed; hostile-content suite (`hostile-content.test.ts`, `hostile-content.spec.ts`, `content-security.spec.ts`); providers simulated. Deploy items: address pinning in a real browser adapter, per-route model scoring with real adapters                                                                |
+| Observability                       | live   | Every run and step traceable (AGT-8, HOME-2, HOME-3)                                                                                                                                                                                                                                                                                              |
+| Web performance                     | live   | Lab test met (`pnpm perf-mobile`, Pixel 7, 4x CPU: LCP 1.5 to 1.6 s, INP 64 to 120 ms, CLS at most 0.013 on every screen, 9.5). First-load JavaScript meets the 210 KB per-route target set by the owner (CR-3): 0 of 33 routes above it, heaviest 206.8 KB, ceiling ratchet 207 KB (`scripts/check-bundle.mjs`, run in CI). Field data is deploy |
+| Accessibility                       | live   | Axe checks in the e2e specs in light and dark on desktop and Pixel 7; keyboard flows tested (memory review keys, focus after actions, composer Enter); no separate full manual keyboard pass is recorded                                                                                                                                          |
+| Browsers                            | deploy | The Playwright matrix runs Chromium only (Desktop Chrome and Pixel 7 profiles in `playwright.config.ts`). Safari, Firefox, iOS and a real Android phone are not tested and need the manual spot check                                                                                                                                             |
+| Mobile and desktop                  | live   | `screen-sweep.spec.ts`: all screens at the ten widths in light and dark, plus 200 % zoom; screenshot comparison of 504 images (`pnpm test:visual`, 9.2). Real devices are deploy                                                                                                                                                                  |
+| Maintainability                     | live   | Module boundaries enforced by `no-restricted-imports` in the lint config; CI on main green                                                                                                                                                                                                                                                        |
+| Extensibility                       | live   | Tools are declared in the registry and the loop reads the registry; MCP tools enter the same registry with no loop change (code check)                                                                                                                                                                                                            |
+| Recovery                            | live   | Backup and restore rehearsed (9.6, ADR-150, `backup-restore.test.ts`, `daily-backup.test.ts`, `docs/delivery/runbooks.md`)                                                                                                                                                                                                                        |
+| Cost                                | mocks  | Quota ledger and route stop before any paid use (`quota-ledger.test.ts`, router tests); real free-plan limits need real keys (Blockers)                                                                                                                                                                                                           |
 
 ### Counts
 
@@ -373,22 +387,23 @@ Requirement rows (128 numbered IDs plus 30 parts of INT, GML, CAL, MCP and ENG; 
 | Result | Rows |
 | ------ | ---- |
 | live   | 96   |
-| mocks  | 60   |
+| mocks  | 61   |
 | deploy | 1    |
-| failed | 1    |
+| failed | 0    |
 
-Failed: ACC-1 (passkey option not built). AGT-2 was failed here and fixed in 9.9b.
+Failed: none. ACC-1 moved from failed to mocks when the owner deferred passkeys (CR-3); AGT-2 was
+failed here and fixed in 9.9b.
 
 Non-functional areas (16):
 
 | Result | Areas |
 | ------ | ----- |
-| live   | 8     |
+| live   | 9     |
 | mocks  | 3     |
 | deploy | 4     |
-| failed | 1     |
+| failed | 0     |
 
-Failed: Web performance (170 KB per-route first-load JavaScript target).
+Failed: none. Web performance moved to live under the 210 KB target (CR-3).
 
 ## 3. Checks that need the deployment
 
